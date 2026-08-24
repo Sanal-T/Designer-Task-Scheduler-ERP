@@ -1,0 +1,24 @@
+{
+  "name": "designers-task-scheduler",
+  "version": "1.0.0",
+  "description": "Designer Task Scheduler & Pop-up Monitor for Front Office Manager & Designers",
+  "main": "server/index.js",
+  "scripts": {
+    "server": "node server/index.js",
+    "client": "npm run dev --prefix client",
+    "dev": "concurrently \"npm run server\" \"npm run client\"",
+    "build": "npm run build --prefix client"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "concurrently": "^10.0.5",
+    "cors": "^2.8.6",
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1",
+    "nodemailer": "^9.0.5",
+    "socket.io": "^4.8.3",
+    "sqlite3": "^6.0.1"
+  }
+}

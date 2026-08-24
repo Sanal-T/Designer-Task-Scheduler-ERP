@@ -1,0 +1,68 @@
+const path = require('path');
+require('dotenv').config({ path: path.join(__dirname, '.env') });
+const express = require('express');
+const http = require('http');
+const { Server } = require('socket.io');
+const cors = require('cors');
+
+const usersRouter = require('./routes/users');
+const tasksRouter = require('./routes/tasks');
+const authRouter = require('./routes/auth');
+
+const app = express();
+const server = http.createServer(app);
+
+// Enable CORS & Body Parser
+app.use(cors());
+app.use(express.json());
+
+// Socket.io initialization
+const io = new Server(server, {
+  cors: {
+    origin: '*',
+    methods: ['GET', 'POST', 'PUT', 'DELETE']
+  }
+});
+
+// Store io instance in app context so routes can access it
+app.set('io', io);
+
+// API Routes
+app.use('/api/users', usersRouter);
+app.use('/api/tasks', tasksRouter);
+app.use('/api/auth', authRouter);
+
+// Socket.io connection logging
+io.on('connection', (socket) => {
+  console.log(`Client connected: ${socket.id}`);
+  
+  socket.on('join_designer_room', (userId) => {
+    socket.join(`designer_${userId}`);
+    console.log(`Socket ${socket.id} joined room: designer_${userId}`);
+  });
+
+  socket.on('disconnect', () => {
+    console.log(`Client disconnected: ${socket.id}`);
+  });
+});
+
+// Serve frontend static assets if built
+const clientBuildPath = path.join(__dirname, '../client/dist');
+app.use(express.static(clientBuildPath));
+
+// Fallback for single-page client app routing
+app.use((req, res, next) => {
+  if (req.method === 'GET' && !req.path.startsWith('/api')) {
+    return res.sendFile(path.join(clientBuildPath, 'index.html'), (err) => {
+      if (err) {
+        res.status(404).send('Frontend not built yet. Run "npm run build" inside client directory.');
+      }
+    });
+  }
+  next();
+});
+
+const PORT = process.env.PORT || 5050;
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(`🚀 Designer Task Scheduler Server running on http://localhost:${PORT}`);
+});

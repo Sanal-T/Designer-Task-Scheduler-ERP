@@ -1,0 +1,166 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  * {
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
+  }
+
+  html, body {
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    transition: background-color 0.2s ease, color 0.2s ease;
+  }
+}
+
+/* Premium Soothing Theme Styles */
+
+.theme-light {
+  background-color: #f8fafc !important;
+  color: #0f172a !important;
+}
+
+.theme-dark {
+  background-color: #0d1117 !important;
+  color: #e6edf3 !important;
+}
+
+/* Ultra-Soothing macOS/iOS Style Micro-Animations (Zero Eye Strain) */
+@keyframes modalEnter {
+  0% {
+    opacity: 0;
+    transform: scale(0.98) translateY(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes modalExit {
+  0% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.98) translateY(4px);
+  }
+}
+
+@keyframes backdropFadeIn {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+@keyframes backdropFadeOut {
+  0% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes slideUpFade {
+  0% { opacity: 0; transform: translateY(8px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes scaleIn {
+  0% { opacity: 0; transform: scale(0.98); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes bounceDock {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2px); }
+}
+
+/* Soothing Utility Classes */
+.animate-modal-enter {
+  animation: modalEnter 0.16s ease-out forwards;
+}
+
+.animate-modal-exit {
+  animation: modalExit 0.14s ease-in forwards !important;
+}
+
+.animate-backdrop-fade {
+  animation: backdropFadeIn 0.16s ease-out forwards;
+}
+
+.animate-backdrop-exit {
+  animation: backdropFadeOut 0.14s ease-in forwards !important;
+}
+
+.animate-slide-up {
+  animation: slideUpFade 0.2s ease-out forwards;
+}
+
+.animate-scale-in {
+  animation: scaleIn 0.16s ease-out forwards;
+}
+
+.animate-bounce-dock {
+  animation: bounceDock 2.5s infinite ease-in-out;
+}
+
+/* Subtle Smooth Hover Effects */
+.card-interactive {
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.card-interactive:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px -4px rgba(0, 0, 0, 0.06);
+}
+
+.theme-dark .card-interactive:hover {
+  box-shadow: 0 8px 20px -4px rgba(0, 0, 0, 0.5);
+  border-color: #8b949e !important;
+}
+
+/* Online Indicator Dot */
+.dot-online {
+  box-shadow: 0 0 0 0 rgba(35, 134, 54, 0.7);
+  animation: pulse-dot 2s infinite;
+}
+
+@keyframes pulse-dot {
+  0% {
+    transform: scale(0.95);
+    box-shadow: 0 0 0 0 rgba(35, 134, 54, 0.7);
+  }
+  70% {
+    transform: scale(1);
+    box-shadow: 0 0 0 6px rgba(35, 134, 54, 0);
+  }
+  100% {
+    transform: scale(0.95);
+    box-shadow: 0 0 0 0 rgba(35, 134, 54, 0);
+  }
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.theme-dark ::-webkit-scrollbar-track {
+  background: #0d1117;
+}
+
+.theme-dark ::-webkit-scrollbar-thumb {
+  background: #30363d;
+  border-radius: 9999px;
+}
+
+.theme-light ::-webkit-scrollbar-track {
+  background: #f8fafc;
+}
+
+.theme-light ::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}

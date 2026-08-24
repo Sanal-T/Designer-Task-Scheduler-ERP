@@ -1,0 +1,135 @@
+const express = require('express');
+const router = express.Router();
+const db = require('../database');
+
+// GET all users
+router.get('/', (req, res) => {
+  db.all("SELECT id, name, role, specialization, email, phone, password, status, created_at FROM users ORDER BY role ASC, name ASC", [], (err, rows) => {
+    if (err) {
+      return res.status(500).json({ error: err.message });
+    }
+    res.json(rows);
+  });
+});
+
+// POST new user / employee
+router.post('/', (req, res) => {
+  const { name, role = 'designer', specialization = 'Graphic Designer', email = '', password, status = 'active' } = req.body;
+  if (!name || !name.trim()) {
+    return res.status(400).json({ error: 'Name is required' });
+  }
+
+  const initialPass = password || (role === 'designer' ? '1234' : 'admin123');
+
+  const query = "INSERT INTO users (name, role, specialization, email, password, status) VALUES (?, ?, ?, ?, ?, ?)";
+  db.run(query, [name.trim(), role, specialization ? specialization.trim() : 'Graphic Designer', email ? email.trim() : '', initialPass, status], function (err) {
+    if (err) {
+      return res.status(500).json({ error: err.message });
+    }
+
+    db.get("SELECT * FROM users WHERE id = ?", [this.lastID], (err, user) => {
+      if (err) return res.status(500).json({ error: err.message });
+
+      const io = req.app.get('io');
+      if (io) {
+        io.emit('user_updated', user);
+      }
+
+      res.status(201).json(user);
+    });
+  });
+});
+
+// PUT update user profile (including Super-Admin password changes)
+router.put('/:id', (req, res) => {
+  const userId = req.params.id;
+  const { name, role, specialization, email, password, status } = req.body;
+
+  if (!name || !name.trim()) {
+    return res.status(400).json({ error: 'Name is required' });
+  }
+
+  let query = "UPDATE users SET name = ?, specialization = ?, email = ?, status = ?";
+  const params = [name.trim(), specialization ? specialization.trim() : 'Staff', email ? email.trim() : '', status || 'active'];
+
+  if (role) {
+    query += ", role = ?";
+    params.push(role);
+  }
+
+  if (password && password.trim()) {
+    query += ", password = ?";
+    params.push(password.trim());
+  }
+
+  query += " WHERE id = ?";
+  params.push(userId);
+
+  db.run(query, params, function (err) {
+    if (err) {
+      return res.status(500).json({ error: err.message });
+    }
+
+    db.get("SELECT * FROM users WHERE id = ?", [userId], (err, user) => {
+      if (err) return res.status(500).json({ error: err.message });
+
+      const io = req.app.get('io');
+      if (io) {
+        io.emit('user_updated', user);
+      }
+
+      res.json(user);
+    });
+  });
+});
+
+// PUT dedicated Super-Admin password change endpoint
+router.put('/:id/password', (req, res) => {
+  const userId = req.params.id;
+  const { newPassword } = req.body;
+
+  if (!newPassword || newPassword.trim().length < 4) {
+    return res.status(400).json({ error: 'Password must be at least 4 characters long.' });
+  }
+
+  db.run("UPDATE users SET password = ? WHERE id = ?", [newPassword.trim(), userId], function (err) {
+    if (err) {
+      return res.status(500).json({ error: err.message });
+    }
+
+    db.get("SELECT * FROM users WHERE id = ?", [userId], (err, user) => {
+      if (err) return res.status(500).json({ error: err.message });
+
+      const io = req.app.get('io');
+      if (io) {
+        io.emit('user_updated', user);
+      }
+
+      res.json({ message: `Password for ${user.name} updated successfully by Developer Admin.`, user });
+    });
+  });
+});
+
+// DELETE user profile
+router.delete('/:id', (req, res) => {
+  const userId = req.params.id;
+
+  db.run("DELETE FROM tasks WHERE user_id = ?", [userId], (err) => {
+    if (err) console.error("Error deleting user tasks:", err.message);
+
+    db.run("DELETE FROM users WHERE id = ?", [userId], function (err) {
+      if (err) {
+        return res.status(500).json({ error: err.message });
+      }
+
+      const io = req.app.get('io');
+      if (io) {
+        io.emit('user_deleted', { id: Number(userId) });
+      }
+
+      res.json({ message: 'User profile deleted successfully', id: userId });
+    });
+  });
+});
+
+module.exports = router;

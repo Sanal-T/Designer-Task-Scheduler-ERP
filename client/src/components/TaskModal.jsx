@@ -1,0 +1,211 @@
+import React, { useState } from 'react';
+import { Plus, AlertCircle } from 'lucide-react';
+import AnimatedModal from './AnimatedModal';
+
+export default function TaskModal({ designers, initialDesignerId, onClose, onMinimize, onSubmit, theme }) {
+  const isLight = theme === 'light';
+  const todayStr = new Date().toISOString().split('T')[0];
+
+  const [userId, setUserId] = useState(initialDesignerId || (designers[0]?.id || ''));
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [priority, setPriority] = useState('medium');
+  const [taskDate, setTaskDate] = useState(todayStr);
+  const [isMidday, setIsMidday] = useState(false);
+  const [error, setError] = useState('');
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (!userId) {
+      setError('Please select a designer');
+      return;
+    }
+    if (!title.trim()) {
+      setError('Please enter a task title');
+      return;
+    }
+    onSubmit({
+      user_id: Number(userId),
+      title: title.trim(),
+      description: description.trim(),
+      priority,
+      task_date: taskDate,
+      is_midday: isMidday ? 1 : 0
+    });
+  };
+
+  return (
+    <AnimatedModal onClose={onClose} onMinimize={onMinimize} maxWidth="max-w-lg" theme={theme}>
+      {({ handleClose }) => (
+        <>
+          <div class="flex items-center space-x-3.5 mb-6">
+            <div class="h-11 w-11 rounded-2xl bg-blue-500/10 border border-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+              <Plus class="w-6 h-6" />
+            </div>
+            <div>
+              <h3 class={`font-extrabold text-xl ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>Assign Task to Designer</h3>
+              <p class={`text-xs font-medium ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>Front Office Manager Dispatch</p>
+            </div>
+          </div>
+
+          {error && (
+            <div class="mb-5 bg-rose-500/10 border border-rose-500/20 rounded-xl p-3 text-xs text-rose-600 dark:text-rose-400 font-bold flex items-center space-x-2">
+              <AlertCircle class="w-4 h-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} class="space-y-4">
+            
+            {/* Select Designer */}
+            <div>
+              <label class={`block text-xs font-bold mb-1.5 uppercase tracking-wider ${isLight ? 'text-slate-700' : 'text-[#c9d1d9]'}`}>
+                Select Designer <span class="text-blue-600 dark:text-blue-400">*</span>
+              </label>
+              <select
+                value={userId}
+                onChange={(e) => setUserId(e.target.value)}
+                class={`w-full border rounded-xl px-3.5 py-3 text-sm font-semibold focus:outline-none transition ${
+                  isLight
+                    ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-blue-600 focus:bg-white'
+                    : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-blue-500'
+                }`}
+              >
+                <option value="" disabled class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>-- Choose Employee --</option>
+                {designers.map((d) => (
+                  <option key={d.id} value={d.id} class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>
+                    {d.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Task Title */}
+            <div>
+              <label class={`block text-xs font-bold mb-1.5 uppercase tracking-wider ${isLight ? 'text-slate-700' : 'text-[#c9d1d9]'}`}>
+                Task Title <span class="text-blue-600 dark:text-blue-400">*</span>
+              </label>
+              <input
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="e.g. Design 3 Banner Ads for Summer Campaign"
+                class={`w-full border rounded-xl px-4 py-3 text-sm font-medium focus:outline-none transition ${
+                  isLight
+                    ? 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:border-blue-600 focus:bg-white'
+                    : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] placeholder-[#8b949e] focus:border-blue-500'
+                }`}
+                autoFocus
+              />
+            </div>
+
+            {/* Task Description */}
+            <div>
+              <label class={`block text-xs font-bold mb-1.5 uppercase tracking-wider ${isLight ? 'text-slate-700' : 'text-[#c9d1d9]'}`}>
+                Specifications / Instructions
+              </label>
+              <textarea
+                rows={3}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Provide dimension requirements, asset links, or specific instructions..."
+                class={`w-full border rounded-xl px-4 py-3 text-sm font-medium focus:outline-none transition ${
+                  isLight
+                    ? 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:border-blue-600 focus:bg-white'
+                    : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] placeholder-[#8b949e] focus:border-blue-500'
+                }`}
+              />
+            </div>
+
+            {/* Priority & Date Grid */}
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              
+              {/* Priority */}
+              <div>
+                <label class={`block text-xs font-bold mb-1.5 uppercase tracking-wider ${isLight ? 'text-slate-700' : 'text-[#c9d1d9]'}`}>
+                  Priority Level
+                </label>
+                <select
+                  value={priority}
+                  onChange={(e) => setPriority(e.target.value)}
+                  class={`w-full border rounded-xl px-3.5 py-3 text-sm font-semibold focus:outline-none transition ${
+                    isLight
+                      ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-blue-600 focus:bg-white'
+                      : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-blue-500'
+                  }`}
+                >
+                  <option value="low" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>🟢 Low Priority</option>
+                  <option value="medium" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>🟡 Medium Priority</option>
+                  <option value="high" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>🔴 High Priority / Urgent</option>
+                </select>
+              </div>
+
+              {/* Scheduled Date */}
+              <div>
+                <label class={`block text-xs font-bold mb-1.5 uppercase tracking-wider ${isLight ? 'text-slate-700' : 'text-[#c9d1d9]'}`}>
+                  Scheduled Date
+                </label>
+                <input
+                  type="date"
+                  value={taskDate}
+                  onChange={(e) => setTaskDate(e.target.value)}
+                  class={`w-full border rounded-xl px-3.5 py-3 text-sm font-semibold focus:outline-none transition ${
+                    isLight
+                      ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-blue-600 focus:bg-white'
+                      : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-blue-500'
+                  }`}
+                />
+              </div>
+
+            </div>
+
+            {/* Mid-day Urgent Flag Checkbox */}
+            <div class="pt-1">
+              <label class={`flex items-center space-x-3 cursor-pointer p-3.5 rounded-xl border ${
+                isLight
+                  ? 'bg-amber-50 border-amber-200 text-amber-950'
+                  : 'bg-[#1e1910] border-amber-800/40 text-amber-300'
+              }`}>
+                <input
+                  type="checkbox"
+                  checked={isMidday}
+                  onChange={(e) => setIsMidday(e.target.checked)}
+                  class="w-4 h-4 rounded text-amber-600 focus:ring-amber-500 border-slate-300 cursor-pointer"
+                />
+                <div>
+                  <span class="text-xs font-extrabold block">Mid-Day Urgent Push</span>
+                  <span class="text-[11px] font-medium block opacity-90">Triggers immediate pop-up sound & alert badge on designer screen</span>
+                </div>
+              </label>
+            </div>
+
+            {/* Action Buttons */}
+            <div class={`flex items-center justify-end space-x-3 pt-4 border-t ${
+              isLight ? 'border-slate-200' : 'border-[#30363d]'
+            }`}>
+              <button
+                type="button"
+                onClick={handleClose}
+                class={`px-4 py-2.5 text-xs font-bold rounded-xl transition ${
+                  isLight
+                    ? 'text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200'
+                    : 'text-[#c9d1d9] hover:text-white bg-[#21262d] hover:bg-[#30363d]'
+                }`}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                class="px-5 py-2.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-500 rounded-xl shadow-md flex items-center space-x-2 transition active:scale-95"
+              >
+                <Plus class="w-4 h-4" />
+                <span>Assign & Dispatch Task</span>
+              </button>
+            </div>
+
+          </form>
+        </>
+      )}
+    </AnimatedModal>
+  );
+}

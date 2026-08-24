@@ -1,0 +1,16 @@
+# Dependencies
+node_modules/
+client/node_modules/
+
+# Production Builds
+client/dist/
+
+# Environment & SQLite Local Database
+.env
+*.sqlite-journal
+
+# OS & IDE Files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
