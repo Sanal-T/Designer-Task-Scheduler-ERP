@@ -4,3 +4,4 @@
 [2026-08-25 12:25:14 +0530] feat(palette): support search by task title, description, date, and priority
 [2026-08-25 13:27:31 +0530] feat(server): create tasks, users, and task_time_logs database schemas
 [2026-08-25 14:29:48 +0530] build(client): resolve chunk size threshold and asset compression gzip
+[2026-08-25 15:31:05 +0530] style(kpi): polish card hover scale micro-interactions and glowing borders
