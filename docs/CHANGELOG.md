@@ -12,3 +12,4 @@
 [2026-08-25 19:51:30 +0530] feat(server): emit task_transfer_requested and task_transfer_resolved events
 [2026-08-26 09:20:23 +0530] fix(director): widen modal popup to 98vw for optimal widescreen display
 [2026-08-26 13:07:40 +0530] feat(designer): implement start, pause, stop, and complete timer controls
+[2026-08-26 16:54:57 +0530] feat(developer): support role filtering across all registered user accounts
