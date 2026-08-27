@@ -15,3 +15,4 @@
 [2026-08-26 16:54:57 +0530] feat(developer): support role filtering across all registered user accounts
 [2026-08-27 09:21:23 +0530] feat(manager): add staff time analytics view with live working session counters
 [2026-08-27 12:13:40 +0530] fix(designer): format timer seconds into padded hh:mm:ss display string
+[2026-08-27 15:05:57 +0530] feat(palette): add keyboard arrow navigation (Up/Down/Enter) with auto-scroll
