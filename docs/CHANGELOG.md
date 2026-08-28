@@ -17,3 +17,4 @@
 [2026-08-27 12:13:40 +0530] fix(designer): format timer seconds into padded hh:mm:ss display string
 [2026-08-27 15:05:57 +0530] feat(palette): add keyboard arrow navigation (Up/Down/Enter) with auto-scroll
 [2026-08-27 17:57:14 +0530] feat(server): create task_transfers table with pending, accepted, declined statuses
+[2026-08-28 09:22:23 +0530] feat(designer): add work transfer delegation modal with colleague and reason fields
