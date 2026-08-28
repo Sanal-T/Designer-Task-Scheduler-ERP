@@ -19,3 +19,4 @@
 [2026-08-27 17:57:14 +0530] feat(server): create task_transfers table with pending, accepted, declined statuses
 [2026-08-28 09:22:23 +0530] feat(designer): add work transfer delegation modal with colleague and reason fields
 [2026-08-28 11:41:40 +0530] style(developer): upgrade hero header and metrics cards with glowing badges
+[2026-08-28 14:00:57 +0530] feat(history): add action history drawer modal with reversible item triggers
