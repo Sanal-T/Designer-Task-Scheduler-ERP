@@ -25,3 +25,4 @@
 [2026-08-29 09:23:23 +0530] style(designer): polish filter tabs into sleek segmented pill controls
 [2026-08-29 11:20:40 +0530] fix(palette): remove 4-item slice to display all 10 matching designers
 [2026-08-29 13:17:57 +0530] feat(server): add composite database indexes on task_date, user_id, and status
+[2026-08-29 15:14:14 +0530] docs(readme): add detailed system setup, environment variables, and startup guide
