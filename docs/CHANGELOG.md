@@ -22,3 +22,4 @@
 [2026-08-28 14:00:57 +0530] feat(history): add action history drawer modal with reversible item triggers
 [2026-08-28 16:19:14 +0530] feat(server): add SMTP credentials verification and test email dispatch
 [2026-08-28 18:38:31 +0530] style(badges): upgrade status chips and metric icons with dual-tone containers
+[2026-08-29 09:23:23 +0530] style(designer): polish filter tabs into sleek segmented pill controls
