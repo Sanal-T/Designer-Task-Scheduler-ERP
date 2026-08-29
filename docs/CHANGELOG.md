@@ -27,3 +27,4 @@
 [2026-08-29 13:17:57 +0530] feat(server): add composite database indexes on task_date, user_id, and status
 [2026-08-29 15:14:14 +0530] docs(readme): add detailed system setup, environment variables, and startup guide
 [2026-08-29 17:11:31 +0530] style(modal): upgrade popup dialog borders with refined rounded corners
+[2026-08-29 19:08:48 +0530] fix(director): widen modal popup to 98vw for optimal widescreen display
