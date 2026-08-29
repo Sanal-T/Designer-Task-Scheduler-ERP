@@ -23,3 +23,4 @@
 [2026-08-28 16:19:14 +0530] feat(server): add SMTP credentials verification and test email dispatch
 [2026-08-28 18:38:31 +0530] style(badges): upgrade status chips and metric icons with dual-tone containers
 [2026-08-29 09:23:23 +0530] style(designer): polish filter tabs into sleek segmented pill controls
+[2026-08-29 11:20:40 +0530] fix(palette): remove 4-item slice to display all 10 matching designers
