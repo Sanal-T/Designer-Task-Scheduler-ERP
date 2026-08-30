@@ -14,20 +14,29 @@ router.get('/', (req, res) => {
 
 // POST new user / employee
 router.post('/', (req, res) => {
-  const { name, role = 'designer', specialization = 'Graphic Designer', email = '', password, status = 'active' } = req.body;
+  const { id, name, role = 'designer', specialization = 'Graphic Designer', email = '', password, status = 'active' } = req.body;
   if (!name || !name.trim()) {
     return res.status(400).json({ error: 'Name is required' });
   }
 
   const initialPass = password || (role === 'designer' ? '1234' : 'admin123');
 
-  const query = "INSERT INTO users (name, role, specialization, email, password, status) VALUES (?, ?, ?, ?, ?, ?)";
-  db.run(query, [name.trim(), role, specialization ? specialization.trim() : 'Graphic Designer', email ? email.trim() : '', initialPass, status], function (err) {
+  let query, params;
+  if (id) {
+    query = "INSERT INTO users (id, name, role, specialization, email, password, status) VALUES (?, ?, ?, ?, ?, ?, ?)";
+    params = [id, name.trim(), role, specialization ? specialization.trim() : 'Graphic Designer', email ? email.trim() : '', initialPass, status];
+  } else {
+    query = "INSERT INTO users (name, role, specialization, email, password, status) VALUES (?, ?, ?, ?, ?, ?)";
+    params = [name.trim(), role, specialization ? specialization.trim() : 'Graphic Designer', email ? email.trim() : '', initialPass, status];
+  }
+
+  db.run(query, params, function (err) {
     if (err) {
       return res.status(500).json({ error: err.message });
     }
 
-    db.get("SELECT * FROM users WHERE id = ?", [this.lastID], (err, user) => {
+    const insertedId = id || this.lastID;
+    db.get("SELECT * FROM users WHERE id = ?", [insertedId], (err, user) => {
       if (err) return res.status(500).json({ error: err.message });
 
       const io = req.app.get('io');

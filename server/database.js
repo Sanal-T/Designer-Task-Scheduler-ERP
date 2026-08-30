@@ -17,11 +17,11 @@ db.serialize(() => {
     CREATE TABLE IF NOT EXISTS users (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
-      role TEXT CHECK(role IN ('manager', 'designer', 'developer')) NOT NULL DEFAULT 'designer',
+      role TEXT NOT NULL DEFAULT 'designer',
       specialization TEXT DEFAULT 'Graphic Designer',
       email TEXT,
       phone TEXT,
-      password TEXT DEFAULT '1234',
+      password TEXT DEFAULT 'Staff@123',
       status TEXT CHECK(status IN ('active', 'inactive', 'on_leave')) DEFAULT 'active',
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
@@ -31,20 +31,67 @@ db.serialize(() => {
   db.run(`ALTER TABLE users ADD COLUMN specialization TEXT DEFAULT 'Graphic Designer'`, () => {});
   db.run(`ALTER TABLE users ADD COLUMN email TEXT`, () => {});
   db.run(`ALTER TABLE users ADD COLUMN phone TEXT`, () => {});
-  db.run(`ALTER TABLE users ADD COLUMN password TEXT DEFAULT '1234'`, () => {});
+  db.run(`ALTER TABLE users ADD COLUMN password TEXT DEFAULT 'Staff@123'`, () => {});
   db.run(`ALTER TABLE users ADD COLUMN status TEXT DEFAULT 'active'`, () => {});
 
-  // Seed ONLY if table is completely empty (0 accounts)
-  db.get("SELECT COUNT(*) AS count FROM users", [], (err, row) => {
-    if (err) return;
-    if (row.count === 0) {
-      console.log('Seeding initial default accounts...');
-      const stmt = db.prepare("INSERT INTO users (name, role, specialization, email, password, status) VALUES (?, ?, ?, ?, ?, ?)");
-      stmt.run("Front Office Manager 1", "manager", "Front Office Manager 1", "manager1@company.com", "admin123", "active");
-      stmt.run("Front Office Manager 2", "manager", "Front Office Manager 2", "manager2@company.com", "admin123", "active");
-      stmt.run("HR & Front Office Manager", "manager", "HR & Front Office Manager", "hr@company.com", "admin123", "active");
-      stmt.run("M S Arjun", "developer", "Developer", "developer@company.com", "admin123", "active");
-      stmt.finalize();
+  // Automatic Migration for users table to support 'director' role if legacy CHECK constraint exists
+  db.get("SELECT sql FROM sqlite_master WHERE type='table' AND name='users'", (err, row) => {
+    const performSeeding = () => {
+      // Seed ONLY if table is completely empty (0 accounts)
+      db.get("SELECT COUNT(*) AS count FROM users", [], (err, row) => {
+        if (err) return;
+        if (row.count === 0) {
+          console.log('Seeding initial default accounts...');
+          const stmt = db.prepare("INSERT INTO users (name, role, specialization, email, password, status) VALUES (?, ?, ?, ?, ?, ?)");
+          stmt.run("Managing Director", "director", "Managing Director / Executive", "md@company.com", "MD@123", "active");
+          stmt.run("Front Office Manager 1", "manager", "Front Office Manager 1", "manager1@company.com", "Manager@123", "active");
+          stmt.run("Front Office Manager 2", "manager", "Front Office Manager 2", "manager2@company.com", "Manager@123", "active");
+          stmt.run("HR & Front Office Manager", "manager", "HR & Front Office Manager", "hr@company.com", "HR@123", "active");
+          stmt.run("M S Arjun", "developer", "Developer", "arjunmstdpa@gmail.com", "Arjun@123", "active");
+          stmt.finalize();
+        }
+      });
+
+      // Ensure default Managing Director account exists if not present
+      db.get("SELECT COUNT(*) AS count FROM users WHERE role = 'director'", [], (err, row) => {
+        if (err) return;
+        if (!row || row.count === 0) {
+          console.log('Seeding default Managing Director account...');
+          db.run("INSERT INTO users (name, role, specialization, email, password, status) VALUES (?, ?, ?, ?, ?, ?)", [
+            "Managing Director", "director", "Managing Director / Executive", "md@company.com", "MD@123", "active"
+          ], (insertErr) => {
+            if (insertErr) console.error("Error seeding Managing Director account:", insertErr.message);
+            else console.log("Managing Director account successfully created.");
+          });
+        }
+      });
+    };
+
+    if (row && row.sql && row.sql.includes("role IN (")) {
+      console.log("Migrating users table schema to support 'director' role...");
+      db.serialize(() => {
+        db.run("CREATE TABLE users_temp AS SELECT * FROM users");
+        db.run("DROP TABLE users");
+        db.run(`
+          CREATE TABLE users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            role TEXT NOT NULL DEFAULT 'designer',
+            specialization TEXT DEFAULT 'Graphic Designer',
+            email TEXT,
+            phone TEXT,
+            password TEXT DEFAULT 'Staff@123',
+            status TEXT DEFAULT 'active',
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+          )
+        `);
+        db.run("INSERT INTO users (id, name, role, specialization, email, phone, password, status, created_at) SELECT id, name, role, specialization, email, phone, password, status, created_at FROM users_temp");
+        db.run("DROP TABLE users_temp", () => {
+          performSeeding();
+        });
+      });
+    } else {
+      performSeeding();
     }
   });
 
@@ -60,9 +107,57 @@ db.serialize(() => {
       status TEXT CHECK(status IN ('pending', 'completed', 'incomplete')) DEFAULT 'pending',
       reason TEXT,
       is_midday INTEGER DEFAULT 0, -- 1 if added during working day
+      first_started_at DATETIME,
+      completed_at DATETIME,
+      deadline_at DATETIME,
+      total_active_seconds INTEGER DEFAULT 0,
+      timer_status TEXT CHECK(timer_status IN ('idle', 'running', 'paused', 'stopped')) DEFAULT 'idle',
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      assigned_by_id INTEGER,
+      FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+      FOREIGN KEY (assigned_by_id) REFERENCES users (id) ON DELETE SET NULL
+    )
+  `);
+
+  // Migrate task time tracking & deadline columns if upgrading existing DB
+  db.run(`ALTER TABLE tasks ADD COLUMN first_started_at DATETIME`, () => {});
+  db.run(`ALTER TABLE tasks ADD COLUMN completed_at DATETIME`, () => {});
+  db.run(`ALTER TABLE tasks ADD COLUMN deadline_at DATETIME`, () => {});
+  db.run(`ALTER TABLE tasks ADD COLUMN total_active_seconds INTEGER DEFAULT 0`, () => {});
+  db.run(`ALTER TABLE tasks ADD COLUMN timer_status TEXT DEFAULT 'idle'`, () => {});
+  db.run(`ALTER TABLE tasks ADD COLUMN assigned_by_id INTEGER`, () => {});
+
+  // Task Work Session Time Logs Table
+  db.run(`
+    CREATE TABLE IF NOT EXISTS task_time_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      task_id INTEGER NOT NULL,
+      user_id INTEGER NOT NULL,
+      start_time DATETIME NOT NULL,
+      end_time DATETIME,
+      duration_seconds INTEGER DEFAULT 0,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (task_id) REFERENCES tasks (id) ON DELETE CASCADE,
       FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+    )
+  `);
+
+  // Task Work Transfers & Peer Delegation Audit Table
+  db.run(`
+    CREATE TABLE IF NOT EXISTS task_transfers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      task_id INTEGER NOT NULL,
+      from_user_id INTEGER NOT NULL,
+      to_user_id INTEGER NOT NULL,
+      reason TEXT NOT NULL,
+      status TEXT CHECK(status IN ('pending', 'accepted', 'declined', 'cancelled')) DEFAULT 'pending',
+      response_note TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (task_id) REFERENCES tasks (id) ON DELETE CASCADE,
+      FOREIGN KEY (from_user_id) REFERENCES users (id) ON DELETE CASCADE,
+      FOREIGN KEY (to_user_id) REFERENCES users (id) ON DELETE CASCADE
     )
   `);
 });
