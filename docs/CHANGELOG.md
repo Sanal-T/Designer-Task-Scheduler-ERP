@@ -33,3 +33,4 @@
 [2026-08-30 12:13:57 +0530] feat(server): add 6-digit cryptographic security OTP verification for password resets
 [2026-08-30 13:42:14 +0530] style(navbar): modernize navigation bar header with compact brand initials badge
 [2026-08-30 15:11:31 +0530] feat(director): implement Task Dispatch Matrix table with multi-column filtering
+[2026-08-30 16:40:48 +0530] feat(manager): add staff time analytics view with live working session counters
