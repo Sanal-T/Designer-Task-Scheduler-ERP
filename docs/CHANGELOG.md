@@ -30,3 +30,4 @@
 [2026-08-29 19:08:48 +0530] fix(director): widen modal popup to 98vw for optimal widescreen display
 [2026-08-30 09:15:23 +0530] fix(developer): correct toolbar container hierarchy and closing tags
 [2026-08-30 10:44:40 +0530] feat(dialog): replace all window.confirm and alert calls with internal ConfirmModal
+[2026-08-30 12:13:57 +0530] feat(server): add 6-digit cryptographic security OTP verification for password resets
