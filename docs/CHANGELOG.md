@@ -37,3 +37,4 @@
 [2026-08-30 18:09:05 +0530] fix(designer): format timer seconds into padded hh:mm:ss display string
 [2026-08-30 19:38:22 +0530] feat(palette): add keyboard arrow navigation (Up/Down/Enter) with auto-scroll
 [2026-08-31 09:16:23 +0530] feat(shortcuts): build keyboard shortcuts cheatsheet modal triggered by Ctrl+/
+[2026-08-31 10:36:40 +0530] feat(server): integrate Socket.io WebSockets engine for real-time live synchronization
