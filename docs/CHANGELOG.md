@@ -44,3 +44,4 @@
 [2026-08-31 15:56:48 +0530] feat(designer): add work transfer delegation modal with colleague and reason fields
 [2026-08-31 17:16:05 +0530] style(developer): upgrade hero header and metrics cards with glowing badges
 [2026-08-31 18:36:22 +0530] feat(history): add action history drawer modal with reversible item triggers
+[2026-08-31 19:56:39 +0530] feat(server): add SMTP credentials verification and test email dispatch
