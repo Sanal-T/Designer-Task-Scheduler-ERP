@@ -48,3 +48,4 @@
 [2026-09-01 09:59:23 +0530] feat(export): add production schedule CSV export utility with formatted dates
 [2026-09-01 11:33:40 +0530] fix(server): sanitize SQL parameters to prevent query injection
 [2026-09-01 13:07:57 +0530] style(navbar): remove visual Ctrl K label to keep search button clean and minimal
+[2026-09-01 14:41:14 +0530] feat(director): add URL search parameter synchronization for tab persistence
