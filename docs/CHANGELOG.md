@@ -46,3 +46,4 @@
 [2026-08-31 18:36:22 +0530] feat(history): add action history drawer modal with reversible item triggers
 [2026-08-31 19:56:39 +0530] feat(server): add SMTP credentials verification and test email dispatch
 [2026-09-01 09:59:23 +0530] feat(export): add production schedule CSV export utility with formatted dates
+[2026-09-01 11:33:40 +0530] fix(server): sanitize SQL parameters to prevent query injection
