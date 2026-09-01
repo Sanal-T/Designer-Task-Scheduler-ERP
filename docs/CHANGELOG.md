@@ -49,3 +49,4 @@
 [2026-09-01 11:33:40 +0530] fix(server): sanitize SQL parameters to prevent query injection
 [2026-09-01 13:07:57 +0530] style(navbar): remove visual Ctrl K label to keep search button clean and minimal
 [2026-09-01 14:41:14 +0530] feat(director): add URL search parameter synchronization for tab persistence
+[2026-09-01 16:15:31 +0530] feat(manager): add work transfer audit tab with real-time pending notification pill
