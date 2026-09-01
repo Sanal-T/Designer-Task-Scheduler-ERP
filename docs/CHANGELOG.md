@@ -51,3 +51,4 @@
 [2026-09-01 14:41:14 +0530] feat(director): add URL search parameter synchronization for tab persistence
 [2026-09-01 16:15:31 +0530] feat(manager): add work transfer audit tab with real-time pending notification pill
 [2026-09-01 17:49:48 +0530] style(designer): polish filter tabs into sleek segmented pill controls
+[2026-09-01 19:23:05 +0530] fix(palette): remove 4-item slice to display all 10 matching designers
