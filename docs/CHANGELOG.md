@@ -54,3 +54,4 @@
 [2026-09-01 19:23:05 +0530] fix(palette): remove 4-item slice to display all 10 matching designers
 [2026-09-02 09:15:23 +0530] feat(server): emit task_created, task_updated, and task_deleted real-time events
 [2026-09-02 10:44:40 +0530] style(fonts): load Plus Jakarta Sans, Inter, and JetBrains Mono fonts
+[2026-09-02 12:13:57 +0530] feat(director): calculate SVG donut arc coordinates with hover sector expander
