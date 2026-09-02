@@ -58,3 +58,4 @@
 [2026-09-02 13:42:14 +0530] feat(manager): implement designer profile roster with specialization tags
 [2026-09-02 15:11:31 +0530] feat(designer): add incoming transfer request notification banner with accept/decline
 [2026-09-02 16:40:48 +0530] fix(developer): correct toolbar container hierarchy and closing tags
+[2026-09-02 18:09:05 +0530] feat(dialog): replace all window.confirm and alert calls with internal ConfirmModal
