@@ -1,0 +1,1790 @@
+import React, { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { 
+  Building2, Users, ShieldCheck, CheckCircle2, Clock, AlertTriangle, 
+  Search, Filter, Plus, UserPlus, RefreshCw, Eye, ArrowRightLeft, 
+  BarChart3, Layers, FileText, ChevronRight, Sparkles, TrendingUp, Mail, Edit3, Edit,
+  X, ExternalLink, Zap, Calendar, Maximize2, Minimize2
+} from 'lucide-react';
+import TaskDetailsModal from './TaskDetailsModal';
+
+function formatHours(seconds) {
+  if (!seconds || seconds <= 0) return '0.0 hrs';
+  const hrs = seconds / 3600;
+  return `${hrs.toFixed(1)} hrs`;
+}
+
+function formatDeadlineDisplay(isoStr) {
+  if (!isoStr) return 'No Deadline Set';
+  const d = new Date(isoStr);
+  if (isNaN(d.getTime())) return isoStr;
+
+  const day = String(d.getDate()).padStart(2, '0');
+  const month = d.toLocaleString('en-US', { month: 'short' });
+  const year = d.getFullYear();
+  let hours = d.getHours();
+  const mins = String(d.getMinutes()).padStart(2, '0');
+  const ampm = hours >= 12 ? 'PM' : 'AM';
+  hours = hours % 12;
+  hours = hours ? hours : 12;
+
+  return `${day}-${month}-${year} ${String(hours).padStart(2, '0')}:${mins} ${ampm}`;
+}
+
+function describeDonutArc(cx, cy, r, R, startAngle, endAngle) {
+  const x1 = cx + R * Math.sin(startAngle);
+  const y1 = cy - R * Math.cos(startAngle);
+  const x2 = cx + R * Math.sin(endAngle);
+  const y2 = cy - R * Math.cos(endAngle);
+  const x3 = cx + r * Math.sin(endAngle);
+  const y3 = cy - r * Math.cos(endAngle);
+  const x4 = cx + r * Math.sin(startAngle);
+  const y4 = cy - r * Math.cos(startAngle);
+  const largeArc = (endAngle - startAngle) > Math.PI ? 1 : 0;
+  return `M ${x1} ${y1} A ${R} ${R} 0 ${largeArc} 1 ${x2} ${y2} L ${x3} ${y3} A ${r} ${r} 0 ${largeArc} 0 ${x4} ${y4} Z`;
+}
+
+function InteractiveDonutChart({ items, centerValue, centerSubtext, isLight }) {
+  const [hoveredIdx, setHoveredIdx] = useState(null);
+  const total = items.reduce((sum, item) => sum + item.count, 0);
+
+  const activeItem = hoveredIdx !== null ? items[hoveredIdx] : null;
+
+  // Calculate slice geometry
+  let currentAngle = 0;
+  const slices = items.map((item, idx) => {
+    if (item.count <= 0 || total === 0) return null;
+    const sliceAngle = (item.count / total) * 2 * Math.PI;
+    const startAngle = currentAngle;
+    const endAngle = currentAngle + sliceAngle;
+    currentAngle += sliceAngle;
+    return { ...item, idx, startAngle, endAngle, sliceAngle };
+  }).filter(Boolean);
+
+  const innerR = 26;
+  const defaultOuterR = 39;
+
+  return (
+    <div class="flex flex-col sm:flex-row items-center justify-between gap-6 pt-2 w-full">
+      {/* Donut SVG Ring */}
+      <div class="relative w-44 h-44 shrink-0 flex items-center justify-center">
+        <svg class="w-full h-full" viewBox="0 0 100 100">
+          {/* Subtle Background Ring */}
+          <circle
+            cx="50"
+            cy="50"
+            r={(innerR + defaultOuterR) / 2}
+            fill="none"
+            stroke={isLight ? '#f1f5f9' : '#21262d'}
+            strokeWidth={defaultOuterR - innerR}
+          />
+
+          {slices.length === 1 ? (
+            <circle
+              cx="50"
+              cy="50"
+              r={(innerR + (hoveredIdx === slices[0].idx ? defaultOuterR + 3 : defaultOuterR)) / 2}
+              fill="none"
+              stroke={slices[0].color}
+              strokeWidth={hoveredIdx === slices[0].idx ? (defaultOuterR + 3 - innerR) : (defaultOuterR - innerR)}
+              className="transition-all duration-150 ease-out cursor-pointer"
+              onClick={slices[0].onClick}
+              onMouseEnter={() => setHoveredIdx(slices[0].idx)}
+              onMouseLeave={() => setHoveredIdx(null)}
+            >
+              <title>{`${slices[0].label}: ${slices[0].count} tasks (100%) — Click for details`}</title>
+            </circle>
+          ) : (
+            slices.map((slice) => {
+              const isHovered = hoveredIdx === slice.idx;
+              const pad = Math.min(0.02, slice.sliceAngle * 0.12);
+              const safeStart = slice.startAngle + pad;
+              const safeEnd = slice.endAngle - pad;
+              const currentOuterR = isHovered ? defaultOuterR + 3 : defaultOuterR;
+              const pathD = describeDonutArc(50, 50, innerR, currentOuterR, safeStart, safeEnd);
+
+              return (
+                <path
+                  key={slice.idx}
+                  d={pathD}
+                  fill={slice.color}
+                  className="transition-all duration-150 ease-out cursor-pointer"
+                  style={{
+                    opacity: hoveredIdx !== null && !isHovered ? 0.35 : 1
+                  }}
+                  onClick={slice.onClick}
+                  onMouseEnter={() => setHoveredIdx(slice.idx)}
+                  onMouseLeave={() => setHoveredIdx(null)}
+                >
+                  <title>{`${slice.label}: ${slice.count} tasks (${Math.round((slice.count / total) * 100)}%) — Click for details`}</title>
+                </path>
+              );
+            })
+          )}
+        </svg>
+
+        {/* Dynamic Center Display */}
+        <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none select-none transition-all">
+          {activeItem ? (
+            <>
+              <span class="text-3xl font-heading font-black tracking-tight" style={{ color: activeItem.color }}>
+                {activeItem.count}
+              </span>
+              <span class="text-[10px] font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-widest text-center px-1">
+                {activeItem.shortLabel || activeItem.label}
+              </span>
+              <span class="text-[11px] font-bold font-mono text-slate-400 dark:text-slate-500 mt-0.5">
+                {total ? Math.round((activeItem.count / total) * 100) : 0}%
+              </span>
+            </>
+          ) : (
+            <>
+              <span class={`text-3xl font-heading font-black tracking-tight ${isLight ? 'text-slate-900' : 'text-white'}`}>
+                {centerValue}
+              </span>
+              <span class="text-[10px] font-extrabold text-slate-400 dark:text-slate-500 uppercase tracking-widest text-center px-1 mt-0.5">
+                {centerSubtext}
+              </span>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Styled Card-Button Legend List (Full Width, No Truncation, Color Matching) */}
+      <div class="space-y-2.5 w-full flex-1 max-w-sm">
+        {items.map((item, idx) => {
+          const isHovered = hoveredIdx === idx;
+          const pct = total > 0 ? Math.round((item.count / total) * 100) : 0;
+
+          const isRose = item.color.includes('f43f5e') || item.color.includes('rose');
+          const isEmerald = item.color.includes('10b981') || item.color.includes('emerald');
+
+          const hoverClass = isHovered
+            ? isRose
+              ? isLight
+                ? 'border-rose-400 bg-rose-50/70 shadow-sm ring-1 ring-rose-400/30'
+                : 'border-rose-500/80 bg-rose-950/30 shadow-md ring-1 ring-rose-500/20'
+              : isEmerald
+              ? isLight
+                ? 'border-emerald-400 bg-emerald-50/70 shadow-sm ring-1 ring-emerald-400/30'
+                : 'border-emerald-500/80 bg-emerald-950/30 shadow-md ring-1 ring-emerald-500/20'
+              : isLight
+              ? 'border-blue-400 bg-blue-50/70 shadow-sm ring-1 ring-blue-400/30'
+              : 'border-blue-500/80 bg-blue-950/30 shadow-md ring-1 ring-blue-500/20'
+            : isLight
+            ? 'bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50/70'
+            : 'bg-[#161b22] border-[#30363d] hover:border-slate-600 hover:bg-[#21262d]';
+
+          return (
+            <div
+              key={idx}
+              onClick={item.onClick}
+              onMouseEnter={() => setHoveredIdx(idx)}
+              onMouseLeave={() => setHoveredIdx(null)}
+              title={`Click to view details of ${item.label}`}
+              class={`flex items-center justify-between px-3.5 py-2.5 rounded-xl border transition-all duration-150 cursor-pointer ${hoverClass}`}
+            >
+              <div class="flex items-center space-x-2.5 min-w-0">
+                <span class="w-3 h-3 rounded-full shrink-0 shadow-sm" style={{ backgroundColor: item.color }}></span>
+                <span class={`text-xs font-bold leading-tight ${
+                  isHovered 
+                    ? isRose 
+                      ? 'text-rose-600 dark:text-rose-400' 
+                      : isEmerald 
+                      ? 'text-emerald-600 dark:text-emerald-400' 
+                      : 'text-blue-600 dark:text-blue-400'
+                    : isLight 
+                    ? 'text-slate-800' 
+                    : 'text-slate-200'
+                }`}>
+                  {item.label}
+                </span>
+              </div>
+
+              <div class="flex items-center space-x-2 shrink-0">
+                <span class={`text-xs font-mono font-bold px-2 py-0.5 rounded-md border ${
+                  item.count > 0 
+                    ? isLight ? 'bg-slate-50 border-slate-200 text-slate-800' : 'bg-[#21262d] border-[#30363d] text-slate-200' 
+                    : isLight ? 'bg-slate-50/50 border-slate-100 text-slate-400' : 'bg-[#21262d]/40 border-slate-800 text-slate-500'
+                }`}>
+                  {item.count} <span class="text-[10px] text-slate-400 font-normal">({pct}%)</span>
+                </span>
+                <ChevronRight class={`w-4 h-4 transition-transform ${isHovered ? 'translate-x-0.5' : 'text-slate-400'}`} style={{ color: isHovered ? item.color : undefined }} />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+export default function DirectorDashboard({
+  currentUser,
+  designers = [],
+  managers = [],
+  tasks = [],
+  taskTransfers = [],
+  onOpenTaskModal,
+  onOpenAddDesignerModal,
+  onOpenEditDesignerModal,
+  onOpenEditManagerModal,
+  selectedDate,
+  setSelectedDate,
+  theme,
+  onUpdateTaskStatus
+}) {
+  const isLight = theme === 'light';
+
+  // Task Details Modal State
+  const [selectedDetailsTask, setSelectedDetailsTask] = React.useState(null);
+
+  // Multi-Page URL Navigation & SearchParams State (Preserves exact section on F5 Refresh!)
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const activeTab = searchParams.get('tab') || 'analytics'; // 'analytics' | 'matrix' | 'managers' | 'roster' | 'transfers'
+  const selectedStatusFilter = searchParams.get('status') || 'all';
+  const selectedPriorityFilter = searchParams.get('priority') || 'all';
+  const selectedManagerFilter = searchParams.get('manager') || 'all';
+  const selectedDesignerFilter = searchParams.get('designer') || 'all';
+  const searchTerm = searchParams.get('search') || '';
+
+  // Analytics Pop-up Details Modal State
+  const [analyticsModalConfig, setAnalyticsModalConfig] = React.useState(null);
+  const [modalSearchTerm, setModalSearchTerm] = React.useState('');
+  const [isModalMaximized, setIsModalMaximized] = React.useState(false);
+
+  const openAnalyticsModal = (title, subtitle, filter = {}, badgeColor = 'blue') => {
+    setModalSearchTerm('');
+    setAnalyticsModalConfig({ title, subtitle, filter, badgeColor });
+  };
+
+  const closeAnalyticsModal = () => {
+    setAnalyticsModalConfig(null);
+    setModalSearchTerm('');
+    setIsModalMaximized(false);
+  };
+
+  const modalTasks = React.useMemo(() => {
+    if (!analyticsModalConfig || !analyticsModalConfig.filter) return [];
+    const f = analyticsModalConfig.filter;
+    return tasks.filter((t) => {
+      if (f.status && t.status !== f.status) return false;
+      if (f.priority) {
+        if (f.priority === 'high') {
+          if (t.priority !== 'high' && t.is_midday !== 1) return false;
+        } else {
+          if (t.priority !== f.priority) return false;
+        }
+      }
+      if (f.managerId !== undefined && String(t.assigned_by_id) !== String(f.managerId)) return false;
+      if (f.designerId !== undefined && String(t.user_id) !== String(f.designerId)) return false;
+
+      if (modalSearchTerm.trim()) {
+        const q = modalSearchTerm.toLowerCase();
+        const matchTitle = (t.title || '').toLowerCase().includes(q);
+        const matchDesc = (t.description || '').toLowerCase().includes(q);
+        const matchDesigner = (t.user_name || '').toLowerCase().includes(q);
+        const matchManager = (t.assigned_by_name || '').toLowerCase().includes(q);
+        if (!matchTitle && !matchDesc && !matchDesigner && !matchManager) return false;
+      }
+      return true;
+    });
+  }, [analyticsModalConfig, tasks, modalSearchTerm]);
+
+  const navigateToMatrix = (filters = {}) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set('tab', 'matrix');
+      ['status', 'priority', 'manager', 'designer', 'search'].forEach((key) => {
+        if (filters[key] === undefined) {
+          next.delete(key);
+        } else if (filters[key] === 'all' || filters[key] === '' || filters[key] === null) {
+          next.delete(key);
+        } else {
+          next.set(key, String(filters[key]));
+        }
+      });
+      return next;
+    }, { replace: true });
+  };
+
+  const setActiveTab = (tabName, extraParams = {}) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set('tab', tabName);
+      Object.entries(extraParams).forEach(([k, v]) => {
+        if (v === null || v === undefined || v === 'all' || v === '') {
+          next.delete(k);
+        } else {
+          next.set(k, v);
+        }
+      });
+      return next;
+    }, { replace: true });
+  };
+
+  const setSelectedStatusFilter = (val) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (val === 'all' || !val) next.delete('status');
+      else next.set('status', val);
+      return next;
+    }, { replace: true });
+  };
+
+  const setSelectedPriorityFilter = (val) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (val === 'all' || !val) next.delete('priority');
+      else next.set('priority', val);
+      return next;
+    }, { replace: true });
+  };
+
+  const setSelectedManagerFilter = (val) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (val === 'all' || !val) next.delete('manager');
+      else next.set('manager', val);
+      return next;
+    }, { replace: true });
+  };
+
+  const setSelectedDesignerFilter = (val) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (val === 'all' || !val) next.delete('designer');
+      else next.set('designer', val);
+      return next;
+    }, { replace: true });
+  };
+
+  const setSearchTerm = (val) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (!val) next.delete('search');
+      else next.set('search', val);
+      return next;
+    }, { replace: true });
+  };
+
+  // Calculate High-level Executive KPI Metrics
+  const totalTasksCount = tasks.length;
+  const completedTasksCount = tasks.filter((t) => t.status === 'completed').length;
+  const pendingTasksCount = tasks.filter((t) => t.status === 'pending').length;
+  const incompleteTasksCount = tasks.filter((t) => t.status === 'incomplete').length;
+  const urgentTasksCount = tasks.filter((t) => t.is_midday === 1 || t.priority === 'high').length;
+
+  const overallCompletionRate = totalTasksCount > 0 ? Math.round((completedTasksCount / totalTasksCount) * 100) : 0;
+  const totalOrganizationActiveSeconds = tasks.reduce((sum, t) => sum + (t.total_active_seconds || 0), 0);
+
+  // Filter Tasks for the "Who Assigned What to Whom" Audit Matrix
+  const filteredTasks = tasks.filter((t) => {
+    // Manager filter (by assigned_by_id or assigned_by_name)
+    if (selectedManagerFilter !== 'all') {
+      if (selectedManagerFilter === 'unassigned') {
+        if (t.assigned_by_id) return false;
+      } else {
+        if (String(t.assigned_by_id) !== String(selectedManagerFilter)) return false;
+      }
+    }
+
+    // Designer filter
+    if (selectedDesignerFilter !== 'all') {
+      if (String(t.user_id) !== String(selectedDesignerFilter)) return false;
+    }
+
+    // Status filter
+    if (selectedStatusFilter !== 'all') {
+      if (t.status !== selectedStatusFilter) return false;
+    }
+
+    // Priority filter
+    if (selectedPriorityFilter !== 'all') {
+      if (t.priority !== selectedPriorityFilter) return false;
+    }
+
+    // Search term (title, description, designer name, manager name)
+    if (searchTerm.trim()) {
+      const q = searchTerm.toLowerCase();
+      const matchTitle = (t.title || '').toLowerCase().includes(q);
+      const matchDesc = (t.description || '').toLowerCase().includes(q);
+      const matchDesigner = (t.user_name || '').toLowerCase().includes(q);
+      const matchManager = (t.assigned_by_name || '').toLowerCase().includes(q);
+      if (!matchTitle && !matchDesc && !matchDesigner && !matchManager) return false;
+    }
+
+    return true;
+  });
+
+  return (
+    <div class="w-full px-6 lg:px-8 pt-6 pb-12 space-y-6">
+      
+      {/* Managing Director Executive Header Banner */}
+      <div class={`p-6 sm:p-8 rounded-3xl border shadow-xl relative overflow-hidden ${
+        isLight
+          ? 'bg-gradient-to-br from-slate-900 via-[#0f172a] to-slate-900 text-white border-slate-800/80 shadow-slate-900/10'
+          : 'bg-gradient-to-br from-[#161b22] via-[#1c2128] to-[#0d1117] text-white border-[#30363d] shadow-black/40'
+      }`}>
+        {/* Subtle Decorative Ambient Glow */}
+        <div class="absolute -top-24 -right-24 w-96 h-96 bg-blue-500/15 rounded-full blur-3xl pointer-events-none" />
+        <div class="absolute -bottom-24 -left-24 w-96 h-96 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
+
+        <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div class="space-y-2.5">
+            <div class="flex items-center space-x-3">
+              <div class="h-10 w-10 rounded-2xl bg-gradient-to-br from-blue-500/20 to-indigo-500/20 border border-blue-400/30 text-blue-400 flex items-center justify-center shrink-0 shadow-inner">
+                <Building2 class="w-5 h-5 text-blue-400" />
+              </div>
+              <div class="inline-flex items-center px-3 py-1 rounded-full text-xs font-extrabold bg-blue-500/15 border border-blue-400/30 text-blue-300 backdrop-blur-sm">
+                <Sparkles class="w-3.5 h-3.5 mr-1.5 text-blue-400" />
+                <span>Managing Director Portal</span>
+              </div>
+            </div>
+
+            <h1 class="text-2xl sm:text-3xl font-heading font-black tracking-tight text-white">
+              Executive Operations & Dispatch Oversight
+            </h1>
+            <p class="text-xs sm:text-sm text-slate-300 max-w-2xl font-normal leading-relaxed">
+              Complete organization-wide visibility into Front Office Manager task dispatches, designer workload execution, real-time hours, and peer work delegation audit trails.
+            </p>
+          </div>
+
+          <div class="flex items-center flex-wrap gap-3 shrink-0">
+            <button
+              onClick={onOpenAddDesignerModal}
+              class="px-4 py-2.5 rounded-xl border border-white/20 bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition flex items-center space-x-2 backdrop-blur-md active:scale-95 shadow-sm"
+            >
+              <UserPlus class="w-4 h-4" />
+              <span>Add Profile</span>
+            </button>
+
+            <button
+              onClick={() => onOpenTaskModal()}
+              class="px-5 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-extrabold rounded-xl shadow-lg shadow-blue-600/30 flex items-center space-x-2 transition active:scale-95"
+            >
+              <Plus class="w-4 h-4" />
+              <span>Dispatch Task</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Executive Key Performance Indicators (KPI) Cards - Enterprise Polish */}
+      <div class="grid grid-cols-2 lg:grid-cols-6 gap-4">
+        
+        {/* Total Tasks Dispatched */}
+        <div 
+          onClick={() => openAnalyticsModal('All Organization Tasks Audit', 'Org-wide task dispatches overview', {}, 'blue')}
+          title="Click to view pop-up details of all organization tasks"
+          class={`p-4 rounded-2xl border transition-all duration-200 cursor-pointer card-interactive relative overflow-hidden ${
+            activeTab === 'matrix' && selectedStatusFilter === 'all' && selectedPriorityFilter === 'all' && selectedManagerFilter === 'all' && selectedDesignerFilter === 'all'
+              ? 'border-blue-500 bg-blue-500/5 ring-2 ring-blue-500/30'
+              : isLight ? 'bg-white border-slate-200/90 hover:border-blue-400 hover:shadow-lg' : 'bg-[#161b22] border-[#30363d] hover:border-blue-500 hover:shadow-xl'
+          }`}
+        >
+          <div class="flex items-center justify-between mb-2.5">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-[#8b949e]">Total Tasks</span>
+            <div class="w-8 h-8 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center">
+              <Layers class="w-4 h-4" />
+            </div>
+          </div>
+          <div class="text-3xl font-heading font-black tracking-tight">{totalTasksCount}</div>
+          <div class="text-[11px] font-medium text-slate-400 mt-1">Org-wide dispatches</div>
+        </div>
+
+        {/* Active Front Office Managers */}
+        <div 
+          onClick={() => setActiveTab('managers')}
+          title="Click to view Front Office Managers Roster & edit profiles"
+          class={`p-4 rounded-2xl border transition-all duration-200 cursor-pointer card-interactive relative overflow-hidden ${
+            activeTab === 'managers' 
+              ? 'border-purple-500 bg-purple-500/5 ring-2 ring-purple-500/30' 
+              : isLight ? 'bg-white border-slate-200/90 hover:border-purple-400 hover:shadow-lg' : 'bg-[#161b22] border-[#30363d] hover:border-purple-500 hover:shadow-xl'
+          }`}
+        >
+          <div class="flex items-center justify-between mb-2.5">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-[#8b949e]">Managers</span>
+            <div class="w-8 h-8 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center">
+              <ShieldCheck class="w-4 h-4" />
+            </div>
+          </div>
+          <div class="text-3xl font-heading font-black tracking-tight">{managers.length}</div>
+          <div class="text-[11px] font-bold text-purple-600 dark:text-purple-400 mt-1">Front Office Leads</div>
+        </div>
+
+        {/* Designer Count */}
+        <div 
+          onClick={() => setActiveTab('roster')}
+          title="Click to view Designers & edit profiles"
+          class={`p-4 rounded-2xl border transition-all duration-200 cursor-pointer card-interactive relative overflow-hidden ${
+            activeTab === 'roster' 
+              ? 'border-emerald-500 bg-emerald-500/5 ring-2 ring-emerald-500/30' 
+              : isLight ? 'bg-white border-slate-200/90 hover:border-emerald-400 hover:shadow-lg' : 'bg-[#161b22] border-[#30363d] hover:border-emerald-500 hover:shadow-xl'
+          }`}
+        >
+          <div class="flex items-center justify-between mb-2.5">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-[#8b949e]">Designers</span>
+            <div class="w-8 h-8 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+              <Users class="w-4 h-4" />
+            </div>
+          </div>
+          <div class="text-3xl font-heading font-black tracking-tight">{designers.length}</div>
+          <div class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 mt-1">Active Designers</div>
+        </div>
+
+        {/* Completion Rate % */}
+        <div 
+          onClick={() => openAnalyticsModal('Completed Tasks Breakdown', 'Org-wide completed tasks overview', { status: 'completed' }, 'emerald')}
+          title="Click to view pop-up details of completed tasks"
+          class={`p-4 rounded-2xl border transition-all duration-200 cursor-pointer card-interactive relative overflow-hidden ${
+            activeTab === 'matrix' && selectedStatusFilter === 'completed' 
+              ? 'border-emerald-500 bg-emerald-500/5 ring-2 ring-emerald-500/30' 
+              : isLight ? 'bg-white border-slate-200/90 hover:border-emerald-400 hover:shadow-lg' : 'bg-[#161b22] border-[#30363d] hover:border-emerald-500 hover:shadow-xl'
+          }`}
+        >
+          <div class="flex items-center justify-between mb-2.5">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-[#8b949e]">Completion %</span>
+            <div class="w-8 h-8 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+              <CheckCircle2 class="w-4 h-4" />
+            </div>
+          </div>
+          <div class="text-3xl font-heading font-black tracking-tight">{overallCompletionRate}%</div>
+          <div class="w-full bg-slate-100 dark:bg-[#30363d] h-2 rounded-full mt-2.5 overflow-hidden">
+            <div class="bg-gradient-to-r from-emerald-500 to-teal-400 h-full rounded-full transition-all duration-500" style={{ width: `${overallCompletionRate}%` }} />
+          </div>
+        </div>
+
+        {/* Total Logged Hours */}
+        <div 
+          onClick={() => openAnalyticsModal('Active Work Hours Leaderboard', 'All active task dispatches with cumulative logged hours', {}, 'amber')}
+          title="Click to view pop-up details of logged work hours"
+          class={`p-4 rounded-2xl border transition-all duration-200 cursor-pointer card-interactive relative overflow-hidden ${
+            isLight ? 'bg-white border-slate-200/90 hover:border-amber-400 hover:shadow-lg' : 'bg-[#161b22] border-[#30363d] hover:border-amber-500 hover:shadow-xl'
+          }`}
+        >
+          <div class="flex items-center justify-between mb-2.5">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-[#8b949e]">Total Logged</span>
+            <div class="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+              <Clock class="w-4 h-4" />
+            </div>
+          </div>
+          <div class="text-3xl font-heading font-black tracking-tight">{formatHours(totalOrganizationActiveSeconds)}</div>
+          <div class="text-[11px] font-bold text-amber-600 dark:text-amber-400 mt-1">Cumulative Hours</div>
+        </div>
+
+        {/* Mid-Day Urgent Job Alerts */}
+        <div 
+          onClick={() => openAnalyticsModal('High Priority & Urgent Tasks', 'Emergency mid-day pushes & high priority task dispatches', { priority: 'high' }, 'rose')}
+          title="Click to view pop-up details of urgent & high priority tasks"
+          class={`p-4 rounded-2xl border transition-all duration-200 cursor-pointer card-interactive relative overflow-hidden ${
+            activeTab === 'matrix' && selectedPriorityFilter === 'high' 
+              ? 'border-rose-500 bg-rose-500/5 ring-2 ring-rose-500/30' 
+              : isLight ? 'bg-white border-slate-200/90 hover:border-rose-400 hover:shadow-lg' : 'bg-[#161b22] border-[#30363d] hover:border-rose-500 hover:shadow-xl'
+          }`}
+        >
+          <div class="flex items-center justify-between mb-2.5">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-[#8b949e]">Urgent Push</span>
+            <div class="w-8 h-8 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 flex items-center justify-center">
+              <AlertTriangle class="w-4 h-4" />
+            </div>
+          </div>
+          <div class="text-3xl font-heading font-black tracking-tight text-rose-600 dark:text-rose-400">{urgentTasksCount}</div>
+          <div class="text-[11px] font-bold text-rose-500 mt-1">Emergency / High</div>
+        </div>
+
+      </div>
+
+      {/* Navigation Tabs for Executive Sub-Views */}
+      <div class={`p-1.5 rounded-2xl border flex items-center space-x-1.5 overflow-x-auto ${
+        isLight ? 'bg-slate-100/80 border-slate-200/80' : 'bg-[#161b22]/90 border-[#30363d]'
+      }`}>
+        <button
+          onClick={() => setActiveTab('analytics')}
+          class={`px-4 py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap ${
+            activeTab === 'analytics'
+              ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/25 ring-1 ring-blue-400/40'
+              : isLight
+                ? 'text-slate-600 hover:text-slate-900 hover:bg-white/80'
+                : 'text-[#8b949e] hover:text-white hover:bg-[#21262d]'
+          }`}
+        >
+          <TrendingUp class="w-4 h-4" />
+          <span>Executive Visual Analytics & Charts</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('matrix')}
+          class={`px-4 py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap ${
+            activeTab === 'matrix'
+              ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/25 ring-1 ring-blue-400/40'
+              : isLight
+                ? 'text-slate-600 hover:text-slate-900 hover:bg-white/80'
+                : 'text-[#8b949e] hover:text-white hover:bg-[#21262d]'
+          }`}
+        >
+          <BarChart3 class="w-4 h-4" />
+          <span>{"Task Dispatch Matrix (\"Who → Whom\")"}</span>
+          <span class={`ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-extrabold ${
+            activeTab === 'matrix' ? 'bg-white/20 text-white' : isLight ? 'bg-slate-200 text-slate-700' : 'bg-[#30363d] text-[#c9d1d9]'
+          }`}>
+            {filteredTasks.length}
+          </span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('managers')}
+          class={`px-4 py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap ${
+            activeTab === 'managers'
+              ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/25 ring-1 ring-blue-400/40'
+              : isLight
+                ? 'text-slate-600 hover:text-slate-900 hover:bg-white/80'
+                : 'text-[#8b949e] hover:text-white hover:bg-[#21262d]'
+          }`}
+        >
+          <ShieldCheck class="w-4 h-4" />
+          <span>Front Office Managers</span>
+          <span class={`ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-extrabold ${
+            activeTab === 'managers' ? 'bg-white/20 text-white' : isLight ? 'bg-slate-200 text-slate-700' : 'bg-[#30363d] text-[#c9d1d9]'
+          }`}>
+            {managers.length}
+          </span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('roster')}
+          class={`px-4 py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap ${
+            activeTab === 'roster'
+              ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/25 ring-1 ring-blue-400/40'
+              : isLight
+                ? 'text-slate-600 hover:text-slate-900 hover:bg-white/80'
+                : 'text-[#8b949e] hover:text-white hover:bg-[#21262d]'
+          }`}
+        >
+          <Users class="w-4 h-4" />
+          <span>Designers</span>
+          <span class={`ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-extrabold ${
+            activeTab === 'roster' ? 'bg-white/20 text-white' : isLight ? 'bg-slate-200 text-slate-700' : 'bg-[#30363d] text-[#c9d1d9]'
+          }`}>
+            {designers.length}
+          </span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('transfers')}
+          class={`px-4 py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap ${
+            activeTab === 'transfers'
+              ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/25 ring-1 ring-blue-400/40'
+              : isLight
+                ? 'text-slate-600 hover:text-slate-900 hover:bg-white/80'
+                : 'text-[#8b949e] hover:text-white hover:bg-[#21262d]'
+          }`}
+        >
+          <ArrowRightLeft class="w-4 h-4" />
+          <span>Work Transfer Audits</span>
+          <span class={`ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-extrabold ${
+            activeTab === 'transfers' ? 'bg-white/20 text-white' : isLight ? 'bg-slate-200 text-slate-700' : 'bg-[#30363d] text-[#c9d1d9]'
+          }`}>
+            {taskTransfers.length}
+          </span>
+        </button>
+      </div>
+
+      {/* VIEW 0: EXECUTIVE VISUAL ANALYTICS & CHARTS DASHBOARD */}
+      {activeTab === 'analytics' && (
+        <div class="space-y-6">
+          
+          {/* Top Analytics Banner */}
+          <div class={`p-5 rounded-2xl border flex flex-col sm:flex-row items-center justify-between gap-4 ${
+            isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+          }`}>
+            <div class="flex items-center space-x-3">
+              <div class="p-3 rounded-xl bg-blue-500/10 text-blue-500 border border-blue-500/20">
+                <BarChart3 class="w-6 h-6" />
+              </div>
+              <div>
+                <h3 class="font-extrabold text-base">Executive Performance Analytics</h3>
+                <p class="text-xs text-slate-400">Visual breakdowns of manager dispatches, team productivity, and designer hours.</p>
+              </div>
+            </div>
+
+            <div class="flex items-center space-x-2">
+              <button
+                onClick={() => setActiveTab('matrix')}
+                class={`px-3.5 py-2 rounded-xl text-xs font-bold border transition flex items-center space-x-1.5 ${
+                  isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200' : 'bg-[#21262d] hover:bg-[#30363d] text-[#c9d1d9] border-[#30363d]'
+                }`}
+              >
+                <Eye class="w-4 h-4" />
+                <span>View Full Dispatch Table</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Row 1: Donut Charts (Status Breakdown & Priority Breakdown) */}
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            
+            {/* Donut Chart 1: Task Completion Status Breakdown */}
+            <div class={`p-6 rounded-2xl border ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
+              <div class="flex items-center justify-between mb-4">
+                <div>
+                  <h4 class="font-extrabold text-sm">Task Status Breakdown</h4>
+                  <p class="text-xs text-slate-400">Distribution of all org tasks (click slice/legend for pop-up details)</p>
+                </div>
+                <span class="text-xs font-extrabold px-2.5 py-1 rounded-full bg-blue-500/10 text-blue-500 border border-blue-500/20">
+                  {totalTasksCount} Total Tasks
+                </span>
+              </div>
+
+              <InteractiveDonutChart
+                isLight={isLight}
+                centerValue={`${overallCompletionRate}%`}
+                centerSubtext="Completed"
+                items={[
+                  { 
+                    label: 'Completed', 
+                    shortLabel: 'Completed',
+                    count: completedTasksCount, 
+                    color: '#10b981', 
+                    onClick: () => openAnalyticsModal('Completed Tasks Breakdown', 'Detailed listing of all completed org task dispatches', { status: 'completed' }, 'emerald') 
+                  },
+                  { 
+                    label: 'In Progress / Pending', 
+                    shortLabel: 'Pending',
+                    count: pendingTasksCount, 
+                    color: '#3b82f6', 
+                    onClick: () => openAnalyticsModal('In Progress Tasks Breakdown', 'Detailed listing of all active tasks currently in progress', { status: 'pending' }, 'blue') 
+                  },
+                  { 
+                    label: 'Incomplete / Backlog', 
+                    shortLabel: 'Incomplete',
+                    count: incompleteTasksCount, 
+                    color: '#f43f5e', 
+                    onClick: () => openAnalyticsModal('Incomplete / Backlog Tasks Audit', 'Detailed listing of incomplete or overdue task dispatches', { status: 'incomplete' }, 'rose') 
+                  }
+                ]}
+              />
+            </div>
+
+            {/* Donut Chart 2: Priority & Urgency Distribution */}
+            <div class={`p-6 rounded-2xl border ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
+              <div class="flex items-center justify-between mb-4">
+                <div>
+                  <h4 class="font-extrabold text-sm">Priority & Urgency Distribution</h4>
+                  <p class="text-xs text-slate-400">Task criticality and mid-day requests (click slice/legend for details)</p>
+                </div>
+                <span class="text-xs font-extrabold px-2.5 py-1 rounded-full bg-rose-500/10 text-rose-500 border border-rose-500/20">
+                  {urgentTasksCount} Urgent
+                </span>
+              </div>
+
+              {(() => {
+                const highCount = tasks.filter(t => t.priority === 'high' || t.is_midday === 1).length;
+                const medCount = tasks.filter(t => t.priority === 'medium' && t.is_midday !== 1).length;
+                const lowCount = tasks.filter(t => t.priority === 'low' && t.is_midday !== 1).length;
+
+                return (
+                  <InteractiveDonutChart
+                    isLight={isLight}
+                    centerValue={highCount}
+                    centerSubtext="High/Urgent"
+                    items={[
+                      { 
+                        label: 'High / Mid-day Urgent', 
+                        shortLabel: 'Urgent',
+                        count: highCount, 
+                        color: '#f43f5e', 
+                        onClick: () => openAnalyticsModal('High Priority & Urgent Tasks Audit', 'Emergency mid-day pushes and high priority dispatches', { priority: 'high' }, 'rose') 
+                      },
+                      { 
+                        label: 'Medium Priority', 
+                        shortLabel: 'Medium',
+                        count: medCount, 
+                        color: '#3b82f6', 
+                        onClick: () => openAnalyticsModal('Medium Priority Tasks Audit', 'Standard delivery priority task dispatches', { priority: 'medium' }, 'blue') 
+                      },
+                      { 
+                        label: 'Low Priority', 
+                        shortLabel: 'Low',
+                        count: lowCount, 
+                        color: '#10b981', 
+                        onClick: () => openAnalyticsModal('Low Priority Tasks Audit', 'Low urgency task dispatches', { priority: 'low' }, 'emerald') 
+                      }
+                    ]}
+                  />
+                );
+              })()}
+            </div>
+
+          </div>
+
+          {/* Row 2: Front Office Manager Productivity Bar Chart */}
+          <div class={`p-6 rounded-2xl border ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
+            <div class="flex items-center justify-between mb-6">
+              <div>
+                <h4 class="font-extrabold text-sm">Front Office Manager Task Dispatch & Output Productivity</h4>
+                <p class="text-xs text-slate-400">Tasks dispatched by each manager split by completion status (click manager for details)</p>
+              </div>
+              <button
+                onClick={() => setActiveTab('managers')}
+                class="text-xs font-extrabold text-purple-500 hover:text-purple-400 flex items-center space-x-1"
+              >
+                <span>Manage Front Office Team</span>
+                <ChevronRight class="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div class="space-y-4">
+              {managers.length === 0 ? (
+                <div class="text-center py-6 text-slate-400 text-xs font-medium">No managers registered yet.</div>
+              ) : (
+                managers.map((m) => {
+                  const mTasks = tasks.filter(t => String(t.assigned_by_id) === String(m.id));
+                  const mTotal = mTasks.length;
+                  const mCompleted = mTasks.filter(t => t.status === 'completed').length;
+                  const mPending = mTasks.filter(t => t.status === 'pending').length;
+                  const mIncomplete = mTasks.filter(t => t.status === 'incomplete').length;
+                  const mRate = mTotal > 0 ? Math.round((mCompleted / mTotal) * 100) : 0;
+
+                  const completedWidth = mTotal > 0 ? (mCompleted / mTotal) * 100 : 0;
+                  const pendingWidth = mTotal > 0 ? (mPending / mTotal) * 100 : 0;
+                  const incompleteWidth = mTotal > 0 ? (mIncomplete / mTotal) * 100 : 0;
+
+                  return (
+                    <div 
+                      key={m.id} 
+                      onClick={() => openAnalyticsModal(`Dispatched Tasks — ${m.name}`, `Tasks dispatched by ${m.name} (${m.specialization || 'Front Office Lead'})`, { managerId: m.id }, 'purple')}
+                      title={`Click to view pop-up details of tasks dispatched by ${m.name}`}
+                      class="p-2.5 rounded-xl transition hover:bg-purple-500/10 cursor-pointer space-y-1.5"
+                    >
+                      <div class="flex items-center justify-between text-xs">
+                        <div class="flex items-center space-x-2">
+                          <span class="font-extrabold">{m.name}</span>
+                          <span class="text-[10px] text-slate-400 font-medium">({m.specialization || 'Front Office Lead'})</span>
+                        </div>
+                        <div class="flex items-center space-x-3 text-slate-400 font-medium">
+                          <span>Dispatched: <strong class="text-slate-800 dark:text-slate-200">{mTotal}</strong></span>
+                          <span>Completion: <strong class="text-emerald-500">{mRate}%</strong></span>
+                        </div>
+                      </div>
+
+                      <div class="w-full bg-slate-200 dark:bg-[#30363d] h-4 rounded-xl overflow-hidden flex relative">
+                        {completedWidth > 0 && (
+                          <div 
+                            style={{ width: `${completedWidth}%` }} 
+                            class="bg-emerald-500 h-full transition-all duration-500" 
+                            title={`${mCompleted} Completed (${Math.round(completedWidth)}%)`} 
+                          />
+                        )}
+                        {pendingWidth > 0 && (
+                          <div 
+                            style={{ width: `${pendingWidth}%` }} 
+                            class="bg-blue-500 h-full transition-all duration-500" 
+                            title={`${mPending} Pending (${Math.round(pendingWidth)}%)`} 
+                          />
+                        )}
+                        {incompleteWidth > 0 && (
+                          <div 
+                            style={{ width: `${incompleteWidth}%` }} 
+                            class="bg-rose-500 h-full transition-all duration-500" 
+                            title={`${mIncomplete} Incomplete (${Math.round(incompleteWidth)}%)`} 
+                          />
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            <div class="flex items-center justify-end space-x-4 mt-6 text-[11px] font-bold text-slate-400 pt-3 border-t border-slate-200 dark:border-[#30363d]">
+              <div class="flex items-center space-x-1.5">
+                <span class="w-2.5 h-2.5 rounded bg-emerald-500"></span>
+                <span>Completed</span>
+              </div>
+              <div class="flex items-center space-x-1.5">
+                <span class="w-2.5 h-2.5 rounded bg-blue-500"></span>
+                <span>Pending / In Progress</span>
+              </div>
+              <div class="flex items-center space-x-1.5">
+                <span class="w-2.5 h-2.5 rounded bg-rose-500"></span>
+                <span>Incomplete</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Row 3: Designer Workload & Logged Hours Visual Rankings */}
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            
+            {/* Designer Workload Distribution */}
+            <div class={`p-6 rounded-2xl border ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
+              <div class="flex items-center justify-between mb-6">
+                <div>
+                  <h4 class="font-extrabold text-sm">Designer Task Workload Distribution</h4>
+                  <p class="text-xs text-slate-400">Total assigned tasks per designer (click designer for details)</p>
+                </div>
+                <button
+                  onClick={() => setActiveTab('roster')}
+                  class="text-xs font-extrabold text-blue-500 hover:text-blue-400 flex items-center space-x-1"
+                >
+                  <span>Staff Roster</span>
+                  <ChevronRight class="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              {(() => {
+                const maxTasks = Math.max(...designers.map(d => tasks.filter(t => Number(t.user_id) === Number(d.id)).length), 1);
+                
+                return (
+                  <div class="space-y-3">
+                    {designers.map((d) => {
+                      const dTasks = tasks.filter(t => Number(t.user_id) === Number(d.id));
+                      const dCount = dTasks.length;
+                      const dDone = dTasks.filter(t => t.status === 'completed').length;
+                      const dPending = dTasks.filter(t => t.status === 'pending' || !t.status).length;
+                      const dIncomplete = dTasks.filter(t => t.status === 'incomplete').length;
+                      const barPercent = Math.round((dCount / maxTasks) * 100);
+
+                      const doneWidth = dCount > 0 ? (dDone / dCount) * 100 : 0;
+                      const pendingWidth = dCount > 0 ? (dPending / dCount) * 100 : 0;
+                      const incompleteWidth = dCount > 0 ? (dIncomplete / dCount) * 100 : 0;
+
+                      return (
+                        <div 
+                          key={d.id} 
+                          onClick={() => openAnalyticsModal(`Assigned Workload — ${d.name}`, `Tasks currently assigned to ${d.name} (${d.specialization || 'Graphic Designer'})`, { designerId: d.id }, 'blue')}
+                          title={`Click to view pop-up details of tasks assigned to ${d.name}`}
+                          class="p-2 rounded-xl transition hover:bg-blue-500/10 cursor-pointer space-y-1"
+                        >
+                          <div class="flex items-center justify-between text-xs font-semibold">
+                            <span>{d.name}</span>
+                            <span class="text-slate-400 text-[11px]">
+                              <strong class="text-emerald-600 dark:text-emerald-400">{dDone}</strong>/{dCount} completed
+                            </span>
+                          </div>
+                          <div class="w-full bg-slate-200 dark:bg-[#30363d] h-3 rounded-full overflow-hidden">
+                            {dCount > 0 ? (
+                              <div class="h-full rounded-full overflow-hidden flex transition-all duration-500" style={{ width: `${barPercent}%` }}>
+                                {doneWidth > 0 && (
+                                  <div 
+                                    class="bg-emerald-500 h-full transition-all duration-500" 
+                                    style={{ width: `${doneWidth}%` }}
+                                    title={`${dDone} Completed`}
+                                  />
+                                )}
+                                {pendingWidth > 0 && (
+                                  <div 
+                                    class="bg-blue-500 h-full transition-all duration-500" 
+                                    style={{ width: `${pendingWidth}%` }}
+                                    title={`${dPending} Pending / In Progress`}
+                                  />
+                                )}
+                                {incompleteWidth > 0 && (
+                                  <div 
+                                    class="bg-rose-500 h-full transition-all duration-500" 
+                                    style={{ width: `${incompleteWidth}%` }}
+                                    title={`${dIncomplete} Incomplete / Blocked`}
+                                  />
+                                )}
+                              </div>
+                            ) : null}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+            </div>
+
+            {/* Logged Hours Leaderboard */}
+            <div class={`p-6 rounded-2xl border ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
+              <div class="flex items-center justify-between mb-6">
+                <div>
+                  <h4 class="font-extrabold text-sm">Designer Active Work Hours Leaderboard</h4>
+                  <p class="text-xs text-slate-400">Total cumulative hours logged on dispatches (click designer for details)</p>
+                </div>
+                <Clock class="w-4 h-4 text-amber-500" />
+              </div>
+
+              {(() => {
+                const designerHours = designers.map(d => {
+                  const dTasks = tasks.filter(t => Number(t.user_id) === Number(d.id));
+                  const seconds = dTasks.reduce((acc, t) => acc + (t.total_active_seconds || 0), 0);
+                  return { ...d, seconds };
+                }).sort((a, b) => b.seconds - a.seconds);
+
+                const maxSecs = Math.max(...designerHours.map(d => d.seconds), 3600);
+
+                return (
+                  <div class="space-y-3">
+                    {designerHours.map((d, index) => {
+                      const barPercent = Math.round((d.seconds / maxSecs) * 100);
+
+                      return (
+                        <div 
+                          key={d.id} 
+                          onClick={() => openAnalyticsModal(`Work Hours Audit — ${d.name}`, `Tasks and active time logged by ${d.name} (${formatHours(d.seconds)})`, { designerId: d.id }, 'amber')}
+                          title={`Click to view pop-up details of work hours logged by ${d.name}`}
+                          class="p-2 rounded-xl transition hover:bg-amber-500/10 cursor-pointer space-y-1"
+                        >
+                          <div class="flex items-center justify-between text-xs font-semibold">
+                            <div class="flex items-center space-x-2">
+                              <span class={`w-4 h-4 rounded-full text-[10px] font-extrabold flex items-center justify-center ${
+                                index === 0 ? 'bg-amber-500 text-slate-950' : index === 1 ? 'bg-slate-300 text-slate-900' : index === 2 ? 'bg-amber-700 text-white' : 'bg-slate-700 text-slate-300'
+                              }`}>
+                                {index + 1}
+                              </span>
+                              <span>{d.name}</span>
+                            </div>
+                            <span class="font-extrabold text-amber-600 dark:text-amber-400">
+                              {formatHours(d.seconds)}
+                            </span>
+                          </div>
+                          <div class="w-full bg-slate-200 dark:bg-[#30363d] h-3 rounded-full overflow-hidden">
+                            <div 
+                              class="bg-amber-500 h-full rounded-full transition-all duration-500" 
+                              style={{ width: `${barPercent}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+            </div>
+
+          </div>
+
+        </div>
+      )}
+
+      {/* VIEW 1: TASK DISPATCH MATRIX ("Who Assigned What to Whom") */}
+      {activeTab === 'matrix' && (
+        <div class="space-y-4">
+          
+          {/* Contextual Executive Toolbar Filter Bar */}
+          <div class={`p-4 rounded-2xl border flex flex-col md:flex-row md:items-center justify-between gap-4 ${
+            isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+          }`}>
+            <div class="flex-1 relative">
+              <Search class={`w-4 h-4 absolute left-3.5 top-3.5 ${isLight ? 'text-slate-400' : 'text-[#8b949e]'}`} />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Search tasks by title, assigned manager, designer name, or instructions..."
+                class={`w-full pl-10 pr-4 py-2.5 text-xs font-semibold rounded-xl border focus:outline-none transition ${
+                  isLight
+                    ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-blue-600 focus:bg-white'
+                    : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-blue-500'
+                }`}
+              />
+            </div>
+
+            <div class="flex items-center flex-wrap gap-2.5 shrink-0">
+              
+              {/* Filter by Assigner (Front Office Manager) */}
+              <div class="flex items-center space-x-1.5">
+                <span class={`text-[11px] font-bold uppercase tracking-wider ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>Assigner:</span>
+                <select
+                  value={selectedManagerFilter}
+                  onChange={(e) => setSelectedManagerFilter(e.target.value)}
+                  class={`px-3 py-2 rounded-xl text-xs font-semibold border focus:outline-none transition ${
+                    isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3]'
+                  }`}
+                >
+                  <option value="all">All Managers</option>
+                  {managers.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name} ({m.specialization || 'Manager'})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Filter by Assignee (Designer) */}
+              <div class="flex items-center space-x-1.5">
+                <span class={`text-[11px] font-bold uppercase tracking-wider ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>Assignee:</span>
+                <select
+                  value={selectedDesignerFilter}
+                  onChange={(e) => setSelectedDesignerFilter(e.target.value)}
+                  class={`px-3 py-2 rounded-xl text-xs font-semibold border focus:outline-none transition ${
+                    isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3]'
+                  }`}
+                >
+                  <option value="all">All Designers</option>
+                  {designers.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Filter by Status */}
+              <select
+                value={selectedStatusFilter}
+                onChange={(e) => setSelectedStatusFilter(e.target.value)}
+                class={`px-3 py-2 rounded-xl text-xs font-semibold border focus:outline-none transition ${
+                  isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3]'
+                }`}
+              >
+                <option value="all">All Statuses</option>
+                <option value="pending">Pending / In Progress</option>
+                <option value="completed">Completed</option>
+                <option value="incomplete">Incomplete / Backlog</option>
+              </select>
+
+              {/* Reset Filter Button */}
+              {(selectedManagerFilter !== 'all' || selectedDesignerFilter !== 'all' || selectedStatusFilter !== 'all' || searchTerm) && (
+                <button
+                  onClick={() => {
+                    setSelectedManagerFilter('all');
+                    setSelectedDesignerFilter('all');
+                    setSelectedStatusFilter('all');
+                    setSelectedPriorityFilter('all');
+                    setSearchTerm('');
+                  }}
+                  class={`px-3 py-2 text-xs font-bold rounded-xl transition border ${
+                    isLight ? 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200' : 'bg-[#21262d] text-[#8b949e] border-[#30363d] hover:bg-[#30363d]'
+                  }`}
+                >
+                  Clear Filters
+                </button>
+              )}
+
+            </div>
+          </div>
+
+          {/* Structured Task Dispatch Matrix Table */}
+          <div class={`border rounded-2xl overflow-hidden shadow-sm ${
+            isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+          }`}>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr class={`border-b text-[11px] font-extrabold uppercase tracking-wider ${
+                    isLight ? 'bg-slate-50 border-slate-200 text-slate-600' : 'bg-[#21262d] border-[#30363d] text-[#8b949e]'
+                  }`}>
+                    <th class="py-3.5 px-4">Task Details & Specifications</th>
+                    <th class="py-3.5 px-4">Assigned By (Manager)</th>
+                    <th class="py-3.5 px-4">Assigned To (Designer)</th>
+                    <th class="py-3.5 px-4">Scheduled Date</th>
+                    <th class="py-3.5 px-4">Work Deadline</th>
+                    <th class="py-3.5 px-4">Status & Time</th>
+                  </tr>
+                </thead>
+                <tbody class={`divide-y ${isLight ? 'divide-slate-200' : 'divide-[#30363d]'}`}>
+                  {filteredTasks.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} class="py-12 text-center text-slate-400 font-medium">
+                        No task dispatch records found matching your filters.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredTasks.map((t) => {
+                      const assignerName = t.assigned_by_name || 'Front Office Dispatch';
+                      const assignerRole = t.assigned_by_role || 'Front Office Manager';
+
+                      return (
+                        <tr key={t.id} class={`transition hover:bg-blue-500/5 ${
+                          isLight ? 'text-slate-800' : 'text-[#e6edf3]'
+                        }`}>
+                          {/* Title & Details */}
+                          <td class="py-3.5 px-4 max-w-xs">
+                            <div class="font-extrabold text-sm mb-0.5">{t.title}</div>
+                            {t.description && (
+                              <p class="text-[11px] text-slate-400 line-clamp-1">{t.description}</p>
+                            )}
+                            <div class="flex items-center space-x-1.5 mt-1.5">
+                              {t.is_midday === 1 && (
+                                <span class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 inline-flex items-center">
+                                  <Zap class="w-3 h-3 mr-1 text-amber-500" />
+                                  <span>Urgent Mid-day</span>
+                                </span>
+                              )}
+                              <span class={`px-2 py-0.5 rounded text-[10px] font-extrabold border ${
+                                t.priority === 'high'
+                                  ? 'bg-rose-500/10 text-rose-600 border-rose-500/20'
+                                  : t.priority === 'low'
+                                  ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20'
+                                  : 'bg-blue-500/10 text-blue-600 border-blue-500/20'
+                              }`}>
+                                {t.priority?.toUpperCase()} PRIORITY
+                              </span>
+                            </div>
+                          </td>
+
+                          {/* Assigned By (Manager) */}
+                          <td class="py-3.5 px-4 font-semibold">
+                            <div class="flex items-center space-x-2">
+                              <div class="h-8 w-8 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0 font-extrabold text-xs">
+                                <ShieldCheck class="w-4 h-4" />
+                              </div>
+                              <div>
+                                <span class="font-bold block text-xs">{assignerName}</span>
+                                <span class="text-[10px] text-slate-400 block">{assignerRole}</span>
+                              </div>
+                            </div>
+                          </td>
+
+                          {/* Assigned To (Designer) */}
+                          <td class="py-3.5 px-4 font-semibold">
+                            <div class="flex items-center space-x-2">
+                              <div class="h-8 w-8 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 font-extrabold text-xs">
+                                <Users class="w-4 h-4" />
+                              </div>
+                              <div>
+                                <span class="font-bold block text-xs">{t.user_name}</span>
+                                <span class="text-[10px] text-slate-400 block">{t.user_specialization || 'Designer'}</span>
+                              </div>
+                            </div>
+                          </td>
+
+                          {/* Scheduled Date */}
+                          <td class="py-3.5 px-4 font-semibold whitespace-nowrap">
+                            <span class={`px-2.5 py-1 rounded-lg border text-xs font-extrabold inline-flex items-center ${
+                              isLight ? 'bg-slate-100 border-slate-200 text-slate-800' : 'bg-[#21262d] border-[#30363d] text-[#c9d1d9]'
+                            }`}>
+                              <Calendar class="w-3.5 h-3.5 mr-1.5 text-slate-400" />
+                              <span>{t.task_date}</span>
+                            </span>
+                          </td>
+
+                          {/* Work Deadline */}
+                          <td class="py-3.5 px-4 font-semibold whitespace-nowrap">
+                            {t.deadline_at ? (
+                              <span class="px-2.5 py-1 rounded-lg border text-xs font-extrabold bg-rose-500/10 border-rose-500/20 text-rose-600 dark:text-rose-400 inline-flex items-center">
+                                <Clock class="w-3.5 h-3.5 mr-1.5 text-rose-500" />
+                                <span>{formatDeadlineDisplay(t.deadline_at)}</span>
+                              </span>
+                            ) : (
+                              <span class="text-slate-400 font-medium">Standard Delivery</span>
+                            )}
+                          </td>
+
+                          {/* Status & Logged Time */}
+                          <td class="py-3.5 px-4 font-semibold whitespace-nowrap">
+                            <div class="flex flex-col space-y-1">
+                              <span class={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold inline-block text-center border ${
+                                t.status === 'completed'
+                                  ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20'
+                                  : t.status === 'incomplete'
+                                  ? 'bg-rose-500/10 text-rose-600 border-rose-500/20'
+                                  : 'bg-blue-500/10 text-blue-600 border-blue-500/20'
+                              }`}>
+                                {t.status === 'completed' ? 'Completed' : t.status === 'incomplete' ? 'Incomplete' : 'In Progress'}
+                              </span>
+
+                              <span class="text-[11px] text-slate-400 font-medium">
+                                Active: <strong class="text-slate-700 dark:text-slate-200">{formatHours(t.total_active_seconds)}</strong>
+                              </span>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+        </div>
+      )}
+
+      {/* VIEW 2: FRONT OFFICE MANAGERS PERFORMANCE & DISPATCH METRICS */}
+      {activeTab === 'managers' && (
+        <div class="space-y-4">
+          <div class={`p-6 rounded-2xl border ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
+            <div class="flex items-center justify-between mb-6">
+              <div>
+                <h3 class="font-extrabold text-lg mb-1">Front Office Managers Roster & Performance Overview</h3>
+                <p class="text-xs text-slate-400">Track dispatches, completion rates, and management coverage for each Front Office Manager.</p>
+              </div>
+              <button
+                onClick={onOpenAddDesignerModal}
+                class="px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold rounded-xl shadow-md flex items-center space-x-1.5 transition active:scale-95"
+              >
+                <UserPlus class="w-4 h-4" />
+                <span>Add Profile</span>
+              </button>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {managers.map((m) => {
+                const managerDispatches = tasks.filter((t) => String(t.assigned_by_id) === String(m.id));
+                const completedDispatches = managerDispatches.filter((t) => t.status === 'completed').length;
+                const managerCompletionRate = managerDispatches.length > 0
+                  ? Math.round((completedDispatches / managerDispatches.length) * 100)
+                  : 0;
+
+                return (
+                  <div key={m.id} class={`p-5 rounded-2xl border transition-all hover:border-blue-500/50 hover:shadow-md ${
+                    isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+                  }`}>
+                    <div class="flex items-start justify-between mb-3">
+                      <div class="flex items-center space-x-3">
+                        <div class="h-10 w-10 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
+                          <ShieldCheck class="w-5 h-5" />
+                        </div>
+                        <div>
+                          <h4 class="font-bold text-sm">{m.name}</h4>
+                          <p class="text-[11px] text-slate-400 font-medium">{m.specialization || 'Front Office Manager'}</p>
+                          <div class="text-[11px] text-blue-600 dark:text-blue-400 font-semibold flex items-center space-x-1 mt-1">
+                            <Mail class="w-3 h-3" />
+                            <span>{m.email || 'No email set'}</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <button
+                        onClick={() => onOpenEditManagerModal && onOpenEditManagerModal(m)}
+                        class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow transition flex items-center space-x-1 shrink-0 active:scale-95"
+                        title="Edit Manager Profile & Email Address"
+                      >
+                        <Edit3 class="w-3.5 h-3.5" />
+                        <span>Edit Profile</span>
+                      </button>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2 text-xs pt-3 border-t border-slate-200 dark:border-[#30363d]">
+                      <div>
+                        <span class="text-slate-400 block text-[10px] font-bold uppercase">Dispatched Tasks</span>
+                        <span class="font-extrabold text-base">{managerDispatches.length}</span>
+                      </div>
+                      <div>
+                        <span class="text-slate-400 block text-[10px] font-bold uppercase">Completion Rate</span>
+                        <span class="font-extrabold text-base text-emerald-600 dark:text-emerald-400">{managerCompletionRate}%</span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* VIEW 3: DESIGNERS & LIVE WORK HOURS */}
+      {activeTab === 'roster' && (
+        <div class={`p-6 rounded-2xl border ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
+          <div class="flex items-center justify-between mb-6">
+            <div>
+              <h3 class="font-extrabold text-lg">Designers</h3>
+              <p class="text-xs text-slate-400">All designers registered across graphic, interior, and digital departments.</p>
+            </div>
+            <button
+              onClick={onOpenAddDesignerModal}
+              class="px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold rounded-xl shadow-md flex items-center space-x-1.5 transition active:scale-95"
+            >
+              <UserPlus class="w-4 h-4" />
+              <span>Add Profile</span>
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+            {designers.map((d) => {
+              const designerTasks = tasks.filter((t) => Number(t.user_id) === Number(d.id));
+              const designerCompleted = designerTasks.filter((t) => t.status === 'completed').length;
+              const totalActiveSeconds = designerTasks.reduce((acc, t) => acc + (t.total_active_seconds || 0), 0);
+
+              return (
+                <div key={d.id} class={`p-4 rounded-2xl border transition-all hover:border-blue-500/50 hover:shadow-md ${
+                  isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+                }`}>
+                  <div class="flex items-start justify-between mb-2">
+                    <div>
+                      <span class="font-extrabold text-sm block">{d.name}</span>
+                      <p class="text-xs text-slate-400 font-medium">{d.specialization || 'Graphic Designer'}</p>
+                      <div class="text-[11px] text-blue-600 dark:text-blue-400 font-semibold flex items-center space-x-1 mt-1">
+                        <Mail class="w-3 h-3" />
+                        <span>{d.email || 'No email set'}</span>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => onOpenEditDesignerModal && onOpenEditDesignerModal(d)}
+                      class="px-2.5 py-1 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow transition flex items-center space-x-1 shrink-0 active:scale-95"
+                      title="Edit Designer Profile & Email Address"
+                    >
+                      <Edit3 class="w-3 h-3" />
+                      <span>Edit</span>
+                    </button>
+                  </div>
+
+                  <div class="flex items-center justify-between text-xs pt-3 mt-3 border-t border-slate-200 dark:border-[#30363d]">
+                    <span>Tasks: <strong>{designerCompleted}/{designerTasks.length}</strong></span>
+                    <span>Hours: <strong class="text-amber-600 dark:text-amber-400">{formatHours(totalActiveSeconds)}</strong></span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* VIEW 4: TASK WORK TRANSFER & DELEGATION AUDIT LOG */}
+      {activeTab === 'transfers' && (
+        <div class={`p-6 rounded-2xl border ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
+          <h3 class="font-extrabold text-lg mb-1">Work Transfer & Peer Delegation Audit Trail</h3>
+          <p class="text-xs text-slate-400 mb-6">Complete audit history of task transfers requested between staff members and manager approval statuses.</p>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class={`border-b text-[11px] font-extrabold uppercase tracking-wider ${
+                  isLight ? 'bg-slate-50 border-slate-200 text-slate-600' : 'bg-[#21262d] border-[#30363d] text-[#8b949e]'
+                }`}>
+                  <th class="py-3 px-4">Task Name</th>
+                  <th class="py-3 px-4">From Designer</th>
+                  <th class="py-3 px-4">To Designer</th>
+                  <th class="py-3 px-4">Transfer Reason</th>
+                  <th class="py-3 px-4">Manager Status</th>
+                </tr>
+              </thead>
+              <tbody class={`divide-y ${isLight ? 'divide-slate-200' : 'divide-[#30363d]'}`}>
+                {taskTransfers.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} class="py-8 text-center text-slate-400 font-medium">
+                      No work transfer audit records found.
+                    </td>
+                  </tr>
+                ) : (
+                  taskTransfers.map((tr) => (
+                    <tr key={tr.id}>
+                      <td class="py-3 px-4 font-bold">{tr.task_title || `Task #${tr.task_id}`}</td>
+                      <td class="py-3 px-4 font-medium">{tr.from_user_name}</td>
+                      <td class="py-3 px-4 font-medium">{tr.to_user_name}</td>
+                      <td class="py-3 px-4 italic text-slate-400">{tr.reason}</td>
+                      <td class="py-3 px-4">
+                        <span class={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                          tr.status === 'accepted'
+                            ? 'bg-emerald-500/10 text-emerald-600 border border-emerald-500/20'
+                            : tr.status === 'declined'
+                            ? 'bg-rose-500/10 text-rose-600 border border-rose-500/20'
+                            : 'bg-amber-500/10 text-amber-600 border border-amber-500/20'
+                        }`}>
+                          {tr.status?.toUpperCase()}
+                        </span>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* ANALYTICS DETAILS POP-UP MODAL SCREEN */}
+      {analyticsModalConfig && (
+        <div 
+          className={`fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-md animate-fadeIn transition-all ${
+            isModalMaximized ? 'p-0' : 'p-2 sm:p-3 md:p-4'
+          }`} 
+          onClick={closeAnalyticsModal}
+        >
+          <div 
+            className={`w-full flex flex-col overflow-hidden transition-all duration-200 transform ${
+              isModalMaximized 
+                ? 'w-screen h-screen max-w-none max-h-none rounded-none border-0 shadow-none' 
+                : 'max-w-[98vw] 2xl:max-w-[99vw] h-[95vh] rounded-3xl border shadow-2xl'
+            } ${
+              isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#161b22] border-[#30363d] text-[#e6edf3]'
+            }`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className={`px-6 py-4 border-b flex items-center justify-between gap-4 shrink-0 ${
+              isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+            }`}>
+              <div className="flex items-center space-x-3">
+                <div className={`h-11 w-11 rounded-2xl flex items-center justify-center font-extrabold text-sm border shrink-0 ${
+                  analyticsModalConfig.badgeColor === 'emerald'
+                    ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20'
+                    : analyticsModalConfig.badgeColor === 'purple'
+                    ? 'bg-purple-500/10 text-purple-500 border-purple-500/20'
+                    : analyticsModalConfig.badgeColor === 'rose'
+                    ? 'bg-rose-500/10 text-rose-500 border-rose-500/20'
+                    : analyticsModalConfig.badgeColor === 'amber'
+                    ? 'bg-amber-500/10 text-amber-500 border-amber-500/20'
+                    : 'bg-blue-500/10 text-blue-500 border-blue-500/20'
+                }`}>
+                  <BarChart3 className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="flex items-center space-x-2">
+                    <h3 className="font-heading font-black text-lg tracking-tight">{analyticsModalConfig.title}</h3>
+                    <span className={`px-2.5 py-0.5 rounded-full text-xs font-mono font-bold border ${
+                      analyticsModalConfig.badgeColor === 'emerald'
+                        ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20'
+                        : analyticsModalConfig.badgeColor === 'purple'
+                        ? 'bg-purple-500/10 text-purple-600 border-purple-500/20'
+                        : analyticsModalConfig.badgeColor === 'rose'
+                        ? 'bg-rose-500/10 text-rose-600 border-rose-500/20'
+                        : analyticsModalConfig.badgeColor === 'amber'
+                        ? 'bg-amber-500/10 text-amber-600 border-amber-500/20'
+                        : 'bg-blue-500/10 text-blue-600 border-blue-500/20'
+                    }`}>
+                      {modalTasks.length} Tasks
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-400 mt-0.5 font-normal">{analyticsModalConfig.subtitle}</p>
+                </div>
+              </div>
+
+              <div className="flex items-center space-x-2">
+                <button
+                  onClick={() => setIsModalMaximized(prev => !prev)}
+                  className={`p-2 rounded-xl border transition flex items-center space-x-1.5 ${
+                    isLight 
+                      ? 'bg-white hover:bg-slate-100 text-slate-600 border-slate-200 shadow-sm' 
+                      : 'bg-[#161b22] hover:bg-[#30363d] text-[#8b949e] hover:text-white border-[#30363d]'
+                  }`}
+                  title={isModalMaximized ? 'Restore View Size' : 'Fit Full Screen (Maximize)'}
+                >
+                  {isModalMaximized ? (
+                    <>
+                      <Minimize2 className="w-4 h-4" />
+                      <span className="text-xs font-heading font-bold hidden sm:inline">Restore</span>
+                    </>
+                  ) : (
+                    <>
+                      <Maximize2 className="w-4 h-4" />
+                      <span className="text-xs font-heading font-bold hidden sm:inline">Maximize</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  onClick={closeAnalyticsModal}
+                  className={`p-2 rounded-xl border transition ${
+                    isLight ? 'bg-white hover:bg-slate-100 text-slate-500 border-slate-200' : 'bg-[#161b22] hover:bg-[#30363d] text-[#8b949e] border-[#30363d]'
+                  }`}
+                  title="Close Window (Esc)"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Modal In-App Toolbar */}
+            <div className={`px-6 py-3 border-b flex items-center justify-between gap-4 shrink-0 ${
+              isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+            }`}>
+              <div className="flex-1 relative">
+                <Search className={`w-4 h-4 absolute left-3.5 top-3 ${isLight ? 'text-slate-400' : 'text-[#8b949e]'}`} />
+                <input
+                  type="text"
+                  value={modalSearchTerm}
+                  onChange={(e) => setModalSearchTerm(e.target.value)}
+                  placeholder="Filter modal tasks by title, assigner manager, designer, or notes..."
+                  className={`w-full pl-10 pr-4 py-2 text-xs font-semibold rounded-xl border focus:outline-none transition ${
+                    isLight
+                      ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-blue-600 focus:bg-white'
+                      : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-blue-500'
+                  }`}
+                />
+              </div>
+            </div>
+
+            {/* Modal Body Table */}
+            <div className="flex-1 min-h-0 overflow-auto px-4 md:px-6 py-3">
+              <div className={`border rounded-2xl overflow-hidden shadow-sm h-full flex flex-col ${
+                isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+              }`}>
+                <div className="overflow-auto flex-1">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead className="sticky top-0 z-10 shadow-sm">
+                      <tr className={`border-b text-[11px] font-heading font-extrabold uppercase tracking-wider ${
+                        isLight ? 'bg-slate-50/95 border-slate-200 text-slate-600 backdrop-blur-sm' : 'bg-[#21262d]/95 border-[#30363d] text-[#8b949e] backdrop-blur-sm'
+                      }`}>
+                        <th className="py-3.5 px-5 min-w-[280px]">Task Title & Details</th>
+                        <th className="py-3.5 px-5 min-w-[190px]">Assigned By (Manager)</th>
+                        <th className="py-3.5 px-5 min-w-[190px]">Assigned To (Designer)</th>
+                        <th className="py-3.5 px-5 min-w-[130px]">Scheduled Date</th>
+                        <th className="py-3.5 px-5 min-w-[180px]">Work Deadline</th>
+                        <th className="py-3.5 px-5 min-w-[160px]">Status & Active Hours</th>
+                        <th className="py-3.5 px-5 min-w-[120px] text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className={`divide-y ${isLight ? 'divide-slate-200' : 'divide-[#30363d]'}`}>
+                      {modalTasks.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="py-12 text-center text-slate-400 font-medium">
+                            No task dispatch records match this filter.
+                          </td>
+                        </tr>
+                      ) : (
+                        modalTasks.map((t) => {
+                          const assignerName = t.assigned_by_name || 'Front Office Dispatch';
+                          const assignerRole = t.assigned_by_role || 'Front Office Manager';
+
+                          return (
+                            <tr key={t.id} className={`transition hover:bg-blue-500/5 ${
+                              isLight ? 'text-slate-800' : 'text-[#e6edf3]'
+                            }`}>
+                              <td className="py-3.5 px-5">
+                                <div className="font-extrabold text-sm mb-0.5 leading-snug">{t.title}</div>
+                                {t.description && (
+                                  <p className="text-[11px] text-slate-400 font-medium leading-normal line-clamp-2">{t.description}</p>
+                                )}
+                                <div className="flex items-center space-x-1.5 mt-1.5">
+                                  {t.is_midday === 1 && (
+                                    <span className="px-2 py-0.5 rounded text-[10px] font-extrabold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 inline-flex items-center">
+                                      <Zap className="w-3 h-3 mr-1 text-amber-500" />
+                                      <span>Urgent Mid-day</span>
+                                    </span>
+                                  )}
+                                  <span className={`px-2 py-0.5 rounded text-[10px] font-extrabold border ${
+                                    t.priority === 'high'
+                                      ? 'bg-rose-500/10 text-rose-600 border-rose-500/20'
+                                      : t.priority === 'low'
+                                      ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20'
+                                      : 'bg-blue-500/10 text-blue-600 border-blue-500/20'
+                                  }`}>
+                                    {t.priority?.toUpperCase()} PRIORITY
+                                  </span>
+                                </div>
+                              </td>
+
+                              <td className="py-3.5 px-5 font-semibold whitespace-nowrap">
+                                <div className="flex items-center space-x-2.5">
+                                  <div className="h-8 w-8 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0 font-extrabold text-xs">
+                                    <ShieldCheck className="w-4 h-4" />
+                                  </div>
+                                  <div>
+                                    <span className="font-bold block text-xs">{assignerName}</span>
+                                    <span className="text-[10px] text-slate-400 block">{assignerRole}</span>
+                                  </div>
+                                </div>
+                              </td>
+
+                              <td className="py-3.5 px-5 font-semibold whitespace-nowrap">
+                                <div className="flex items-center space-x-2.5">
+                                  <div className="h-8 w-8 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 font-extrabold text-xs">
+                                    <Users className="w-4 h-4" />
+                                  </div>
+                                  <div>
+                                    <span className="font-bold block text-xs">{t.user_name}</span>
+                                    <span className="text-[10px] text-slate-400 block">{t.user_specialization || 'Designer'}</span>
+                                  </div>
+                                </div>
+                              </td>
+
+                              <td className="py-3.5 px-5 font-semibold whitespace-nowrap">
+                                <span className="inline-flex items-center text-xs font-bold">
+                                  <Calendar className="w-3.5 h-3.5 mr-1.5 text-slate-400" />
+                                  <span>{t.task_date}</span>
+                                </span>
+                              </td>
+
+                              <td className="py-3.5 px-5 font-semibold whitespace-nowrap">
+                                {t.deadline_at ? (
+                                  <span className="px-2.5 py-1 rounded-xl text-xs font-bold bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 inline-flex items-center">
+                                    <Clock className="w-3.5 h-3.5 mr-1.5 text-rose-500" />
+                                    <span>{formatDeadlineDisplay(t.deadline_at)}</span>
+                                  </span>
+                                ) : (
+                                  <span className="text-slate-400 text-xs font-medium">Standard Delivery</span>
+                                )}
+                              </td>
+
+                              <td className="py-3.5 px-5 font-semibold whitespace-nowrap">
+                                <div className="flex flex-col space-y-1">
+                                  <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold inline-block text-center border ${
+                                    t.status === 'completed'
+                                      ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20'
+                                      : t.status === 'incomplete'
+                                      ? 'bg-rose-500/10 text-rose-600 border-rose-500/20'
+                                      : 'bg-blue-500/10 text-blue-600 border-blue-500/20'
+                                  }`}>
+                                    {t.status === 'completed' ? 'Completed' : t.status === 'incomplete' ? 'Incomplete' : 'In Progress'}
+                                  </span>
+
+                                  <span className="text-[11px] text-slate-400 font-medium">
+                                    Active: <strong className="text-slate-700 dark:text-slate-200">{formatHours(t.total_active_seconds)}</strong>
+                                  </span>
+                                </div>
+                              </td>
+
+                              <td className="py-3.5 px-5 text-right whitespace-nowrap">
+                                <button
+                                  onClick={() => setSelectedDetailsTask(t)}
+                                  className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow transition flex items-center space-x-1.5 shrink-0 ml-auto active:scale-95"
+                                >
+                                  <Eye className="w-3.5 h-3.5" />
+                                  <span>View Task</span>
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div className={`p-4 border-t flex items-center justify-between gap-4 ${
+              isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+            }`}>
+              <div className="text-xs text-slate-400 font-medium">
+                Showing <strong>{modalTasks.length}</strong> matching task records in this pop-up view.
+              </div>
+
+              <div className="flex items-center space-x-3">
+                <button
+                  onClick={() => {
+                    const f = analyticsModalConfig.filter || {};
+                    closeAnalyticsModal();
+                    navigateToMatrix({
+                      status: f.status || 'all',
+                      priority: f.priority || 'all',
+                      manager: f.managerId || 'all',
+                      designer: f.designerId || 'all'
+                    });
+                  }}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold border transition flex items-center space-x-1.5 ${
+                    isLight ? 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300' : 'bg-[#161b22] hover:bg-[#30363d] text-[#c9d1d9] border-[#30363d]'
+                  }`}
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>Open in Full Dispatch Matrix</span>
+                </button>
+
+                <button
+                  onClick={closeAnalyticsModal}
+                  className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold rounded-xl shadow transition active:scale-95"
+                >
+                  Close Window
+                </button>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      )}
+
+      {/* Task Details Modal Overlay */}
+      {selectedDetailsTask && (
+        <TaskDetailsModal
+          task={selectedDetailsTask}
+          onClose={() => setSelectedDetailsTask(null)}
+          onUpdateTaskStatus={onUpdateTaskStatus}
+          onEditTask={(task) => {
+            setSelectedDetailsTask(null);
+            if (onOpenTaskModal) onOpenTaskModal(null, task);
+          }}
+          theme={theme}
+        />
+      )}
+
+    </div>
+  );
+}
