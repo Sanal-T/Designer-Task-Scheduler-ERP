@@ -55,3 +55,4 @@
 [2026-09-02 09:15:23 +0530] feat(server): emit task_created, task_updated, and task_deleted real-time events
 [2026-09-02 10:44:40 +0530] style(fonts): load Plus Jakarta Sans, Inter, and JetBrains Mono fonts
 [2026-09-02 12:13:57 +0530] feat(director): calculate SVG donut arc coordinates with hover sector expander
+[2026-09-02 13:42:14 +0530] feat(manager): implement designer profile roster with specialization tags
