@@ -60,3 +60,4 @@
 [2026-09-02 16:40:48 +0530] fix(developer): correct toolbar container hierarchy and closing tags
 [2026-09-02 18:09:05 +0530] feat(dialog): replace all window.confirm and alert calls with internal ConfirmModal
 [2026-09-02 19:38:22 +0530] feat(server): add 6-digit cryptographic security OTP verification for password resets
+[2026-09-03 09:16:23 +0530] fix(server): return formatted task objects with user and manager joins
