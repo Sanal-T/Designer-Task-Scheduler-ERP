@@ -74,3 +74,4 @@
 [2026-09-04 11:43:57 +0530] feat(manager): build interactive task pipeline view with pending and completed lanes
 [2026-09-04 12:56:14 +0530] feat(designer): implement midday emergency push alerts with urgent priority badge
 [2026-09-04 14:09:31 +0530] feat(palette): implement global command palette modal triggered by Ctrl+K
+[2026-09-04 15:22:48 +0530] feat(export): add production schedule CSV export utility with formatted dates
