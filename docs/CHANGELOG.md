@@ -79,3 +79,4 @@
 [2026-09-04 17:48:22 +0530] style(navbar): remove visual Ctrl K label to keep search button clean and minimal
 [2026-09-04 19:01:39 +0530] feat(director): add URL search parameter synchronization for tab persistence
 [2026-09-04 19:13:56 +0530] feat(manager): add work transfer audit tab with real-time pending notification pill
+[2026-09-05 09:18:23 +0530] style(director): add ambient gradient lighting and executive title typography
