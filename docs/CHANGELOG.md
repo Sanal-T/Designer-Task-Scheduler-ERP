@@ -98,3 +98,4 @@
 [2026-09-06 14:29:48 +0530] fix(server): return formatted task objects with user and manager joins
 [2026-09-06 15:31:05 +0530] style(tabs): implement modern pill-track segmented controls across all views
 [2026-09-06 16:33:22 +0530] feat(director): build analytics pop-up modal with live filtered task list
+[2026-09-06 16:45:39 +0530] fix(manager): resolve task card drag-and-drop state update handler
