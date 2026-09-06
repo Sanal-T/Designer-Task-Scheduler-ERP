@@ -95,3 +95,4 @@
 [2026-09-06 11:23:57 +0530] feat(designer): add daily progress percentage pill with 100% completion celebration
 [2026-09-06 12:25:14 +0530] feat(palette): index all registered users including director and developer
 [2026-09-06 13:27:31 +0530] feat(export): include task title, designer, status, priority, and active hours in CSV
+[2026-09-06 14:29:48 +0530] fix(server): return formatted task objects with user and manager joins
