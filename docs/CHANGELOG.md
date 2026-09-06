@@ -94,3 +94,4 @@
 [2026-09-06 10:21:40 +0530] feat(manager): add task creation modal with date pickers and priority selector
 [2026-09-06 11:23:57 +0530] feat(designer): add daily progress percentage pill with 100% completion celebration
 [2026-09-06 12:25:14 +0530] feat(palette): index all registered users including director and developer
+[2026-09-06 13:27:31 +0530] feat(export): include task title, designer, status, priority, and active hours in CSV
