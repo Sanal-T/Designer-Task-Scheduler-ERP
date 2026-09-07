@@ -102,3 +102,4 @@
 [2026-09-06 17:47:56 +0530] feat(developer): build super-admin console with full user directory
 [2026-09-06 18:49:13 +0530] feat(shortcuts): build keyboard shortcuts cheatsheet modal triggered by Ctrl+/
 [2026-09-06 19:51:30 +0530] feat(server): integrate Socket.io WebSockets engine for real-time live synchronization
+[2026-09-07 09:20:23 +0530] fix(director): calibrate donut slice hit areas to prevent misaligned hover tooltips
