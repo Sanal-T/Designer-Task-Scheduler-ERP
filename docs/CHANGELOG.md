@@ -107,3 +107,4 @@
 [2026-09-07 16:54:57 +0530] feat(developer): add system environment diagnostics and port 5050 telemetry
 [2026-09-08 09:21:23 +0530] feat(manager): add deadline timestamp picker with formatted hour display
 [2026-09-08 12:13:40 +0530] feat(designer): build completed history tab with session duration breakdowns
+[2026-09-08 15:05:57 +0530] feat(palette): support search by designer name, role, specialization, and email
