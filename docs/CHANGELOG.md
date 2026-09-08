@@ -105,3 +105,4 @@
 [2026-09-07 09:20:23 +0530] fix(director): calibrate donut slice hit areas to prevent misaligned hover tooltips
 [2026-09-07 13:07:40 +0530] style(manager): elevate hero header and metrics cards with font-heading styles
 [2026-09-07 16:54:57 +0530] feat(developer): add system environment diagnostics and port 5050 telemetry
+[2026-09-08 09:21:23 +0530] feat(manager): add deadline timestamp picker with formatted hour display
