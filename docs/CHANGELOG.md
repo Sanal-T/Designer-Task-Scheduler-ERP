@@ -109,3 +109,4 @@
 [2026-09-08 12:13:40 +0530] feat(designer): build completed history tab with session duration breakdowns
 [2026-09-08 15:05:57 +0530] feat(palette): support search by designer name, role, specialization, and email
 [2026-09-08 17:57:14 +0530] feat(server): initialize SQLite database with WAL mode and foreign key constraints
+[2026-09-09 09:22:23 +0530] feat(designer): build live working timer HUD with pulsing active session banner
