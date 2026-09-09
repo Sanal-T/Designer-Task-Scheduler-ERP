@@ -111,3 +111,4 @@
 [2026-09-08 17:57:14 +0530] feat(server): initialize SQLite database with WAL mode and foreign key constraints
 [2026-09-09 09:22:23 +0530] feat(designer): build live working timer HUD with pulsing active session banner
 [2026-09-09 11:41:40 +0530] feat(developer): add staff time analytics tab with cumulative organization hours
+[2026-09-09 14:00:57 +0530] feat(history): support undo/redo for task creation, status updates, and deletions
