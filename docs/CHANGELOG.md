@@ -117,3 +117,4 @@
 [2026-09-10 09:59:23 +0530] fix(designer): resolve UTC timestamp parsing to prevent local double-offset
 [2026-09-10 11:33:40 +0530] feat(palette): support search by task title, description, date, and priority
 [2026-09-10 13:07:57 +0530] feat(server): create tasks, users, and task_time_logs database schemas
+[2026-09-10 14:41:14 +0530] build(client): resolve chunk size threshold and asset compression gzip
