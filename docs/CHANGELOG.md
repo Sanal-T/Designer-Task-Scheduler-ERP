@@ -114,3 +114,4 @@
 [2026-09-09 14:00:57 +0530] feat(history): support undo/redo for task creation, status updates, and deletions
 [2026-09-09 16:19:14 +0530] feat(server): add timer action endpoint handling start, pause, stop, and reset
 [2026-09-09 18:38:31 +0530] style(theme): enhance dark mode contrast and background tokens in index.css
+[2026-09-10 09:59:23 +0530] fix(designer): resolve UTC timestamp parsing to prevent local double-offset
