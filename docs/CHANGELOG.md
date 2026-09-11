@@ -122,3 +122,4 @@
 [2026-09-10 17:49:48 +0530] fix(director): calibrate donut slice hit areas to prevent misaligned hover tooltips
 [2026-09-10 19:23:05 +0530] style(manager): elevate hero header and metrics cards with font-heading styles
 [2026-09-11 09:15:23 +0530] feat(developer): support role filtering across all registered user accounts
+[2026-09-11 10:44:40 +0530] feat(history): support undo/redo for designer profile additions and edits
