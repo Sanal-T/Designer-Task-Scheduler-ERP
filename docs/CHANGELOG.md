@@ -123,3 +123,4 @@
 [2026-09-10 19:23:05 +0530] style(manager): elevate hero header and metrics cards with font-heading styles
 [2026-09-11 09:15:23 +0530] feat(developer): support role filtering across all registered user accounts
 [2026-09-11 10:44:40 +0530] feat(history): support undo/redo for designer profile additions and edits
+[2026-09-11 12:13:57 +0530] feat(server): log timer sessions into task_time_logs with start and end timestamps
