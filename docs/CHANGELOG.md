@@ -125,3 +125,4 @@
 [2026-09-11 10:44:40 +0530] feat(history): support undo/redo for designer profile additions and edits
 [2026-09-11 12:13:57 +0530] feat(server): log timer sessions into task_time_logs with start and end timestamps
 [2026-09-11 13:42:14 +0530] style(components): add frosted glass panels and subtle radial backdrop glows
+[2026-09-11 15:11:31 +0530] feat(director): add Front Office Manager dispatch output productivity bar chart
