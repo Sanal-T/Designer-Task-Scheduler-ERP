@@ -121,3 +121,4 @@
 [2026-09-10 16:15:31 +0530] style(kpi): polish card hover scale micro-interactions and glowing borders
 [2026-09-10 17:49:48 +0530] fix(director): calibrate donut slice hit areas to prevent misaligned hover tooltips
 [2026-09-10 19:23:05 +0530] style(manager): elevate hero header and metrics cards with font-heading styles
+[2026-09-11 09:15:23 +0530] feat(developer): support role filtering across all registered user accounts
