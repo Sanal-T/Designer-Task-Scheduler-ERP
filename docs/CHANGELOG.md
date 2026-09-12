@@ -129,3 +129,4 @@
 [2026-09-11 16:40:48 +0530] feat(manager): add deadline timestamp picker with formatted hour display
 [2026-09-11 18:09:05 +0530] feat(designer): build completed history tab with session duration breakdowns
 [2026-09-11 19:38:22 +0530] feat(palette): support search by designer name, role, specialization, and email
+[2026-09-12 09:16:23 +0530] feat(palette): add keyboard arrow navigation (Up/Down/Enter) with auto-scroll
