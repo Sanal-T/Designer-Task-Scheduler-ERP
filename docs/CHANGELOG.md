@@ -132,3 +132,4 @@
 [2026-09-12 09:16:23 +0530] feat(palette): add keyboard arrow navigation (Up/Down/Enter) with auto-scroll
 [2026-09-12 10:36:40 +0530] feat(server): create task_transfers table with pending, accepted, declined statuses
 [2026-09-12 11:56:57 +0530] scripts(deploy): add automated Hetzner cloud VPS deployment shell script
+[2026-09-12 13:16:14 +0530] style(tables): add sticky header pinning and backdrop blur on data grids
