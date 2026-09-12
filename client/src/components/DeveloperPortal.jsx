@@ -2,8 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { 
   Code, Terminal, Database, Users, ShieldCheck, Activity, Cpu, 
-  Trash2, RefreshCw, Edit3, Plus, Key, Server, CheckCircle2, Mail, Send, AlertCircle, Eye, EyeOff, Lock
+  Trash2, RefreshCw, Edit3, Plus, Key, Server, CheckCircle2, Mail, Send, AlertCircle, Eye, EyeOff, Lock, Clock, Coffee, FileText, History
 } from 'lucide-react';
+import AnimatedModal from './AnimatedModal';
+import StaffTimeAnalytics from './StaffTimeAnalytics';
 
 export default function DeveloperPortal({ 
   designers, managers, developer, tasks, onOpenEditDesignerModal, onOpenEditManagerModal, onOpenAddDesignerModal, theme 
@@ -12,13 +14,19 @@ export default function DeveloperPortal({
   
   // URL Search Parameter persistence for multi-page tab refresh capability
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab = searchParams.get('tab') || 'directory'; // 'directory' | 'smtp' | 'system'
+  const activeTab = searchParams.get('tab') || 'directory'; // 'directory' | 'smtp' | 'system' | 'time-report'
 
   const setActiveTab = (tabName) => {
     setSearchParams({ tab: tabName }, { replace: true });
   };
 
   const [filterRole, setFilterRole] = useState('all');
+  const [, setTick] = useState(0);
+
+  // Session Logs Modal State
+  const [selectedLogTask, setSelectedLogTask] = useState(null);
+  const [taskLogs, setTaskLogs] = useState([]);
+  const [logsLoading, setLogsLoading] = useState(false);
 
   // SMTP Settings State
   const [smtpUser, setSmtpUser] = useState('');
@@ -34,6 +42,11 @@ export default function DeveloperPortal({
     ? allUsers 
     : allUsers.filter(u => u.role === filterRole);
 
+  useEffect(() => {
+    const timer = setInterval(() => setTick(t => t + 1), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
   // Fetch current SMTP config status
   useEffect(() => {
     fetch('/api/auth/smtp-config')
@@ -45,6 +58,66 @@ export default function DeveloperPortal({
       })
       .catch(err => console.error('Error fetching SMTP config:', err));
   }, []);
+
+  // Parse UTC ISO strings safely without local timezone double-offset
+  const parseUtcDate = (dateStr) => {
+    if (!dateStr) return null;
+    if (typeof dateStr === 'string') {
+      let s = dateStr.trim();
+      if (!s.endsWith('Z') && !s.includes('+')) {
+        s = s.replace(' ', 'T') + 'Z';
+      }
+      return new Date(s);
+    }
+    return new Date(dateStr);
+  };
+
+  // Formatting Helpers
+  const formatSeconds = (sec) => {
+    if (!sec || sec <= 0) return '00m 00s';
+    const hrs = Math.floor(sec / 3600);
+    const mins = Math.floor((sec % 3600) / 60);
+    const secs = sec % 60;
+    if (hrs > 0) {
+      return `${String(hrs).padStart(2, '0')}h ${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s`;
+    }
+    return `${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s`;
+  };
+
+  const formatClockTime = (isoString) => {
+    if (!isoString) return '--:--';
+    const d = parseUtcDate(isoString);
+    if (!d || isNaN(d.getTime())) return '--:--';
+    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
+  };
+
+  const getTaskActiveSeconds = (task) => {
+    let total = task.total_active_seconds || 0;
+    if (task.timer_status === 'running' && task.updated_at) {
+      const startD = parseUtcDate(task.updated_at);
+      if (startD && !isNaN(startD.getTime())) {
+        const startMs = startD.getTime();
+        const currentMs = Date.now();
+        const delta = Math.floor((currentMs - startMs) / 1000);
+        if (delta > 0) total += delta;
+      }
+    }
+    return total;
+  };
+
+  const handleOpenLogsModal = async (task) => {
+    setSelectedLogTask(task);
+    setLogsLoading(true);
+    try {
+      const res = await fetch(`/api/tasks/${task.id}/logs`);
+      const data = await res.json();
+      setTaskLogs(data || []);
+    } catch (err) {
+      console.error('Error fetching task logs:', err);
+    } finally {
+      setLogsLoading(false);
+    }
+  };
 
   // Save & Test SMTP credentials
   const handleSaveSmtp = async (e) => {
@@ -82,36 +155,49 @@ export default function DeveloperPortal({
     }
   };
 
+  const totalActiveSecondsAll = tasks.reduce((acc, t) => acc + getTaskActiveSeconds(t), 0);
+
   return (
     <div class="w-full px-6 lg:px-10 py-6 space-y-6 animate-slide-up">
       
       {/* Developer Hero Header */}
-      <div class={`rounded-2xl p-6 lg:p-8 border shadow-sm transition-colors ${
+      <div class={`relative overflow-hidden rounded-3xl p-6 lg:p-8 border shadow-lg transition-all ${
         isLight
-          ? 'bg-slate-900 text-white border-slate-800'
-          : 'bg-[#161b22] text-[#e6edf3] border-[#30363d]'
+          ? 'bg-gradient-to-br from-purple-50/70 via-white to-indigo-50/40 text-slate-900 border-purple-200/80 shadow-purple-200/40'
+          : 'bg-gradient-to-br from-[#161b22] via-[#0d1117] to-[#161b22] text-[#e6edf3] border-[#30363d] shadow-black/40'
       }`}>
-        <div class="flex flex-col md:flex-row md:items-center justify-between gap-6">
+        <div class="absolute -right-20 -top-20 w-80 h-80 bg-purple-500/10 rounded-full blur-3xl pointer-events-none"></div>
+        <div class="absolute -left-20 -bottom-20 w-80 h-80 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none"></div>
+
+        <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div>
-            <div class="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-purple-500/20 text-purple-300 text-xs font-semibold mb-3 border border-purple-500/30">
-              <Code class="w-3.5 h-3.5 text-purple-400" />
+            <div class={`inline-flex items-center space-x-2 px-3.5 py-1 rounded-full text-xs font-heading font-bold mb-3 border backdrop-blur-md ${
+              isLight
+                ? 'bg-purple-100/80 text-purple-800 border-purple-200'
+                : 'bg-purple-950/40 text-purple-300 border-purple-800/40'
+            }`}>
+              <Code class="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
               <span>Developer Super-Admin Mode</span>
             </div>
-            <h2 class="text-2xl lg:text-3xl font-extrabold text-white tracking-tight">
+            <h2 class={`text-2xl lg:text-3xl font-heading font-black tracking-tight ${
+              isLight ? 'text-slate-900' : 'text-white'
+            }`}>
               Developer Control & System Console
             </h2>
-            <p class="text-xs sm:text-sm text-slate-300 mt-1 font-medium max-w-2xl leading-relaxed">
-              Logged in as <span class="font-extrabold text-purple-300">{developer?.name || 'M S Arjun'}</span> &bull; Nodemailer Gmail SMTP, Security OTP Engines, and Full System Management.
+            <p class={`text-xs sm:text-sm mt-1 font-normal max-w-2xl leading-relaxed ${
+              isLight ? 'text-slate-600' : 'text-slate-300'
+            }`}>
+              Logged in as <span class={`font-extrabold ${isLight ? 'text-purple-700' : 'text-purple-300'}`}>{developer?.name || 'M S Arjun'}</span> &bull; Nodemailer Gmail SMTP, Security OTP Engines, and System Work Time Analytics.
             </p>
           </div>
 
           <div class="flex items-center space-x-3 shrink-0">
             <button
               onClick={onOpenAddDesignerModal}
-              class="px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold rounded-xl shadow-md flex items-center space-x-2 transition active:scale-95"
+              class="px-4 py-2.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white text-xs font-heading font-bold rounded-xl shadow-lg shadow-purple-500/25 flex items-center space-x-2 transition active:scale-95"
             >
               <Plus class="w-4 h-4" />
-              <span>Add Staff Profile</span>
+              <span>Add Profile</span>
             </button>
           </div>
         </div>
@@ -120,62 +206,76 @@ export default function DeveloperPortal({
       {/* Developer Metrics Overview */}
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         
-        <div class={`p-5 rounded-2xl border transition-all card-interactive ${
-          isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+        <div class={`group p-5 rounded-2xl border transition-all card-interactive hover:shadow-xl ${
+          isLight ? 'bg-white border-slate-200 hover:border-blue-400' : 'bg-[#161b22] border-[#30363d] hover:border-blue-500'
         }`}>
-          <div class="flex items-center justify-between">
-            <span class={`text-xs font-bold ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>System Engine</span>
-            <Server class="w-5 h-5 text-blue-500" />
+          <div class="flex items-center justify-between mb-2">
+            <span class={`text-xs font-bold uppercase tracking-wider ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>System Engine</span>
+            <div class="w-9 h-9 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-500 flex items-center justify-center transition-transform group-hover:scale-110">
+              <Server class="w-4 h-4" />
+            </div>
           </div>
-          <div class="mt-3 flex items-baseline justify-between">
-            <div class={`text-2xl font-extrabold ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>Node.js / Express</div>
-            <span class="text-xs font-bold text-emerald-500">Port 5050</span>
+          <div class="mt-2 flex items-baseline justify-between">
+            <div class={`text-2xl font-heading font-black tracking-tight ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>Node / Express</div>
+            <span class="text-xs font-bold text-emerald-500 bg-emerald-500/10 px-2 py-0.5 rounded-full">Port 5050</span>
           </div>
           <p class="text-[11px] text-slate-400 mt-2">Socket.io WebSockets Engine Active</p>
         </div>
 
-        <div class={`p-5 rounded-2xl border transition-all card-interactive ${
-          isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+        <div class={`group p-5 rounded-2xl border transition-all card-interactive hover:shadow-xl ${
+          isLight ? 'bg-white border-slate-200 hover:border-purple-400' : 'bg-[#161b22] border-[#30363d] hover:border-purple-500'
         }`}>
-          <div class="flex items-center justify-between">
-            <span class={`text-xs font-bold ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>Gmail SMTP Engine</span>
-            <Mail class="w-5 h-5 text-purple-500" />
+          <div class="flex items-center justify-between mb-2">
+            <span class={`text-xs font-bold uppercase tracking-wider ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>Gmail SMTP Engine</span>
+            <div class="w-9 h-9 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-500 flex items-center justify-center transition-transform group-hover:scale-110">
+              <Mail class="w-4 h-4" />
+            </div>
           </div>
-          <div class="mt-3 flex items-baseline justify-between">
-            <div class={`text-xl font-extrabold ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
+          <div class="mt-2 flex items-baseline justify-between">
+            <div class={`text-xl font-heading font-black tracking-tight ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
               {smtpConfigured ? 'Live Gmail' : 'Gmail Off'}
             </div>
-            <span class={`text-xs font-bold ${smtpConfigured ? 'text-emerald-500' : 'text-slate-400'}`}>
+            <span class={`text-xs font-bold px-2 py-0.5 rounded-full ${smtpConfigured ? 'text-emerald-500 bg-emerald-500/10' : 'text-slate-400 bg-slate-100 dark:bg-[#21262d]'}`}>
               {smtpConfigured ? 'Connected' : 'Not Configured'}
             </span>
           </div>
           <p class="text-[11px] text-slate-400 mt-2">Nodemailer Email Security OTP Engine</p>
         </div>
 
-        <div class={`p-5 rounded-2xl border transition-all card-interactive ${
-          isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
-        }`}>
-          <div class="flex items-center justify-between">
-            <span class={`text-xs font-bold ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>Registered Users</span>
-            <Users class="w-5 h-5 text-emerald-500" />
+        <div 
+          onClick={() => setActiveTab('time-report')}
+          class={`group p-5 rounded-2xl border transition-all cursor-pointer card-interactive hover:border-emerald-500 hover:shadow-xl ${
+            isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+          }`}
+          title="Click to view Staff Time Analytics & Leaderboard"
+        >
+          <div class="flex items-center justify-between mb-2">
+            <span class={`text-xs font-bold uppercase tracking-wider transition group-hover:text-emerald-500 ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>Total Logged Hours</span>
+            <div class="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 flex items-center justify-center transition-transform group-hover:scale-110">
+              <Clock class="w-4 h-4" />
+            </div>
           </div>
-          <div class="mt-3 flex items-baseline justify-between">
-            <div class={`text-3xl font-extrabold ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>{allUsers.length}</div>
-            <span class="text-xs font-bold text-emerald-500">{managers.length} Managers &bull; {designers.length} Designers</span>
+          <div class="mt-2 flex items-baseline justify-between">
+            <div class={`text-xl font-heading font-black tracking-tight ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
+              {formatSeconds(totalActiveSecondsAll)}
+            </div>
+            <span class="text-xs font-bold text-emerald-500 bg-emerald-500/10 px-2.5 py-0.5 rounded-full">Active Design</span>
           </div>
-          <p class="text-[11px] text-slate-400 mt-2">Passwords & OTP verification enabled</p>
+          <p class="text-[11px] text-slate-400 mt-2 font-medium">Total Active Work Duration (Click for analytics →)</p>
         </div>
 
-        <div class={`p-5 rounded-2xl border transition-all card-interactive ${
-          isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+        <div class={`group p-5 rounded-2xl border transition-all card-interactive hover:shadow-xl ${
+          isLight ? 'bg-white border-slate-200 hover:border-amber-400' : 'bg-[#161b22] border-[#30363d] hover:border-amber-500'
         }`}>
-          <div class="flex items-center justify-between">
-            <span class={`text-xs font-bold ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>Database Tasks</span>
-            <Activity class="w-5 h-5 text-amber-500" />
+          <div class="flex items-center justify-between mb-2">
+            <span class={`text-xs font-bold uppercase tracking-wider ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>Database Tasks</span>
+            <div class="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-500 flex items-center justify-center transition-transform group-hover:scale-110">
+              <Activity class="w-4 h-4" />
+            </div>
           </div>
-          <div class="mt-3 flex items-baseline justify-between">
-            <div class={`text-3xl font-extrabold ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>{tasks.length}</div>
-            <span class="text-xs font-bold text-amber-500">Live Task Records</span>
+          <div class="mt-2 flex items-baseline justify-between">
+            <div class={`text-3xl font-heading font-black tracking-tight ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>{tasks.length}</div>
+            <span class="text-xs font-bold text-amber-500 bg-amber-500/10 px-2 py-0.5 rounded-full">Live Task Records</span>
           </div>
           <p class="text-[11px] text-slate-400 mt-2">Real-time Socket.io Syncing</p>
         </div>
@@ -183,16 +283,18 @@ export default function DeveloperPortal({
       </div>
 
       {/* Toolbar & Multi-Page Sub-Route Navigation */}
-      <div class={`p-4 rounded-2xl border flex flex-col sm:flex-row items-center justify-between gap-4 ${
-        isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+      <div class={`p-3 rounded-2xl border flex flex-col sm:flex-row items-center justify-between gap-4 glass-panel ${
+        isLight ? 'bg-white/80 border-slate-200/80 shadow-sm' : 'bg-[#161b22]/80 border-[#30363d]/80 shadow-md'
       }`}>
-        <div class="flex items-center space-x-2">
+        <div class={`p-1 rounded-xl border flex items-center space-x-1 overflow-x-auto ${
+          isLight ? 'bg-slate-100/80 border-slate-200/80' : 'bg-[#0d1117]/80 border-[#30363d]'
+        }`}>
           <button
             onClick={() => setActiveTab('directory')}
-            class={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center space-x-2 ${
+            class={`px-4 py-2 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap ${
               activeTab === 'directory'
-                ? 'bg-purple-600 text-white shadow-sm'
-                : isLight ? 'bg-slate-100 text-slate-700 hover:bg-slate-200' : 'bg-[#21262d] text-[#c9d1d9] hover:bg-[#30363d]'
+                ? 'bg-purple-600 text-white shadow-md shadow-purple-500/25'
+                : isLight ? 'text-slate-600 hover:text-slate-900 hover:bg-white/80' : 'text-[#8b949e] hover:text-white hover:bg-[#21262d]'
             }`}
           >
             <Users class="w-4 h-4" />
@@ -201,10 +303,10 @@ export default function DeveloperPortal({
 
           <button
             onClick={() => setActiveTab('smtp')}
-            class={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center space-x-2 ${
+            class={`px-4 py-2 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap ${
               activeTab === 'smtp'
-                ? 'bg-purple-600 text-white shadow-sm'
-                : isLight ? 'bg-slate-100 text-slate-700 hover:bg-slate-200' : 'bg-[#21262d] text-[#c9d1d9] hover:bg-[#30363d]'
+                ? 'bg-purple-600 text-white shadow-md shadow-purple-500/25'
+                : isLight ? 'text-slate-600 hover:text-slate-900 hover:bg-white/80' : 'text-[#8b949e] hover:text-white hover:bg-[#21262d]'
             }`}
           >
             <Mail class="w-4 h-4" />
@@ -212,21 +314,33 @@ export default function DeveloperPortal({
           </button>
 
           <button
+            onClick={() => setActiveTab('time-report')}
+            class={`px-4 py-2 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap ${
+              activeTab === 'time-report'
+                ? 'bg-purple-600 text-white shadow-md shadow-purple-500/25'
+                : isLight ? 'text-slate-600 hover:text-slate-900 hover:bg-white/80' : 'text-[#8b949e] hover:text-white hover:bg-[#21262d]'
+            }`}
+          >
+            <Clock class="w-4 h-4" />
+            <span>Staff Time Analytics</span>
+          </button>
+
+          <button
             onClick={() => setActiveTab('system')}
-            class={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center space-x-2 ${
+            class={`px-4 py-2 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap ${
               activeTab === 'system'
-                ? 'bg-purple-600 text-white shadow-sm'
-                : isLight ? 'bg-slate-100 text-slate-700 hover:bg-slate-200' : 'bg-[#21262d] text-[#c9d1d9] hover:bg-[#30363d]'
+                ? 'bg-purple-600 text-white shadow-md shadow-purple-500/25'
+                : isLight ? 'text-slate-600 hover:text-slate-900 hover:bg-white/80' : 'text-[#8b949e] hover:text-white hover:bg-[#21262d]'
             }`}
           >
             <Terminal class="w-4 h-4" />
-            <span>System Diagnostics</span>
+            <span>System Environment & Diagnostics</span>
           </button>
         </div>
 
         {activeTab === 'directory' && (
           <div class="flex items-center space-x-2">
-            <span class={`text-xs font-bold ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>Role Filter:</span>
+            <span class={`text-xs font-heading font-bold ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>Role Filter:</span>
             <select
               value={filterRole}
               onChange={(e) => setFilterRole(e.target.value)}
@@ -410,7 +524,12 @@ export default function DeveloperPortal({
         </div>
       )}
 
-      {/* 3. SYSTEM TAB */}
+      {/* 3. STAFF TIME ANALYTICS & LEADERBOARD TAB */}
+      {activeTab === 'time-report' && (
+        <StaffTimeAnalytics designers={designers} tasks={tasks} theme={theme} />
+      )}
+
+      {/* 4. SYSTEM TAB */}
       {activeTab === 'system' && (
         <div class={`p-6 rounded-2xl border space-y-4 ${
           isLight ? 'bg-[#ffffff] border-slate-200' : 'bg-[#161b22] border-[#30363d]'
@@ -434,6 +553,60 @@ export default function DeveloperPortal({
             </div>
           </div>
         </div>
+      )}
+
+      {/* Task Session Log History Modal */}
+      {selectedLogTask && (
+        <AnimatedModal onClose={() => setSelectedLogTask(null)} maxWidth="max-w-lg" theme={theme}>
+          {({ handleClose }) => (
+            <>
+              <div class="flex items-center space-x-3.5 mb-5">
+                <div class="h-11 w-11 rounded-2xl bg-purple-500/10 border border-purple-500/20 text-purple-500 flex items-center justify-center shrink-0">
+                  <History class="w-6 h-6" />
+                </div>
+                <div>
+                  <h3 class={`font-extrabold text-xl ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
+                    Task Work Session Timeline
+                  </h3>
+                  <p class="text-xs text-slate-400 font-medium">{selectedLogTask.user_name} &bull; {selectedLogTask.title}</p>
+                </div>
+              </div>
+
+              {logsLoading ? (
+                <div class="py-12 text-center text-xs font-bold text-purple-500">Loading session history logs...</div>
+              ) : taskLogs.length === 0 ? (
+                <div class="py-12 text-center text-xs text-slate-400 font-semibold">No work sessions logged yet for this task.</div>
+              ) : (
+                <div class="space-y-3 max-h-72 overflow-y-auto pr-1">
+                  {taskLogs.map((log, idx) => (
+                    <div key={log.id} class={`p-3.5 rounded-xl border text-xs font-mono flex items-center justify-between ${
+                      isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+                    }`}>
+                      <div>
+                        <span class="font-sans text-[11px] font-bold text-slate-400 block">Session #{idx + 1}</span>
+                        <span class="font-extrabold text-slate-900 dark:text-[#e6edf3]">
+                          {formatClockTime(log.start_time)} &rarr; {log.end_time ? formatClockTime(log.end_time) : 'Active'}
+                        </span>
+                      </div>
+                      <span class="font-extrabold text-purple-500 bg-purple-500/10 px-2.5 py-1 rounded-lg border border-purple-500/20">
+                        {formatSeconds(log.duration_seconds || 0)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div class="pt-4 border-t border-slate-200 dark:border-[#30363d] flex justify-end mt-4">
+                <button
+                  onClick={handleClose}
+                  class="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-xl font-bold text-xs shadow-sm transition"
+                >
+                  Close Timeline
+                </button>
+              </div>
+            </>
+          )}
+        </AnimatedModal>
       )}
 
     </div>
