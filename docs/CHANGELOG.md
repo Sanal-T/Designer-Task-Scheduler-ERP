@@ -145,3 +145,4 @@
 [2026-09-13 14:09:31 +0530] feat(manager): support carryover of uncompleted tasks from prior calendar dates
 [2026-09-13 15:22:48 +0530] fix(designer): resolve UTC timestamp parsing to prevent local double-offset
 [2026-09-13 16:35:05 +0530] feat(palette): support search by task title, description, date, and priority
+[2026-09-13 17:48:22 +0530] feat(server): create tasks, users, and task_time_logs database schemas
