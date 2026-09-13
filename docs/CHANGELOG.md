@@ -139,3 +139,4 @@
 [2026-09-12 18:36:22 +0530] feat(history): support undo/redo for task creation, status updates, and deletions
 [2026-09-12 19:56:39 +0530] feat(server): add timer action endpoint handling start, pause, stop, and reset
 [2026-09-13 09:17:23 +0530] feat(history): add action history drawer modal with reversible item triggers
+[2026-09-13 10:30:40 +0530] feat(server): add SMTP credentials verification and test email dispatch
