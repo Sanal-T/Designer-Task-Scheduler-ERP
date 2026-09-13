@@ -141,3 +141,4 @@
 [2026-09-13 09:17:23 +0530] feat(history): add action history drawer modal with reversible item triggers
 [2026-09-13 10:30:40 +0530] feat(server): add SMTP credentials verification and test email dispatch
 [2026-09-13 11:43:57 +0530] style(badges): upgrade status chips and metric icons with dual-tone containers
+[2026-09-13 12:56:14 +0530] feat(director): build Active Work Hours leaderboard with cumulative durations
