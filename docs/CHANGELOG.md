@@ -143,3 +143,4 @@
 [2026-09-13 11:43:57 +0530] style(badges): upgrade status chips and metric icons with dual-tone containers
 [2026-09-13 12:56:14 +0530] feat(director): build Active Work Hours leaderboard with cumulative durations
 [2026-09-13 14:09:31 +0530] feat(manager): support carryover of uncompleted tasks from prior calendar dates
+[2026-09-13 15:22:48 +0530] fix(designer): resolve UTC timestamp parsing to prevent local double-offset
