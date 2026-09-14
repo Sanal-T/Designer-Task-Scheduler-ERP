@@ -150,3 +150,4 @@
 [2026-09-13 19:13:56 +0530] style(kpi): polish card hover scale micro-interactions and glowing borders
 [2026-09-14 09:18:23 +0530] feat(server): add composite database indexes on task_date, user_id, and status
 [2026-09-14 10:25:40 +0530] docs(readme): add detailed system setup, environment variables, and startup guide
+[2026-09-14 11:32:57 +0530] style(modal): upgrade popup dialog borders with refined rounded corners
