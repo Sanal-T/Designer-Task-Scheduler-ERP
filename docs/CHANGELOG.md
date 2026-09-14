@@ -155,3 +155,4 @@
 [2026-09-14 13:46:31 +0530] feat(designer): implement start, pause, stop, and complete timer controls
 [2026-09-14 14:53:48 +0530] feat(developer): support role filtering across all registered user accounts
 [2026-09-14 16:00:05 +0530] feat(history): support undo/redo for designer profile additions and edits
+[2026-09-14 17:07:22 +0530] feat(server): log timer sessions into task_time_logs with start and end timestamps
