@@ -148,3 +148,4 @@
 [2026-09-13 17:48:22 +0530] feat(server): create tasks, users, and task_time_logs database schemas
 [2026-09-13 19:01:39 +0530] build(client): resolve chunk size threshold and asset compression gzip
 [2026-09-13 19:13:56 +0530] style(kpi): polish card hover scale micro-interactions and glowing borders
+[2026-09-14 09:18:23 +0530] feat(server): add composite database indexes on task_date, user_id, and status
