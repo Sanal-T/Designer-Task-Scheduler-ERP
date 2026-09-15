@@ -159,3 +159,4 @@
 [2026-09-14 17:19:39 +0530] style(components): add frosted glass panels and subtle radial backdrop glows
 [2026-09-14 18:26:56 +0530] feat(director): add Front Office Manager dispatch output productivity bar chart
 [2026-09-14 19:33:13 +0530] feat(manager): add deadline timestamp picker with formatted hour display
+[2026-09-15 09:19:23 +0530] feat(server): add 6-digit cryptographic security OTP verification for password resets
