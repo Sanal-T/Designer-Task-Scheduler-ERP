@@ -168,3 +168,4 @@
 [2026-09-15 15:31:05 +0530] feat(server): create task_transfers table with pending, accepted, declined statuses
 [2026-09-15 16:33:22 +0530] scripts(deploy): add automated Hetzner cloud VPS deployment shell script
 [2026-09-15 16:45:39 +0530] style(tables): add sticky header pinning and backdrop blur on data grids
+[2026-09-15 17:47:56 +0530] fix(director): ensure pie chart counts match exact database task totals
