@@ -161,3 +161,4 @@
 [2026-09-14 19:33:13 +0530] feat(manager): add deadline timestamp picker with formatted hour display
 [2026-09-15 09:19:23 +0530] feat(server): add 6-digit cryptographic security OTP verification for password resets
 [2026-09-15 10:21:40 +0530] style(navbar): modernize navigation bar header with compact brand initials badge
+[2026-09-15 11:23:57 +0530] feat(director): implement Task Dispatch Matrix table with multi-column filtering
