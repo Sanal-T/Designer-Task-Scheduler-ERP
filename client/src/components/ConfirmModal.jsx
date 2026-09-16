@@ -1,0 +1,155 @@
+import React, { useEffect, useState } from 'react';
+import { AlertTriangle, Trash2, X, RotateCcw } from 'lucide-react';
+
+export default function ConfirmModal({
+  isOpen,
+  title = 'Confirmation Required',
+  message = 'Are you sure you want to proceed with this action?',
+  subMessage,
+  confirmText = 'Confirm Delete',
+  cancelText = 'Cancel',
+  isDanger = true,
+  icon: Icon = Trash2,
+  onConfirm,
+  onClose,
+  theme = 'light'
+}) {
+  const isLight = theme === 'light';
+  const [isClosing, setIsClosing] = useState(false);
+
+  useEffect(() => {
+    setIsClosing(false);
+  }, [isOpen]);
+
+  const handleClose = () => {
+    if (isClosing) return;
+    setIsClosing(true);
+    setTimeout(() => {
+      onClose();
+    }, 140);
+  };
+
+  const handleConfirm = () => {
+    if (onConfirm) onConfirm();
+  };
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        handleClose();
+      } else if (e.key === 'Enter') {
+        const tag = document.activeElement ? document.activeElement.tagName.toLowerCase() : '';
+        if (tag !== 'button' && tag !== 'input' && tag !== 'textarea') {
+          e.preventDefault();
+          handleConfirm();
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onConfirm]);
+
+  if (!isOpen) return null;
+
+  return (
+    <div
+      onClick={handleClose}
+      class={`fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md cursor-pointer ${
+        isClosing ? 'animate-backdrop-exit' : 'animate-backdrop-fade'
+      }`}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        class={`border rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl relative cursor-default ${
+          isClosing ? 'animate-modal-exit' : 'animate-modal-enter'
+        } ${
+          isLight
+            ? 'bg-white border-slate-200 text-slate-900 shadow-slate-900/10'
+            : 'bg-[#161b22] border-[#30363d] text-[#e6edf3] shadow-black/40'
+        }`}
+      >
+        {/* Close X */}
+        <button
+          type="button"
+          onClick={handleClose}
+          class={`absolute top-4 right-4 p-2 rounded-xl transition ${
+            isLight
+              ? 'text-slate-400 hover:text-slate-700 hover:bg-slate-100'
+              : 'text-[#8b949e] hover:text-white hover:bg-[#21262d]'
+          }`}
+          title="Cancel and Close"
+        >
+          <X class="w-4 h-4" />
+        </button>
+
+        {/* Modal Header */}
+        <div class="flex items-start space-x-3.5 mb-4">
+          <div
+            class={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 border ${
+              isDanger
+                ? 'bg-rose-500/10 border-rose-500/20 text-rose-600 dark:text-rose-400'
+                : 'bg-blue-500/10 border-blue-500/20 text-blue-600 dark:text-blue-400'
+            }`}
+          >
+            <Icon class="w-6 h-6" />
+          </div>
+          <div class="pt-0.5 pr-6">
+            <h3 class={`font-extrabold text-lg leading-tight ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
+              {title}
+            </h3>
+            <p class={`text-xs font-medium mt-1 leading-relaxed ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>
+              {message}
+            </p>
+          </div>
+        </div>
+
+        {/* SubMessage or Undo Notice */}
+        {subMessage && (
+          <div
+            class={`mb-5 p-3 rounded-2xl border text-xs flex items-center space-x-2.5 ${
+              isLight
+                ? 'bg-slate-50 border-slate-200 text-slate-600'
+                : 'bg-[#21262d] border-[#30363d] text-[#8b949e]'
+            }`}
+          >
+            <RotateCcw class="w-4 h-4 shrink-0 text-blue-500 dark:text-blue-400" />
+            <span class="font-medium">{subMessage}</span>
+          </div>
+        )}
+
+        {/* Action Buttons */}
+        <div class="flex items-center justify-end space-x-2.5 pt-2">
+          <button
+            type="button"
+            onClick={handleClose}
+            class={`px-4 py-2.5 text-xs font-bold rounded-xl transition ${
+              isLight
+                ? 'text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200'
+                : 'text-[#c9d1d9] hover:text-white bg-[#21262d] hover:bg-[#30363d]'
+            }`}
+          >
+            {cancelText}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleConfirm}
+            class={`px-5 py-2.5 text-xs font-extrabold text-white rounded-xl shadow-md transition active:scale-95 flex items-center space-x-1.5 ${
+              isDanger
+                ? 'bg-rose-600 hover:bg-rose-500 shadow-rose-600/20'
+                : 'bg-blue-600 hover:bg-blue-500 shadow-blue-600/20'
+            }`}
+            autoFocus
+          >
+            <Icon class="w-4 h-4 shrink-0" />
+            <span>{confirmText}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
