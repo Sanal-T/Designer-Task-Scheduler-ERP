@@ -178,3 +178,4 @@
 [2026-09-17 12:13:40 +0530] feat(director): add URL search parameter synchronization for tab persistence
 [2026-09-17 15:05:57 +0530] feat(manager): add work transfer audit tab with real-time pending notification pill
 [2026-09-17 17:57:14 +0530] style(designer): polish filter tabs into sleek segmented pill controls
+[2026-09-18 09:22:23 +0530] feat(director): calculate SVG donut arc coordinates with hover sector expander
