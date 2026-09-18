@@ -179,3 +179,4 @@
 [2026-09-17 15:05:57 +0530] feat(manager): add work transfer audit tab with real-time pending notification pill
 [2026-09-17 17:57:14 +0530] style(designer): polish filter tabs into sleek segmented pill controls
 [2026-09-18 09:22:23 +0530] feat(director): calculate SVG donut arc coordinates with hover sector expander
+[2026-09-18 11:41:40 +0530] feat(manager): implement designer profile roster with specialization tags
