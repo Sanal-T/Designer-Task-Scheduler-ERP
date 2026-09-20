@@ -193,3 +193,4 @@
 [2026-09-20 10:44:40 +0530] feat(designer): implement midday emergency push alerts with urgent priority badge
 [2026-09-20 12:13:57 +0530] feat(palette): implement global command palette modal triggered by Ctrl+K
 [2026-09-20 13:42:14 +0530] feat(export): add production schedule CSV export utility with formatted dates
+[2026-09-20 15:11:31 +0530] fix(server): sanitize SQL parameters to prevent query injection
