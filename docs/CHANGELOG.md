@@ -197,3 +197,4 @@
 [2026-09-20 16:40:48 +0530] style(navbar): remove visual Ctrl K label to keep search button clean and minimal
 [2026-09-20 18:09:05 +0530] feat(director): add URL search parameter synchronization for tab persistence
 [2026-09-20 19:38:22 +0530] feat(manager): add work transfer audit tab with real-time pending notification pill
+[2026-09-21 09:16:23 +0530] fix(manager): prevent duplicate task assignments when saving task modal
