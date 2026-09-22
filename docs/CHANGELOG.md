@@ -210,3 +210,4 @@
 [2026-09-22 10:30:40 +0530] feat(palette): index all registered users including director and developer
 [2026-09-22 11:43:57 +0530] feat(export): include task title, designer, status, priority, and active hours in CSV
 [2026-09-22 12:56:14 +0530] fix(server): return formatted task objects with user and manager joins
+[2026-09-22 14:09:31 +0530] style(tabs): implement modern pill-track segmented controls across all views
