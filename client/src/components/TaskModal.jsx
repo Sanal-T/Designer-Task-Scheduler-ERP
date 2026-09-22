@@ -1,18 +1,48 @@
 import React, { useState } from 'react';
-import { Plus, AlertCircle } from 'lucide-react';
+import { Plus, AlertCircle, Edit3 } from 'lucide-react';
 import AnimatedModal from './AnimatedModal';
 
-export default function TaskModal({ designers, initialDesignerId, onClose, onMinimize, onSubmit, theme }) {
-  const isLight = theme === 'light';
-  const todayStr = new Date().toISOString().split('T')[0];
+function getDefaultScheduledDate() {
+  const d = new Date();
+  const dayOfWeek = d.getDay(); // 0 = Sun, 1 = Mon, ..., 6 = Sat
+  
+  if (dayOfWeek === 6) {
+    // Saturday -> Default to Monday (+2 days)
+    d.setDate(d.getDate() + 2);
+  } else if (dayOfWeek === 0) {
+    // Sunday -> Default to Monday (+1 day)
+    d.setDate(d.getDate() + 1);
+  } else {
+    // Mon-Fri -> Default to Tomorrow (+1 day)
+    d.setDate(d.getDate() + 1);
+  }
 
-  const [userId, setUserId] = useState(initialDesignerId || (designers[0]?.id || ''));
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [priority, setPriority] = useState('medium');
-  const [taskDate, setTaskDate] = useState(todayStr);
-  const [isMidday, setIsMidday] = useState(false);
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export default function TaskModal({ designers, initialDesignerId, editingTask = null, currentUser, onClose, onMinimize, onSubmit, theme }) {
+  const isLight = theme === 'light';
+  const isEditing = Boolean(editingTask);
+
+  const getDefaultDeadlineTime = () => {
+    const d = getDefaultScheduledDate();
+    return `${d}T17:00`;
+  };
+
+  const [userId, setUserId] = useState(editingTask?.user_id || initialDesignerId || (designers[0]?.id || ''));
+  const [title, setTitle] = useState(editingTask?.title || '');
+  const [description, setDescription] = useState(editingTask?.description || '');
+  const [priority, setPriority] = useState(editingTask?.priority || 'medium');
+  const [taskDate, setTaskDate] = useState(editingTask?.task_date || getDefaultScheduledDate);
+  const [deadlineAt, setDeadlineAt] = useState(editingTask?.deadline_at || getDefaultDeadlineTime);
+  const [isMidday, setIsMidday] = useState(Boolean(editingTask?.is_midday));
   const [error, setError] = useState('');
+
+  const todayStr = new Date().toISOString().split('T')[0];
+  const tomorrowStr = getDefaultScheduledDate();
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -25,11 +55,14 @@ export default function TaskModal({ designers, initialDesignerId, onClose, onMin
       return;
     }
     onSubmit({
+      ...(editingTask ? { id: editingTask.id } : {}),
       user_id: Number(userId),
+      assigned_by_id: editingTask ? editingTask.assigned_by_id : (currentUser?.id || null),
       title: title.trim(),
       description: description.trim(),
       priority,
       task_date: taskDate,
+      deadline_at: deadlineAt || null,
       is_midday: isMidday ? 1 : 0
     });
   };
@@ -40,11 +73,15 @@ export default function TaskModal({ designers, initialDesignerId, onClose, onMin
         <>
           <div class="flex items-center space-x-3.5 mb-6">
             <div class="h-11 w-11 rounded-2xl bg-blue-500/10 border border-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
-              <Plus class="w-6 h-6" />
+              {isEditing ? <Edit3 class="w-6 h-6" /> : <Plus class="w-6 h-6" />}
             </div>
             <div>
-              <h3 class={`font-extrabold text-xl ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>Assign Task to Designer</h3>
-              <p class={`text-xs font-medium ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>Front Office Manager Dispatch</p>
+              <h3 class={`font-extrabold text-xl ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
+                {isEditing ? 'Edit Task Details' : 'Assign Task to Designer'}
+              </h3>
+              <p class={`text-xs font-medium ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>
+                {isEditing ? `Modify specs for Task #${editingTask.id}` : 'Front Office Manager Dispatch'}
+              </p>
             </div>
           </div>
 
@@ -134,21 +171,67 @@ export default function TaskModal({ designers, initialDesignerId, onClose, onMin
                       : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-blue-500'
                   }`}
                 >
-                  <option value="low" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>🟢 Low Priority</option>
-                  <option value="medium" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>🟡 Medium Priority</option>
-                  <option value="high" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>🔴 High Priority / Urgent</option>
+                  <option value="low" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>Low Priority</option>
+                  <option value="medium" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>Medium Priority</option>
+                  <option value="high" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>High Priority / Urgent</option>
                 </select>
               </div>
 
               {/* Scheduled Date */}
               <div>
-                <label class={`block text-xs font-bold mb-1.5 uppercase tracking-wider ${isLight ? 'text-slate-700' : 'text-[#c9d1d9]'}`}>
-                  Scheduled Date
-                </label>
+                <div class="flex items-center justify-between mb-1.5">
+                  <label class={`block text-xs font-bold uppercase tracking-wider ${isLight ? 'text-slate-700' : 'text-[#c9d1d9]'}`}>
+                    Scheduled Date
+                  </label>
+                  <div class={`inline-flex items-center p-0.5 rounded-lg border text-xs font-semibold ${
+                    isLight ? 'bg-slate-100 border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+                  }`}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTaskDate(todayStr);
+                        setDeadlineAt(`${todayStr}T17:00`);
+                      }}
+                      class={`px-2.5 py-0.5 rounded-md text-[11px] transition-all font-semibold ${
+                        taskDate === todayStr
+                          ? isLight
+                            ? 'bg-white text-blue-600 shadow-sm font-bold'
+                            : 'bg-[#2b303b] text-blue-400 shadow-sm font-bold'
+                          : isLight
+                            ? 'text-slate-500 hover:text-slate-800'
+                            : 'text-[#8b949e] hover:text-[#e6edf3]'
+                      }`}
+                    >
+                      Today
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTaskDate(tomorrowStr);
+                        setDeadlineAt(`${tomorrowStr}T17:00`);
+                      }}
+                      class={`px-2.5 py-0.5 rounded-md text-[11px] transition-all font-semibold ${
+                        taskDate === tomorrowStr
+                          ? isLight
+                            ? 'bg-white text-blue-600 shadow-sm font-bold'
+                            : 'bg-[#2b303b] text-blue-400 shadow-sm font-bold'
+                          : isLight
+                            ? 'text-slate-500 hover:text-slate-800'
+                            : 'text-[#8b949e] hover:text-[#e6edf3]'
+                      }`}
+                    >
+                      Tomorrow
+                    </button>
+                  </div>
+                </div>
                 <input
                   type="date"
                   value={taskDate}
-                  onChange={(e) => setTaskDate(e.target.value)}
+                  onChange={(e) => {
+                    const d = e.target.value;
+                    setTaskDate(d);
+                    if (d) setDeadlineAt(`${d}T17:00`);
+                  }}
                   class={`w-full border rounded-xl px-3.5 py-3 text-sm font-semibold focus:outline-none transition ${
                     isLight
                       ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-blue-600 focus:bg-white'
@@ -157,6 +240,24 @@ export default function TaskModal({ designers, initialDesignerId, onClose, onMin
                 />
               </div>
 
+            </div>
+
+            {/* Deadline Date & Time Input */}
+            <div>
+              <label class={`block text-xs font-bold mb-1.5 uppercase tracking-wider ${isLight ? 'text-slate-700' : 'text-[#c9d1d9]'}`}>
+                Work Deadline (Date & Time) <span class="text-rose-500 font-extrabold">*</span>
+              </label>
+              <input
+                type="datetime-local"
+                value={deadlineAt}
+                onChange={(e) => setDeadlineAt(e.target.value)}
+                class={`w-full border rounded-xl px-4 py-3 text-sm font-semibold focus:outline-none transition ${
+                  isLight
+                    ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-blue-600 focus:bg-white'
+                    : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-blue-500'
+                }`}
+              />
+              <p class="text-[11px] font-medium text-slate-400 mt-1">Specify exact completion deadline date and time for designer delivery.</p>
             </div>
 
             {/* Mid-day Urgent Flag Checkbox */}
@@ -198,8 +299,8 @@ export default function TaskModal({ designers, initialDesignerId, onClose, onMin
                 type="submit"
                 class="px-5 py-2.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-500 rounded-xl shadow-md flex items-center space-x-2 transition active:scale-95"
               >
-                <Plus class="w-4 h-4" />
-                <span>Assign & Dispatch Task</span>
+                {isEditing ? <Edit3 class="w-4 h-4" /> : <Plus class="w-4 h-4" />}
+                <span>{isEditing ? 'Save Changes' : 'Assign & Dispatch Task'}</span>
               </button>
             </div>
 
