@@ -230,3 +230,4 @@
 [2026-09-24 09:19:23 +0530] feat(palette): support search by designer name, role, specialization, and email
 [2026-09-24 10:21:40 +0530] feat(server): initialize SQLite database with WAL mode and foreign key constraints
 [2026-09-24 11:23:57 +0530] build(client): configure vite production build with rollup chunk options
+[2026-09-24 12:25:14 +0530] style(director): add ambient gradient lighting and executive title typography
