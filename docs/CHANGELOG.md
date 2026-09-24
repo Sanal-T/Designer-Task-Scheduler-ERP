@@ -232,3 +232,4 @@
 [2026-09-24 11:23:57 +0530] build(client): configure vite production build with rollup chunk options
 [2026-09-24 12:25:14 +0530] style(director): add ambient gradient lighting and executive title typography
 [2026-09-24 13:27:31 +0530] feat(director): add fullscreen maximize and restore toggle to analytics table modal
+[2026-09-24 14:29:48 +0530] fix(manager): prevent duplicate task assignments when saving task modal
