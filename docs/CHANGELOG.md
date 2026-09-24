@@ -228,3 +228,4 @@
 [2026-09-23 18:26:56 +0530] fix(server): sanitize SQL parameters to prevent query injection
 [2026-09-23 19:33:13 +0530] style(navbar): remove visual Ctrl K label to keep search button clean and minimal
 [2026-09-24 09:19:23 +0530] feat(palette): support search by designer name, role, specialization, and email
+[2026-09-24 10:21:40 +0530] feat(server): initialize SQLite database with WAL mode and foreign key constraints
