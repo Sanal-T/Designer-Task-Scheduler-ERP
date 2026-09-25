@@ -240,3 +240,4 @@
 [2026-09-24 18:49:13 +0530] feat(director): calculate SVG donut arc coordinates with hover sector expander
 [2026-09-24 19:51:30 +0530] feat(manager): implement designer profile roster with specialization tags
 [2026-09-25 09:20:23 +0530] feat(history): support undo/redo for task creation, status updates, and deletions
+[2026-09-25 13:07:40 +0530] feat(server): add timer action endpoint handling start, pause, stop, and reset
