@@ -244,3 +244,4 @@
 [2026-09-25 16:54:57 +0530] style(theme): enhance dark mode contrast and background tokens in index.css
 [2026-09-26 09:21:23 +0530] feat(server): create tasks, users, and task_time_logs database schemas
 [2026-09-26 12:13:40 +0530] build(client): resolve chunk size threshold and asset compression gzip
+[2026-09-26 15:05:57 +0530] style(kpi): polish card hover scale micro-interactions and glowing borders
