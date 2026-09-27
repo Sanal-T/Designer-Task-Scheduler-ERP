@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { LogIn, ShieldCheck, Lock, ChevronDown, Eye, EyeOff, Send, CheckCircle2, ShieldAlert, ArrowLeft, Moon, Sun, Sparkles, Monitor, Users, Code, Key } from 'lucide-react';
 
-export default function LoginScreen({ designers, managers = [], developer, onLogin, theme, toggleTheme, onOpenStartupGuide }) {
+export default function LoginScreen({ designers, managers = [], director, developer, onLogin, theme, toggleTheme, onOpenStartupGuide }) {
   const isLight = theme === 'light';
 
   const [activeTab, setActiveTab] = useState('login'); // 'login' | 'reset'
@@ -21,6 +21,7 @@ export default function LoginScreen({ designers, managers = [], developer, onLog
 
   // Dynamic user list strictly from SQLite database without any hardcoded overrides!
   const allAccounts = [
+    ...(director ? [director] : []),
     ...(developer ? [developer] : []),
     ...managers,
     ...designers
@@ -150,24 +151,28 @@ export default function LoginScreen({ designers, managers = [], developer, onLog
   };
 
   return (
-    <div class={`min-h-screen w-full flex flex-col justify-between px-4 sm:px-6 lg:px-12 py-6 transition-colors duration-200 ${
+    <div class={`min-h-screen w-full flex flex-col justify-between px-4 sm:px-6 lg:px-12 py-6 relative overflow-hidden transition-colors duration-200 ${
       isLight ? 'bg-slate-100 text-slate-900' : 'bg-[#0d1117] text-[#e6edf3]'
     }`}>
       
+      {/* Background Decorative Ambient Gradient Blobs */}
+      <div class="absolute top-1/4 left-1/4 w-96 h-96 bg-blue-500/10 rounded-full blur-3xl pointer-events-none animate-blob-1"></div>
+      <div class="absolute bottom-1/4 right-1/4 w-96 h-96 bg-purple-500/10 rounded-full blur-3xl pointer-events-none animate-blob-2"></div>
+
       {/* Header Bar */}
-      <div class={`w-full flex items-center justify-between border-b pb-4 transition-colors ${
+      <div class={`w-full flex items-center justify-between border-b pb-4 transition-colors relative z-10 ${
         isLight ? 'border-slate-200' : 'border-[#30363d]'
       }`}>
         <div class="flex items-center space-x-3.5">
-          <div class="h-11 w-11 rounded-2xl bg-blue-600 flex items-center justify-center shadow-md">
+          <div class="h-11 w-11 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center shadow-lg shadow-blue-500/20">
             <Sparkles class="w-5 h-5 text-white" />
           </div>
           <div>
             <div class="flex items-center space-x-2">
-              <h1 class={`font-extrabold text-xl tracking-tight ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
-                Designer<span class="text-blue-600 dark:text-blue-400">TaskHub</span>
+              <h1 class={`font-heading font-black text-xl tracking-tight ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
+                Designer<span class="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-indigo-500 dark:from-blue-400 dark:to-indigo-400">TaskHub</span>
               </h1>
-              <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300 border border-blue-200 dark:border-blue-800 flex items-center gap-1.5">
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60 flex items-center gap-1.5 shadow-sm">
                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 dot-online"></span>
                 <span>System Online</span>
               </span>
@@ -181,7 +186,7 @@ export default function LoginScreen({ designers, managers = [], developer, onLog
         <div class="flex items-center space-x-3">
           <button
             onClick={onOpenStartupGuide}
-            class={`hidden sm:flex items-center space-x-2 px-4 py-2 rounded-xl text-xs font-bold border transition ${
+            class={`hidden sm:flex items-center space-x-2 px-4 py-2 rounded-xl text-xs font-heading font-bold border transition ${
               isLight
                 ? 'bg-white hover:bg-slate-100 border-slate-300 text-slate-700 shadow-sm'
                 : 'bg-[#21262d] hover:bg-[#30363d] border-[#30363d] text-[#c9d1d9]'
@@ -193,7 +198,7 @@ export default function LoginScreen({ designers, managers = [], developer, onLog
 
           <button
             onClick={toggleTheme}
-            class={`flex items-center space-x-2 px-4 py-2 rounded-xl border text-xs font-bold transition shadow-sm ${
+            class={`flex items-center space-x-2 px-4 py-2 rounded-xl border text-xs font-heading font-bold transition shadow-sm ${
               isLight
                 ? 'bg-white hover:bg-slate-100 border-slate-300 text-slate-700'
                 : 'bg-[#21262d] hover:bg-[#30363d] border-[#30363d] text-amber-300'
@@ -206,21 +211,21 @@ export default function LoginScreen({ designers, managers = [], developer, onLog
       </div>
 
       {/* Main Center Auth Container */}
-      <div class="w-full max-w-md mx-auto my-auto my-6">
-        <div class={`rounded-3xl border shadow-2xl overflow-hidden backdrop-blur-xl transition-all ${
+      <div class="w-full max-w-md mx-auto my-auto my-6 relative z-10">
+        <div class={`rounded-3xl border shadow-2xl overflow-hidden glass-panel transition-all ${
           isLight
-            ? 'bg-white border-slate-200 text-slate-900'
-            : 'bg-[#161b22] border-[#30363d] text-[#e6edf3]'
+            ? 'bg-white/90 border-slate-200 text-slate-900'
+            : 'bg-[#161b22]/90 border-[#30363d] text-[#e6edf3]'
         }`}>
           
           {/* Company Branding Header */}
           <div class={`p-7 text-center border-b ${
-            isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d]/70 border-[#30363d]'
+            isLight ? 'bg-slate-50/70 border-slate-200' : 'bg-[#21262d]/50 border-[#30363d]'
           }`}>
-            <div class="h-14 w-14 rounded-2xl bg-blue-600 text-white flex items-center justify-center mx-auto shadow-lg mb-3">
+            <div class="h-14 w-14 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center mx-auto shadow-lg shadow-blue-500/25 mb-3">
               <Lock class="w-7 h-7" />
             </div>
-            <h2 class={`text-xl font-extrabold tracking-tight ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
+            <h2 class={`text-xl font-heading font-black tracking-tight ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
               Secure Station Authentication
             </h2>
             <p class={`text-xs font-medium mt-1 ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>
@@ -234,9 +239,9 @@ export default function LoginScreen({ designers, managers = [], developer, onLog
               <button
                 type="button"
                 onClick={() => { setActiveTab('login'); setError(''); setSuccessMessage(''); }}
-                class={`py-2 rounded-lg text-xs font-bold transition flex items-center justify-center space-x-1.5 ${
+                class={`py-2 rounded-lg text-xs font-heading font-bold transition flex items-center justify-center space-x-1.5 ${
                   activeTab === 'login'
-                    ? 'bg-blue-600 text-white shadow-md'
+                    ? 'bg-blue-600 text-white shadow-md glow-blue'
                     : isLight ? 'text-slate-600 hover:text-slate-900' : 'text-[#8b949e] hover:text-white'
                 }`}
               >
@@ -247,7 +252,7 @@ export default function LoginScreen({ designers, managers = [], developer, onLog
               <button
                 type="button"
                 onClick={() => { setActiveTab('reset'); setError(''); setSuccessMessage(''); }}
-                class={`py-2 rounded-lg text-xs font-bold transition flex items-center justify-center space-x-1.5 ${
+                class={`py-2 rounded-lg text-xs font-heading font-bold transition flex items-center justify-center space-x-1.5 ${
                   activeTab === 'reset'
                     ? 'bg-blue-600 text-white shadow-md'
                     : isLight ? 'text-slate-600 hover:text-slate-900' : 'text-[#8b949e] hover:text-white'

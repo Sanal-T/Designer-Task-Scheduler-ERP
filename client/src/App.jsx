@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { io } from 'socket.io-client';
+import { RotateCcw } from 'lucide-react';
 import Navbar from './components/Navbar';
 import LoginScreen from './components/LoginScreen';
 import ManagerDashboard from './components/ManagerDashboard';
+import DirectorDashboard from './components/DirectorDashboard';
 import DesignerPopup from './components/DesignerPopup';
 import DeveloperPortal from './components/DeveloperPortal';
 import TaskModal from './components/TaskModal';
@@ -14,10 +16,13 @@ import ChangePasswordModal from './components/ChangePasswordModal';
 import ReportModal from './components/ReportModal';
 import StartupGuideModal from './components/StartupGuideModal';
 import FloatingDock from './components/FloatingDock';
+import ConfirmModal from './components/ConfirmModal';
+import ActionHistoryModal from './components/ActionHistoryModal';
+import CommandPalette from './components/CommandPalette';
+import KeyboardShortcutsModal from './components/KeyboardShortcutsModal';
+import { exportTasksToCsv } from './utils/exportUtils';
 
-const SOCKET_URL = window.location.origin.includes('localhost:3000') 
-  ? 'http://localhost:5050' 
-  : window.location.origin;
+const SOCKET_URL = window.location.origin;
 
 export default function App() {
   const navigate = useNavigate();
@@ -54,6 +59,7 @@ export default function App() {
 
   const [designers, setDesigners] = useState([]);
   const [managers, setManagers] = useState([]);
+  const [director, setDirector] = useState(null);
   const [developer, setDeveloper] = useState(null);
   const [tasks, setTasks] = useState([]);
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
@@ -61,18 +67,303 @@ export default function App() {
   // Modal States
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
   const [taskModalDesignerId, setTaskModalDesignerId] = useState(null);
+  const [editingTask, setEditingTask] = useState(null);
   const [isAddDesignerModalOpen, setIsAddDesignerModalOpen] = useState(false);
   const [editDesigner, setEditDesigner] = useState(null);
   const [editManager, setEditManager] = useState(null);
   const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
   const [isStartupGuideOpen, setIsStartupGuideOpen] = useState(false);
   const [reportTask, setReportTask] = useState(null);
+  const [confirmDialog, setConfirmDialog] = useState(null);
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+  const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
+  const [isLiveSyncConnected, setIsLiveSyncConnected] = useState(true);
 
   // Minimized Floating Items Array
   const [minimizedItems, setMinimizedItems] = useState([]);
 
   // Alert State for Mid-Day Task Push
   const [newMiddayTaskAlert, setNewMiddayTaskAlert] = useState(false);
+
+  // Work Transfers State
+  const [taskTransfers, setTaskTransfers] = useState([]);
+
+  // Undo / Redo System State
+  const [undoStack, setUndoStack] = useState([]);
+  const [redoStack, setRedoStack] = useState([]);
+  const [toastNotice, setToastNotice] = useState(null);
+
+  const showToast = (message) => {
+    setToastNotice({ message });
+    setTimeout(() => setToastNotice(null), 6000);
+  };
+
+  const pushUndoAction = (action) => {
+    const enrichedAction = {
+      ...action,
+      id: action.id || `act-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
+      timestamp: action.timestamp || Date.now(),
+      timeStr: action.timeStr || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    };
+    setUndoStack((prev) => [...prev, enrichedAction]);
+    setRedoStack([]);
+    if (enrichedAction.label) showToast(enrichedAction.label);
+  };
+
+  const handleUndo = async () => {
+    if (undoStack.length === 0) return;
+    const lastAction = undoStack[undoStack.length - 1];
+    setUndoStack((prev) => prev.slice(0, -1));
+
+    try {
+      if (lastAction.type === 'DELETE_TASK') {
+        const res = await fetch('/api/tasks', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(lastAction.task),
+        });
+        if (res.ok) {
+          const restoredTask = await res.json();
+          setRedoStack((prev) => [...prev, { ...lastAction, restoredTaskId: restoredTask.id }]);
+          fetchTasks();
+          showToast(`Restored task "${lastAction.task.title}"`);
+        }
+      } else if (lastAction.type === 'UPDATE_STATUS') {
+        await fetch(`/api/tasks/${lastAction.taskId}/status`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: lastAction.prevStatus, reason: lastAction.prevReason }),
+        });
+        setRedoStack((prev) => [...prev, lastAction]);
+        fetchTasks();
+        showToast(`Reverted status for "${lastAction.taskTitle}"`);
+      } else if (lastAction.type === 'CREATE_TASK') {
+        await fetch(`/api/tasks/${lastAction.taskId}`, { method: 'DELETE' });
+        setRedoStack((prev) => [...prev, lastAction]);
+        fetchTasks();
+        showToast(`Undone creation of "${lastAction.taskTitle}"`);
+      } else if (lastAction.type === 'UPDATE_TASK') {
+        await fetch(`/api/tasks/${lastAction.taskId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(lastAction.prevTask),
+        });
+        setRedoStack((prev) => [...prev, lastAction]);
+        fetchTasks();
+        showToast(`Reverted changes to task "${lastAction.taskTitle}"`);
+      } else if (lastAction.type === 'DELETE_USER') {
+        const res = await fetch('/api/users', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(lastAction.user),
+        });
+        if (res.ok) {
+          const restoredUser = await res.json();
+          if (lastAction.userTasks && lastAction.userTasks.length > 0) {
+            for (const t of lastAction.userTasks) {
+              await fetch('/api/tasks', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ...t, user_id: restoredUser.id }),
+              });
+            }
+          }
+          setRedoStack((prev) => [...prev, { ...lastAction, restoredUserId: restoredUser.id }]);
+          fetchUsers();
+          fetchTasks();
+          showToast(`Restored profile "${lastAction.user.name}"`);
+        }
+      } else if (lastAction.type === 'UPDATE_USER') {
+        await fetch(`/api/users/${lastAction.userId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(lastAction.prevData),
+        });
+        setRedoStack((prev) => [...prev, lastAction]);
+        fetchUsers();
+        showToast(`Reverted profile changes for "${lastAction.userName}"`);
+      } else if (lastAction.type === 'CREATE_USER') {
+        await fetch(`/api/users/${lastAction.userId}`, { method: 'DELETE' });
+        setRedoStack((prev) => [...prev, lastAction]);
+        fetchUsers();
+        showToast(`Undone addition of "${lastAction.user.name}"`);
+      }
+    } catch (err) {
+      console.error('Failed to execute undo:', err);
+    }
+  };
+
+  const handleRedo = async () => {
+    if (redoStack.length === 0) return;
+    const nextAction = redoStack[redoStack.length - 1];
+    setRedoStack((prev) => prev.slice(0, -1));
+
+    try {
+      if (nextAction.type === 'DELETE_TASK') {
+        const idToDelete = nextAction.restoredTaskId || nextAction.task.id;
+        await fetch(`/api/tasks/${idToDelete}`, { method: 'DELETE' });
+        setUndoStack((prev) => [...prev, nextAction]);
+        fetchTasks();
+        showToast(`Redone deletion of "${nextAction.task.title}"`);
+      } else if (nextAction.type === 'UPDATE_STATUS') {
+        await fetch(`/api/tasks/${nextAction.taskId}/status`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: nextAction.newStatus, reason: nextAction.newReason }),
+        });
+        setUndoStack((prev) => [...prev, nextAction]);
+        fetchTasks();
+        showToast(`Redone status change for "${nextAction.taskTitle}"`);
+      } else if (nextAction.type === 'CREATE_TASK') {
+        const res = await fetch('/api/tasks', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(nextAction.taskData),
+        });
+        if (res.ok) {
+          const newTask = await res.json();
+          setUndoStack((prev) => [...prev, { ...nextAction, taskId: newTask.id }]);
+          fetchTasks();
+          showToast(`Redone task creation "${nextAction.taskTitle}"`);
+        }
+      } else if (nextAction.type === 'UPDATE_TASK') {
+        await fetch(`/api/tasks/${nextAction.taskId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(nextAction.newTaskData),
+        });
+        setUndoStack((prev) => [...prev, nextAction]);
+        fetchTasks();
+        showToast(`Redone changes to task "${nextAction.taskTitle}"`);
+      } else if (nextAction.type === 'DELETE_USER') {
+        const idToDelete = nextAction.restoredUserId || nextAction.user.id;
+        await fetch(`/api/users/${idToDelete}`, { method: 'DELETE' });
+        setUndoStack((prev) => [...prev, nextAction]);
+        fetchUsers();
+        fetchTasks();
+        showToast(`Redone deletion of profile "${nextAction.user.name}"`);
+      } else if (nextAction.type === 'UPDATE_USER') {
+        await fetch(`/api/users/${nextAction.userId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(nextAction.newData),
+        });
+        setUndoStack((prev) => [...prev, nextAction]);
+        fetchUsers();
+        showToast(`Redone profile changes for "${nextAction.userName}"`);
+      } else if (nextAction.type === 'CREATE_USER') {
+        const res = await fetch('/api/users', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(nextAction.user),
+        });
+        if (res.ok) {
+          const readded = await res.json();
+          setUndoStack((prev) => [...prev, { ...nextAction, userId: readded.id }]);
+          fetchUsers();
+          showToast(`Redone addition of "${nextAction.user.name}"`);
+        }
+      }
+    } catch (err) {
+      console.error('Failed to execute redo:', err);
+    }
+  };
+
+  // Jump to specific point in Undo / Redo History (Multi-step time-travel)
+  const handleJumpToHistory = async (targetIndex, isRedo) => {
+    if (!isRedo) {
+      const stepsToUndo = undoStack.length - targetIndex;
+      if (stepsToUndo <= 0) return;
+      for (let i = 0; i < stepsToUndo; i++) {
+        await handleUndo();
+      }
+      showToast(`Reverted ${stepsToUndo} step${stepsToUndo > 1 ? 's' : ''} in history.`);
+    } else {
+      const stepsToRedo = redoStack.length - targetIndex;
+      if (stepsToRedo <= 0) return;
+      for (let i = 0; i < stepsToRedo; i++) {
+        await handleRedo();
+      }
+      showToast(`Redone ${stepsToRedo} step${stepsToRedo > 1 ? 's' : ''} in history.`);
+    }
+  };
+
+  const handleClearHistory = () => {
+    setUndoStack([]);
+    setRedoStack([]);
+    showToast('Undo & redo history cleared.');
+  };
+
+  // Production CSV Export Handler
+  const handleExportCsv = () => {
+    exportTasksToCsv(tasks, `Production_Schedule_${selectedDate}.csv`);
+    showToast('Production schedule exported to CSV!');
+  };
+
+  // Global Keyboard Listener for Power-User Shortcuts
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      const tag = document.activeElement ? document.activeElement.tagName.toLowerCase() : '';
+      const isInput = tag === 'input' || tag === 'textarea' || document.activeElement.isContentEditable;
+
+      // Command Palette (Ctrl+K)
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsCommandPaletteOpen((prev) => !prev);
+        return;
+      }
+
+      if (isInput) return;
+
+      // History Drawer (Ctrl+H)
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'h') {
+        e.preventDefault();
+        setIsHistoryOpen((prev) => !prev);
+        return;
+      }
+
+      // Keyboard Shortcuts Cheat Sheet (Ctrl+/ or ?)
+      if (((e.ctrlKey || e.metaKey) && e.key === '/') || (e.key === '?' && !e.ctrlKey && !e.metaKey)) {
+        e.preventDefault();
+        setIsShortcutsOpen((prev) => !prev);
+        return;
+      }
+
+      // Theme Toggle (Ctrl+D)
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        toggleTheme();
+        return;
+      }
+
+      // Quick New Task (N)
+      if (e.key.toLowerCase() === 'n' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (currentUser && currentUser.role !== 'designer') {
+          e.preventDefault();
+          handleOpenTaskModal();
+          return;
+        }
+      }
+
+      // Undo (Ctrl+Z) & Redo (Ctrl+Y or Ctrl+Shift+Z)
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        if (e.shiftKey) {
+          e.preventDefault();
+          handleRedo();
+        } else {
+          e.preventDefault();
+          handleUndo();
+        }
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        handleRedo();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [undoStack, redoStack, currentUser, theme]);
 
   const toggleTheme = () => {
     const nextTheme = theme === 'light' ? 'dark' : 'light';
@@ -93,29 +384,32 @@ export default function App() {
     }
   }, [theme]);
 
-  // Fetch Users (Designers, Managers, Developer)
+  // Fetch Users (Designers, Managers, Director, Developer)
   const fetchUsers = async () => {
     try {
       const res = await fetch('/api/users');
       const data = await res.json();
       const designerList = data.filter((u) => u.role === 'designer');
-      const managerList = data.filter((u) => u.role === 'manager');
+      const managerList = data.filter((u) => u.role === 'manager' || u.role === 'management');
       const dev = data.find((u) => u.role === 'developer');
+      const dir = data.find((u) => u.role === 'director');
       
       setDesigners(designerList);
       setManagers(managerList);
       if (dev) setDeveloper(dev);
+      if (dir) setDirector(dir);
 
       if (currentUser) {
-        const match = data.find(u => u.id === currentUser.id || (currentUser.role === 'developer' && u.role === 'developer'));
+        const match = data.find(u => u.id === currentUser.id || (currentUser.role === 'developer' && u.role === 'developer') || (currentUser.role === 'director' && u.role === 'director'));
         if (match) {
           const updated = { 
             ...currentUser, 
             id: match.id, 
             name: match.name, 
-            email: match.email || 'arjunmstdpa@gmail.com' 
+            role: match.role,
+            email: match.email || (match.role === 'director' ? 'md@company.com' : 'arjunmstdpa@gmail.com') 
           };
-          if (updated.email !== currentUser.email || updated.name !== currentUser.name || updated.id !== currentUser.id) {
+          if (updated.email !== currentUser.email || updated.name !== currentUser.name || updated.id !== currentUser.id || updated.role !== currentUser.role) {
             setCurrentUser(updated);
             localStorage.setItem('designer_task_user', JSON.stringify(updated));
           }
@@ -137,14 +431,29 @@ export default function App() {
     }
   };
 
+  // Fetch Task Transfers
+  const fetchTransfers = async () => {
+    try {
+      const res = await fetch('/api/tasks/transfers/all');
+      const data = await res.json();
+      setTaskTransfers(data);
+    } catch (err) {
+      console.error('Failed to fetch transfers:', err);
+    }
+  };
+
   useEffect(() => {
     fetchUsers();
     fetchTasks();
+    fetchTransfers();
   }, []);
 
   // Socket.io Real-Time Synchronization
   useEffect(() => {
     const socket = io(SOCKET_URL);
+
+    socket.on('connect', () => setIsLiveSyncConnected(true));
+    socket.on('disconnect', () => setIsLiveSyncConnected(false));
 
     socket.on('user_updated', () => fetchUsers());
     socket.on('user_deleted', () => fetchUsers());
@@ -165,10 +474,76 @@ export default function App() {
       setTasks((prev) => prev.filter((t) => t.id !== Number(id)));
     });
 
+    socket.on('task_transfer_requested', (transferData) => {
+      setTaskTransfers((prev) => [transferData, ...prev.filter(t => t.id !== transferData.id)]);
+      if (currentUser && currentUser.role === 'designer' && transferData.to_user_id === currentUser.id) {
+        showToast(`Work Transfer Request from ${transferData.from_user_name}`);
+      }
+    });
+
+    socket.on('task_transfer_accepted', () => {
+      fetchTransfers();
+      fetchTasks();
+      showToast(`Work Transfer Accepted! Task reassigned.`);
+    });
+
+    socket.on('task_transfer_declined', () => {
+      fetchTransfers();
+    });
+
     return () => {
       socket.disconnect();
     };
   }, [currentUser]);
+
+  // Request Task Transfer Handler
+  const handleRequestTransfer = async (taskId, toUserId, reason) => {
+    try {
+      const res = await fetch(`/api/tasks/${taskId}/transfer-request`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ to_user_id: toUserId, reason }),
+      });
+      if (res.ok) {
+        const transfer = await res.json();
+        setTaskTransfers((prev) => [transfer, ...prev.filter(t => t.id !== transfer.id)]);
+        showToast(`Transfer request sent to colleague successfully!`);
+        return { success: true };
+      } else {
+        const errData = await res.json();
+        showToast(errData.error || 'Failed to request task transfer.');
+        return { success: false, error: errData.error };
+      }
+    } catch (err) {
+      console.error('Failed to request transfer:', err);
+      return { success: false, error: err.message };
+    }
+  };
+
+  // Respond to Task Transfer Request Handler (Accept / Decline)
+  const handleRespondTransfer = async (transferId, action, responseNote = null) => {
+    try {
+      const res = await fetch(`/api/tasks/transfers/${transferId}/respond`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, response_note: responseNote }),
+      });
+      if (res.ok) {
+        const updated = await res.json();
+        setTaskTransfers((prev) => prev.map(t => t.id === updated.id ? updated : t));
+        fetchTasks();
+        showToast(action === 'accept' ? 'Work transfer accepted!' : 'Work transfer request declined.');
+        return { success: true };
+      } else {
+        const errData = await res.json();
+        showToast(errData.error || 'Failed to respond to transfer request.');
+        return { success: false };
+      }
+    } catch (err) {
+      console.error('Failed to respond to transfer:', err);
+      return { success: false };
+    }
+  };
 
   // Minimize Modal Handler
   const handleMinimizeModal = (type, title, payload = null) => {
@@ -206,7 +581,8 @@ export default function App() {
   const handleLogin = (user) => {
     setCurrentUser(user);
     localStorage.setItem('designer_task_user', JSON.stringify(user));
-    if (user.role === 'manager') navigate('/dashboard');
+    if (user.role === 'director') navigate('/director');
+    else if (user.role === 'manager' || user.role === 'management') navigate('/dashboard');
     else if (user.role === 'developer') navigate('/developer');
     else navigate('/designer');
   };
@@ -217,6 +593,12 @@ export default function App() {
     navigate('/login');
   };
 
+  const handleOpenTaskModal = (designerId = null, taskToEdit = null) => {
+    setTaskModalDesignerId(designerId || null);
+    setEditingTask(taskToEdit || null);
+    setIsTaskModalOpen(true);
+  };
+
   const handleCreateTask = async (taskData) => {
     try {
       const res = await fetch('/api/tasks', {
@@ -225,8 +607,17 @@ export default function App() {
         body: JSON.stringify(taskData),
       });
       if (res.ok) {
+        const newTask = await res.json();
         setIsTaskModalOpen(false);
         setTaskModalDesignerId(null);
+        setEditingTask(null);
+        pushUndoAction({
+          type: 'CREATE_TASK',
+          taskId: newTask.id,
+          taskData,
+          taskTitle: newTask.title || 'Task',
+          label: `Created task "${newTask.title || 'Task'}"`,
+        });
         fetchTasks();
       }
     } catch (err) {
@@ -234,7 +625,44 @@ export default function App() {
     }
   };
 
+  const handleSaveTask = async (taskData) => {
+    if (taskData.id) {
+      const prevTask = tasks.find((t) => t.id === taskData.id);
+      try {
+        const res = await fetch(`/api/tasks/${taskData.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(taskData),
+        });
+        if (res.ok) {
+          setIsTaskModalOpen(false);
+          setTaskModalDesignerId(null);
+          setEditingTask(null);
+          if (prevTask) {
+            pushUndoAction({
+              type: 'UPDATE_TASK',
+              taskId: taskData.id,
+              prevTask,
+              newTaskData: taskData,
+              taskTitle: taskData.title || prevTask.title,
+              label: `Updated task "${taskData.title || prevTask.title}"`,
+            });
+          }
+          fetchTasks();
+        } else {
+          const errData = await res.json();
+          showToast(errData.error || 'Failed to update task.');
+        }
+      } catch (err) {
+        console.error('Failed to update task:', err);
+      }
+    } else {
+      await handleCreateTask(taskData);
+    }
+  };
+
   const handleUpdateTaskStatus = async (taskId, status, reason = null) => {
+    const targetTask = tasks.find((t) => t.id === taskId);
     try {
       const res = await fetch(`/api/tasks/${taskId}/status`, {
         method: 'PUT',
@@ -243,6 +671,18 @@ export default function App() {
       });
       if (res.ok) {
         setReportTask(null);
+        if (targetTask) {
+          pushUndoAction({
+            type: 'UPDATE_STATUS',
+            taskId,
+            prevStatus: targetTask.status,
+            prevReason: targetTask.reason,
+            newStatus: status,
+            newReason: reason,
+            taskTitle: targetTask.title,
+            label: `Updated "${targetTask.title}" status to ${status}`,
+          });
+        }
         fetchTasks();
       }
     } catch (err) {
@@ -250,33 +690,62 @@ export default function App() {
     }
   };
 
-  const handleDeleteTask = async (taskId) => {
-    if (!window.confirm('Are you sure you want to delete this task?')) return;
-    try {
-      await fetch(`/api/tasks/${taskId}`, { method: 'DELETE' });
-      fetchTasks();
-    } catch (err) {
-      console.error('Failed to delete task:', err);
-    }
+  const handleDeleteTask = (taskId) => {
+    const targetTask = tasks.find((t) => t.id === taskId);
+    if (!targetTask) return;
+
+    setConfirmDialog({
+      title: 'Delete Task Confirmation',
+      message: `Are you sure you want to delete task "${targetTask.title}"?`,
+      subMessage: 'This task will be removed from the schedule. You can restore it anytime with Undo (Ctrl+Z).',
+      confirmText: 'Delete Task',
+      danger: true,
+      onConfirm: async () => {
+        setConfirmDialog(null);
+        try {
+          await fetch(`/api/tasks/${taskId}`, { method: 'DELETE' });
+          pushUndoAction({
+            type: 'DELETE_TASK',
+            task: targetTask,
+            label: `Deleted task "${targetTask.title}"`,
+          });
+          fetchTasks();
+        } catch (err) {
+          console.error('Failed to delete task:', err);
+        }
+      },
+    });
   };
 
-  const handleAddDesigner = async (designerData) => {
+  const handleAddDesigner = async (employeeData) => {
     try {
       const res = await fetch('/api/users', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...designerData, role: 'designer' }),
+        body: JSON.stringify(employeeData),
       });
       if (res.ok) {
+        const newUser = await res.json();
         setIsAddDesignerModalOpen(false);
+        pushUndoAction({
+          type: 'CREATE_USER',
+          userId: newUser.id,
+          user: newUser,
+          label: `Added designer "${newUser.name}"`,
+        });
         fetchUsers();
       }
     } catch (err) {
-      console.error('Failed to add designer:', err);
+      console.error('Failed to add employee profile:', err);
     }
   };
 
   const handleEditUser = async (id, userData) => {
+    const allUsers = [...designers, ...managers];
+    if (director) allUsers.push(director);
+    if (developer) allUsers.push(developer);
+    const prevUser = allUsers.find((u) => u?.id === id);
+
     try {
       const res = await fetch(`/api/users/${id}`, {
         method: 'PUT',
@@ -284,26 +753,87 @@ export default function App() {
         body: JSON.stringify(userData),
       });
       if (res.ok) {
+        const updatedUser = await res.json();
         setEditDesigner(null);
         setEditManager(null);
+        if (prevUser) {
+          pushUndoAction({
+            type: 'UPDATE_USER',
+            userId: id,
+            prevData: {
+              name: prevUser.name,
+              specialization: prevUser.specialization,
+              email: prevUser.email || '',
+              status: prevUser.status || 'active',
+              role: prevUser.role,
+              ...(prevUser.password ? { password: prevUser.password } : {}),
+            },
+            newData: userData,
+            userName: userData.name || prevUser.name,
+            label: `Updated profile for "${userData.name || prevUser.name}"`,
+          });
+        }
         fetchUsers();
+        if (currentUser && currentUser.id === id) {
+          const syncedUser = { ...currentUser, ...updatedUser };
+          setCurrentUser(syncedUser);
+          localStorage.setItem('designer_task_user', JSON.stringify(syncedUser));
+        }
       }
     } catch (err) {
       console.error('Failed to update user profile:', err);
     }
   };
 
-  const handleDeleteDesigner = async (id) => {
-    try {
-      const res = await fetch(`/api/users/${id}`, { method: 'DELETE' });
-      if (res.ok) {
-        setEditDesigner(null);
-        fetchUsers();
-        fetchTasks();
-      }
-    } catch (err) {
-      console.error('Failed to delete designer profile:', err);
+  const handleOpenMyProfile = () => {
+    if (!currentUser) return;
+    if (currentUser.role === 'designer') {
+      setEditDesigner(currentUser);
+    } else {
+      setEditManager(currentUser);
     }
+  };
+
+  const handleDeleteUser = (userOrId) => {
+    const allUsers = [...designers, ...managers];
+    if (director) allUsers.push(director);
+    if (developer) allUsers.push(developer);
+    const targetUser = typeof userOrId === 'object' && userOrId !== null
+      ? userOrId
+      : allUsers.find((u) => u?.id === userOrId);
+    if (!targetUser) return;
+
+    const userTasks = tasks.filter((t) => t.user_id === targetUser.id);
+
+    setConfirmDialog({
+      title: `Delete ${targetUser.role === 'designer' ? 'Designer' : 'Manager'} Profile`,
+      message: `Are you sure you want to delete profile for "${targetUser.name}"?`,
+      subMessage: userTasks.length > 0
+        ? `This will also remove ${userTasks.length} assigned task(s). You can restore this profile and all tasks anytime using Undo (Ctrl+Z).`
+        : 'You can restore this profile anytime using Undo (Ctrl+Z).',
+      confirmText: 'Delete Profile',
+      danger: true,
+      onConfirm: async () => {
+        setConfirmDialog(null);
+        setEditDesigner(null);
+        setEditManager(null);
+        try {
+          const res = await fetch(`/api/users/${targetUser.id}`, { method: 'DELETE' });
+          if (res.ok) {
+            pushUndoAction({
+              type: 'DELETE_USER',
+              user: targetUser,
+              userTasks,
+              label: `Deleted profile "${targetUser.name}"`,
+            });
+            fetchUsers();
+            fetchTasks();
+          }
+        } catch (err) {
+          console.error('Failed to delete user profile:', err);
+        }
+      },
+    });
   };
 
   return (
@@ -312,15 +842,26 @@ export default function App() {
     }`}>
       
       {/* Top Navbar */}
+      {/* Top Navbar */}
       {location.pathname !== '/login' && currentUser && (
         <Navbar
           currentUser={currentUser}
           onLogout={handleLogout}
           onOpenStartupGuide={() => setIsStartupGuideOpen(true)}
           onOpenEditManagerModal={(manager) => setEditManager(manager)}
+          onOpenEditProfile={handleOpenMyProfile}
           onOpenChangePasswordModal={() => setIsChangePasswordOpen(true)}
           theme={theme}
           toggleTheme={toggleTheme}
+          onUndo={handleUndo}
+          onRedo={handleRedo}
+          canUndo={undoStack.length > 0}
+          canRedo={redoStack.length > 0}
+          onOpenHistory={() => setIsHistoryOpen(true)}
+          historyCount={undoStack.length + redoStack.length}
+          onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
+          onOpenKeyboardShortcuts={() => setIsShortcutsOpen(true)}
+          isLiveSyncConnected={isLiveSyncConnected}
         />
       )}
 
@@ -333,6 +874,7 @@ export default function App() {
               <LoginScreen
                 designers={designers}
                 managers={managers}
+                director={director}
                 developer={developer}
                 onLogin={handleLogin}
                 theme={theme}
@@ -343,16 +885,40 @@ export default function App() {
           />
 
           <Route
+            path="/director"
+            element={
+              currentUser && (currentUser.role === 'director' || currentUser.role === 'manager' || currentUser.role === 'management' || currentUser.role === 'developer') ? (
+                <DirectorDashboard
+                  currentUser={currentUser}
+                  designers={designers}
+                  managers={managers}
+                  tasks={tasks}
+                  taskTransfers={taskTransfers}
+                  onOpenTaskModal={handleOpenTaskModal}
+                  onOpenAddDesignerModal={() => setIsAddDesignerModalOpen(true)}
+                  onOpenEditDesignerModal={(designer) => setEditDesigner(designer)}
+                  onOpenEditManagerModal={(manager) => setEditManager(manager)}
+                  selectedDate={selectedDate}
+                  setSelectedDate={setSelectedDate}
+                  theme={theme}
+                  onUpdateTaskStatus={handleUpdateTaskStatus}
+                  onExportCsv={handleExportCsv}
+                />
+              ) : (
+                <Navigate to="/login" replace />
+              )
+            }
+          />
+
+          <Route
             path="/dashboard"
             element={
-              currentUser && (currentUser.role === 'manager' || currentUser.role === 'developer') ? (
+              currentUser && (currentUser.role === 'manager' || currentUser.role === 'management' || currentUser.role === 'developer' || currentUser.role === 'director') ? (
                 <ManagerDashboard
                   designers={designers}
                   tasks={tasks}
-                  onOpenTaskModal={(designerId) => {
-                    setTaskModalDesignerId(designerId || null);
-                    setIsTaskModalOpen(true);
-                  }}
+                  taskTransfers={taskTransfers}
+                  onOpenTaskModal={handleOpenTaskModal}
                   onOpenAddDesignerModal={() => setIsAddDesignerModalOpen(true)}
                   onOpenEditDesignerModal={(designer) => setEditDesigner(designer)}
                   onDeleteTask={handleDeleteTask}
@@ -360,6 +926,13 @@ export default function App() {
                   setSelectedDate={setSelectedDate}
                   theme={theme}
                   onUpdateTaskStatus={handleUpdateTaskStatus}
+                  onUndo={handleUndo}
+                  onRedo={handleRedo}
+                  canUndo={undoStack.length > 0}
+                  canRedo={redoStack.length > 0}
+                  onOpenHistory={() => setIsHistoryOpen(true)}
+                  historyCount={undoStack.length + redoStack.length}
+                  onExportCsv={handleExportCsv}
                 />
               ) : (
                 <Navigate to="/login" replace />
@@ -373,11 +946,23 @@ export default function App() {
               currentUser ? (
                 <DesignerPopup
                   designer={currentUser}
+                  designers={designers}
                   tasks={tasks}
+                  taskTransfers={taskTransfers}
                   onUpdateTaskStatus={handleUpdateTaskStatus}
+                  onRequestTransfer={handleRequestTransfer}
+                  onRespondTransfer={handleRespondTransfer}
                   onOpenReportModal={(task) => setReportTask(task)}
+                  onEditTask={(task) => handleOpenTaskModal(null, task)}
+                  onOpenTaskModal={handleOpenTaskModal}
                   newMiddayTaskAlert={newMiddayTaskAlert}
                   theme={theme}
+                  onUndo={handleUndo}
+                  onRedo={handleRedo}
+                  canUndo={undoStack.length > 0}
+                  canRedo={redoStack.length > 0}
+                  onOpenHistory={() => setIsHistoryOpen(true)}
+                  historyCount={undoStack.length + redoStack.length}
                 />
               ) : (
                 <Navigate to="/login" replace />
@@ -388,7 +973,7 @@ export default function App() {
           <Route
             path="/developer"
             element={
-              currentUser && (currentUser.role === 'developer' || currentUser.role === 'manager') ? (
+              currentUser && (currentUser.role === 'developer' || currentUser.role === 'manager' || currentUser.role === 'management' || currentUser.role === 'director') ? (
                 <DeveloperPortal
                   designers={designers}
                   managers={managers}
@@ -410,7 +995,9 @@ export default function App() {
             element={
               !currentUser ? (
                 <Navigate to="/login" replace />
-              ) : currentUser.role === 'manager' ? (
+              ) : currentUser.role === 'director' ? (
+                <Navigate to="/director" replace />
+              ) : (currentUser.role === 'manager' || currentUser.role === 'management') ? (
                 <Navigate to="/dashboard" replace />
               ) : currentUser.role === 'developer' ? (
                 <Navigate to="/developer" replace />
@@ -435,12 +1022,15 @@ export default function App() {
         <TaskModal
           designers={designers}
           initialDesignerId={taskModalDesignerId}
+          editingTask={editingTask}
+          currentUser={currentUser}
           onClose={() => {
             setIsTaskModalOpen(false);
             setTaskModalDesignerId(null);
+            setEditingTask(null);
           }}
-          onMinimize={() => handleMinimizeModal('task', 'Assign Task Draft', { designerId: taskModalDesignerId })}
-          onSubmit={handleCreateTask}
+          onMinimize={() => handleMinimizeModal('task', editingTask ? `Edit: ${editingTask.title}` : 'Assign Task Draft', { designerId: taskModalDesignerId, editingTask })}
+          onSubmit={handleSaveTask}
           theme={theme}
         />
       )}
@@ -461,7 +1051,7 @@ export default function App() {
           onClose={() => setEditDesigner(null)}
           onMinimize={() => handleMinimizeModal('editDesigner', `Edit Profile: ${editDesigner.name}`, { designer: editDesigner })}
           onSubmit={handleEditUser}
-          onDelete={handleDeleteDesigner}
+          onDelete={handleDeleteUser}
           theme={theme}
         />
       )}
@@ -473,6 +1063,7 @@ export default function App() {
           onClose={() => setEditManager(null)}
           onMinimize={() => handleMinimizeModal('editManager', `Edit Profile: ${editManager.name}`, { manager: editManager })}
           onSubmit={handleEditUser}
+          onDelete={handleDeleteUser}
           theme={theme}
         />
       )}
@@ -503,6 +1094,103 @@ export default function App() {
           onMinimize={() => handleMinimizeModal('startup', 'Auto-Start Guide')}
           theme={theme}
         />
+      )}
+
+      {/* Universal In-System Confirmation Modal */}
+      {confirmDialog && (
+        <ConfirmModal
+          isOpen={Boolean(confirmDialog)}
+          title={confirmDialog.title}
+          message={confirmDialog.message}
+          subMessage={confirmDialog.subMessage}
+          confirmText={confirmDialog.confirmText}
+          cancelText={confirmDialog.cancelText || 'Cancel'}
+          isDanger={confirmDialog.danger !== false}
+          icon={confirmDialog.icon}
+          onConfirm={confirmDialog.onConfirm}
+          onClose={() => setConfirmDialog(null)}
+          theme={theme}
+        />
+      )}
+
+      {/* Universal Action & Change History Modal */}
+      {isHistoryOpen && (
+        <ActionHistoryModal
+          isOpen={isHistoryOpen}
+          onClose={() => setIsHistoryOpen(false)}
+          undoStack={undoStack}
+          redoStack={redoStack}
+          onUndo={handleUndo}
+          onRedo={handleRedo}
+          onJumpToHistory={handleJumpToHistory}
+          onClearHistory={handleClearHistory}
+          theme={theme}
+        />
+      )}
+
+      {/* Global Command Palette / Quick Search (Ctrl+K) */}
+      {isCommandPaletteOpen && (
+        <CommandPalette
+          isOpen={isCommandPaletteOpen}
+          onClose={() => setIsCommandPaletteOpen(false)}
+          tasks={tasks}
+          designers={designers}
+          managers={managers}
+          director={director}
+          developer={developer}
+          currentUser={currentUser}
+          onOpenTaskModal={() => handleOpenTaskModal()}
+          onOpenActionHistory={() => setIsHistoryOpen(true)}
+          onOpenKeyboardShortcuts={() => setIsShortcutsOpen(true)}
+          onOpenStartupGuide={() => setIsStartupGuideOpen(true)}
+          onExportCsv={handleExportCsv}
+          onSelectTask={(task) => {
+            if (currentUser?.role === 'designer') {
+              navigate('/designer');
+            } else {
+              handleOpenTaskModal(null, task);
+            }
+          }}
+          onSelectUser={(user) => {
+            if (user.role === 'designer') setEditDesigner(user);
+            else if (user.role === 'director') navigate('/director');
+            else if (user.role === 'developer') navigate('/developer');
+            else setEditManager(user);
+          }}
+          onNavigate={(path) => navigate(path)}
+          toggleTheme={toggleTheme}
+          theme={theme}
+        />
+      )}
+
+      {/* Keyboard Shortcuts Cheat Sheet Modal */}
+      {isShortcutsOpen && (
+        <KeyboardShortcutsModal
+          isOpen={isShortcutsOpen}
+          onClose={() => setIsShortcutsOpen(false)}
+          theme={theme}
+        />
+      )}
+
+      {/* Universal Floating Toast Notification with 1-Click Undo */}
+      {toastNotice && (
+        <div class={`fixed bottom-6 right-6 z-50 px-4 py-3 rounded-2xl border shadow-2xl flex items-center space-x-3 transition-all ${
+          theme === 'light' 
+            ? 'bg-slate-900 text-white border-slate-800' 
+            : 'bg-[#161b22] text-[#e6edf3] border-[#30363d]'
+        }`}>
+          <span class="text-xs font-bold">{toastNotice.message}</span>
+          {undoStack.length > 0 && (
+            <button
+              onClick={handleUndo}
+              class="px-2.5 py-1 bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold rounded-xl shadow transition active:scale-95 flex items-center space-x-1"
+            >
+              <RotateCcw class="w-3.5 h-3.5 shrink-0" />
+              <span>Undo</span>
+              <span class="text-[10px] opacity-75 font-mono">(Ctrl+Z)</span>
+            </button>
+          )}
+        </div>
       )}
 
     </div>
