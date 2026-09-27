@@ -246,3 +246,4 @@
 [2026-09-26 12:13:40 +0530] build(client): resolve chunk size threshold and asset compression gzip
 [2026-09-26 15:05:57 +0530] style(kpi): polish card hover scale micro-interactions and glowing borders
 [2026-09-26 17:57:14 +0530] fix(director): calibrate donut slice hit areas to prevent misaligned hover tooltips
+[2026-09-27 09:22:23 +0530] feat(server): log timer sessions into task_time_logs with start and end timestamps
