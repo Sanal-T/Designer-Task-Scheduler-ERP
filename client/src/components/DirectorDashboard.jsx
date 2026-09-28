@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { 
   Building2, Users, User, ShieldCheck, CheckCircle2, Clock, AlertTriangle, 
@@ -9,10 +9,46 @@ import {
 import TaskDetailsModal from './TaskDetailsModal';
 import WorkTransferDetailsModal from './WorkTransferDetailsModal';
 
+const parseUtcDate = (dateStr) => {
+  if (!dateStr) return null;
+  if (typeof dateStr === 'string') {
+    let s = dateStr.trim();
+    if (!s.endsWith('Z') && !s.includes('+')) {
+      s = s.replace(' ', 'T') + 'Z';
+    }
+    return new Date(s);
+  }
+  return new Date(dateStr);
+};
+
+function getTaskActiveSeconds(task) {
+  if (!task) return 0;
+  let total = task.total_active_seconds || 0;
+  if (task.timer_status === 'running' && task.updated_at) {
+    const startD = parseUtcDate(task.updated_at);
+    if (startD && !isNaN(startD.getTime())) {
+      const delta = Math.floor((Date.now() - startD.getTime()) / 1000);
+      if (delta > 0) total += delta;
+    }
+  }
+  return total;
+}
+
 function formatHours(seconds) {
   if (!seconds || seconds <= 0) return '0.0 hrs';
   const hrs = seconds / 3600;
   return `${hrs.toFixed(1)} hrs`;
+}
+
+function formatDurationExact(seconds) {
+  if (!seconds || seconds <= 0) return '0m 00s';
+  const hrs = Math.floor(seconds / 3600);
+  const mins = Math.floor((seconds % 3600) / 60);
+  const secs = Math.floor(seconds % 60);
+  if (hrs > 0) {
+    return `${hrs}h ${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s`;
+  }
+  return `${mins}m ${String(secs).padStart(2, '0')}s`;
 }
 
 function formatDeadlineDisplay(isoStr) {
@@ -391,6 +427,13 @@ export default function DirectorDashboard({
   const [analyticsModalConfig, setAnalyticsModalConfig] = React.useState(null);
   const [modalSearchTerm, setModalSearchTerm] = React.useState('');
   const [selectedTransferAudit, setSelectedTransferAudit] = useState(null);
+  const [, setTick] = useState(0);
+
+  // 1-sec Ticker interval for live active timers on director screen
+  useEffect(() => {
+    const timer = setInterval(() => setTick(t => t + 1), 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   const openAnalyticsModal = (title, subtitle, filter = {}, badgeColor = 'blue') => {
     setModalSearchTerm('');
@@ -405,7 +448,7 @@ export default function DirectorDashboard({
   const modalTasks = React.useMemo(() => {
     if (!analyticsModalConfig || !analyticsModalConfig.filter) return [];
     const f = analyticsModalConfig.filter;
-    return tasks.filter((t) => {
+    const list = tasks.filter((t) => {
       if (f.status && t.status !== f.status) return false;
       if (f.priority) {
         if (f.priority === 'high') {
@@ -417,6 +460,9 @@ export default function DirectorDashboard({
       if (f.managerId !== undefined && String(t.assigned_by_id) !== String(f.managerId)) return false;
       if (f.designerId !== undefined && String(t.user_id) !== String(f.designerId)) return false;
 
+      // Filter by hasLoggedHours: only tasks with recorded active time
+      if (f.hasLoggedHours && getTaskActiveSeconds(t) <= 0) return false;
+
       if (modalSearchTerm.trim()) {
         const q = modalSearchTerm.toLowerCase();
         const matchTitle = (t.title || '').toLowerCase().includes(q);
@@ -427,6 +473,13 @@ export default function DirectorDashboard({
       }
       return true;
     });
+
+    // If viewing working hours audit or leaderboard, rank from highest logged time to lowest
+    if (f.hasLoggedHours || f.sortWorkHours || analyticsModalConfig.badgeColor === 'amber') {
+      return [...list].sort((a, b) => getTaskActiveSeconds(b) - getTaskActiveSeconds(a));
+    }
+
+    return list;
   }, [analyticsModalConfig, tasks, modalSearchTerm]);
 
   const navigateToMatrix = (filters = {}) => {
@@ -523,7 +576,7 @@ export default function DirectorDashboard({
   const urgentTasksCount = tasks.filter((t) => t.is_midday === 1 || t.priority === 'high').length;
 
   const overallCompletionRate = totalTasksCount > 0 ? Math.round((completedTasksCount / totalTasksCount) * 100) : 0;
-  const totalOrganizationActiveSeconds = tasks.reduce((sum, t) => sum + (t.total_active_seconds || 0), 0);
+  const totalOrganizationActiveSeconds = tasks.reduce((sum, t) => sum + getTaskActiveSeconds(t), 0);
 
   // Filter Tasks for the "Who Assigned What to Whom" Audit Matrix
   const filteredTasks = tasks.filter((t) => {
@@ -750,8 +803,8 @@ export default function DirectorDashboard({
 
         {/* Total Logged Hours */}
         <div 
-          onClick={() => openAnalyticsModal('Active Work Hours Leaderboard', 'All active task dispatches with cumulative logged hours', {}, 'amber')}
-          title="Click to view pop-up details of logged work hours"
+          onClick={() => openAnalyticsModal('Active Work Hours Leaderboard', 'All task dispatches ranked by cumulative active logged hours', { hasLoggedHours: true }, 'amber')}
+          title="Click to view ranked task dispatches with cumulative logged hours"
           class={`p-4 rounded-2xl border transition-all duration-200 cursor-pointer card-interactive relative overflow-hidden ${
             isLight ? 'bg-white border-slate-200/90 hover:border-amber-400 hover:shadow-lg' : 'bg-[#161b22] border-[#30363d] hover:border-amber-500 hover:shadow-xl'
           }`}
@@ -763,7 +816,10 @@ export default function DirectorDashboard({
             </div>
           </div>
           <div class="text-3xl font-heading font-black tracking-tight">{formatHours(totalOrganizationActiveSeconds)}</div>
-          <div class="text-[11px] font-bold text-amber-600 dark:text-amber-400 mt-1">Cumulative Hours</div>
+          <div class="text-[11px] font-bold text-amber-600 dark:text-amber-400 mt-1 flex items-center justify-between">
+            <span>Cumulative Hours</span>
+            <span class="text-[10px] text-slate-400 font-mono font-medium">({formatDurationExact(totalOrganizationActiveSeconds)})</span>
+          </div>
         </div>
 
         {/* Mid-Day Urgent Job Alerts */}
@@ -1207,7 +1263,7 @@ export default function DirectorDashboard({
               {(() => {
                 const designerHours = designers.map(d => {
                   const dTasks = tasks.filter(t => Number(t.user_id) === Number(d.id));
-                  const seconds = dTasks.reduce((acc, t) => acc + (t.total_active_seconds || 0), 0);
+                  const seconds = dTasks.reduce((acc, t) => acc + getTaskActiveSeconds(t), 0);
                   return { ...d, seconds };
                 }).sort((a, b) => b.seconds - a.seconds);
 
@@ -1221,7 +1277,7 @@ export default function DirectorDashboard({
                       return (
                         <div 
                           key={d.id} 
-                          onClick={() => openAnalyticsModal(`Work Hours Audit — ${d.name}`, `Tasks and active time logged by ${d.name} (${formatHours(d.seconds)})`, { designerId: d.id }, 'amber')}
+                          onClick={() => openAnalyticsModal(`Work Hours Audit — ${d.name}`, `Tasks and active time logged by ${d.name} (${formatHours(d.seconds)} • ${formatDurationExact(d.seconds)})`, { designerId: d.id, sortWorkHours: true }, 'amber')}
                           title={`Click to view pop-up details of work hours logged by ${d.name}`}
                           class="p-2 rounded-xl transition hover:bg-amber-500/10 cursor-pointer space-y-1"
                         >
@@ -1234,9 +1290,14 @@ export default function DirectorDashboard({
                               </span>
                               <span>{d.name}</span>
                             </div>
-                            <span class="font-extrabold text-amber-600 dark:text-amber-400">
-                              {formatHours(d.seconds)}
-                            </span>
+                            <div class="text-right">
+                              <span class="font-extrabold text-amber-600 dark:text-amber-400 block text-xs">
+                                {formatHours(d.seconds)}
+                              </span>
+                              <span class="text-[10px] text-slate-400 font-mono block">
+                                {formatDurationExact(d.seconds)}
+                              </span>
+                            </div>
                           </div>
                           <div class={`w-full h-3 rounded-full overflow-hidden transition-colors ${
                             isLight ? 'bg-slate-200/80 border border-slate-300/40' : 'bg-[#21262d] border border-[#30363d]/70'
@@ -1480,21 +1541,39 @@ export default function DirectorDashboard({
 
                           {/* Status & Logged Time */}
                           <td class="py-3.5 px-4 font-semibold whitespace-nowrap">
-                            <div class="flex flex-col space-y-1">
-                              <span class={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold inline-block text-center border ${
-                                t.status === 'completed'
-                                  ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20'
-                                  : t.status === 'incomplete'
-                                  ? 'bg-rose-500/10 text-rose-600 border-rose-500/20'
-                                  : 'bg-blue-500/10 text-blue-600 border-blue-500/20'
-                              }`}>
-                                {t.status === 'completed' ? 'Completed' : t.status === 'incomplete' ? 'Incomplete' : 'In Progress'}
-                              </span>
+                            {(() => {
+                              const activeSecs = getTaskActiveSeconds(t);
+                              return (
+                                <div class="flex flex-col space-y-1">
+                                  <div class="flex items-center space-x-1.5">
+                                    <span class={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold inline-block text-center border ${
+                                      t.status === 'completed'
+                                        ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20'
+                                        : t.status === 'incomplete'
+                                        ? 'bg-rose-500/10 text-rose-600 border-rose-500/20'
+                                        : 'bg-blue-500/10 text-blue-600 border-blue-500/20'
+                                    }`}>
+                                      {t.status === 'completed' ? 'Completed' : t.status === 'incomplete' ? 'Incomplete' : 'In Progress'}
+                                    </span>
+                                    {t.timer_status === 'running' && (
+                                      <span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-emerald-500 text-white animate-pulse">
+                                        Live
+                                      </span>
+                                    )}
+                                  </div>
 
-                              <span class="text-[11px] text-slate-400 font-medium">
-                                Active: <strong class="text-slate-700 dark:text-slate-200">{formatHours(t.total_active_seconds)}</strong>
-                              </span>
-                            </div>
+                                  <div class={`flex items-center space-x-1 font-mono text-[11px] ${
+                                    activeSecs > 0 ? 'text-amber-600 dark:text-amber-400 font-bold' : 'text-slate-400 font-medium'
+                                  }`}>
+                                    <Clock class="w-3 h-3 text-amber-500 shrink-0" />
+                                    <span>{activeSecs > 0 ? formatDurationExact(activeSecs) : '0s'}</span>
+                                    {activeSecs > 0 && (
+                                      <span class="text-[10px] text-slate-400 font-normal">({formatHours(activeSecs)})</span>
+                                    )}
+                                  </div>
+                                </div>
+                              );
+                            })()}
                           </td>
 
                           {/* Quick Actions */}
@@ -1756,7 +1835,7 @@ export default function DirectorDashboard({
             {designers.map((d) => {
               const designerTasks = tasks.filter((t) => Number(t.user_id) === Number(d.id));
               const designerCompleted = designerTasks.filter((t) => t.status === 'completed').length;
-              const totalActiveSeconds = designerTasks.reduce((acc, t) => acc + (t.total_active_seconds || 0), 0);
+              const totalActiveSeconds = designerTasks.reduce((acc, t) => acc + getTaskActiveSeconds(t), 0);
 
               return (
                 <div key={d.id} class={`p-4 rounded-2xl border transition-all hover:border-blue-500/50 hover:shadow-md ${
@@ -1783,7 +1862,7 @@ export default function DirectorDashboard({
 
                   <div class="flex items-center justify-between text-xs pt-3 mt-3 border-t border-slate-200 dark:border-[#30363d]">
                     <span>Tasks: <strong>{designerCompleted}/{designerTasks.length}</strong></span>
-                    <span>Hours: <strong class="text-amber-600 dark:text-amber-400">{formatHours(totalActiveSeconds)}</strong></span>
+                    <span>Hours: <strong class="text-amber-600 dark:text-amber-400">{formatHours(totalActiveSeconds)} ({formatDurationExact(totalActiveSeconds)})</strong></span>
                   </div>
                 </div>
               );
@@ -1994,7 +2073,7 @@ export default function DirectorDashboard({
                   <BarChart3 className="w-5 h-5" />
                 </div>
                 <div>
-                  <div className="flex items-center space-x-2">
+                  <div className="flex items-center space-x-2 flex-wrap gap-y-1">
                     <h3 className="font-heading font-black text-lg tracking-tight">{analyticsModalConfig.title}</h3>
                     <span className={`px-2.5 py-0.5 rounded-full text-xs font-mono font-bold border ${
                       analyticsModalConfig.badgeColor === 'emerald'
@@ -2007,8 +2086,17 @@ export default function DirectorDashboard({
                         ? 'bg-amber-500/10 text-amber-600 border-amber-500/20'
                         : 'bg-blue-500/10 text-blue-600 border-blue-500/20'
                     }`}>
-                      {modalTasks.length} Tasks
+                      {modalTasks.length} {analyticsModalConfig.filter?.hasLoggedHours ? 'Active Tasks' : 'Tasks'}
                     </span>
+                    {analyticsModalConfig.badgeColor === 'amber' && (() => {
+                      const modalTotalSeconds = modalTasks.reduce((sum, t) => sum + getTaskActiveSeconds(t), 0);
+                      return (
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 flex items-center space-x-1">
+                          <Clock className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                          <span>Total: <strong>{formatDurationExact(modalTotalSeconds)}</strong> ({formatHours(modalTotalSeconds)})</span>
+                        </span>
+                      );
+                    })()}
                   </div>
                   <p className="text-xs text-slate-400 mt-0.5 font-normal">{analyticsModalConfig.subtitle}</p>
                 </div>
@@ -2028,10 +2116,10 @@ export default function DirectorDashboard({
             </div>
 
             {/* Modal In-App Toolbar */}
-            <div className={`px-6 py-3 border-b flex items-center justify-between gap-4 shrink-0 ${
+            <div className={`px-6 py-3 border-b flex flex-col sm:flex-row items-center justify-between gap-3 shrink-0 ${
               isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
             }`}>
-              <div className="flex-1 relative">
+              <div className="flex-1 w-full relative">
                 <Search className={`w-4 h-4 absolute left-3.5 top-3 ${isLight ? 'text-slate-400' : 'text-[#8b949e]'}`} />
                 <input
                   type="text"
@@ -2045,6 +2133,33 @@ export default function DirectorDashboard({
                   }`}
                 />
               </div>
+
+              {analyticsModalConfig.badgeColor === 'amber' && (
+                <div className="flex items-center space-x-1 shrink-0 self-end sm:self-auto">
+                  <button
+                    type="button"
+                    onClick={() => setAnalyticsModalConfig(prev => ({ ...prev, filter: { ...prev.filter, hasLoggedHours: true } }))}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
+                      analyticsModalConfig.filter?.hasLoggedHours
+                        ? 'bg-amber-500 text-slate-950 font-extrabold shadow-sm'
+                        : isLight ? 'bg-slate-100 text-slate-600 hover:bg-slate-200' : 'bg-[#21262d] text-slate-400 hover:bg-[#30363d]'
+                    }`}
+                  >
+                    Tasks With Time ({tasks.filter(t => getTaskActiveSeconds(t) > 0).length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAnalyticsModalConfig(prev => ({ ...prev, filter: { ...prev.filter, hasLoggedHours: false } }))}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
+                      !analyticsModalConfig.filter?.hasLoggedHours
+                        ? 'bg-amber-500 text-slate-950 font-extrabold shadow-sm'
+                        : isLight ? 'bg-slate-100 text-slate-600 hover:bg-slate-200' : 'bg-[#21262d] text-slate-400 hover:bg-[#30363d]'
+                    }`}
+                  >
+                    All Tasks ({tasks.length})
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Modal Body Table */}
@@ -2143,21 +2258,39 @@ export default function DirectorDashboard({
                               </td>
 
                               <td className="py-3 px-3 font-semibold whitespace-nowrap">
-                                <div className="flex flex-col space-y-0.5">
-                                  <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold inline-block text-center border ${
-                                    t.status === 'completed'
-                                      ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20'
-                                      : t.status === 'incomplete'
-                                      ? 'bg-rose-500/10 text-rose-600 border-rose-500/20'
-                                      : 'bg-blue-500/10 text-blue-600 border-blue-500/20'
-                                  }`}>
-                                    {t.status === 'completed' ? 'Completed' : t.status === 'incomplete' ? 'Incomplete' : 'In Progress'}
-                                  </span>
+                                {(() => {
+                                  const activeSecs = getTaskActiveSeconds(t);
+                                  return (
+                                    <div className="flex flex-col space-y-1">
+                                      <div className="flex items-center space-x-1.5">
+                                        <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold inline-block text-center border ${
+                                          t.status === 'completed'
+                                            ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20'
+                                            : t.status === 'incomplete'
+                                            ? 'bg-rose-500/10 text-rose-600 border-rose-500/20'
+                                            : 'bg-blue-500/10 text-blue-600 border-blue-500/20'
+                                        }`}>
+                                          {t.status === 'completed' ? 'Completed' : t.status === 'incomplete' ? 'Incomplete' : 'In Progress'}
+                                        </span>
+                                        {t.timer_status === 'running' && (
+                                          <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-emerald-500 text-white animate-pulse">
+                                            Live
+                                          </span>
+                                        )}
+                                      </div>
 
-                                  <span className="text-[10px] text-slate-400 font-medium">
-                                    Active: <strong className="text-slate-700 dark:text-slate-200">{formatHours(t.total_active_seconds)}</strong>
-                                  </span>
-                                </div>
+                                      <div className={`flex items-center space-x-1 font-mono text-[11px] ${
+                                        activeSecs > 0 ? 'text-amber-600 dark:text-amber-400 font-bold' : 'text-slate-400 font-medium'
+                                      }`}>
+                                        <Clock className="w-3 h-3 text-amber-500 shrink-0" />
+                                        <span>{activeSecs > 0 ? formatDurationExact(activeSecs) : '0s'}</span>
+                                        {activeSecs > 0 && (
+                                          <span className="text-[10px] text-slate-400 font-normal">({formatHours(activeSecs)})</span>
+                                        )}
+                                      </div>
+                                    </div>
+                                  );
+                                })()}
                               </td>
 
                               <td className="py-3 px-4 text-right whitespace-nowrap">
