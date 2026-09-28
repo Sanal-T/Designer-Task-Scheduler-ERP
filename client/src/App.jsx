@@ -930,11 +930,13 @@ export default function App() {
                 <ManagerDashboard
                   currentUser={currentUser}
                   designers={designers}
+                  managers={managers}
                   tasks={tasks}
                   taskTransfers={taskTransfers}
                   onOpenTaskModal={handleOpenTaskModal}
                   onOpenAddDesignerModal={() => setIsAddDesignerModalOpen(true)}
                   onOpenEditDesignerModal={(designer) => setEditDesigner(designer)}
+                  onOpenEditManagerModal={(manager) => setEditManager(manager)}
                   onDeleteTask={handleDeleteTask}
                   selectedDate={selectedDate}
                   setSelectedDate={setSelectedDate}

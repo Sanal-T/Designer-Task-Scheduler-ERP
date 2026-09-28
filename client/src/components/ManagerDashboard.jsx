@@ -12,7 +12,27 @@ import WorkTransferDetailsModal from './WorkTransferDetailsModal';
 
 export default function ManagerDashboard({ 
   currentUser = null,
-  designers = [], tasks = [], taskTransfers = [], onOpenTaskModal, onOpenAddDesignerModal, onOpenEditDesignerModal, onDeleteTask, selectedDate, setSelectedDate, theme, onUpdateTaskStatus, onRespondTransfer, onUndo, onRedo, canUndo, canRedo, onOpenHistory, historyCount = 0, onExportCsv 
+  designers = [], 
+  managers = [],
+  tasks = [], 
+  taskTransfers = [], 
+  onOpenTaskModal, 
+  onOpenAddDesignerModal, 
+  onOpenEditDesignerModal, 
+  onOpenEditManagerModal,
+  onDeleteTask, 
+  selectedDate, 
+  setSelectedDate, 
+  theme, 
+  onUpdateTaskStatus, 
+  onRespondTransfer, 
+  onUndo, 
+  onRedo, 
+  canUndo, 
+  canRedo, 
+  onOpenHistory, 
+  historyCount = 0, 
+  onExportCsv 
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const viewMode = searchParams.get('tab') || 'roster';
@@ -26,6 +46,7 @@ export default function ManagerDashboard({
   };
 
   const [selectedDesignerFilter, setSelectedDesignerFilter] = useState('all');
+  const [selectedManagerFilter, setSelectedManagerFilter] = useState('all');
   const [selectedStatusFilter, setSelectedStatusFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [rosterSearch, setRosterSearch] = useState('');
@@ -107,18 +128,38 @@ export default function ManagerDashboard({
     );
   };
 
+  const isProjectManager = currentUser?.role === 'management' || (currentUser?.specialization && currentUser.specialization.toLowerCase().includes('project'));
+
+  const frontOfficeManagers = (managers || []).filter(m => {
+    const spec = (m.specialization || '').toLowerCase();
+    return spec.includes('front office') || (m.role === 'manager' && !spec.includes('project'));
+  });
+
+  const managementStaff = (managers || []).filter(m => {
+    const spec = (m.specialization || '').toLowerCase();
+    return m.role === 'management' || spec.includes('project');
+  });
+
+  const frontOfficeDispatches = (tasks || []).filter(t => 
+    frontOfficeManagers.some(f => String(f.id) === String(t.assigned_by_id) || (t.assigned_by_role || '').toLowerCase().includes('front office'))
+  );
+  const frontOfficeCompleted = frontOfficeDispatches.filter(t => t.status === 'completed').length;
+  const frontOfficeRate = frontOfficeDispatches.length > 0 ? Math.round((frontOfficeCompleted / frontOfficeDispatches.length) * 100) : 0;
+
   // Filter tasks: include tasks scheduled for selectedDate, completed today, OR uncompleted tasks carried over from prior dates
   const filteredTasks = (tasks || []).filter((t) => {
     if (!t) return false;
     if (!isTaskForSelectedDate(t)) return false;
     if (selectedDesignerFilter !== 'all' && t.user_id !== Number(selectedDesignerFilter)) return false;
+    if (selectedManagerFilter !== 'all' && String(t.assigned_by_id) !== String(selectedManagerFilter)) return false;
     if (selectedStatusFilter !== 'all' && t.status !== selectedStatusFilter) return false;
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       const matchTitle = (t.title || '').toLowerCase().includes(q);
       const matchDesc = (t.description || '').toLowerCase().includes(q);
       const matchDesigner = (t.user_name || '').toLowerCase().includes(q);
-      if (!matchTitle && !matchDesc && !matchDesigner) return false;
+      const matchManager = (t.assigned_by_name || '').toLowerCase().includes(q);
+      if (!matchTitle && !matchDesc && !matchDesigner && !matchManager) return false;
     }
     return true;
   });
@@ -293,20 +334,56 @@ export default function ManagerDashboard({
 
         <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div>
-            <div class={`inline-flex items-center space-x-2 px-3.5 py-1 rounded-full text-xs font-heading font-bold mb-3 border backdrop-blur-md ${
-              isLight
-                ? 'bg-blue-50/80 text-blue-700 border-blue-200/80 shadow-sm'
-                : 'bg-blue-950/40 text-blue-300 border-blue-800/40 shadow-sm'
-            }`}>
-              <ShieldCheck class="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-              <span>Front Office Team Management & Dispatch</span>
-            </div>
+            {isProjectManager ? (
+              <div class={`inline-flex items-center space-x-2 px-3.5 py-1 rounded-full text-xs font-heading font-bold mb-3 border backdrop-blur-md ${
+                isLight
+                  ? 'bg-purple-50 text-purple-700 border-purple-200 shadow-sm'
+                  : 'bg-purple-950/40 text-purple-300 border-purple-800/40 shadow-sm'
+              }`}>
+                <Briefcase class="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
+                <span>Management Section • Project Management & Front Office Oversight</span>
+              </div>
+            ) : (
+              <div class={`inline-flex items-center space-x-2 px-3.5 py-1 rounded-full text-xs font-heading font-bold mb-3 border backdrop-blur-md ${
+                isLight
+                  ? 'bg-blue-50/80 text-blue-700 border-blue-200/80 shadow-sm'
+                  : 'bg-blue-950/40 text-blue-300 border-blue-800/40 shadow-sm'
+              }`}>
+                <ShieldCheck class="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                <span>Front Office Team Management & Dispatch</span>
+              </div>
+            )}
             <h2 class="text-2xl lg:text-3xl font-heading font-black tracking-tight">
-              Designer Roster & Task Management
+              {isProjectManager ? 'Project Management & Front Office Control' : 'Designer Roster & Task Management'}
             </h2>
             <p class="text-xs sm:text-sm text-slate-500 dark:text-[#8b949e] mt-1 font-normal max-w-2xl">
-              Manage designer profiles under your team (add, edit, delete), assign daily tasks, push mid-day emergency jobs, and track live work hours.
+              {isProjectManager 
+                ? 'Executive supervision over Front Office task dispatches, design allocations, deadline compliance, and workflow execution.'
+                : 'Manage designer profiles under your team (add, edit, delete), assign daily tasks, push mid-day emergency jobs, and track live work hours.'}
             </p>
+
+            {isProjectManager && (
+              <div class="mt-4 flex flex-wrap items-center gap-3 pt-3 border-t border-slate-200/60 dark:border-[#30363d]/60">
+                <div class={`px-3 py-1 rounded-xl border text-xs font-semibold flex items-center space-x-1.5 ${
+                  isLight ? 'bg-purple-50/70 border-purple-200 text-purple-800' : 'bg-purple-950/30 border-purple-800/50 text-purple-300'
+                }`}>
+                  <ShieldCheck class="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
+                  <span>Front Office Team: <strong>{frontOfficeManagers.length} Managers</strong></span>
+                </div>
+                <div class={`px-3 py-1 rounded-xl border text-xs font-semibold flex items-center space-x-1.5 ${
+                  isLight ? 'bg-blue-50/70 border-blue-200 text-blue-800' : 'bg-blue-950/30 border-blue-800/50 text-blue-300'
+                }`}>
+                  <Layers class="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                  <span>FO Dispatches: <strong>{frontOfficeDispatches.length} Tasks</strong> ({frontOfficeCompleted} done • {frontOfficeRate}%)</span>
+                </div>
+                <button
+                  onClick={() => setViewMode('frontoffice')}
+                  class="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline flex items-center space-x-1 ml-1"
+                >
+                  <span>Front Office Oversight &rarr;</span>
+                </button>
+              </div>
+            )}
           </div>
 
           <div class="flex items-center space-x-3 shrink-0">
@@ -443,6 +520,26 @@ export default function ManagerDashboard({
           >
             <Users class="w-3.5 h-3.5" />
             <span>Designers</span>
+          </button>
+
+          {/* Front Office Oversight Tab */}
+          <button
+            onClick={() => setViewMode('frontoffice')}
+            class={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-heading font-bold transition-all ${
+              viewMode === 'frontoffice'
+                ? 'bg-purple-600 text-white shadow-md shadow-purple-500/25'
+                : isLight ? 'text-slate-600 hover:text-slate-900 hover:bg-white/80' : 'text-[#8b949e] hover:text-white hover:bg-[#21262d]'
+            }`}
+          >
+            <ShieldCheck class="w-3.5 h-3.5 text-purple-400" />
+            <span>Front Office Team</span>
+            <span class={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold ${
+              viewMode === 'frontoffice'
+                ? 'bg-white/20 text-white'
+                : 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20'
+            }`}>
+              {frontOfficeManagers.length}
+            </span>
           </button>
 
           {/* Grid View */}
@@ -612,7 +709,20 @@ export default function ManagerDashboard({
         });
         const signageDesigners = safeDesigners.filter(d => d && getCategory(d) === 'signage');
         const interiorDesigners = safeDesigners.filter(d => d && getCategory(d) === 'interior');
-        const managementDesigners = safeDesigners.filter(d => d && getCategory(d) === 'management');
+
+        const filteredManagementStaff = (managementStaff || []).filter(m => {
+          if (!m) return false;
+          if (!rosterSearch.trim()) return true;
+          const q = rosterSearch.toLowerCase();
+          return (m.name || '').toLowerCase().includes(q) || (m.specialization || '').toLowerCase().includes(q) || (m.email || '').toLowerCase().includes(q);
+        });
+
+        const filteredFrontOfficeManagers = (frontOfficeManagers || []).filter(m => {
+          if (!m) return false;
+          if (!rosterSearch.trim()) return true;
+          const q = rosterSearch.toLowerCase();
+          return (m.name || '').toLowerCase().includes(q) || (m.specialization || '').toLowerCase().includes(q) || (m.email || '').toLowerCase().includes(q);
+        });
 
         const renderRosterCard = (designer) => {
           const designerTasks = filteredTasks.filter((t) => t.user_id === designer.id);
@@ -844,31 +954,531 @@ export default function ManagerDashboard({
               </div>
             </div>
 
-            {/* SECTION 3: Management */}
+            {/* SECTION 3: Executive Project Management (Management Tier) */}
             <div class="space-y-4">
               <div class="flex items-center justify-between border-b pb-3 border-slate-200 dark:border-[#30363d]">
                 <div class="flex items-center space-x-2">
-                  <span class="px-3 py-1 rounded-full text-xs font-extrabold bg-purple-500 text-white uppercase tracking-wider flex items-center gap-1.5">
-                    <Briefcase class="w-3.5 h-3.5" /> Management
+                  <span class="px-3 py-1 rounded-full text-xs font-extrabold bg-purple-600 text-white uppercase tracking-wider flex items-center gap-1.5 shadow-sm">
+                    <Briefcase class="w-3.5 h-3.5" /> Executive Project Management (Management Section)
                   </span>
                   <span class="text-xs font-bold text-slate-500 dark:text-slate-400">
-                    ({managementDesigners.length} Staff)
+                    ({filteredManagementStaff.length} Project Managers)
                   </span>
                 </div>
               </div>
               <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-                {managementDesigners.length === 0 ? (
+                {filteredManagementStaff.length === 0 ? (
                   <div class="col-span-full p-6 text-center text-xs font-semibold text-slate-400 border border-dashed rounded-xl border-slate-300 dark:border-slate-700">
-                    No Management staff registered yet.
+                    No Management Project Managers registered yet.
                   </div>
                 ) : (
-                  managementDesigners.map(renderRosterCard)
+                  filteredManagementStaff.map((mgr) => {
+                    const assignedTasks = (tasks || []).filter(t => String(t.assigned_by_id) === String(mgr.id));
+                    const completedTasks = assignedTasks.filter(t => t.status === 'completed').length;
+                    const completionRate = assignedTasks.length > 0 ? Math.round((completedTasks / assignedTasks.length) * 100) : 0;
+
+                    return (
+                      <div
+                        key={mgr.id}
+                        class={`rounded-2xl border shadow-sm p-5 space-y-4 transition-all card-interactive flex flex-col justify-between border-purple-500/30 ${
+                          isLight ? 'bg-gradient-to-br from-white via-purple-50/15 to-white border-purple-200 shadow-sm' : 'bg-gradient-to-br from-[#161b22] via-[#1b1528] to-[#161b22] border-purple-800/40 shadow-md'
+                        }`}
+                      >
+                        <div class="flex items-start justify-between">
+                          <div class="flex items-center space-x-3">
+                            <div class="h-11 w-11 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center font-extrabold text-sm shrink-0">
+                              <Briefcase class="w-5 h-5" />
+                            </div>
+                            <div>
+                              <div class="flex items-center space-x-2">
+                                <h4 class={`font-extrabold text-sm ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
+                                  {mgr.name}
+                                </h4>
+                                {onOpenEditManagerModal && (
+                                  <button
+                                    onClick={() => onOpenEditManagerModal(mgr)}
+                                    class="text-slate-400 hover:text-purple-500 transition p-0.5"
+                                    title="Edit Manager Profile"
+                                  >
+                                    <Edit3 class="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                              <p class="text-[11px] text-purple-600 dark:text-purple-400 font-extrabold mt-0.5">
+                                {mgr.specialization || 'Project Manager'}
+                              </p>
+                              <div class="flex items-center space-x-1 text-[11px] text-slate-400 mt-0.5">
+                                <Mail class="w-3 h-3 text-slate-400" />
+                                <span>{mgr.email || 'No email set'}</span>
+                              </div>
+                            </div>
+                          </div>
+
+                          <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20">
+                            Management Tier
+                          </span>
+                        </div>
+
+                        {/* Front Office Oversight Banner */}
+                        <div class={`p-2.5 rounded-xl border text-xs font-semibold flex items-center justify-between ${
+                          isLight ? 'bg-purple-50/70 border-purple-200 text-purple-900' : 'bg-purple-950/40 border-purple-800/40 text-purple-200'
+                        }`}>
+                          <div class="flex items-center space-x-1.5">
+                            <ShieldCheck class="w-4 h-4 text-purple-500" />
+                            <span>Front Office Oversight</span>
+                          </div>
+                          <span class="text-[11px] font-bold text-purple-600 dark:text-purple-300">
+                            {frontOfficeManagers.length} FO Managers Supervised
+                          </span>
+                        </div>
+
+                        {/* Metrics */}
+                        <div class="grid grid-cols-2 gap-3 pt-1">
+                          <div class={`p-2.5 rounded-xl border text-center ${
+                            isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+                          }`}>
+                            <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Dispatched</span>
+                            <span class="text-base font-extrabold text-blue-500">{assignedTasks.length}</span>
+                          </div>
+                          <div class={`p-2.5 rounded-xl border text-center ${
+                            isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+                          }`}>
+                            <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Completion Rate</span>
+                            <span class="text-base font-extrabold text-emerald-500">{completionRate}%</span>
+                          </div>
+                        </div>
+
+                        {/* Action link */}
+                        <div class="pt-2 border-t border-slate-200 dark:border-[#30363d] flex items-center justify-between text-xs">
+                          <button
+                            onClick={() => {
+                              setSelectedManagerFilter(String(mgr.id));
+                              setViewMode('grid');
+                            }}
+                            class="text-purple-600 dark:text-purple-400 hover:underline font-bold flex items-center space-x-1"
+                          >
+                            <span>Filter In Grid</span>
+                          </button>
+                          <button
+                            onClick={() => onOpenTaskModal && onOpenTaskModal(null, null, mgr.id)}
+                            class="text-blue-600 dark:text-blue-400 hover:underline font-bold flex items-center space-x-1"
+                          >
+                            <Plus class="w-3.5 h-3.5" />
+                            <span>Assign Task</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+
+            {/* SECTION 4: Front Office Managers */}
+            <div class="space-y-4">
+              <div class="flex items-center justify-between border-b pb-3 border-slate-200 dark:border-[#30363d]">
+                <div class="flex items-center space-x-2">
+                  <span class="px-3 py-1 rounded-full text-xs font-extrabold bg-blue-600 text-white uppercase tracking-wider flex items-center gap-1.5 shadow-sm">
+                    <ShieldCheck class="w-3.5 h-3.5" /> Front Office Managers
+                  </span>
+                  <span class="text-xs font-bold text-slate-500 dark:text-slate-400">
+                    ({filteredFrontOfficeManagers.length} Managers)
+                  </span>
+                </div>
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+                {filteredFrontOfficeManagers.length === 0 ? (
+                  <div class="col-span-full p-6 text-center text-xs font-semibold text-slate-400 border border-dashed rounded-xl border-slate-300 dark:border-slate-700">
+                    No Front Office Managers registered yet.
+                  </div>
+                ) : (
+                  filteredFrontOfficeManagers.map((m) => {
+                    const managerDispatches = (tasks || []).filter(t => String(t.assigned_by_id) === String(m.id));
+                    const completedDispatches = managerDispatches.filter(t => t.status === 'completed').length;
+                    const managerRate = managerDispatches.length > 0 ? Math.round((completedDispatches / managerDispatches.length) * 100) : 0;
+
+                    return (
+                      <div
+                        key={m.id}
+                        class={`rounded-2xl border shadow-sm p-5 space-y-4 transition-all card-interactive flex flex-col justify-between ${
+                          isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+                        }`}
+                      >
+                        <div class="flex items-start justify-between">
+                          <div class="flex items-center space-x-3">
+                            <div class="h-11 w-11 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center font-extrabold text-sm shrink-0">
+                              <ShieldCheck class="w-5 h-5" />
+                            </div>
+                            <div>
+                              <div class="flex items-center space-x-2">
+                                <h4 class={`font-extrabold text-sm ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
+                                  {m.name}
+                                </h4>
+                                {onOpenEditManagerModal && (
+                                  <button
+                                    onClick={() => onOpenEditManagerModal(m)}
+                                    class="text-slate-400 hover:text-blue-500 transition p-0.5"
+                                    title="Edit Manager Profile"
+                                  >
+                                    <Edit3 class="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                              <p class="text-[11px] text-blue-600 dark:text-blue-400 font-extrabold mt-0.5">
+                                {m.specialization || 'Front Office Manager'}
+                              </p>
+                              <div class="flex items-center space-x-1 text-[11px] text-slate-400 mt-0.5">
+                                <Mail class="w-3 h-3 text-slate-400" />
+                                <span>{m.email || 'No email set'}</span>
+                              </div>
+                            </div>
+                          </div>
+
+                          <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
+                            Front Office
+                          </span>
+                        </div>
+
+                        {/* Metrics */}
+                        <div class="grid grid-cols-2 gap-3 pt-1">
+                          <div class={`p-2.5 rounded-xl border text-center ${
+                            isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+                          }`}>
+                            <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Dispatches</span>
+                            <span class="text-base font-extrabold text-blue-500">{managerDispatches.length}</span>
+                          </div>
+                          <div class={`p-2.5 rounded-xl border text-center ${
+                            isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+                          }`}>
+                            <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Completion Rate</span>
+                            <span class="text-base font-extrabold text-emerald-500">{managerRate}%</span>
+                          </div>
+                        </div>
+
+                        {/* Action link */}
+                        <div class="pt-2 border-t border-slate-200 dark:border-[#30363d] flex items-center justify-between text-xs">
+                          <button
+                            onClick={() => {
+                              setSelectedManagerFilter(String(m.id));
+                              setViewMode('grid');
+                            }}
+                            class="text-blue-600 dark:text-blue-400 hover:underline font-bold flex items-center space-x-1"
+                          >
+                            <span>Filter In Grid</span>
+                          </button>
+                          <button
+                            onClick={() => {
+                              setViewMode('frontoffice');
+                            }}
+                            class="text-purple-600 dark:text-purple-400 hover:underline font-bold flex items-center space-x-1"
+                          >
+                            <span>FO Oversight &rarr;</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })
                 )}
               </div>
             </div>
           </div>
         );
       })()}
+
+      {/* FRONT OFFICE TEAM & DISPATCH OVERSIGHT VIEW */}
+      {viewMode === 'frontoffice' && (
+        <div class="space-y-6">
+          {/* Header Card */}
+          <div class={`p-6 rounded-3xl border shadow-sm ${
+            isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+          }`}>
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div>
+                <div class="flex items-center space-x-2">
+                  <span class="px-3 py-1 rounded-full text-xs font-extrabold bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 uppercase tracking-wider flex items-center gap-1.5">
+                    <ShieldCheck class="w-3.5 h-3.5" /> Front Office Operations Oversight
+                  </span>
+                  <span class="text-xs text-slate-400 font-semibold">
+                    Supervised by Executive Project Management
+                  </span>
+                </div>
+                <h3 class={`text-xl font-heading font-black mt-2 ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
+                  Front Office Managers & Task Dispatch Performance
+                </h3>
+                <p class="text-xs text-slate-500 dark:text-[#8b949e] mt-1 max-w-3xl">
+                  Comprehensive executive oversight of task dispatches, manager assignment throughput, deadline coverage, and execution efficiency across all Front Office Managers.
+                </p>
+              </div>
+
+              <div class="flex items-center space-x-2 shrink-0">
+                <button
+                  onClick={() => onOpenTaskModal()}
+                  class="px-4 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-bold rounded-xl shadow-md flex items-center space-x-1.5 transition active:scale-95"
+                >
+                  <Plus class="w-4 h-4" />
+                  <span>Dispatch New Task</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Front Office Summary KPI Cards */}
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mt-6">
+              <div class={`p-4 rounded-2xl border ${isLight ? 'bg-slate-50/80 border-slate-200' : 'bg-[#21262d]/80 border-[#30363d]'}`}>
+                <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Front Office Managers</span>
+                <span class="text-2xl font-black text-purple-600 dark:text-purple-400 mt-1 block">{frontOfficeManagers.length}</span>
+                <span class="text-[10px] text-slate-400 font-medium">Covering All Design Shifts</span>
+              </div>
+              <div class={`p-4 rounded-2xl border ${isLight ? 'bg-slate-50/80 border-slate-200' : 'bg-[#21262d]/80 border-[#30363d]'}`}>
+                <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Total Dispatches</span>
+                <span class="text-2xl font-black text-blue-600 dark:text-blue-400 mt-1 block">{frontOfficeDispatches.length}</span>
+                <span class="text-[10px] text-slate-400 font-medium">Assigned by Front Office</span>
+              </div>
+              <div class={`p-4 rounded-2xl border ${isLight ? 'bg-slate-50/80 border-slate-200' : 'bg-[#21262d]/80 border-[#30363d]'}`}>
+                <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Completed Dispatches</span>
+                <span class="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1 block">{frontOfficeCompleted}</span>
+                <span class="text-[10px] text-slate-400 font-medium">Delivered to Clients</span>
+              </div>
+              <div class={`p-4 rounded-2xl border ${isLight ? 'bg-slate-50/80 border-slate-200' : 'bg-[#21262d]/80 border-[#30363d]'}`}>
+                <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Overall Success Rate</span>
+                <span class="text-2xl font-black text-amber-600 dark:text-amber-400 mt-1 block">{frontOfficeRate}%</span>
+                <span class="text-[10px] text-slate-400 font-medium">Completion Efficiency</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Front Office Managers Deep-Dive Cards */}
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {frontOfficeManagers.map((fom) => {
+              const fomTasks = (tasks || []).filter(t => String(t.assigned_by_id) === String(fom.id));
+              const fomCompleted = fomTasks.filter(t => t.status === 'completed').length;
+              const fomPending = fomTasks.filter(t => t.status === 'pending').length;
+              const fomIncomplete = fomTasks.filter(t => t.status === 'incomplete').length;
+              const fomRate = fomTasks.length > 0 ? Math.round((fomCompleted / fomTasks.length) * 100) : 0;
+              const recentDispatches = fomTasks.slice(0, 4);
+
+              return (
+                <div
+                  key={fom.id}
+                  class={`p-6 rounded-3xl border shadow-sm flex flex-col justify-between transition-all hover:border-purple-400/60 ${
+                    isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+                  }`}
+                >
+                  <div class="space-y-4">
+                    {/* Header */}
+                    <div class="flex items-start justify-between">
+                      <div class="flex items-center space-x-3">
+                        <div class="h-12 w-12 rounded-2xl bg-purple-500/10 border border-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center font-extrabold text-base shrink-0">
+                          <ShieldCheck class="w-6 h-6" />
+                        </div>
+                        <div>
+                          <h4 class={`font-extrabold text-base ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
+                            {fom.name}
+                          </h4>
+                          <p class="text-xs text-purple-600 dark:text-purple-400 font-bold mt-0.5">
+                            {fom.specialization || 'Front Office Manager'}
+                          </p>
+                          <div class="flex items-center space-x-1 text-[11px] text-slate-400 mt-1">
+                            <Mail class="w-3 h-3 text-slate-400" />
+                            <span>{fom.email || 'No email set'}</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {onOpenEditManagerModal && (
+                        <button
+                          onClick={() => onOpenEditManagerModal(fom)}
+                          class="p-1.5 text-slate-400 hover:text-purple-500 transition rounded-lg"
+                          title="Edit Profile"
+                        >
+                          <Edit3 class="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Performance metrics breakdown */}
+                    <div class="grid grid-cols-3 gap-2 pt-2">
+                      <div class={`p-2.5 rounded-xl border text-center ${
+                        isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+                      }`}>
+                        <span class="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Dispatched</span>
+                        <span class="text-sm font-extrabold text-blue-500">{fomTasks.length}</span>
+                      </div>
+                      <div class={`p-2.5 rounded-xl border text-center ${
+                        isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+                      }`}>
+                        <span class="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Completed</span>
+                        <span class="text-sm font-extrabold text-emerald-500">{fomCompleted}</span>
+                      </div>
+                      <div class={`p-2.5 rounded-xl border text-center ${
+                        isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+                      }`}>
+                        <span class="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Success</span>
+                        <span class="text-sm font-extrabold text-purple-500">{fomRate}%</span>
+                      </div>
+                    </div>
+
+                    {/* Recent Dispatches by this Manager */}
+                    <div class="space-y-2 pt-2">
+                      <span class="text-[11px] font-extrabold uppercase text-slate-400 block tracking-wider">
+                        Recent Dispatches ({recentDispatches.length})
+                      </span>
+                      {recentDispatches.length === 0 ? (
+                        <div class="p-3 text-center text-xs text-slate-400 border border-dashed rounded-xl border-slate-200 dark:border-slate-800">
+                          No tasks dispatched yet.
+                        </div>
+                      ) : (
+                        <div class="space-y-1.5">
+                          {recentDispatches.map((t) => (
+                            <div
+                              key={t.id}
+                              onClick={() => setSelectedDetailsTask(t)}
+                              class={`p-2.5 rounded-xl border text-xs flex items-center justify-between cursor-pointer transition hover:border-purple-400 ${
+                                isLight ? 'bg-slate-50/70 border-slate-200' : 'bg-[#21262d]/60 border-[#30363d]'
+                              }`}
+                            >
+                              <div class="min-w-0 pr-2">
+                                <span class="font-bold truncate block">{t.title}</span>
+                                <span class="text-[10px] text-slate-400 font-medium">To: {t.user_name}</span>
+                              </div>
+                              <span class={`px-2 py-0.5 rounded text-[10px] font-extrabold uppercase shrink-0 ${
+                                t.status === 'completed'
+                                  ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                                  : t.status === 'incomplete'
+                                  ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400'
+                                  : 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                              }`}>
+                                {t.status}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Actions Footer */}
+                  <div class="pt-4 mt-4 border-t border-slate-200 dark:border-[#30363d] flex items-center justify-between">
+                    <button
+                      onClick={() => {
+                        setSelectedManagerFilter(String(fom.id));
+                        setViewMode('grid');
+                      }}
+                      class="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline flex items-center space-x-1"
+                    >
+                      <span>Filter Dispatches in Grid &rarr;</span>
+                    </button>
+                    <button
+                      onClick={() => onOpenTaskModal && onOpenTaskModal(null, null, fom.id)}
+                      class="px-2.5 py-1 text-xs font-bold rounded-lg bg-purple-500/10 text-purple-600 dark:text-purple-400 hover:bg-purple-500/20 transition"
+                    >
+                      Assign Task
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Full Front Office Dispatch Table */}
+          <div class={`p-6 rounded-3xl border shadow-sm ${
+            isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+          }`}>
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <h4 class={`text-base font-extrabold ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
+                  All Front Office Dispatches Log
+                </h4>
+                <p class="text-xs text-slate-400">Chronological audit of all tasks dispatched by Front Office Managers.</p>
+              </div>
+              <span class="px-3 py-1 bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 rounded-xl text-xs font-extrabold">
+                {frontOfficeDispatches.length} Total Records
+              </span>
+            </div>
+
+            <div class="overflow-x-auto rounded-2xl border border-slate-200 dark:border-[#30363d]">
+              <table class="w-full text-left text-xs">
+                <thead class={`border-b text-[11px] font-extrabold uppercase tracking-wider ${
+                  isLight ? 'bg-slate-100 text-slate-600 border-slate-200' : 'bg-[#21262d] text-[#8b949e] border-[#30363d]'
+                }`}>
+                  <tr>
+                    <th class="p-3.5">Task Title</th>
+                    <th class="p-3.5">Dispatched By (FO Manager)</th>
+                    <th class="p-3.5">Assigned Designer</th>
+                    <th class="p-3.5">Work Deadline</th>
+                    <th class="p-3.5">Scheduled Date</th>
+                    <th class="p-3.5 text-center">Status</th>
+                    <th class="p-3.5 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody class={`divide-y ${isLight ? 'divide-slate-200' : 'divide-[#30363d]'}`}>
+                  {frontOfficeDispatches.length === 0 ? (
+                    <tr>
+                      <td colSpan="7" class="p-12 text-center text-slate-400 font-semibold">
+                        No Front Office tasks recorded in the system.
+                      </td>
+                    </tr>
+                  ) : (
+                    frontOfficeDispatches.slice(0, 20).map((t) => (
+                      <tr key={t.id} class={`hover:bg-slate-50 dark:hover:bg-[#21262d]/50 transition ${
+                        isLight ? 'text-slate-900' : 'text-[#e6edf3]'
+                      }`}>
+                        <td class="p-3.5 font-bold">
+                          <span class="block">{t.title}</span>
+                          {t.description && <span class="text-[11px] text-slate-400 font-normal line-clamp-1">{t.description}</span>}
+                        </td>
+                        <td class="p-3.5">
+                          <span class="font-extrabold text-purple-600 dark:text-purple-400 block">{t.assigned_by_name || 'Front Office'}</span>
+                          <span class="text-[10px] text-slate-400 font-medium">{t.assigned_by_role || 'Front Office Manager'}</span>
+                        </td>
+                        <td class="p-3.5 font-bold text-blue-600 dark:text-blue-400">
+                          {t.user_name || 'Unassigned'}
+                        </td>
+                        <td class="p-3.5">
+                          {getDeadlineBadge(t) || <span class="text-slate-400 text-[11px]">No deadline</span>}
+                        </td>
+                        <td class="p-3.5 text-slate-400 font-mono text-[11px]">
+                          {t.task_date}
+                        </td>
+                        <td class="p-3.5 text-center">
+                          <span class={`px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase ${
+                            t.status === 'completed'
+                              ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
+                              : t.status === 'incomplete'
+                              ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20'
+                              : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20'
+                          }`}>
+                            {t.status}
+                          </span>
+                        </td>
+                        <td class="p-3.5 text-right whitespace-nowrap">
+                          <div class="flex items-center justify-end space-x-1.5">
+                            <button
+                              onClick={() => setSelectedDetailsTask(t)}
+                              class="p-1.5 rounded-lg border border-slate-200 dark:border-[#30363d] text-blue-500 hover:bg-blue-500/10 transition"
+                              title="View full details"
+                            >
+                              <Eye class="w-3.5 h-3.5" />
+                            </button>
+                            {onOpenTaskModal && (
+                              <button
+                                onClick={() => onOpenTaskModal(null, t)}
+                                class="p-1.5 rounded-lg border border-slate-200 dark:border-[#30363d] text-amber-500 hover:bg-amber-500/10 transition"
+                                title="Edit task"
+                              >
+                                <Edit3 class="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 2. GRID VIEW */}
       {viewMode === 'grid' && (
@@ -912,6 +1522,20 @@ export default function ManagerDashboard({
                 <option value="all">All Designers</option>
                 {designers.map(d => (
                   <option key={d.id} value={d.id}>{d.name}</option>
+                ))}
+              </select>
+
+              {/* Assigner / Front Office Manager Filter */}
+              <select
+                value={selectedManagerFilter}
+                onChange={(e) => setSelectedManagerFilter(e.target.value)}
+                class={`border rounded-xl px-3 py-1.5 text-xs font-semibold focus:outline-none ${
+                  isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3]'
+                }`}
+              >
+                <option value="all">All Dispatchers / Managers</option>
+                {managers.map(m => (
+                  <option key={m.id} value={m.id}>{m.name} ({m.specialization || m.role})</option>
                 ))}
               </select>
 
@@ -1123,6 +1747,20 @@ export default function ManagerDashboard({
                 <option value="all">All Designers</option>
                 {designers.map(d => (
                   <option key={d.id} value={d.id}>{d.name}</option>
+                ))}
+              </select>
+
+              {/* Assigner / Front Office Manager Filter */}
+              <select
+                value={selectedManagerFilter}
+                onChange={(e) => setSelectedManagerFilter(e.target.value)}
+                class={`border rounded-xl px-3 py-1.5 text-xs font-semibold focus:outline-none ${
+                  isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3]'
+                }`}
+              >
+                <option value="all">All Dispatchers / Managers</option>
+                {managers.map(m => (
+                  <option key={m.id} value={m.id}>{m.name} ({m.specialization || m.role})</option>
                 ))}
               </select>
             </div>

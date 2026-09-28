@@ -68,6 +68,8 @@ export default function Navbar({
     }
   };
 
+  const isProjectManager = currentUser?.role === 'management' || (currentUser?.specialization && currentUser.specialization.toLowerCase().includes('project'));
+
   const getRoleBadge = (role) => {
     switch (role) {
       case 'director':
@@ -84,8 +86,22 @@ export default function Navbar({
             <span>Developer Admin</span>
           </span>
         );
-      case 'manager':
       case 'management':
+        return (
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-purple-500/20 text-purple-600 dark:text-purple-300 border border-purple-500/30 flex items-center space-x-1">
+            <Briefcase class="w-3 h-3" />
+            <span>Project Manager (Management)</span>
+          </span>
+        );
+      case 'manager':
+        if (isProjectManager) {
+          return (
+            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-purple-500/20 text-purple-600 dark:text-purple-300 border border-purple-500/30 flex items-center space-x-1">
+              <Briefcase class="w-3 h-3" />
+              <span>Project Manager (Management)</span>
+            </span>
+          );
+        }
         return (
           <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300 border border-blue-200 dark:border-blue-800 flex items-center space-x-1">
             <ShieldCheck class="w-3 h-3" />
@@ -133,16 +149,33 @@ export default function Navbar({
           {/* Navigation Links */}
           <nav class="hidden md:flex items-center space-x-1.5 border-l pl-6 border-slate-200 dark:border-[#30363d]">
             {(currentUser?.role === 'manager' || currentUser?.role === 'management') && (
-              <button
-                onClick={() => goToRouteOrRefresh('/dashboard')}
-                class={`px-3.5 py-1.5 rounded-xl text-xs font-heading font-bold transition ${
-                  location.pathname === '/dashboard' || location.pathname === '/'
-                    ? 'bg-blue-600 text-white shadow-md shadow-blue-500/20'
-                    : isLight ? 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' : 'text-[#8b949e] hover:bg-[#21262d] hover:text-white'
-                }`}
-              >
-                Manager Operations
-              </button>
+              <div class="flex items-center space-x-1.5">
+                <button
+                  onClick={() => goToRouteOrRefresh('/dashboard')}
+                  class={`px-3.5 py-1.5 rounded-xl text-xs font-heading font-bold transition ${
+                    location.pathname === '/dashboard' || location.pathname === '/'
+                      ? 'bg-blue-600 text-white shadow-md shadow-blue-500/20'
+                      : isLight ? 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' : 'text-[#8b949e] hover:bg-[#21262d] hover:text-white'
+                  }`}
+                >
+                  {isProjectManager ? 'Project Management' : 'Manager Operations'}
+                </button>
+
+                {isProjectManager && (
+                  <button
+                    onClick={() => goToRouteOrRefresh('/director')}
+                    class={`px-3 py-1.5 rounded-xl text-xs font-heading font-bold transition flex items-center space-x-1 ${
+                      location.pathname === '/director'
+                        ? 'bg-purple-600 text-white shadow-md shadow-purple-500/20'
+                        : isLight ? 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' : 'text-[#8b949e] hover:bg-[#21262d] hover:text-white'
+                    }`}
+                    title="Access Executive Organization & Front Office Analytics"
+                  >
+                    <Building2 class="w-3.5 h-3.5" />
+                    <span>Executive Overview</span>
+                  </button>
+                )}
+              </div>
             )}
 
             {currentUser?.role === 'designer' && (
@@ -342,7 +375,17 @@ export default function Navbar({
                     {currentUser.name}
                   </span>
                   <span class="text-[10px] text-slate-400 font-semibold flex items-center space-x-0.5">
-                    <span>{currentUser.role === 'director' ? 'Managing Director' : currentUser.role === 'manager' ? 'Manager' : currentUser.role === 'developer' ? 'Developer' : 'Designer'}</span>
+                    <span>
+                      {currentUser.role === 'director'
+                        ? 'Managing Director'
+                        : (currentUser.role === 'management' || isProjectManager)
+                        ? 'Project Manager (Management)'
+                        : currentUser.role === 'manager'
+                        ? 'Front Office Manager'
+                        : currentUser.role === 'developer'
+                        ? 'Developer'
+                        : 'Designer'}
+                    </span>
                     <ChevronDown class="w-3 h-3 text-slate-400 group-hover:text-blue-500 transition" />
                   </span>
                 </div>
@@ -372,6 +415,17 @@ export default function Navbar({
                       </div>
                     </div>
                   </div>
+
+                  {/* Management Tier Oversight Card */}
+                  {isProjectManager && (
+                    <div class="p-2.5 rounded-2xl bg-purple-500/10 border border-purple-500/20 text-[11px] text-purple-700 dark:text-purple-300 font-semibold flex items-center space-x-2">
+                      <Briefcase class="w-4 h-4 shrink-0 text-purple-600 dark:text-purple-400" />
+                      <div>
+                        <div class="font-bold text-slate-900 dark:text-white">Management Section</div>
+                        <div class="text-[10px] text-slate-500 dark:text-slate-400">Supervising Front Office & Project Operations</div>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Dropdown Options List */}
                   <div class="space-y-1">
