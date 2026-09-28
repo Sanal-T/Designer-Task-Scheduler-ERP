@@ -277,7 +277,7 @@ function InteractiveDonutChart({ items, centerValue, centerSubtext, isLight }) {
               <span class={`text-3xl font-heading font-black tracking-tight ${isLight ? 'text-slate-900' : 'text-white'}`}>
                 {centerValue}
               </span>
-              <span class="text-[10px] font-extrabold text-slate-400 dark:text-slate-500 uppercase tracking-widest text-center px-1 mt-0.5">
+              <span class="text-[10px] font-extrabold text-slate-400 dark:text-slate-500 uppercase tracking-wider text-center px-1 mt-0.5">
                 {centerSubtext}
               </span>
             </>
@@ -978,7 +978,7 @@ export default function DirectorDashboard({
                   <InteractiveDonutChart
                     isLight={isLight}
                     centerValue={highCount}
-                    centerSubtext="High/Urgent"
+                    centerSubtext="Urgent"
                     items={[
                       { 
                         label: 'High / Mid-day Urgent', 
