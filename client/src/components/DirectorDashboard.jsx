@@ -32,6 +32,140 @@ function formatDeadlineDisplay(isoStr) {
   return `${day}-${month}-${year} ${String(hours).padStart(2, '0')}:${mins} ${ampm}`;
 }
 
+function renderPracticalDeadlineBadge(task, isLight) {
+  if (!task || !task.deadline_at) {
+    return (
+      <span className="text-slate-400 font-medium text-xs flex items-center">
+        <Clock className="w-3 h-3 mr-1 opacity-40 shrink-0" />
+        <span>Standard Delivery</span>
+      </span>
+    );
+  }
+
+  const d = new Date(task.deadline_at.includes('T') ? task.deadline_at : task.deadline_at.replace(' ', 'T'));
+  if (isNaN(d.getTime())) {
+    return (
+      <span className="text-slate-400 font-medium text-xs">
+        {task.deadline_at}
+      </span>
+    );
+  }
+
+  const now = new Date();
+  const formattedFull = formatDeadlineDisplay(task.deadline_at);
+
+  if (task.status === 'completed') {
+    return (
+      <span
+        className={`inline-flex items-center px-2 py-0.5 rounded-lg text-[11px] font-bold border ${
+          isLight
+            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+            : 'bg-emerald-950/40 text-emerald-300 border-emerald-800/40'
+        }`}
+        title={`Delivered task. Target was: ${formattedFull}`}
+      >
+        <CheckCircle2 className="w-3 h-3 mr-1 text-emerald-500 shrink-0" />
+        <span>Delivered</span>
+      </span>
+    );
+  }
+
+  const isOverdue = now.getTime() > d.getTime();
+  if (isOverdue) {
+    const diffMs = now.getTime() - d.getTime();
+    const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
+    const diffDays = Math.floor(diffHours / 24);
+    let lateStr = '';
+    if (diffDays >= 1) {
+      lateStr = `${diffDays}d ${diffHours % 24}h late`;
+    } else if (diffHours >= 1) {
+      lateStr = `${diffHours}h late`;
+    } else {
+      const diffMins = Math.max(1, Math.floor(diffMs / (1000 * 60)));
+      lateStr = `${diffMins}m late`;
+    }
+
+    return (
+      <span
+        className={`inline-flex items-center px-2 py-0.5 rounded-lg text-[11px] font-bold border animate-pulse ${
+          isLight
+            ? 'bg-rose-50 text-rose-700 border-rose-300'
+            : 'bg-rose-950/50 text-rose-300 border-rose-800/50'
+        }`}
+        title={`Overdue! Target deadline was: ${formattedFull}`}
+      >
+        <AlertTriangle className="w-3 h-3 mr-1 text-rose-500 shrink-0" />
+        <span>Overdue ({lateStr})</span>
+      </span>
+    );
+  }
+
+  // Today
+  const isToday = d.toDateString() === now.toDateString();
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const isTomorrow = d.toDateString() === tomorrow.toDateString();
+
+  let hours = d.getHours();
+  const mins = String(d.getMinutes()).padStart(2, '0');
+  const ampm = hours >= 12 ? 'PM' : 'AM';
+  hours = hours % 12 || 12;
+  const timeStr = `${hours}:${mins} ${ampm}`;
+
+  if (isToday) {
+    const remainMs = d.getTime() - now.getTime();
+    const remainHours = Math.floor(remainMs / (1000 * 60 * 60));
+    const remainMins = Math.floor((remainMs % (1000 * 60 * 60)) / (1000 * 60));
+    const remainText = remainHours > 0 ? `${remainHours}h ${remainMins}m left` : `${Math.max(1, remainMins)}m left`;
+
+    return (
+      <span
+        className={`inline-flex items-center px-2 py-0.5 rounded-lg text-[11px] font-bold border ${
+          isLight
+            ? 'bg-amber-50 text-amber-800 border-amber-300'
+            : 'bg-amber-950/40 text-amber-300 border-amber-800/40'
+        }`}
+        title={`Due today at ${timeStr} (${remainText})`}
+      >
+        <Zap className="w-3 h-3 mr-1 text-amber-500 shrink-0" />
+        <span>Today {timeStr} ({remainText})</span>
+      </span>
+    );
+  }
+
+  if (isTomorrow) {
+    return (
+      <span
+        className={`inline-flex items-center px-2 py-0.5 rounded-lg text-[11px] font-bold border ${
+          isLight
+            ? 'bg-blue-50 text-blue-700 border-blue-200'
+            : 'bg-blue-950/40 text-blue-300 border-blue-800/40'
+        }`}
+        title={`Due tomorrow at ${timeStr}`}
+      >
+        <Clock className="w-3 h-3 mr-1 text-blue-500 shrink-0" />
+        <span>Tomorrow {timeStr}</span>
+      </span>
+    );
+  }
+
+  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const dateFormatted = `${String(d.getDate()).padStart(2, '0')} ${monthNames[d.getMonth()]}`;
+
+  return (
+    <span
+      className={`inline-flex items-center px-2 py-0.5 rounded-lg text-[11px] font-bold border ${
+        isLight
+          ? 'bg-slate-100 text-slate-700 border-slate-200'
+          : 'bg-[#21262d] text-slate-300 border-[#30363d]'
+      }`}
+      title={`Target deadline: ${formattedFull}`}
+    >
+      <Calendar className="w-3 h-3 mr-1 text-slate-400 shrink-0" />
+      <span>{dateFormatted}, {timeStr}</span>
+    </span>
+  );
+}
+
 function describeDonutArc(cx, cy, r, R, startAngle, endAngle) {
   const x1 = cx + R * Math.sin(startAngle);
   const y1 = cy - R * Math.cos(startAngle);
@@ -248,6 +382,7 @@ export default function DirectorDashboard({
   const selectedPriorityFilter = searchParams.get('priority') || 'all';
   const selectedManagerFilter = searchParams.get('manager') || 'all';
   const selectedDesignerFilter = searchParams.get('designer') || 'all';
+  const selectedDeadlineFilter = searchParams.get('deadline') || 'all';
   const searchTerm = searchParams.get('search') || '';
 
   // Analytics Pop-up Details Modal State
@@ -296,7 +431,7 @@ export default function DirectorDashboard({
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
       next.set('tab', 'matrix');
-      ['status', 'priority', 'manager', 'designer', 'search'].forEach((key) => {
+      ['status', 'priority', 'manager', 'designer', 'deadline', 'search'].forEach((key) => {
         if (filters[key] === undefined) {
           next.delete(key);
         } else if (filters[key] === 'all' || filters[key] === '' || filters[key] === null) {
@@ -360,6 +495,15 @@ export default function DirectorDashboard({
     }, { replace: true });
   };
 
+  const setSelectedDeadlineFilter = (val) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (val === 'all' || !val) next.delete('deadline');
+      else next.set('deadline', val);
+      return next;
+    }, { replace: true });
+  };
+
   const setSearchTerm = (val) => {
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
@@ -403,6 +547,32 @@ export default function DirectorDashboard({
     // Priority filter
     if (selectedPriorityFilter !== 'all') {
       if (t.priority !== selectedPriorityFilter) return false;
+    }
+
+    // Deadline filter
+    if (selectedDeadlineFilter !== 'all') {
+      if (selectedDeadlineFilter === 'standard') {
+        if (t.deadline_at) return false;
+      } else if (!t.deadline_at) {
+        return false;
+      } else {
+        const d = new Date(t.deadline_at.includes('T') ? t.deadline_at : t.deadline_at.replace(' ', 'T'));
+        if (isNaN(d.getTime())) return false;
+        const now = new Date();
+        const isCompleted = t.status === 'completed';
+
+        if (selectedDeadlineFilter === 'overdue') {
+          if (isCompleted || d.getTime() >= now.getTime()) return false;
+        } else if (selectedDeadlineFilter === 'today') {
+          if (d.toDateString() !== now.toDateString()) return false;
+        } else if (selectedDeadlineFilter === 'tomorrow') {
+          const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+          if (d.toDateString() !== tomorrow.toDateString()) return false;
+        } else if (selectedDeadlineFilter === 'upcoming') {
+          const nextWeek = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+          if (d.getTime() < now.getTime() || d.getTime() > nextWeek.getTime()) return false;
+        }
+      }
     }
 
     // Search term (title, description, designer name, manager name)
@@ -1138,13 +1308,33 @@ export default function DirectorDashboard({
                 <option value="incomplete">Incomplete / Backlog</option>
               </select>
 
+              {/* Filter by Deadline Urgency */}
+              <div class="flex items-center space-x-1.5">
+                <span class={`text-[11px] font-bold uppercase tracking-wider ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>Deadline:</span>
+                <select
+                  value={selectedDeadlineFilter}
+                  onChange={(e) => setSelectedDeadlineFilter(e.target.value)}
+                  class={`px-3 py-2 rounded-xl text-xs font-semibold border focus:outline-none transition ${
+                    isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3]'
+                  }`}
+                >
+                  <option value="all">All Deadlines</option>
+                  <option value="overdue">⚠️ Overdue Tasks</option>
+                  <option value="today">⚡ Due Today</option>
+                  <option value="tomorrow">📅 Due Tomorrow</option>
+                  <option value="upcoming">🗓️ Next 7 Days</option>
+                  <option value="standard">Standard Delivery (No Deadline)</option>
+                </select>
+              </div>
+
               {/* Reset Filter Button */}
-              {(selectedManagerFilter !== 'all' || selectedDesignerFilter !== 'all' || selectedStatusFilter !== 'all' || searchTerm) && (
+              {(selectedManagerFilter !== 'all' || selectedDesignerFilter !== 'all' || selectedStatusFilter !== 'all' || selectedDeadlineFilter !== 'all' || searchTerm) && (
                 <button
                   onClick={() => {
                     setSelectedManagerFilter('all');
                     setSelectedDesignerFilter('all');
                     setSelectedStatusFilter('all');
+                    setSelectedDeadlineFilter('all');
                     setSelectedPriorityFilter('all');
                     setSearchTerm('');
                   }}
@@ -1175,12 +1365,13 @@ export default function DirectorDashboard({
                     <th class="py-3.5 px-4">Scheduled Date</th>
                     <th class="py-3.5 px-4">Work Deadline</th>
                     <th class="py-3.5 px-4">Status & Time</th>
+                    <th class="py-3.5 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody class={`divide-y ${isLight ? 'divide-slate-200' : 'divide-[#30363d]'}`}>
                   {filteredTasks.length === 0 ? (
                     <tr>
-                      <td colSpan={6} class="py-12 text-center text-slate-400 font-medium">
+                      <td colSpan={7} class="py-12 text-center text-slate-400 font-medium">
                         No task dispatch records found matching your filters.
                       </td>
                     </tr>
@@ -1256,14 +1447,7 @@ export default function DirectorDashboard({
 
                           {/* Work Deadline */}
                           <td class="py-3.5 px-4 font-semibold whitespace-nowrap">
-                            {t.deadline_at ? (
-                              <span class="px-2.5 py-1 rounded-lg border text-xs font-extrabold bg-rose-500/10 border-rose-500/20 text-rose-600 dark:text-rose-400 inline-flex items-center">
-                                <Clock class="w-3.5 h-3.5 mr-1.5 text-rose-500" />
-                                <span>{formatDeadlineDisplay(t.deadline_at)}</span>
-                              </span>
-                            ) : (
-                              <span class="text-slate-400 font-medium">Standard Delivery</span>
-                            )}
+                            {renderPracticalDeadlineBadge(t, isLight)}
                           </td>
 
                           {/* Status & Logged Time */}
@@ -1282,6 +1466,38 @@ export default function DirectorDashboard({
                               <span class="text-[11px] text-slate-400 font-medium">
                                 Active: <strong class="text-slate-700 dark:text-slate-200">{formatHours(t.total_active_seconds)}</strong>
                               </span>
+                            </div>
+                          </td>
+
+                          {/* Quick Actions */}
+                          <td class="py-3.5 px-4 text-right whitespace-nowrap">
+                            <div class="flex items-center justify-end space-x-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setSelectedDetailsTask(t)}
+                                class={`p-1.5 rounded-lg border transition ${
+                                  isLight
+                                    ? 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                                    : 'bg-[#21262d] hover:bg-[#30363d] text-slate-300 border-[#30363d]'
+                                }`}
+                                title="View Task Details"
+                              >
+                                <Eye class="w-3.5 h-3.5 text-blue-500" />
+                              </button>
+                              {onOpenTaskModal && (
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenTaskModal(null, t)}
+                                  class={`p-1.5 rounded-lg border transition ${
+                                    isLight
+                                      ? 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                                      : 'bg-[#21262d] hover:bg-[#30363d] text-slate-300 border-[#30363d]'
+                                  }`}
+                                  title="Edit Task & Adjust Deadline"
+                                >
+                                  <Edit class="w-3.5 h-3.5 text-amber-500" />
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -1746,14 +1962,7 @@ export default function DirectorDashboard({
                               </td>
 
                               <td className="py-3 px-3 font-semibold whitespace-nowrap">
-                                {t.deadline_at ? (
-                                  <span className="px-2 py-0.5 rounded-lg text-xs font-bold bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 inline-flex items-center">
-                                    <Clock className="w-3 h-3 mr-1 text-rose-500" />
-                                    <span>{formatDeadlineDisplay(t.deadline_at)}</span>
-                                  </span>
-                                ) : (
-                                  <span className="text-slate-400 text-xs font-medium">Standard Delivery</span>
-                                )}
+                                {renderPracticalDeadlineBadge(t, isLight)}
                               </td>
 
                               <td className="py-3 px-3 font-semibold whitespace-nowrap">

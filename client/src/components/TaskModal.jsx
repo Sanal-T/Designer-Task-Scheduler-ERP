@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Plus, AlertCircle, Edit3 } from 'lucide-react';
+import { Plus, AlertCircle, Edit3, Clock, Calendar, Zap, Sparkles } from 'lucide-react';
 import AnimatedModal from './AnimatedModal';
 
 function getDefaultScheduledDate() {
@@ -242,22 +242,148 @@ export default function TaskModal({ designers, initialDesignerId, editingTask = 
 
             </div>
 
-            {/* Deadline Date & Time Input */}
+            {/* Deadline Date & Time Input & Quick Practical Presets */}
             <div>
-              <label class={`block text-xs font-bold mb-1.5 uppercase tracking-wider ${isLight ? 'text-slate-700' : 'text-[#c9d1d9]'}`}>
-                Work Deadline (Date & Time) <span class="text-rose-500 font-extrabold">*</span>
-              </label>
+              <div class="flex items-center justify-between mb-1.5">
+                <label class={`block text-xs font-bold uppercase tracking-wider ${isLight ? 'text-slate-700' : 'text-[#c9d1d9]'}`}>
+                  Work Deadline (Date & Time) <span class="text-rose-500 font-extrabold">*</span>
+                </label>
+                {deadlineAt && (
+                  <button
+                    type="button"
+                    onClick={() => setDeadlineAt('')}
+                    class="text-[11px] text-slate-400 hover:text-rose-500 font-medium transition"
+                  >
+                    Clear Deadline
+                  </button>
+                )}
+              </div>
+
+              {/* Practical Preset Quick Options */}
+              <div class="flex items-center flex-wrap gap-1.5 mb-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTaskDate(todayStr);
+                    setDeadlineAt(`${todayStr}T13:30`);
+                    setIsMidday(true);
+                  }}
+                  class={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition flex items-center space-x-1 ${
+                    deadlineAt === `${todayStr}T13:30`
+                      ? 'bg-amber-500 text-amber-950 border-amber-600 shadow-sm'
+                      : isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200' : 'bg-[#21262d] hover:bg-[#30363d] text-slate-300 border-[#30363d]'
+                  }`}
+                  title="Mid-day Delivery (1:30 PM today)"
+                >
+                  <Zap class="w-3 h-3 text-amber-500" />
+                  <span>Today 1:30 PM (Mid-day)</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTaskDate(todayStr);
+                    setDeadlineAt(`${todayStr}T17:00`);
+                  }}
+                  class={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition flex items-center space-x-1 ${
+                    deadlineAt === `${todayStr}T17:00`
+                      ? 'bg-blue-600 text-white border-blue-700 shadow-sm'
+                      : isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200' : 'bg-[#21262d] hover:bg-[#30363d] text-slate-300 border-[#30363d]'
+                  }`}
+                  title="End of Day Delivery (5:00 PM today)"
+                >
+                  <Clock class="w-3 h-3 text-blue-500" />
+                  <span>Today 5:00 PM (EOD)</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTaskDate(todayStr);
+                    setDeadlineAt(`${todayStr}T20:00`);
+                  }}
+                  class={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition flex items-center space-x-1 ${
+                    deadlineAt === `${todayStr}T20:00`
+                      ? 'bg-blue-600 text-white border-blue-700 shadow-sm'
+                      : isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200' : 'bg-[#21262d] hover:bg-[#30363d] text-slate-300 border-[#30363d]'
+                  }`}
+                  title="Night Shift Delivery (8:00 PM today)"
+                >
+                  <Clock class="w-3 h-3 text-indigo-400" />
+                  <span>Today 8:00 PM</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTaskDate(tomorrowStr);
+                    setDeadlineAt(`${tomorrowStr}T13:30`);
+                  }}
+                  class={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition flex items-center space-x-1 ${
+                    deadlineAt === `${tomorrowStr}T13:30`
+                      ? 'bg-blue-600 text-white border-blue-700 shadow-sm'
+                      : isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200' : 'bg-[#21262d] hover:bg-[#30363d] text-slate-300 border-[#30363d]'
+                  }`}
+                  title="Tomorrow 1:30 PM"
+                >
+                  <Calendar class="w-3 h-3 text-emerald-500" />
+                  <span>Tomorrow 1:30 PM</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTaskDate(tomorrowStr);
+                    setDeadlineAt(`${tomorrowStr}T17:00`);
+                  }}
+                  class={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition flex items-center space-x-1 ${
+                    deadlineAt === `${tomorrowStr}T17:00`
+                      ? 'bg-blue-600 text-white border-blue-700 shadow-sm'
+                      : isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200' : 'bg-[#21262d] hover:bg-[#30363d] text-slate-300 border-[#30363d]'
+                  }`}
+                  title="Tomorrow EOD (5:00 PM)"
+                >
+                  <Calendar class="w-3 h-3 text-emerald-500" />
+                  <span>Tomorrow 5:00 PM</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const now = new Date();
+                    now.setHours(now.getHours() + 2);
+                    const y = now.getFullYear();
+                    const m = String(now.getMonth() + 1).padStart(2, '0');
+                    const d = String(now.getDate()).padStart(2, '0');
+                    const hh = String(now.getHours()).padStart(2, '0');
+                    const mm = String(now.getMinutes()).padStart(2, '0');
+                    setTaskDate(`${y}-${m}-${d}`);
+                    setDeadlineAt(`${y}-${m}-${d}T${hh}:${mm}`);
+                    setIsMidday(true);
+                  }}
+                  class={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition flex items-center space-x-1 ${
+                    isLight ? 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200' : 'bg-rose-950/40 hover:bg-rose-900/50 text-rose-300 border-rose-800/40'
+                  }`}
+                  title="2 Hours from now (Urgent Push)"
+                >
+                  <Zap class="w-3 h-3 text-rose-500" />
+                  <span>+2 Hrs (Urgent)</span>
+                </button>
+              </div>
+
               <input
                 type="datetime-local"
                 value={deadlineAt}
                 onChange={(e) => setDeadlineAt(e.target.value)}
-                class={`w-full border rounded-xl px-4 py-3 text-sm font-semibold focus:outline-none transition ${
+                class={`w-full border rounded-xl px-4 py-2.5 text-sm font-semibold focus:outline-none transition ${
                   isLight
                     ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-blue-600 focus:bg-white'
                     : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-blue-500'
                 }`}
               />
-              <p class="text-[11px] font-medium text-slate-400 mt-1">Specify exact completion deadline date and time for designer delivery.</p>
+              <p class="text-[11px] font-medium text-slate-400 mt-1">
+                Choose a practical preset above or customize the exact date and delivery time.
+              </p>
             </div>
 
             {/* Mid-day Urgent Flag Checkbox */}
