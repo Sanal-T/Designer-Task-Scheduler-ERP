@@ -251,3 +251,4 @@
 [2026-09-27 14:00:57 +0530] feat(director): add Front Office Manager dispatch output productivity bar chart
 [2026-09-27 16:19:14 +0530] feat(manager): add deadline timestamp picker with formatted hour display
 [2026-09-27 18:38:31 +0530] feat(designer): build completed history tab with session duration breakdowns
+[2026-09-28 09:23:23 +0530] scripts(deploy): add automated Hetzner cloud VPS deployment shell script
