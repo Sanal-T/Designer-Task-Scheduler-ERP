@@ -256,3 +256,4 @@
 [2026-09-28 13:17:57 +0530] fix(director): ensure pie chart counts match exact database task totals
 [2026-09-28 15:14:14 +0530] feat(designer): build live working timer HUD with pulsing active session banner
 [2026-09-28 17:11:31 +0530] feat(developer): add staff time analytics tab with cumulative organization hours
+[2026-09-28 19:08:48 +0530] feat(history): support undo/redo for task creation, status updates, and deletions
