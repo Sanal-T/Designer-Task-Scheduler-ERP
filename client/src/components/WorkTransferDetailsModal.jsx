@@ -1,7 +1,7 @@
 import React from 'react';
 import { 
   ArrowRightLeft, Share2, CheckCircle2, Clock, AlertTriangle, 
-  XCircle, User, Calendar, Zap, FileText, ShieldCheck, Eye, X, ExternalLink, Sparkles 
+  XCircle, User, Calendar, Zap, FileText, ShieldCheck, Eye, Sparkles 
 } from 'lucide-react';
 import AnimatedModal from './AnimatedModal';
 
@@ -107,30 +107,28 @@ export default function WorkTransferDetailsModal({
   const StatusIcon = statusBadge.icon;
 
   return (
-    <AnimatedModal isOpen={true} onClose={onClose} maxWidth="max-w-2xl" theme={theme}>
-      <div className="space-y-6 p-1">
+    <AnimatedModal isOpen={true} onClose={onClose} maxWidth="max-w-3xl" theme={theme}>
+      <div className="space-y-5 p-0.5">
         
-        {/* Modal Header */}
-        <div className="border-b pb-4 border-slate-200 dark:border-[#30363d] space-y-2">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center space-x-2">
-              <span className="text-[10px] font-mono font-extrabold text-slate-400 uppercase tracking-widest">
-                WORK TRANSFER AUDIT
-              </span>
-              <span className="text-slate-300 dark:text-slate-600 font-bold">&bull;</span>
-              <span className="text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400">
-                Record #{transfer.id}
-              </span>
-            </div>
-
-            <span className={`px-2.5 py-1 rounded-full text-xs font-extrabold uppercase border tracking-wider inline-flex items-center space-x-1.5 ${statusBadge.classes}`}>
-              <StatusIcon className="w-3.5 h-3.5" />
+        {/* Modal Header with pr-14 to ensure complete clearance from top-right close 'X' button */}
+        <div className="border-b pb-4 border-slate-200 dark:border-[#30363d] pr-14 space-y-2">
+          <div className="flex items-center flex-wrap gap-2">
+            <span className="text-[10px] font-mono font-extrabold text-slate-400 uppercase tracking-widest">
+              WORK TRANSFER AUDIT
+            </span>
+            <span className="text-slate-300 dark:text-slate-600 font-bold">&bull;</span>
+            <span className="text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400">
+              Record #{transfer.id}
+            </span>
+            <span className="text-slate-300 dark:text-slate-600 font-bold">&bull;</span>
+            <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase border tracking-wider inline-flex items-center space-x-1.5 ${statusBadge.classes}`}>
+              <StatusIcon className="w-3 h-3" />
               <span>{statusBadge.label}</span>
             </span>
           </div>
 
-          <div className="flex items-center space-x-2.5 pt-1">
-            <div className="h-9 w-9 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
+          <div className="flex items-center space-x-3 pt-0.5">
+            <div className="h-10 w-10 rounded-2xl bg-purple-500/10 border border-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
               <Share2 className="w-5 h-5" />
             </div>
             <div>
@@ -145,24 +143,24 @@ export default function WorkTransferDetailsModal({
         </div>
 
         {/* 1. The Delegation Flow (From Designer -> To Designer) */}
-        <div className={`p-4 rounded-2xl border space-y-3.5 ${
-          isLight ? 'bg-purple-50/60 border-purple-200/80 text-purple-950' : 'bg-purple-950/20 border-purple-800/40 text-purple-200'
+        <div className={`p-4 rounded-2xl border space-y-3 ${
+          isLight ? 'bg-purple-50/50 border-purple-200/80 text-purple-950' : 'bg-purple-950/20 border-purple-800/40 text-purple-200'
         }`}>
-          <div className="flex items-center justify-between text-xs font-bold border-b pb-2 border-purple-200/60 dark:border-purple-800/30">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs font-bold border-b pb-2 border-purple-200/60 dark:border-purple-800/30">
             <span className="flex items-center space-x-1.5 text-purple-600 dark:text-purple-400 font-extrabold uppercase text-[11px] tracking-wider">
               <ArrowRightLeft className="w-4 h-4" />
               <span>Delegation Journey</span>
             </span>
             <span className="text-[11px] text-slate-400 font-medium">
-              Requested: <strong className="text-slate-600 dark:text-slate-300">{formatTimestamp(transfer.created_at)}</strong>
+              Requested: <strong className="text-slate-700 dark:text-slate-300 font-semibold">{formatTimestamp(transfer.created_at)}</strong>
             </span>
           </div>
 
           {/* Peer-to-Peer Visual Route */}
-          <div className="grid grid-cols-1 sm:grid-cols-11 gap-2.5 items-center">
+          <div className="flex flex-col sm:flex-row items-center gap-3">
             
             {/* Initiating Designer */}
-            <div className={`sm:col-span-5 p-3 rounded-xl border ${
+            <div className={`flex-1 w-full p-3 rounded-xl border ${
               isLight ? 'bg-white border-purple-100 shadow-sm' : 'bg-[#161b22] border-[#30363d]'
             }`}>
               <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">
@@ -172,8 +170,8 @@ export default function WorkTransferDetailsModal({
                 <div className="h-8 w-8 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center font-extrabold text-xs shrink-0">
                   <User className="w-4 h-4" />
                 </div>
-                <div className="min-w-0">
-                  <div className="font-extrabold text-xs truncate text-slate-900 dark:text-white">
+                <div className="min-w-0 flex-1">
+                  <div className="font-extrabold text-xs text-slate-900 dark:text-white truncate">
                     {transfer.from_user_name}
                   </div>
                   <div className="text-[10px] text-slate-400 font-medium truncate">
@@ -184,14 +182,14 @@ export default function WorkTransferDetailsModal({
             </div>
 
             {/* Transfer Direction Indicator */}
-            <div className="sm:col-span-1 flex justify-center py-1 sm:py-0">
+            <div className="shrink-0 flex items-center justify-center">
               <div className="w-8 h-8 rounded-full bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center border border-purple-500/20 shadow-sm">
                 <ArrowRightLeft className="w-4 h-4" />
               </div>
             </div>
 
             {/* Target Designer */}
-            <div className={`sm:col-span-5 p-3 rounded-xl border ${
+            <div className={`flex-1 w-full p-3 rounded-xl border ${
               isLight ? 'bg-white border-purple-100 shadow-sm' : 'bg-[#161b22] border-[#30363d]'
             }`}>
               <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">
@@ -201,8 +199,8 @@ export default function WorkTransferDetailsModal({
                 <div className="h-8 w-8 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center font-extrabold text-xs shrink-0">
                   <User className="w-4 h-4" />
                 </div>
-                <div className="min-w-0">
-                  <div className="font-extrabold text-xs truncate text-slate-900 dark:text-white">
+                <div className="min-w-0 flex-1">
+                  <div className="font-extrabold text-xs text-slate-900 dark:text-white truncate">
                     {transfer.to_user_name}
                   </div>
                   <div className="text-[10px] text-slate-400 font-medium truncate">
@@ -237,16 +235,16 @@ export default function WorkTransferDetailsModal({
         </div>
 
         {/* 2. Full Project & Task Specifications */}
-        <div className={`p-4 rounded-2xl border space-y-4 ${
+        <div className={`p-4 rounded-2xl border space-y-3.5 ${
           isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#161b22] border-[#30363d]'
         }`}>
-          <div className="flex items-center justify-between border-b pb-2.5 border-slate-200 dark:border-[#30363d]">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b pb-2.5 border-slate-200 dark:border-[#30363d]">
             <div className="flex items-center space-x-1.5 text-[11px] font-extrabold uppercase tracking-wider text-blue-600 dark:text-blue-400">
               <FileText className="w-4 h-4 text-blue-500" />
               <span>Project & Work Specifications</span>
             </div>
 
-            <div className="flex items-center space-x-1.5">
+            <div className="flex items-center flex-wrap gap-1.5">
               {isMidday && (
                 <span className="px-2 py-0.5 rounded text-[10px] font-extrabold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 inline-flex items-center">
                   <Zap className="w-3 h-3 mr-1 text-amber-500" />
@@ -277,7 +275,7 @@ export default function WorkTransferDetailsModal({
           </div>
 
           <div>
-            <h3 className={`text-base font-extrabold mb-1.5 leading-snug ${isLight ? 'text-slate-900' : 'text-white'}`}>
+            <h3 className={`text-base font-extrabold mb-1 leading-snug ${isLight ? 'text-slate-900' : 'text-white'}`}>
               {projectTitle}
             </h3>
             <p className="text-xs font-medium text-slate-500 dark:text-slate-400 leading-relaxed whitespace-pre-wrap">
@@ -285,39 +283,43 @@ export default function WorkTransferDetailsModal({
             </p>
           </div>
 
-          {/* Project Details Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
+          {/* Project Details Grid (Generous widths, zero ellipsis clipping) */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 pt-1">
             
             {/* Assigned By (Manager) */}
-            <div className={`p-3 rounded-xl border ${
+            <div className={`p-3 rounded-xl border flex flex-col justify-between ${
               isLight ? 'bg-white border-slate-200' : 'bg-[#0d1117] border-[#30363d]'
             }`}>
               <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block mb-1">
                 Dispatched By
               </span>
-              <div className="flex items-center space-x-1.5 font-bold text-xs truncate">
-                <ShieldCheck className="w-3.5 h-3.5 text-purple-500 shrink-0" />
-                <span className="truncate">{managerName}</span>
+              <div>
+                <div className="flex items-center space-x-1.5 font-bold text-xs text-slate-900 dark:text-white">
+                  <ShieldCheck className="w-3.5 h-3.5 text-purple-500 shrink-0" />
+                  <span className="leading-tight">{managerName}</span>
+                </div>
+                <div className="text-[10px] text-slate-400 mt-0.5 leading-tight">{managerRole}</div>
               </div>
-              <div className="text-[10px] text-slate-400 truncate">{managerRole}</div>
             </div>
 
             {/* Scheduled Date */}
-            <div className={`p-3 rounded-xl border ${
+            <div className={`p-3 rounded-xl border flex flex-col justify-between ${
               isLight ? 'bg-white border-slate-200' : 'bg-[#0d1117] border-[#30363d]'
             }`}>
               <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block mb-1">
                 Scheduled Date
               </span>
-              <div className="flex items-center space-x-1.5 font-bold text-xs">
-                <Calendar className="w-3.5 h-3.5 text-blue-500 shrink-0" />
-                <span>{scheduledDate}</span>
+              <div>
+                <div className="flex items-center space-x-1.5 font-bold text-xs text-slate-900 dark:text-white">
+                  <Calendar className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                  <span>{scheduledDate}</span>
+                </div>
+                <div className="text-[10px] text-slate-400 mt-0.5">Execution target</div>
               </div>
-              <div className="text-[10px] text-slate-400">Execution target</div>
             </div>
 
             {/* Delivery Deadline */}
-            <div className={`p-3 rounded-xl border ${
+            <div className={`p-3 rounded-xl border flex flex-col justify-between ${
               isOverdue
                 ? 'bg-rose-500/10 border-rose-500/30'
                 : isLight ? 'bg-white border-slate-200' : 'bg-[#0d1117] border-[#30363d]'
@@ -327,27 +329,31 @@ export default function WorkTransferDetailsModal({
               }`}>
                 {isOverdue ? 'Overdue Deadline' : 'Work Deadline'}
               </span>
-              <div className={`flex items-center space-x-1.5 font-bold text-xs ${
-                isOverdue ? 'text-rose-600 dark:text-rose-400' : ''
-              }`}>
-                <Clock className={`w-3.5 h-3.5 shrink-0 ${isOverdue ? 'text-rose-500' : 'text-slate-400'}`} />
-                <span className="truncate">{formatDeadline(deadlineAt)}</span>
+              <div>
+                <div className={`flex items-center space-x-1.5 font-bold text-xs ${
+                  isOverdue ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white'
+                }`}>
+                  <Clock className={`w-3.5 h-3.5 shrink-0 ${isOverdue ? 'text-rose-500' : 'text-slate-400'}`} />
+                  <span className="leading-tight">{formatDeadline(deadlineAt)}</span>
+                </div>
+                <div className="text-[10px] text-slate-400 mt-0.5">Target completion</div>
               </div>
-              <div className="text-[10px] text-slate-400">Target completion</div>
             </div>
 
             {/* Active Hours Logged */}
-            <div className={`p-3 rounded-xl border ${
+            <div className={`p-3 rounded-xl border flex flex-col justify-between ${
               isLight ? 'bg-white border-slate-200' : 'bg-[#0d1117] border-[#30363d]'
             }`}>
               <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block mb-1">
                 Logged Work Time
               </span>
-              <div className="flex items-center space-x-1.5 font-bold text-xs text-blue-600 dark:text-blue-400">
-                <Clock className="w-3.5 h-3.5 text-blue-500 shrink-0" />
-                <span>{formatSeconds(activeSeconds)}</span>
+              <div>
+                <div className="flex items-center space-x-1.5 font-bold text-xs text-blue-600 dark:text-blue-400 font-mono">
+                  <Clock className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                  <span>{formatSeconds(activeSeconds)}</span>
+                </div>
+                <div className="text-[10px] text-slate-400 mt-0.5">Tracked work time</div>
               </div>
-              <div className="text-[10px] text-slate-400">Tracked work time</div>
             </div>
 
           </div>
