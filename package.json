@@ -5,8 +5,9 @@
   "main": "server/index.js",
   "scripts": {
     "server": "node server/index.js",
-    "client": "npm run dev --prefix client",
-    "dev": "concurrently \"npm run server\" \"npm run client\"",
+    "client": "npm run build --prefix client",
+    "dev": "npm run build --prefix client && node server/index.js",
+    "start": "node server/index.js",
     "build": "npm run build --prefix client"
   },
   "keywords": [],
