@@ -1,18 +1,35 @@
 import React, { useState } from 'react';
-import { UserCheck, AlertCircle, ShieldCheck, Mail, Briefcase, Lock, Eye, EyeOff, Key } from 'lucide-react';
+import { UserCheck, AlertCircle, ShieldCheck, Mail, Briefcase, Lock, Eye, EyeOff, Key, Trash2 } from 'lucide-react';
 import AnimatedModal from './AnimatedModal';
 
-export default function EditManagerModal({ manager, currentUser, onClose, onMinimize, onSubmit, theme }) {
+const PRESET_MANAGER_ROLES = [
+  'Front Office Manager 1',
+  'Front Office Manager 2',
+  'HR & Front Office Manager',
+  'Front Office Operations Lead',
+  'Management & Operations',
+  'Project Manager'
+];
+
+export default function EditManagerModal({ manager, currentUser, onClose, onMinimize, onSubmit, onDelete, theme }) {
   const isLight = theme === 'light';
   const isDeveloper = currentUser?.role === 'developer';
 
   const [name, setName] = useState(manager?.name || '');
-  const [specialization, setSpecialization] = useState(manager?.specialization || 'Front Office Manager');
+  const currentSpec = manager?.specialization || 'Front Office Manager 1';
+  const isPreset = PRESET_MANAGER_ROLES.includes(currentSpec);
+
+  const [selectedRole, setSelectedRole] = useState(isPreset ? currentSpec : 'custom');
+  const [customRole, setCustomRole] = useState(isPreset ? '' : currentSpec);
   const [email, setEmail] = useState(manager?.email || '');
   const [password, setPassword] = useState(manager?.password || '');
   const [showPassword, setShowPassword] = useState(false);
   const [status, setStatus] = useState(manager?.status || 'active');
   const [error, setError] = useState('');
+
+  const handleDelete = () => {
+    if (onDelete) onDelete(manager);
+  };
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -20,9 +37,19 @@ export default function EditManagerModal({ manager, currentUser, onClose, onMini
       setError('Please enter personal name for manager');
       return;
     }
+
+    const finalSpecialization = selectedRole === 'custom'
+      ? customRole.trim()
+      : selectedRole;
+
+    if (selectedRole === 'custom' && !customRole.trim()) {
+      setError('Please enter a custom designation title');
+      return;
+    }
+
     onSubmit(manager.id, {
       name: name.trim(),
-      specialization: specialization.trim(),
+      specialization: finalSpecialization,
       email: email.trim(),
       ...(isDeveloper ? { password: password.trim() } : {}),
       status
@@ -77,19 +104,44 @@ export default function EditManagerModal({ manager, currentUser, onClose, onMini
                 Department Role / Title
               </label>
               <select
-                value={specialization}
-                onChange={(e) => setSpecialization(e.target.value)}
-                class={`w-full border rounded-xl px-3.5 py-3 text-sm font-medium focus:outline-none transition ${
+                value={selectedRole}
+                onChange={(e) => setSelectedRole(e.target.value)}
+                class={`w-full border rounded-xl px-3.5 py-3 text-sm font-semibold focus:outline-none transition ${
                   isLight
                     ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-blue-600 focus:bg-white'
                     : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-blue-500'
                 }`}
               >
-                <option value="Front Office Manager 1" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>Front Office Manager 1</option>
-                <option value="Front Office Manager 2" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>Front Office Manager 2</option>
-                <option value="HR & Front Office Manager" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>HR & Front Office Manager</option>
-                <option value="Front Office Operations Lead" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>Front Office Operations Lead</option>
+                <optgroup label="Front Office & Management Designations">
+                  <option value="Front Office Manager 1" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>Front Office Manager 1</option>
+                  <option value="Front Office Manager 2" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>Front Office Manager 2</option>
+                  <option value="HR & Front Office Manager" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>HR & Front Office Manager</option>
+                  <option value="Front Office Operations Lead" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>Front Office Operations Lead</option>
+                  <option value="Management & Operations" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>Management & Operations</option>
+                  <option value="Project Manager" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>Project Manager</option>
+                </optgroup>
+                <option value="custom" class={isLight ? 'bg-white text-blue-600 font-bold' : 'bg-[#161b22] text-blue-400 font-bold'}>Custom / Other Designation...</option>
               </select>
+
+              {selectedRole === 'custom' && (
+                <div class="mt-2.5">
+                  <label class={`block text-[11px] font-bold mb-1 uppercase tracking-wider ${isLight ? 'text-slate-600' : 'text-[#8b949e]'}`}>
+                    Custom Designation Title <span class="text-blue-600 dark:text-blue-400">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={customRole}
+                    onChange={(e) => setCustomRole(e.target.value)}
+                    placeholder="e.g. Senior Front Office Manager, HR Director"
+                    class={`w-full border rounded-xl px-3.5 py-2.5 text-xs font-semibold focus:outline-none transition ${
+                      isLight
+                        ? 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:border-blue-600 focus:bg-white'
+                        : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] placeholder-[#8b949e] focus:border-blue-500'
+                    }`}
+                    autoFocus
+                  />
+                </div>
+              )}
             </div>
 
             {/* Email / Contact */}
@@ -118,15 +170,15 @@ export default function EditManagerModal({ manager, currentUser, onClose, onMini
               <select
                 value={status}
                 onChange={(e) => setStatus(e.target.value)}
-                class={`w-full border rounded-xl px-3.5 py-3 text-sm font-medium focus:outline-none transition ${
+                class={`w-full border rounded-xl px-3.5 py-3 text-sm font-semibold focus:outline-none transition ${
                   isLight
                     ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-blue-600 focus:bg-white'
                     : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-blue-500'
                 }`}
               >
-                <option value="active" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>🟢 Active (Available)</option>
-                <option value="on_leave" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>🟡 On Leave</option>
-                <option value="inactive" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>🔴 Inactive</option>
+                <option value="active" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>Active (Available)</option>
+                <option value="on_leave" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>On Leave</option>
+                <option value="inactive" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>Inactive</option>
               </select>
             </div>
 
@@ -166,28 +218,41 @@ export default function EditManagerModal({ manager, currentUser, onClose, onMini
             )}
 
             {/* Action Buttons Footer */}
-            <div class={`flex items-center justify-end space-x-3 pt-5 mt-6 border-t ${
+            <div class={`flex flex-wrap items-center justify-between gap-3 pt-5 mt-6 border-t ${
               isLight ? 'border-slate-200' : 'border-[#30363d]'
             }`}>
-              <button
-                type="button"
-                onClick={handleClose}
-                class={`px-4 py-2.5 text-xs font-bold rounded-xl transition ${
-                  isLight
-                    ? 'text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200'
-                    : 'text-[#c9d1d9] hover:text-white bg-[#21262d] hover:bg-[#30363d]'
-                }`}
-              >
-                Cancel
-              </button>
+              {onDelete && (
+                <button
+                  type="button"
+                  onClick={handleDelete}
+                  class="px-3.5 py-2.5 text-xs font-bold text-rose-600 dark:text-rose-400 hover:text-white bg-rose-50 dark:bg-[#231517] hover:bg-rose-600 dark:hover:bg-rose-600 rounded-xl border border-rose-200 dark:border-rose-800/40 transition flex items-center space-x-1.5 active:scale-95"
+                >
+                  <Trash2 class="w-4 h-4" />
+                  <span>Delete Profile</span>
+                </button>
+              )}
 
-              <button
-                type="submit"
-                class="px-5 py-2.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-500 rounded-xl shadow-md flex items-center space-x-2 transition active:scale-95"
-              >
-                <UserCheck class="w-4 h-4" />
-                <span>Save Manager Profile</span>
-              </button>
+              <div class="flex items-center space-x-3 ml-auto">
+                <button
+                  type="button"
+                  onClick={handleClose}
+                  class={`px-4 py-2.5 text-xs font-bold rounded-xl transition ${
+                    isLight
+                      ? 'text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200'
+                      : 'text-[#c9d1d9] hover:text-white bg-[#21262d] hover:bg-[#30363d]'
+                  }`}
+                >
+                  Cancel
+                </button>
+
+                <button
+                  type="submit"
+                  class="px-5 py-2.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-500 rounded-xl shadow-md flex items-center space-x-2 transition active:scale-95"
+                >
+                  <UserCheck class="w-4 h-4" />
+                  <span>Save Profile</span>
+                </button>
+              </div>
             </div>
 
           </form>

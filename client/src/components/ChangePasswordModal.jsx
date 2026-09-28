@@ -81,7 +81,7 @@ export default function ChangePasswordModal({ currentUser, onClose, onMinimize, 
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Invalid or expired OTP code.');
 
-      setSuccessMessage('Password changed & verified successfully! 🔒');
+      setSuccessMessage('Password changed & verified successfully!');
       setTimeout(() => {
         onClose();
       }, 1500);

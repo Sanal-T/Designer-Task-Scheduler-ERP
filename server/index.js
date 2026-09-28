@@ -14,7 +14,8 @@ const server = http.createServer(app);
 
 // Enable CORS & Body Parser
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '50mb' }));
+app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
 // Socket.io initialization
 const io = new Server(server, {
@@ -31,6 +32,16 @@ app.set('io', io);
 app.use('/api/users', usersRouter);
 app.use('/api/tasks', tasksRouter);
 app.use('/api/auth', authRouter);
+
+// System Health Check Endpoint
+app.get('/api/health', (req, res) => {
+  res.json({
+    status: 'online',
+    uptime_seconds: Math.floor(process.uptime()),
+    timestamp: new Date().toISOString(),
+    environment: process.env.NODE_ENV || 'production'
+  });
+});
 
 // Socket.io connection logging
 io.on('connection', (socket) => {

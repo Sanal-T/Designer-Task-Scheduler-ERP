@@ -2,6 +2,13 @@ import React, { useState } from 'react';
 import { UserCheck, AlertCircle, Trash2, Lock, Eye, EyeOff, Key } from 'lucide-react';
 import AnimatedModal from './AnimatedModal';
 
+const PRESET_SPECIALIZATIONS = [
+  'Graphic Designer',
+  'Senior Graphic Designer',
+  'Interior & Exterior Designer',
+  'Senior Interior & Exterior Designer'
+];
+
 export default function EditDesignerModal({ designer, currentUser, onClose, onMinimize, onSubmit, onDelete, theme }) {
   const isLight = theme === 'light';
   const isDeveloper = currentUser?.role === 'developer';
@@ -9,8 +16,12 @@ export default function EditDesignerModal({ designer, currentUser, onClose, onMi
   const rawName = designer?.name || '';
   const cleanName = rawName.replace(/\s*\([^)]*\)\s*/g, '').trim();
 
+  const currentSpec = designer?.specialization || 'Graphic Designer';
+  const isPreset = PRESET_SPECIALIZATIONS.includes(currentSpec);
+
   const [name, setName] = useState(cleanName);
-  const [specialization, setSpecialization] = useState(designer?.specialization || 'Graphic Designer');
+  const [selectedRole, setSelectedRole] = useState(isPreset ? currentSpec : 'custom');
+  const [customRole, setCustomRole] = useState(isPreset ? '' : currentSpec);
   const [email, setEmail] = useState(designer?.email || '');
   const [password, setPassword] = useState(designer?.password || '1234');
   const [showPassword, setShowPassword] = useState(false);
@@ -23,9 +34,19 @@ export default function EditDesignerModal({ designer, currentUser, onClose, onMi
       setError('Please enter designer name');
       return;
     }
+
+    const finalSpecialization = selectedRole === 'custom'
+      ? customRole.trim()
+      : selectedRole;
+
+    if (selectedRole === 'custom' && !customRole.trim()) {
+      setError('Please enter a custom designation');
+      return;
+    }
+
     onSubmit(designer.id, {
       name: name.trim(),
-      specialization: specialization.trim(),
+      specialization: finalSpecialization,
       email: email.trim(),
       ...(isDeveloper ? { password: password.trim() } : {}),
       status
@@ -33,9 +54,7 @@ export default function EditDesignerModal({ designer, currentUser, onClose, onMi
   };
 
   const handleDelete = () => {
-    if (window.confirm(`Are you sure you want to delete designer "${name}" and all assigned tasks?`)) {
-      onDelete(designer.id);
-    }
+    if (onDelete) onDelete(designer);
   };
 
   return (
@@ -87,19 +106,42 @@ export default function EditDesignerModal({ designer, currentUser, onClose, onMi
                   Specialization / Role
                 </label>
                 <select
-                  value={specialization}
-                  onChange={(e) => setSpecialization(e.target.value)}
-                  class={`w-full border rounded-xl px-3.5 py-3 text-sm font-medium focus:outline-none transition ${
+                  value={selectedRole}
+                  onChange={(e) => setSelectedRole(e.target.value)}
+                  class={`w-full border rounded-xl px-3.5 py-3 text-sm font-semibold focus:outline-none transition ${
                     isLight
                       ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-blue-600 focus:bg-white'
                       : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-blue-500'
                   }`}
                 >
-                  <option value="Graphic Designer" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>Graphic Designer</option>
-                  <option value="Senior Graphic Designer" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>Senior Graphic Designer</option>
-                  <option value="Interior & Exterior Designer" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>Interior & Exterior Designer</option>
-                  <option value="Senior Interior & Exterior Designer" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>Senior Interior & Exterior Designer</option>
+                  <optgroup label="Designer Designations">
+                    <option value="Graphic Designer" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>Graphic Designer</option>
+                    <option value="Senior Graphic Designer" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>Senior Graphic Designer</option>
+                    <option value="Interior & Exterior Designer" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>Interior & Exterior Designer</option>
+                    <option value="Senior Interior & Exterior Designer" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>Senior Interior & Exterior Designer</option>
+                  </optgroup>
+                  <option value="custom" class={isLight ? 'bg-white text-blue-600 font-bold' : 'bg-[#161b22] text-blue-400 font-bold'}>Custom / Other Designation...</option>
                 </select>
+
+                {selectedRole === 'custom' && (
+                  <div class="mt-2.5">
+                    <label class={`block text-[11px] font-bold mb-1 uppercase tracking-wider ${isLight ? 'text-slate-600' : 'text-[#8b949e]'}`}>
+                      Custom Designation Title <span class="text-blue-600 dark:text-blue-400">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={customRole}
+                      onChange={(e) => setCustomRole(e.target.value)}
+                      placeholder="e.g. 3D Visualizer, Motion Designer"
+                      class={`w-full border rounded-xl px-3.5 py-2.5 text-xs font-semibold focus:outline-none transition ${
+                        isLight
+                          ? 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:border-blue-600 focus:bg-white'
+                          : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] placeholder-[#8b949e] focus:border-blue-500'
+                      }`}
+                      autoFocus
+                    />
+                  </div>
+                )}
               </div>
 
               <div>
@@ -109,15 +151,15 @@ export default function EditDesignerModal({ designer, currentUser, onClose, onMi
                 <select
                   value={status}
                   onChange={(e) => setStatus(e.target.value)}
-                  class={`w-full border rounded-xl px-3.5 py-3 text-sm font-medium focus:outline-none transition ${
+                  class={`w-full border rounded-xl px-3.5 py-3 text-sm font-semibold focus:outline-none transition ${
                     isLight
                       ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-blue-600 focus:bg-white'
                       : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-blue-500'
                   }`}
                 >
-                  <option value="active" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>🟢 Active (Available)</option>
-                  <option value="on_leave" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>🟡 On Leave</option>
-                  <option value="inactive" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>🔴 Inactive</option>
+                  <option value="active" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>Active (Available)</option>
+                  <option value="on_leave" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>On Leave</option>
+                  <option value="inactive" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>Inactive</option>
                 </select>
               </div>
             </div>
