@@ -4,7 +4,7 @@ import {
   Building2, Users, ShieldCheck, CheckCircle2, Clock, AlertTriangle, 
   Search, Filter, Plus, UserPlus, RefreshCw, Eye, ArrowRightLeft, 
   BarChart3, Layers, FileText, ChevronRight, Sparkles, TrendingUp, Mail, Edit3, Edit,
-  X, ExternalLink, Zap, Calendar, Maximize2, Minimize2
+  X, ExternalLink, Zap, Calendar
 } from 'lucide-react';
 import TaskDetailsModal from './TaskDetailsModal';
 
@@ -252,7 +252,6 @@ export default function DirectorDashboard({
   // Analytics Pop-up Details Modal State
   const [analyticsModalConfig, setAnalyticsModalConfig] = React.useState(null);
   const [modalSearchTerm, setModalSearchTerm] = React.useState('');
-  const [isModalMaximized, setIsModalMaximized] = React.useState(false);
 
   const openAnalyticsModal = (title, subtitle, filter = {}, badgeColor = 'blue') => {
     setModalSearchTerm('');
@@ -262,7 +261,6 @@ export default function DirectorDashboard({
   const closeAnalyticsModal = () => {
     setAnalyticsModalConfig(null);
     setModalSearchTerm('');
-    setIsModalMaximized(false);
   };
 
   const modalTasks = React.useMemo(() => {
@@ -1482,17 +1480,11 @@ export default function DirectorDashboard({
       {/* ANALYTICS DETAILS POP-UP MODAL SCREEN */}
       {analyticsModalConfig && (
         <div 
-          className={`fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-md animate-fadeIn transition-all ${
-            isModalMaximized ? 'p-0' : 'p-2 sm:p-3 md:p-4'
-          }`} 
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm animate-fadeIn p-4 sm:p-6 md:p-8" 
           onClick={closeAnalyticsModal}
         >
           <div 
-            className={`w-full flex flex-col overflow-hidden transition-all duration-200 transform ${
-              isModalMaximized 
-                ? 'w-screen h-screen max-w-none max-h-none rounded-none border-0 shadow-none' 
-                : 'max-w-[98vw] 2xl:max-w-[99vw] h-[95vh] rounded-3xl border shadow-2xl'
-            } ${
+            className={`w-full max-w-5xl xl:max-w-6xl max-h-[88vh] flex flex-col rounded-3xl border shadow-2xl overflow-hidden transition-all duration-200 transform ${
               isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#161b22] border-[#30363d] text-[#e6edf3]'
             }`}
             onClick={(e) => e.stopPropagation()}
@@ -1538,28 +1530,6 @@ export default function DirectorDashboard({
 
               <div className="flex items-center space-x-2">
                 <button
-                  onClick={() => setIsModalMaximized(prev => !prev)}
-                  className={`p-2 rounded-xl border transition flex items-center space-x-1.5 ${
-                    isLight 
-                      ? 'bg-white hover:bg-slate-100 text-slate-600 border-slate-200 shadow-sm' 
-                      : 'bg-[#161b22] hover:bg-[#30363d] text-[#8b949e] hover:text-white border-[#30363d]'
-                  }`}
-                  title={isModalMaximized ? 'Restore View Size' : 'Fit Full Screen (Maximize)'}
-                >
-                  {isModalMaximized ? (
-                    <>
-                      <Minimize2 className="w-4 h-4" />
-                      <span className="text-xs font-heading font-bold hidden sm:inline">Restore</span>
-                    </>
-                  ) : (
-                    <>
-                      <Maximize2 className="w-4 h-4" />
-                      <span className="text-xs font-heading font-bold hidden sm:inline">Maximize</span>
-                    </>
-                  )}
-                </button>
-
-                <button
                   onClick={closeAnalyticsModal}
                   className={`p-2 rounded-xl border transition ${
                     isLight ? 'bg-white hover:bg-slate-100 text-slate-500 border-slate-200' : 'bg-[#161b22] hover:bg-[#30363d] text-[#8b949e] border-[#30363d]'
@@ -1592,23 +1562,23 @@ export default function DirectorDashboard({
             </div>
 
             {/* Modal Body Table */}
-            <div className="flex-1 min-h-0 overflow-auto px-4 md:px-6 py-3">
-              <div className={`border rounded-2xl overflow-hidden shadow-sm h-full flex flex-col ${
+            <div className="flex-1 min-h-0 overflow-y-auto px-4 md:px-6 py-3">
+              <div className={`border rounded-2xl overflow-hidden shadow-sm flex flex-col ${
                 isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
               }`}>
-                <div className="overflow-auto flex-1">
+                <div className="overflow-x-auto flex-1">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead className="sticky top-0 z-10 shadow-sm">
                       <tr className={`border-b text-[11px] font-heading font-extrabold uppercase tracking-wider ${
                         isLight ? 'bg-slate-50/95 border-slate-200 text-slate-600 backdrop-blur-sm' : 'bg-[#21262d]/95 border-[#30363d] text-[#8b949e] backdrop-blur-sm'
                       }`}>
-                        <th className="py-3.5 px-5 min-w-[280px]">Task Title & Details</th>
-                        <th className="py-3.5 px-5 min-w-[190px]">Assigned By (Manager)</th>
-                        <th className="py-3.5 px-5 min-w-[190px]">Assigned To (Designer)</th>
-                        <th className="py-3.5 px-5 min-w-[130px]">Scheduled Date</th>
-                        <th className="py-3.5 px-5 min-w-[180px]">Work Deadline</th>
-                        <th className="py-3.5 px-5 min-w-[160px]">Status & Active Hours</th>
-                        <th className="py-3.5 px-5 min-w-[120px] text-right">Action</th>
+                        <th className="py-3 px-4">Task Title & Details</th>
+                        <th className="py-3 px-3">Assigned By (Manager)</th>
+                        <th className="py-3 px-3">Assigned To (Designer)</th>
+                        <th className="py-3 px-3">Scheduled Date</th>
+                        <th className="py-3 px-3">Work Deadline</th>
+                        <th className="py-3 px-3">Status & Active Hours</th>
+                        <th className="py-3 px-4 text-right">Action</th>
                       </tr>
                     </thead>
                     <tbody className={`divide-y ${isLight ? 'divide-slate-200' : 'divide-[#30363d]'}`}>
@@ -1627,12 +1597,12 @@ export default function DirectorDashboard({
                             <tr key={t.id} className={`transition hover:bg-blue-500/5 ${
                               isLight ? 'text-slate-800' : 'text-[#e6edf3]'
                             }`}>
-                              <td className="py-3.5 px-5">
-                                <div className="font-extrabold text-sm mb-0.5 leading-snug">{t.title}</div>
+                              <td className="py-3 px-4">
+                                <div className="font-extrabold text-sm mb-0.5 leading-snug line-clamp-1">{t.title}</div>
                                 {t.description && (
-                                  <p className="text-[11px] text-slate-400 font-medium leading-normal line-clamp-2">{t.description}</p>
+                                  <p className="text-[11px] text-slate-400 font-medium leading-normal line-clamp-1">{t.description}</p>
                                 )}
-                                <div className="flex items-center space-x-1.5 mt-1.5">
+                                <div className="flex items-center space-x-1.5 mt-1 flex-wrap gap-y-1">
                                   {t.is_midday === 1 && (
                                     <span className="px-2 py-0.5 rounded text-[10px] font-extrabold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 inline-flex items-center">
                                       <Zap className="w-3 h-3 mr-1 text-amber-500" />
@@ -1651,10 +1621,10 @@ export default function DirectorDashboard({
                                 </div>
                               </td>
 
-                              <td className="py-3.5 px-5 font-semibold whitespace-nowrap">
-                                <div className="flex items-center space-x-2.5">
-                                  <div className="h-8 w-8 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0 font-extrabold text-xs">
-                                    <ShieldCheck className="w-4 h-4" />
+                              <td className="py-3 px-3 font-semibold whitespace-nowrap">
+                                <div className="flex items-center space-x-2">
+                                  <div className="h-7 w-7 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0 font-extrabold text-xs">
+                                    <ShieldCheck className="w-3.5 h-3.5" />
                                   </div>
                                   <div>
                                     <span className="font-bold block text-xs">{assignerName}</span>
@@ -1663,10 +1633,10 @@ export default function DirectorDashboard({
                                 </div>
                               </td>
 
-                              <td className="py-3.5 px-5 font-semibold whitespace-nowrap">
-                                <div className="flex items-center space-x-2.5">
-                                  <div className="h-8 w-8 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 font-extrabold text-xs">
-                                    <Users className="w-4 h-4" />
+                              <td className="py-3 px-3 font-semibold whitespace-nowrap">
+                                <div className="flex items-center space-x-2">
+                                  <div className="h-7 w-7 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 font-extrabold text-xs">
+                                    <Users className="w-3.5 h-3.5" />
                                   </div>
                                   <div>
                                     <span className="font-bold block text-xs">{t.user_name}</span>
@@ -1675,17 +1645,17 @@ export default function DirectorDashboard({
                                 </div>
                               </td>
 
-                              <td className="py-3.5 px-5 font-semibold whitespace-nowrap">
+                              <td className="py-3 px-3 font-semibold whitespace-nowrap">
                                 <span className="inline-flex items-center text-xs font-bold">
                                   <Calendar className="w-3.5 h-3.5 mr-1.5 text-slate-400" />
                                   <span>{t.task_date}</span>
                                 </span>
                               </td>
 
-                              <td className="py-3.5 px-5 font-semibold whitespace-nowrap">
+                              <td className="py-3 px-3 font-semibold whitespace-nowrap">
                                 {t.deadline_at ? (
-                                  <span className="px-2.5 py-1 rounded-xl text-xs font-bold bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 inline-flex items-center">
-                                    <Clock className="w-3.5 h-3.5 mr-1.5 text-rose-500" />
+                                  <span className="px-2 py-0.5 rounded-lg text-xs font-bold bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 inline-flex items-center">
+                                    <Clock className="w-3 h-3 mr-1 text-rose-500" />
                                     <span>{formatDeadlineDisplay(t.deadline_at)}</span>
                                   </span>
                                 ) : (
@@ -1693,8 +1663,8 @@ export default function DirectorDashboard({
                                 )}
                               </td>
 
-                              <td className="py-3.5 px-5 font-semibold whitespace-nowrap">
-                                <div className="flex flex-col space-y-1">
+                              <td className="py-3 px-3 font-semibold whitespace-nowrap">
+                                <div className="flex flex-col space-y-0.5">
                                   <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold inline-block text-center border ${
                                     t.status === 'completed'
                                       ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20'
@@ -1705,16 +1675,16 @@ export default function DirectorDashboard({
                                     {t.status === 'completed' ? 'Completed' : t.status === 'incomplete' ? 'Incomplete' : 'In Progress'}
                                   </span>
 
-                                  <span className="text-[11px] text-slate-400 font-medium">
+                                  <span className="text-[10px] text-slate-400 font-medium">
                                     Active: <strong className="text-slate-700 dark:text-slate-200">{formatHours(t.total_active_seconds)}</strong>
                                   </span>
                                 </div>
                               </td>
 
-                              <td className="py-3.5 px-5 text-right whitespace-nowrap">
+                              <td className="py-3 px-4 text-right whitespace-nowrap">
                                 <button
                                   onClick={() => setSelectedDetailsTask(t)}
-                                  className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow transition flex items-center space-x-1.5 shrink-0 ml-auto active:scale-95"
+                                  className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow transition flex items-center space-x-1.5 shrink-0 ml-auto active:scale-95"
                                 >
                                   <Eye className="w-3.5 h-3.5" />
                                   <span>View Task</span>
