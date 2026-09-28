@@ -8,6 +8,7 @@ import {
 import AnimatedModal from './AnimatedModal';
 import TaskDetailsModal from './TaskDetailsModal';
 import StaffTimeAnalytics from './StaffTimeAnalytics';
+import WorkTransferDetailsModal from './WorkTransferDetailsModal';
 
 export default function ManagerDashboard({ 
   designers = [], tasks = [], taskTransfers = [], onOpenTaskModal, onOpenAddDesignerModal, onOpenEditDesignerModal, onDeleteTask, selectedDate, setSelectedDate, theme, onUpdateTaskStatus, onUndo, onRedo, canUndo, canRedo, onOpenHistory, historyCount = 0, onExportCsv 
@@ -1338,12 +1339,13 @@ export default function ManagerDashboard({
                     <th class="p-4">Delegation Reason</th>
                     <th class="p-4 text-center">Status</th>
                     <th class="p-4 text-right">Requested At</th>
+                    <th class="p-4 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody class={`divide-y ${isLight ? 'divide-slate-200' : 'divide-[#30363d]'}`}>
                   {taskTransfers.length === 0 ? (
                     <tr>
-                      <td colSpan="6" class="p-12 text-center text-slate-400 font-semibold">
+                      <td colSpan="7" class="p-12 text-center text-slate-400 font-semibold">
                         No work transfer requests logged in the system yet.
                       </td>
                     </tr>
@@ -1395,6 +1397,16 @@ export default function ManagerDashboard({
                         </td>
                         <td class="p-4 text-right font-mono text-[11px] text-slate-400">
                           {formatClockTime(tr.created_at)}
+                        </td>
+                        <td class="p-4 text-right whitespace-nowrap">
+                          <button
+                            onClick={() => setSelectedDetailsTransfer(tr)}
+                            class="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold shadow-sm transition inline-flex items-center space-x-1.5 active:scale-95"
+                            title="View complete project & transfer audit details"
+                          >
+                            <Eye class="w-3.5 h-3.5" />
+                            <span>View Details</span>
+                          </button>
                         </td>
                       </tr>
                     ))
@@ -1461,18 +1473,28 @@ export default function ManagerDashboard({
       )}
 
       {/* Professional Full Screen Task Details Modal */}
-      {(selectedDetailsTask || selectedDetailsTransfer) && (
+      {selectedDetailsTask && (
         <TaskDetailsModal
           task={selectedDetailsTask}
-          transferRequest={selectedDetailsTransfer}
-          onClose={() => {
-            setSelectedDetailsTask(null);
-            setSelectedDetailsTransfer(null);
-          }}
+          onClose={() => setSelectedDetailsTask(null)}
           onUpdateTaskStatus={onUpdateTaskStatus}
           onEditTask={(task) => {
             setSelectedDetailsTask(null);
             if (onOpenTaskModal) onOpenTaskModal(null, task);
+          }}
+          theme={theme}
+        />
+      )}
+
+      {/* Work Transfer Audit Details Modal */}
+      {selectedDetailsTransfer && (
+        <WorkTransferDetailsModal
+          transfer={selectedDetailsTransfer}
+          task={tasks.find(t => t.id === selectedDetailsTransfer.task_id)}
+          onClose={() => setSelectedDetailsTransfer(null)}
+          onOpenTaskDetails={(taskObj) => {
+            setSelectedDetailsTransfer(null);
+            setSelectedDetailsTask(taskObj);
           }}
           theme={theme}
         />

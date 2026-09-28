@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { 
-  Building2, Users, ShieldCheck, CheckCircle2, Clock, AlertTriangle, 
+  Building2, Users, User, ShieldCheck, CheckCircle2, Clock, AlertTriangle, 
   Search, Filter, Plus, UserPlus, RefreshCw, Eye, ArrowRightLeft, 
   BarChart3, Layers, FileText, ChevronRight, Sparkles, TrendingUp, Mail, Edit3, Edit,
-  X, ExternalLink, Zap, Calendar
+  X, ExternalLink, Zap, Calendar, XCircle
 } from 'lucide-react';
 import TaskDetailsModal from './TaskDetailsModal';
+import WorkTransferDetailsModal from './WorkTransferDetailsModal';
 
 function formatHours(seconds) {
   if (!seconds || seconds <= 0) return '0.0 hrs';
@@ -252,6 +253,7 @@ export default function DirectorDashboard({
   // Analytics Pop-up Details Modal State
   const [analyticsModalConfig, setAnalyticsModalConfig] = React.useState(null);
   const [modalSearchTerm, setModalSearchTerm] = React.useState('');
+  const [selectedTransferAudit, setSelectedTransferAudit] = useState(null);
 
   const openAnalyticsModal = (title, subtitle, filter = {}, badgeColor = 'blue') => {
     setModalSearchTerm('');
@@ -1426,50 +1428,141 @@ export default function DirectorDashboard({
 
       {/* VIEW 4: TASK WORK TRANSFER & DELEGATION AUDIT LOG */}
       {activeTab === 'transfers' && (
-        <div class={`p-6 rounded-2xl border ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
-          <h3 class="font-extrabold text-lg mb-1">Work Transfer & Peer Delegation Audit Trail</h3>
-          <p class="text-xs text-slate-400 mb-6">Complete audit history of task transfers requested between staff members and manager approval statuses.</p>
+        <div className={`p-6 rounded-2xl border ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
+            <div>
+              <h3 className="font-heading font-black text-lg mb-0.5">Work Transfer & Peer Delegation Audit Trail</h3>
+              <p className="text-xs text-slate-400">Complete audit history of task transfers requested between staff members and manager approval statuses.</p>
+            </div>
+            <div className="flex items-center space-x-2">
+              <span className="px-3 py-1 bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 text-xs font-bold rounded-xl">
+                {taskTransfers.length} Audit Records
+              </span>
+            </div>
+          </div>
 
-          <div class="overflow-x-auto">
-            <table class="w-full text-left border-collapse text-xs">
+          <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-[#30363d]">
+            <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr class={`border-b text-[11px] font-extrabold uppercase tracking-wider ${
-                  isLight ? 'bg-slate-50 border-slate-200 text-slate-600' : 'bg-[#21262d] border-[#30363d] text-[#8b949e]'
+                <tr className={`border-b text-[11px] font-heading font-extrabold uppercase tracking-wider ${
+                  isLight ? 'bg-slate-50 text-slate-600 border-slate-200' : 'bg-[#21262d] text-[#8b949e] border-[#30363d]'
                 }`}>
-                  <th class="py-3 px-4">Task Name</th>
-                  <th class="py-3 px-4">From Designer</th>
-                  <th class="py-3 px-4">To Designer</th>
-                  <th class="py-3 px-4">Transfer Reason</th>
-                  <th class="py-3 px-4">Manager Status</th>
+                  <th className="py-3.5 px-4">Task / Project</th>
+                  <th className="py-3.5 px-4">From Designer</th>
+                  <th className="py-3.5 px-4">To Designer</th>
+                  <th className="py-3.5 px-4">Transfer Reason</th>
+                  <th className="py-3.5 px-4 text-center">Status</th>
+                  <th className="py-3.5 px-4 text-right">Action</th>
                 </tr>
               </thead>
-              <tbody class={`divide-y ${isLight ? 'divide-slate-200' : 'divide-[#30363d]'}`}>
+              <tbody className={`divide-y ${isLight ? 'divide-slate-200' : 'divide-[#30363d]'}`}>
                 {taskTransfers.length === 0 ? (
                   <tr>
-                    <td colSpan={5} class="py-8 text-center text-slate-400 font-medium">
+                    <td colSpan={6} className="py-12 text-center text-slate-400 font-medium">
                       No work transfer audit records found.
                     </td>
                   </tr>
                 ) : (
-                  taskTransfers.map((tr) => (
-                    <tr key={tr.id}>
-                      <td class="py-3 px-4 font-bold">{tr.task_title || `Task #${tr.task_id}`}</td>
-                      <td class="py-3 px-4 font-medium">{tr.from_user_name}</td>
-                      <td class="py-3 px-4 font-medium">{tr.to_user_name}</td>
-                      <td class="py-3 px-4 italic text-slate-400">{tr.reason}</td>
-                      <td class="py-3 px-4">
-                        <span class={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${
-                          tr.status === 'accepted'
-                            ? 'bg-emerald-500/10 text-emerald-600 border border-emerald-500/20'
-                            : tr.status === 'declined'
-                            ? 'bg-rose-500/10 text-rose-600 border border-rose-500/20'
-                            : 'bg-amber-500/10 text-amber-600 border border-amber-500/20'
-                        }`}>
-                          {tr.status?.toUpperCase()}
-                        </span>
-                      </td>
-                    </tr>
-                  ))
+                  taskTransfers.map((tr) => {
+                    const matchingTask = tasks.find(t => t.id === tr.task_id);
+                    const priority = (matchingTask?.priority || tr.task_priority || 'medium').toLowerCase();
+                    const isMidday = matchingTask?.is_midday === 1 || tr.task_is_midday === 1;
+
+                    return (
+                      <tr 
+                        key={tr.id} 
+                        className={`transition hover:bg-purple-500/5 ${
+                          isLight ? 'text-slate-800' : 'text-[#e6edf3]'
+                        }`}
+                      >
+                        <td className="py-3.5 px-4 font-bold">
+                          <div 
+                            onClick={() => setSelectedTransferAudit(tr)}
+                            className="font-extrabold text-xs cursor-pointer hover:text-purple-600 transition flex items-center space-x-1.5"
+                            title="Click to view full project & transfer audit details"
+                          >
+                            <span>{tr.task_title || `Task #${tr.task_id}`}</span>
+                            <Eye className="w-3.5 h-3.5 text-purple-500 shrink-0" />
+                          </div>
+                          <div className="flex items-center space-x-1.5 mt-1">
+                            {isMidday && (
+                              <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 inline-flex items-center">
+                                <Zap className="w-2.5 h-2.5 mr-0.5 text-amber-500" />
+                                <span>Urgent Mid-day</span>
+                              </span>
+                            )}
+                            <span className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase border ${
+                              priority === 'high'
+                                ? 'bg-rose-500/10 text-rose-600 border-rose-500/20'
+                                : priority === 'low'
+                                ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20'
+                                : 'bg-blue-500/10 text-blue-600 border-blue-500/20'
+                            }`}>
+                              {priority}
+                            </span>
+                          </div>
+                        </td>
+
+                        <td className="py-3.5 px-4 font-semibold whitespace-nowrap">
+                          <div className="flex items-center space-x-2">
+                            <div className="h-7 w-7 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 font-extrabold text-xs">
+                              <User className="w-3.5 h-3.5" />
+                            </div>
+                            <div>
+                              <span className="font-bold block text-xs">{tr.from_user_name}</span>
+                              <span className="text-[10px] text-slate-400 block">{tr.from_user_specialization || 'Graphic Designer'}</span>
+                            </div>
+                          </div>
+                        </td>
+
+                        <td className="py-3.5 px-4 font-semibold whitespace-nowrap">
+                          <div className="flex items-center space-x-2">
+                            <div className="h-7 w-7 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0 font-extrabold text-xs">
+                              <User className="w-3.5 h-3.5" />
+                            </div>
+                            <div>
+                              <span className="font-bold block text-xs">{tr.to_user_name}</span>
+                              <span className="text-[10px] text-slate-400 block">{tr.to_user_specialization || 'Graphic Designer'}</span>
+                            </div>
+                          </div>
+                        </td>
+
+                        <td className="py-3.5 px-4 italic text-slate-500 dark:text-slate-400 max-w-xs truncate font-medium">
+                          "{tr.reason}"
+                        </td>
+
+                        <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                          <span className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase border inline-flex items-center space-x-1 ${
+                            tr.status === 'accepted'
+                              ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20'
+                              : tr.status === 'declined'
+                              ? 'bg-rose-500/10 text-rose-600 border-rose-500/20'
+                              : 'bg-amber-500/10 text-amber-600 border-amber-500/20'
+                          }`}>
+                            {tr.status === 'accepted' ? (
+                              <CheckCircle2 className="w-3 h-3 text-emerald-500 mr-1" />
+                            ) : tr.status === 'declined' ? (
+                              <XCircle className="w-3 h-3 text-rose-500 mr-1" />
+                            ) : (
+                              <Clock className="w-3 h-3 text-amber-500 mr-1" />
+                            )}
+                            <span>{tr.status}</span>
+                          </span>
+                        </td>
+
+                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                          <button
+                            onClick={() => setSelectedTransferAudit(tr)}
+                            className="px-3.5 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold shadow-sm transition flex items-center space-x-1.5 ml-auto active:scale-95"
+                            title="View complete project & transfer audit details"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>View Details</span>
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>
@@ -1750,6 +1843,20 @@ export default function DirectorDashboard({
           onEditTask={(task) => {
             setSelectedDetailsTask(null);
             if (onOpenTaskModal) onOpenTaskModal(null, task);
+          }}
+          theme={theme}
+        />
+      )}
+
+      {/* Work Transfer Audit Details Modal */}
+      {selectedTransferAudit && (
+        <WorkTransferDetailsModal
+          transfer={selectedTransferAudit}
+          task={tasks.find(t => t.id === selectedTransferAudit.task_id)}
+          onClose={() => setSelectedTransferAudit(null)}
+          onOpenTaskDetails={(taskObj) => {
+            setSelectedTransferAudit(null);
+            setSelectedDetailsTask(taskObj);
           }}
           theme={theme}
         />

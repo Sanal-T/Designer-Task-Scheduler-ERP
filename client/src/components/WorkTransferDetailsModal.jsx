@@ -1,0 +1,405 @@
+import React from 'react';
+import { 
+  ArrowRightLeft, Share2, CheckCircle2, Clock, AlertTriangle, 
+  XCircle, User, Calendar, Zap, FileText, ShieldCheck, Eye, X, ExternalLink, Sparkles 
+} from 'lucide-react';
+import AnimatedModal from './AnimatedModal';
+
+export default function WorkTransferDetailsModal({ 
+  transfer, 
+  task = null, 
+  onClose, 
+  onOpenTaskDetails, 
+  theme = 'light' 
+}) {
+  if (!transfer) return null;
+
+  const isLight = theme === 'light';
+
+  // Merge transfer fields with task fields if available
+  const projectTitle = task?.title || transfer.task_title || `Task #${transfer.task_id}`;
+  const projectDescription = task?.description || transfer.task_description || 'No description provided for this work item.';
+  const priority = (task?.priority || transfer.task_priority || 'medium').toLowerCase();
+  const taskStatus = (task?.status || transfer.task_status || 'pending').toLowerCase();
+  const scheduledDate = task?.task_date || transfer.task_date || 'N/A';
+  const deadlineAt = task?.deadline_at || transfer.task_deadline_at;
+  const isMidday = (task?.is_midday === 1 || transfer.task_is_midday === 1);
+  const activeSeconds = task?.total_active_seconds || transfer.task_total_active_seconds || 0;
+  const managerName = task?.assigned_by_name || transfer.assigned_by_name || 'Front Office Dispatch';
+  const managerRole = task?.assigned_by_role || transfer.assigned_by_role || 'Front Office Manager';
+  const currentDesigner = task?.user_name || transfer.current_designer_name || transfer.to_user_name || 'Staff Member';
+
+  const formatSeconds = (sec = 0) => {
+    if (!sec || sec <= 0) return '0.0 hrs';
+    const hrs = sec / 3600;
+    return `${hrs.toFixed(1)} hrs`;
+  };
+
+  const formatTimestamp = (dateStr) => {
+    if (!dateStr) return 'N/A';
+    try {
+      const d = new Date(dateStr.includes('T') ? dateStr : dateStr.replace(' ', 'T'));
+      if (isNaN(d.getTime())) return dateStr;
+      return d.toLocaleString('en-US', {
+        month: 'short',
+        day: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true
+      });
+    } catch {
+      return dateStr;
+    }
+  };
+
+  const formatDeadline = (deadlineStr) => {
+    if (!deadlineStr) return 'Standard Delivery';
+    try {
+      const d = new Date(deadlineStr.includes('T') ? deadlineStr : deadlineStr.replace(' ', 'T'));
+      if (isNaN(d.getTime())) return deadlineStr;
+      return d.toLocaleString('en-US', {
+        month: 'short',
+        day: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true
+      });
+    } catch {
+      return deadlineStr;
+    }
+  };
+
+  const isOverdue = deadlineAt && taskStatus !== 'completed' && (() => {
+    try {
+      const d = new Date(deadlineAt.includes('T') ? deadlineAt : deadlineAt.replace(' ', 'T'));
+      return !isNaN(d.getTime()) && Date.now() > d.getTime();
+    } catch {
+      return false;
+    }
+  })();
+
+  const getStatusBadge = (status) => {
+    switch (status) {
+      case 'accepted':
+        return {
+          label: 'Accepted & Reassigned',
+          icon: CheckCircle2,
+          classes: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
+        };
+      case 'declined':
+        return {
+          label: 'Transfer Declined',
+          icon: XCircle,
+          classes: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30'
+        };
+      default:
+        return {
+          label: 'Pending Acceptance',
+          icon: Clock,
+          classes: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30'
+        };
+    }
+  };
+
+  const statusBadge = getStatusBadge(transfer.status);
+  const StatusIcon = statusBadge.icon;
+
+  return (
+    <AnimatedModal isOpen={true} onClose={onClose} maxWidth="max-w-2xl" theme={theme}>
+      <div className="space-y-6 p-1">
+        
+        {/* Modal Header */}
+        <div className="border-b pb-4 border-slate-200 dark:border-[#30363d] space-y-2">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center space-x-2">
+              <span className="text-[10px] font-mono font-extrabold text-slate-400 uppercase tracking-widest">
+                WORK TRANSFER AUDIT
+              </span>
+              <span className="text-slate-300 dark:text-slate-600 font-bold">&bull;</span>
+              <span className="text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400">
+                Record #{transfer.id}
+              </span>
+            </div>
+
+            <span className={`px-2.5 py-1 rounded-full text-xs font-extrabold uppercase border tracking-wider inline-flex items-center space-x-1.5 ${statusBadge.classes}`}>
+              <StatusIcon className="w-3.5 h-3.5" />
+              <span>{statusBadge.label}</span>
+            </span>
+          </div>
+
+          <div className="flex items-center space-x-2.5 pt-1">
+            <div className="h-9 w-9 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
+              <Share2 className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className={`text-xl font-heading font-black tracking-tight ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
+                Work Delegation Audit Details
+              </h2>
+              <p className="text-xs text-slate-400 font-medium">
+                Complete traceability of peer-to-peer delegation and project specifications
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* 1. The Delegation Flow (From Designer -> To Designer) */}
+        <div className={`p-4 rounded-2xl border space-y-3.5 ${
+          isLight ? 'bg-purple-50/60 border-purple-200/80 text-purple-950' : 'bg-purple-950/20 border-purple-800/40 text-purple-200'
+        }`}>
+          <div className="flex items-center justify-between text-xs font-bold border-b pb-2 border-purple-200/60 dark:border-purple-800/30">
+            <span className="flex items-center space-x-1.5 text-purple-600 dark:text-purple-400 font-extrabold uppercase text-[11px] tracking-wider">
+              <ArrowRightLeft className="w-4 h-4" />
+              <span>Delegation Journey</span>
+            </span>
+            <span className="text-[11px] text-slate-400 font-medium">
+              Requested: <strong className="text-slate-600 dark:text-slate-300">{formatTimestamp(transfer.created_at)}</strong>
+            </span>
+          </div>
+
+          {/* Peer-to-Peer Visual Route */}
+          <div className="grid grid-cols-1 sm:grid-cols-11 gap-2.5 items-center">
+            
+            {/* Initiating Designer */}
+            <div className={`sm:col-span-5 p-3 rounded-xl border ${
+              isLight ? 'bg-white border-purple-100 shadow-sm' : 'bg-[#161b22] border-[#30363d]'
+            }`}>
+              <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">
+                Initiating Designer (From)
+              </div>
+              <div className="flex items-center space-x-2.5">
+                <div className="h-8 w-8 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center font-extrabold text-xs shrink-0">
+                  <User className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="font-extrabold text-xs truncate text-slate-900 dark:text-white">
+                    {transfer.from_user_name}
+                  </div>
+                  <div className="text-[10px] text-slate-400 font-medium truncate">
+                    {transfer.from_user_specialization || 'Graphic Designer'}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Transfer Direction Indicator */}
+            <div className="sm:col-span-1 flex justify-center py-1 sm:py-0">
+              <div className="w-8 h-8 rounded-full bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center border border-purple-500/20 shadow-sm">
+                <ArrowRightLeft className="w-4 h-4" />
+              </div>
+            </div>
+
+            {/* Target Designer */}
+            <div className={`sm:col-span-5 p-3 rounded-xl border ${
+              isLight ? 'bg-white border-purple-100 shadow-sm' : 'bg-[#161b22] border-[#30363d]'
+            }`}>
+              <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">
+                Target Colleague (To)
+              </div>
+              <div className="flex items-center space-x-2.5">
+                <div className="h-8 w-8 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center font-extrabold text-xs shrink-0">
+                  <User className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="font-extrabold text-xs truncate text-slate-900 dark:text-white">
+                    {transfer.to_user_name}
+                  </div>
+                  <div className="text-[10px] text-slate-400 font-medium truncate">
+                    {transfer.to_user_specialization || 'Graphic Designer'}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Stated Reason */}
+          <div className={`p-3 rounded-xl border text-xs ${
+            isLight ? 'bg-white/90 border-purple-100 text-purple-950 shadow-sm' : 'bg-[#0d1117] border-purple-900/40 text-purple-200 shadow-inner'
+          }`}>
+            <span className="font-extrabold text-purple-600 dark:text-purple-400 block mb-1">
+              Delegation Reason Stated by Designer:
+            </span>
+            <p className="italic text-slate-700 dark:text-slate-300 font-medium leading-relaxed">
+              "{transfer.reason || 'No specific reason provided.'}"
+            </p>
+          </div>
+
+          {/* Response Note if present */}
+          {transfer.response_note && (
+            <div className={`p-2.5 rounded-xl border text-xs ${
+              isLight ? 'bg-white/80 border-slate-200 text-slate-700' : 'bg-[#161b22] border-[#30363d] text-slate-300'
+            }`}>
+              <span className="font-bold text-slate-500 dark:text-slate-400">Response / Manager Note: </span>
+              <span>{transfer.response_note}</span>
+            </div>
+          )}
+        </div>
+
+        {/* 2. Full Project & Task Specifications */}
+        <div className={`p-4 rounded-2xl border space-y-4 ${
+          isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+        }`}>
+          <div className="flex items-center justify-between border-b pb-2.5 border-slate-200 dark:border-[#30363d]">
+            <div className="flex items-center space-x-1.5 text-[11px] font-extrabold uppercase tracking-wider text-blue-600 dark:text-blue-400">
+              <FileText className="w-4 h-4 text-blue-500" />
+              <span>Project & Work Specifications</span>
+            </div>
+
+            <div className="flex items-center space-x-1.5">
+              {isMidday && (
+                <span className="px-2 py-0.5 rounded text-[10px] font-extrabold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 inline-flex items-center">
+                  <Zap className="w-3 h-3 mr-1 text-amber-500" />
+                  <span>Urgent Mid-day</span>
+                </span>
+              )}
+              
+              <span className={`px-2 py-0.5 rounded text-[10px] font-extrabold border ${
+                priority === 'high'
+                  ? 'bg-rose-500/10 text-rose-600 border-rose-500/20'
+                  : priority === 'low'
+                  ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20'
+                  : 'bg-blue-500/10 text-blue-600 border-blue-500/20'
+              }`}>
+                {priority.toUpperCase()} PRIORITY
+              </span>
+
+              <span className={`px-2 py-0.5 rounded text-[10px] font-extrabold border ${
+                taskStatus === 'completed'
+                  ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20'
+                  : taskStatus === 'incomplete'
+                  ? 'bg-rose-500/10 text-rose-600 border-rose-500/20'
+                  : 'bg-amber-500/10 text-amber-600 border-amber-500/20'
+              }`}>
+                {taskStatus.toUpperCase()}
+              </span>
+            </div>
+          </div>
+
+          <div>
+            <h3 className={`text-base font-extrabold mb-1.5 leading-snug ${isLight ? 'text-slate-900' : 'text-white'}`}>
+              {projectTitle}
+            </h3>
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400 leading-relaxed whitespace-pre-wrap">
+              {projectDescription}
+            </p>
+          </div>
+
+          {/* Project Details Grid */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
+            
+            {/* Assigned By (Manager) */}
+            <div className={`p-3 rounded-xl border ${
+              isLight ? 'bg-white border-slate-200' : 'bg-[#0d1117] border-[#30363d]'
+            }`}>
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block mb-1">
+                Dispatched By
+              </span>
+              <div className="flex items-center space-x-1.5 font-bold text-xs truncate">
+                <ShieldCheck className="w-3.5 h-3.5 text-purple-500 shrink-0" />
+                <span className="truncate">{managerName}</span>
+              </div>
+              <div className="text-[10px] text-slate-400 truncate">{managerRole}</div>
+            </div>
+
+            {/* Scheduled Date */}
+            <div className={`p-3 rounded-xl border ${
+              isLight ? 'bg-white border-slate-200' : 'bg-[#0d1117] border-[#30363d]'
+            }`}>
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block mb-1">
+                Scheduled Date
+              </span>
+              <div className="flex items-center space-x-1.5 font-bold text-xs">
+                <Calendar className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                <span>{scheduledDate}</span>
+              </div>
+              <div className="text-[10px] text-slate-400">Execution target</div>
+            </div>
+
+            {/* Delivery Deadline */}
+            <div className={`p-3 rounded-xl border ${
+              isOverdue
+                ? 'bg-rose-500/10 border-rose-500/30'
+                : isLight ? 'bg-white border-slate-200' : 'bg-[#0d1117] border-[#30363d]'
+            }`}>
+              <span className={`text-[10px] font-extrabold uppercase tracking-wider block mb-1 ${
+                isOverdue ? 'text-rose-500 animate-pulse' : 'text-slate-400'
+              }`}>
+                {isOverdue ? 'Overdue Deadline' : 'Work Deadline'}
+              </span>
+              <div className={`flex items-center space-x-1.5 font-bold text-xs ${
+                isOverdue ? 'text-rose-600 dark:text-rose-400' : ''
+              }`}>
+                <Clock className={`w-3.5 h-3.5 shrink-0 ${isOverdue ? 'text-rose-500' : 'text-slate-400'}`} />
+                <span className="truncate">{formatDeadline(deadlineAt)}</span>
+              </div>
+              <div className="text-[10px] text-slate-400">Target completion</div>
+            </div>
+
+            {/* Active Hours Logged */}
+            <div className={`p-3 rounded-xl border ${
+              isLight ? 'bg-white border-slate-200' : 'bg-[#0d1117] border-[#30363d]'
+            }`}>
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block mb-1">
+                Logged Work Time
+              </span>
+              <div className="flex items-center space-x-1.5 font-bold text-xs text-blue-600 dark:text-blue-400">
+                <Clock className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                <span>{formatSeconds(activeSeconds)}</span>
+              </div>
+              <div className="text-[10px] text-slate-400">Tracked work time</div>
+            </div>
+
+          </div>
+        </div>
+
+        {/* Modal Footer Controls */}
+        <div className="border-t pt-4 border-slate-200 dark:border-[#30363d] flex items-center justify-between gap-3">
+          <div className="text-xs text-slate-400 font-medium">
+            Audit status: <strong className="text-slate-700 dark:text-slate-200 capitalize">{transfer.status}</strong>
+          </div>
+
+          <div className="flex items-center space-x-2.5">
+            {onOpenTaskDetails && (
+              <button
+                onClick={() => {
+                  onClose();
+                  onOpenTaskDetails(task || {
+                    id: transfer.task_id,
+                    title: projectTitle,
+                    description: projectDescription,
+                    priority,
+                    status: taskStatus,
+                    task_date: scheduledDate,
+                    deadline_at: deadlineAt,
+                    is_midday: isMidday ? 1 : 0,
+                    total_active_seconds: activeSeconds,
+                    assigned_by_name: managerName,
+                    assigned_by_role: managerRole,
+                    user_name: currentDesigner
+                  });
+                }}
+                className={`px-4 py-2 rounded-xl text-xs font-bold border transition flex items-center space-x-1.5 ${
+                  isLight 
+                    ? 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300 shadow-sm' 
+                    : 'bg-[#161b22] hover:bg-[#30363d] text-[#c9d1d9] border-[#30363d]'
+                }`}
+              >
+                <Eye className="w-3.5 h-3.5 text-blue-500" />
+                <span>Open Live Task Details</span>
+              </button>
+            )}
+
+            <button
+              onClick={onClose}
+              className="px-5 py-2 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold rounded-xl shadow transition active:scale-95"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+
+      </div>
+    </AnimatedModal>
+  );
+}

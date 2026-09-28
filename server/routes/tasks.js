@@ -370,12 +370,27 @@ router.get('/transfers/all', (req, res) => {
       t.task_date as task_date,
       t.priority as task_priority,
       t.status as task_status,
+      t.is_midday as task_is_midday,
+      t.deadline_at as task_deadline_at,
+      t.total_active_seconds as task_total_active_seconds,
+      t.assigned_by_id as task_assigned_by_id,
+      t.user_id as current_task_user_id,
+      u_mgr.name as assigned_by_name,
+      u_mgr.role as assigned_by_role,
+      u_curr.name as current_designer_name,
+      u_curr.specialization as current_designer_specialization,
       u_from.name as from_user_name,
-      u_to.name as to_user_name
+      u_from.role as from_user_role,
+      u_from.specialization as from_user_specialization,
+      u_to.name as to_user_name,
+      u_to.role as to_user_role,
+      u_to.specialization as to_user_specialization
     FROM task_transfers tr
     JOIN tasks t ON tr.task_id = t.id
     JOIN users u_from ON tr.from_user_id = u_from.id
     JOIN users u_to ON tr.to_user_id = u_to.id
+    LEFT JOIN users u_mgr ON t.assigned_by_id = u_mgr.id
+    LEFT JOIN users u_curr ON t.user_id = u_curr.id
     ORDER BY tr.created_at DESC
   `;
   db.all(query, [], (err, rows) => {
