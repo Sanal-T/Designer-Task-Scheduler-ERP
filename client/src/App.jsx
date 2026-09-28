@@ -480,19 +480,22 @@ export default function App() {
 
     socket.on('task_transfer_requested', (transferData) => {
       setTaskTransfers((prev) => [transferData, ...prev.filter(t => t.id !== transferData.id)]);
-      if (currentUser && currentUser.role === 'designer' && transferData.to_user_id === currentUser.id) {
-        showToast(`Work Transfer Request from ${transferData.from_user_name}`);
+      if (currentUser && ['manager', 'management', 'director', 'developer'].includes(currentUser.role)) {
+        showToast(`New Work Transfer Request: ${transferData.from_user_name} → ${transferData.to_user_name}`);
+      } else if (currentUser && currentUser.role === 'designer' && transferData.to_user_id === currentUser.id) {
+        showToast(`Work Transfer Requested: ${transferData.from_user_name} (Awaiting Management Approval)`);
       }
     });
 
-    socket.on('task_transfer_accepted', () => {
+    socket.on('task_transfer_accepted', (data) => {
       fetchTransfers();
       fetchTasks();
-      showToast(`Work Transfer Accepted! Task reassigned.`);
+      showToast(`Work Transfer Permitted! Reassigned by ${data?.approver_name || 'Management'}.`);
     });
 
-    socket.on('task_transfer_declined', () => {
+    socket.on('task_transfer_declined', (data) => {
       fetchTransfers();
+      showToast(`Work Transfer Request was declined by ${data?.declined_by_name || 'Management'}.`);
     });
 
     return () => {
@@ -511,7 +514,7 @@ export default function App() {
       if (res.ok) {
         const transfer = await res.json();
         setTaskTransfers((prev) => [transfer, ...prev.filter(t => t.id !== transfer.id)]);
-        showToast(`Transfer request sent to colleague successfully!`);
+        showToast(`Transfer request submitted for Front Office / Management approval!`);
         return { success: true };
       } else {
         const errData = await res.json();
@@ -530,22 +533,27 @@ export default function App() {
       const res = await fetch(`/api/tasks/transfers/${transferId}/respond`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action, response_note: responseNote }),
+        body: JSON.stringify({ 
+          action, 
+          response_note: responseNote,
+          user_id: currentUser?.id,
+          user_role: currentUser?.role 
+        }),
       });
       if (res.ok) {
         const updated = await res.json();
         setTaskTransfers((prev) => prev.map(t => t.id === updated.id ? updated : t));
         fetchTasks();
-        showToast(action === 'accept' ? 'Work transfer accepted!' : 'Work transfer request declined.');
+        showToast(action === 'accept' ? 'Work transfer permitted & approved! Task reassigned.' : 'Work transfer request declined.');
         return { success: true };
       } else {
         const errData = await res.json();
         showToast(errData.error || 'Failed to respond to transfer request.');
-        return { success: false };
+        return { success: false, error: errData.error };
       }
     } catch (err) {
       console.error('Failed to respond to transfer:', err);
-      return { success: false };
+      return { success: false, error: 'Network error responding to transfer' };
     }
   };
 
@@ -906,6 +914,7 @@ export default function App() {
                   setSelectedDate={setSelectedDate}
                   theme={theme}
                   onUpdateTaskStatus={handleUpdateTaskStatus}
+                  onRespondTransfer={handleRespondTransfer}
                   onExportCsv={handleExportCsv}
                 />
               ) : (
@@ -919,6 +928,7 @@ export default function App() {
             element={
               currentUser && (currentUser.role === 'manager' || currentUser.role === 'management' || currentUser.role === 'developer' || currentUser.role === 'director') ? (
                 <ManagerDashboard
+                  currentUser={currentUser}
                   designers={designers}
                   tasks={tasks}
                   taskTransfers={taskTransfers}
@@ -930,6 +940,7 @@ export default function App() {
                   setSelectedDate={setSelectedDate}
                   theme={theme}
                   onUpdateTaskStatus={handleUpdateTaskStatus}
+                  onRespondTransfer={handleRespondTransfer}
                   onUndo={handleUndo}
                   onRedo={handleRedo}
                   canUndo={undoStack.length > 0}

@@ -10,11 +10,17 @@ export default function WorkTransferDetailsModal({
   task = null, 
   onClose, 
   onOpenTaskDetails, 
+  onRespondTransfer,
+  currentUser = null,
   theme = 'light' 
 }) {
   if (!transfer) return null;
 
+  const [responseNote, setResponseNote] = React.useState('');
+  const [isSubmitting, setIsSubmitting] = React.useState(false);
+
   const isLight = theme === 'light';
+  const isManagementStaff = currentUser && ['manager', 'management', 'director', 'developer'].includes(currentUser.role?.toLowerCase());
 
   // Merge transfer fields with task fields if available
   const projectTitle = task?.title || transfer.task_title || `Task #${transfer.task_id}`;
@@ -84,7 +90,7 @@ export default function WorkTransferDetailsModal({
     switch (status) {
       case 'accepted':
         return {
-          label: 'Accepted & Reassigned',
+          label: 'Permitted & Reassigned',
           icon: CheckCircle2,
           classes: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
         };
@@ -96,7 +102,7 @@ export default function WorkTransferDetailsModal({
         };
       default:
         return {
-          label: 'Pending Acceptance',
+          label: 'Pending Management Permission',
           icon: Clock,
           classes: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30'
         };
@@ -223,13 +229,29 @@ export default function WorkTransferDetailsModal({
             </p>
           </div>
 
-          {/* Response Note if present */}
-          {transfer.response_note && (
-            <div className={`p-2.5 rounded-xl border text-xs ${
-              isLight ? 'bg-white/80 border-slate-200 text-slate-700' : 'bg-[#161b22] border-[#30363d] text-slate-300'
+          {/* Approver & Response Note if present */}
+          {(transfer.approved_by_name || transfer.response_note) && (
+            <div className={`p-3 rounded-xl border text-xs space-y-1.5 ${
+              isLight ? 'bg-white/90 border-purple-100 text-purple-950 shadow-sm' : 'bg-[#161b22] border-[#30363d] text-slate-300'
             }`}>
-              <span className="font-bold text-slate-500 dark:text-slate-400">Response / Manager Note: </span>
-              <span>{transfer.response_note}</span>
+              {transfer.approved_by_name && (
+                <div className="flex items-center space-x-1.5 font-bold">
+                  <ShieldCheck className="w-4 h-4 text-purple-600 dark:text-purple-400 shrink-0" />
+                  <span>
+                    {transfer.status === 'accepted' ? 'Permitted & Authorized by: ' : 'Reviewed by: '}
+                    <strong className="text-slate-900 dark:text-white">{transfer.approved_by_name}</strong>
+                    {transfer.approved_by_role && (
+                      <span className="text-slate-400 font-normal ml-1">({transfer.approved_by_role})</span>
+                    )}
+                  </span>
+                </div>
+              )}
+              {transfer.response_note && (
+                <div className="text-slate-600 dark:text-slate-300">
+                  <span className="font-bold text-slate-500 dark:text-slate-400">Response / Management Note: </span>
+                  <span>"{transfer.response_note}"</span>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -358,6 +380,85 @@ export default function WorkTransferDetailsModal({
 
           </div>
         </div>
+
+        {/* 3. Management Authorization Action Block */}
+        {transfer.status === 'pending' && (
+          <div className={`p-4 rounded-2xl border space-y-3 ${
+            isLight ? 'bg-purple-50/50 border-purple-200 text-purple-950' : 'bg-purple-950/20 border-purple-800/40 text-purple-200'
+          }`}>
+            <div className="flex items-center justify-between gap-2 border-b pb-2 border-purple-200/60 dark:border-purple-800/40">
+              <div className="flex items-center space-x-2 font-extrabold text-xs text-purple-700 dark:text-purple-400 uppercase tracking-wider">
+                <ShieldCheck className="w-4 h-4" />
+                <span>Front Office & Management Authorization</span>
+              </div>
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                Action Required
+              </span>
+            </div>
+
+            {isManagementStaff ? (
+              <div className="space-y-3">
+                <p className="text-xs font-medium text-slate-600 dark:text-slate-300 leading-relaxed">
+                  As Front Office / Management staff, you have authorization to permit this work transfer from{' '}
+                  <strong className="text-slate-900 dark:text-white">{transfer.from_user_name}</strong> to{' '}
+                  <strong className="text-slate-900 dark:text-white">{transfer.to_user_name}</strong>, or decline it.
+                </p>
+
+                <div>
+                  <label className={`block text-[11px] font-bold mb-1 ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
+                    Management Response Note (Optional):
+                  </label>
+                  <input
+                    type="text"
+                    value={responseNote}
+                    onChange={(e) => setResponseNote(e.target.value)}
+                    placeholder="Add instructions, handover note, or decision reason..."
+                    className={`w-full p-2.5 rounded-xl border text-xs font-medium focus:outline-none focus:ring-2 focus:ring-purple-500/40 ${
+                      isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-[#0d1117] border-[#30363d] text-white'
+                    }`}
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                  <button
+                    disabled={isSubmitting}
+                    onClick={async () => {
+                      if (!onRespondTransfer) return;
+                      setIsSubmitting(true);
+                      await onRespondTransfer(transfer.id, 'decline', responseNote);
+                      setIsSubmitting(false);
+                      onClose();
+                    }}
+                    className="px-4 py-2 bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white rounded-xl text-xs font-bold transition shadow-sm active:scale-95 flex items-center space-x-1.5"
+                  >
+                    <XCircle className="w-4 h-4" />
+                    <span>Decline Request</span>
+                  </button>
+
+                  <button
+                    disabled={isSubmitting}
+                    onClick={async () => {
+                      if (!onRespondTransfer) return;
+                      setIsSubmitting(true);
+                      await onRespondTransfer(transfer.id, 'accept', responseNote);
+                      setIsSubmitting(false);
+                      onClose();
+                    }}
+                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-xl text-xs font-bold transition shadow-sm active:scale-95 flex items-center space-x-1.5"
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>Approve & Permit Transfer</span>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="p-3 bg-white/70 dark:bg-[#161b22]/70 rounded-xl border border-purple-200/50 dark:border-purple-800/30 text-xs text-slate-600 dark:text-slate-300 leading-relaxed font-medium">
+                <span className="font-bold text-amber-600 dark:text-amber-400">Authorization Policy: </span>
+                Task transfers cannot be accepted directly by designers. This request is currently awaiting Front Office Managers or Management staff review and permission.
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Modal Footer Controls */}
         <div className="border-t pt-4 border-slate-200 dark:border-[#30363d] flex items-center justify-between gap-3">

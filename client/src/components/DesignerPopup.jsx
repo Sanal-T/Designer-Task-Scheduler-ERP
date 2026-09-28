@@ -295,6 +295,11 @@ export default function DesignerPopup({
               </div>
 
               <div class="flex items-center gap-2 shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-purple-200 dark:border-purple-800/40">
+                <div class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 flex items-center space-x-1.5">
+                  <Clock class="w-3.5 h-3.5 text-amber-500" />
+                  <span>Awaiting Front Office Approval</span>
+                </div>
+
                 <button
                   onClick={() => setSelectedDetailsTransfer(req)}
                   class={`px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 shadow-sm active:scale-95 ${
@@ -303,22 +308,6 @@ export default function DesignerPopup({
                 >
                   <Eye class="w-3.5 h-3.5 text-purple-500" />
                   <span>Review Details</span>
-                </button>
-
-                <button
-                  onClick={() => onRespondTransfer(req.id, 'accept')}
-                  class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition shadow-sm active:scale-95 flex items-center space-x-1.5"
-                >
-                  <CheckCircle2 class="w-4 h-4" />
-                  <span>Accept Task</span>
-                </button>
-
-                <button
-                  onClick={() => onRespondTransfer(req.id, 'decline')}
-                  class="px-3.5 py-2 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-bold transition shadow-sm active:scale-95 flex items-center space-x-1.5"
-                >
-                  <AlertTriangle class="w-3.5 h-3.5" />
-                  <span>Decline</span>
                 </button>
               </div>
             </div>
@@ -845,7 +834,7 @@ export default function DesignerPopup({
             )}
 
             <div class="p-3 bg-purple-50 dark:bg-purple-950/40 rounded-xl border border-purple-200 dark:border-purple-800/60 text-xs text-purple-900 dark:text-purple-300">
-              <span class="font-bold">Peer Delegation Notice:</span> Transferring a task creates a pending request. The selected colleague must accept the request before the task is assigned to their name.
+              <span class="font-bold">Management Authorization Policy:</span> Transferring a task creates a pending request. Under company policy, Front Office Managers or Management staff must review and permit the work transfer before it is officially reassigned.
             </div>
 
             <div>
@@ -904,7 +893,7 @@ export default function DesignerPopup({
                 class="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-xs font-bold shadow transition flex items-center space-x-1.5 disabled:opacity-50"
               >
                 <Send class="w-3.5 h-3.5" />
-                <span>{isSubmittingTransfer ? 'Sending Request...' : 'Send Transfer Request'}</span>
+                <span>{isSubmittingTransfer ? 'Submitting Request...' : 'Submit Transfer for Management Approval'}</span>
               </button>
             </div>
           </form>
@@ -916,11 +905,11 @@ export default function DesignerPopup({
         <TaskDetailsModal
           task={selectedDetailsTask}
           transferRequest={selectedDetailsTransfer}
+          currentUser={designer}
           onClose={() => {
             setSelectedDetailsTask(null);
             setSelectedDetailsTransfer(null);
           }}
-          onRespondTransfer={onRespondTransfer}
           onUpdateTaskStatus={onUpdateTaskStatus}
           onEditTask={(task) => {
             setSelectedDetailsTask(null);

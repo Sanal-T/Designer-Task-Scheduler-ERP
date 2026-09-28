@@ -160,6 +160,9 @@ db.serialize(() => {
       FOREIGN KEY (to_user_id) REFERENCES users (id) ON DELETE CASCADE
     )
   `);
+
+  // Migrate approved_by_id column if upgrading existing DB
+  db.run(`ALTER TABLE task_transfers ADD COLUMN approved_by_id INTEGER`, () => {});
 });
 
 module.exports = db;

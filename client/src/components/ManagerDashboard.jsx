@@ -11,7 +11,8 @@ import StaffTimeAnalytics from './StaffTimeAnalytics';
 import WorkTransferDetailsModal from './WorkTransferDetailsModal';
 
 export default function ManagerDashboard({ 
-  designers = [], tasks = [], taskTransfers = [], onOpenTaskModal, onOpenAddDesignerModal, onOpenEditDesignerModal, onDeleteTask, selectedDate, setSelectedDate, theme, onUpdateTaskStatus, onUndo, onRedo, canUndo, canRedo, onOpenHistory, historyCount = 0, onExportCsv 
+  currentUser = null,
+  designers = [], tasks = [], taskTransfers = [], onOpenTaskModal, onOpenAddDesignerModal, onOpenEditDesignerModal, onDeleteTask, selectedDate, setSelectedDate, theme, onUpdateTaskStatus, onRespondTransfer, onUndo, onRedo, canUndo, canRedo, onOpenHistory, historyCount = 0, onExportCsv 
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const viewMode = searchParams.get('tab') || 'roster';
@@ -1383,32 +1384,64 @@ export default function ManagerDashboard({
                         <td class="p-4 text-center">
                           {tr.status === 'pending' && (
                             <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-amber-500/10 text-amber-500 border border-amber-500/20 inline-flex items-center gap-1">
-                              <Clock class="w-3 h-3 text-amber-500" /> Pending Acceptance
+                              <Clock class="w-3 h-3 text-amber-500" /> Pending Permission
                             </span>
                           )}
                           {tr.status === 'accepted' && (
-                            <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 inline-flex items-center gap-1">
-                              <CheckCircle2 class="w-3 h-3 text-emerald-500" /> Accepted & Reassigned
-                            </span>
+                            <div>
+                              <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 inline-flex items-center gap-1">
+                                <CheckCircle2 class="w-3 h-3 text-emerald-500" /> Permitted & Reassigned
+                              </span>
+                              {tr.approved_by_name && (
+                                <div class="text-[9px] text-slate-400 font-medium mt-0.5">By {tr.approved_by_name}</div>
+                              )}
+                            </div>
                           )}
                           {tr.status === 'declined' && (
-                            <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-rose-500/10 text-rose-500 border border-rose-500/20 inline-flex items-center gap-1">
-                              <XCircle class="w-3 h-3 text-rose-500" /> Request Declined
-                            </span>
+                            <div>
+                              <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-rose-500/10 text-rose-500 border border-rose-500/20 inline-flex items-center gap-1">
+                                <XCircle class="w-3 h-3 text-rose-500" /> Transfer Declined
+                              </span>
+                              {tr.approved_by_name && (
+                                <div class="text-[9px] text-slate-400 font-medium mt-0.5">By {tr.approved_by_name}</div>
+                              )}
+                            </div>
                           )}
                         </td>
                         <td class="p-4 text-right font-mono text-[11px] text-slate-400">
                           {formatClockTime(tr.created_at)}
                         </td>
                         <td class="p-4 text-right whitespace-nowrap">
-                          <button
-                            onClick={() => setSelectedDetailsTransfer(tr)}
-                            class="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold shadow-sm transition inline-flex items-center space-x-1.5 active:scale-95"
-                            title="View complete project & transfer audit details"
-                          >
-                            <Eye class="w-3.5 h-3.5" />
-                            <span>View Details</span>
-                          </button>
+                          <div class="flex items-center justify-end space-x-1.5">
+                            {tr.status === 'pending' && onRespondTransfer && (
+                              <>
+                                <button
+                                  onClick={() => onRespondTransfer(tr.id, 'accept')}
+                                  class="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-sm transition inline-flex items-center space-x-1 active:scale-95"
+                                  title="Permit and authorize this work transfer"
+                                >
+                                  <CheckCircle2 class="w-3.5 h-3.5" />
+                                  <span>Permit</span>
+                                </button>
+                                <button
+                                  onClick={() => onRespondTransfer(tr.id, 'decline')}
+                                  class="px-2.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-sm transition inline-flex items-center space-x-1 active:scale-95"
+                                  title="Decline transfer request"
+                                >
+                                  <XCircle class="w-3.5 h-3.5" />
+                                  <span>Decline</span>
+                                </button>
+                              </>
+                            )}
+                            <button
+                              onClick={() => setSelectedDetailsTransfer(tr)}
+                              class="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold shadow-sm transition inline-flex items-center space-x-1.5 active:scale-95"
+                              title="View complete project & transfer audit details"
+                            >
+                              <Eye class="w-3.5 h-3.5" />
+                              <span>View Details</span>
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))
@@ -1478,6 +1511,8 @@ export default function ManagerDashboard({
       {selectedDetailsTask && (
         <TaskDetailsModal
           task={selectedDetailsTask}
+          currentUser={currentUser}
+          onRespondTransfer={onRespondTransfer}
           onClose={() => setSelectedDetailsTask(null)}
           onUpdateTaskStatus={onUpdateTaskStatus}
           onEditTask={(task) => {
@@ -1493,6 +1528,8 @@ export default function ManagerDashboard({
         <WorkTransferDetailsModal
           transfer={selectedDetailsTransfer}
           task={tasks.find(t => t.id === selectedDetailsTransfer.task_id)}
+          currentUser={currentUser}
+          onRespondTransfer={onRespondTransfer}
           onClose={() => setSelectedDetailsTransfer(null)}
           onOpenTaskDetails={(taskObj) => {
             setSelectedDetailsTransfer(null);

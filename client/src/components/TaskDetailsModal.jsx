@@ -10,6 +10,7 @@ export default function TaskDetailsModal({
   transferRequest = null, 
   onClose, 
   onRespondTransfer, 
+  currentUser = null,
   onUpdateTaskStatus,
   onEditTask,
   theme 
@@ -19,6 +20,7 @@ export default function TaskDetailsModal({
   const [showLogs, setShowLogs] = useState(false);
 
   const isLight = theme === 'light';
+  const isManagementStaff = currentUser && ['manager', 'management', 'director', 'developer'].includes(currentUser.role?.toLowerCase());
 
   useEffect(() => {
     if (task && showLogs) {
@@ -291,29 +293,36 @@ export default function TaskDetailsModal({
           </div>
 
           <div class="flex items-center space-x-2">
-            {transferRequest?.status === 'pending' && onRespondTransfer ? (
-              <>
-                <button
-                  onClick={() => {
-                    onRespondTransfer(transferRequest.id, 'decline');
-                    onClose();
-                  }}
-                  class="px-4 py-2 rounded-xl text-xs font-bold border border-rose-200 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 hover:bg-rose-600 hover:text-white transition active:scale-95"
-                >
-                  Decline Request
-                </button>
+            {transferRequest?.status === 'pending' ? (
+              isManagementStaff && onRespondTransfer ? (
+                <>
+                  <button
+                    onClick={() => {
+                      onRespondTransfer(transferRequest.id, 'decline');
+                      onClose();
+                    }}
+                    class="px-4 py-2 rounded-xl text-xs font-bold border border-rose-200 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 hover:bg-rose-600 hover:text-white transition active:scale-95"
+                  >
+                    Decline Request
+                  </button>
 
-                <button
-                  onClick={() => {
-                    onRespondTransfer(transferRequest.id, 'accept');
-                    onClose();
-                  }}
-                  class="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold shadow-sm transition active:scale-95 flex items-center space-x-1.5"
-                >
-                  <CheckCircle2 class="w-4 h-4" />
-                  <span>Accept Work Transfer</span>
-                </button>
-              </>
+                  <button
+                    onClick={() => {
+                      onRespondTransfer(transferRequest.id, 'accept');
+                      onClose();
+                    }}
+                    class="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold shadow-sm transition active:scale-95 flex items-center space-x-1.5"
+                  >
+                    <CheckCircle2 class="w-4 h-4" />
+                    <span>Permit & Reassign Task</span>
+                  </button>
+                </>
+              ) : (
+                <div class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 flex items-center space-x-1.5">
+                  <Clock class="w-3.5 h-3.5 text-amber-500" />
+                  <span>Awaiting Front Office / Management Permission</span>
+                </div>
+              )
             ) : (
               <div class="flex items-center space-x-2">
                 {task && onEditTask && (

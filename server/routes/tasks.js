@@ -384,13 +384,16 @@ router.get('/transfers/all', (req, res) => {
       u_from.specialization as from_user_specialization,
       u_to.name as to_user_name,
       u_to.role as to_user_role,
-      u_to.specialization as to_user_specialization
+      u_to.specialization as to_user_specialization,
+      u_appr.name as approved_by_name,
+      u_appr.role as approved_by_role
     FROM task_transfers tr
     JOIN tasks t ON tr.task_id = t.id
     JOIN users u_from ON tr.from_user_id = u_from.id
     JOIN users u_to ON tr.to_user_id = u_to.id
     LEFT JOIN users u_mgr ON t.assigned_by_id = u_mgr.id
     LEFT JOIN users u_curr ON t.user_id = u_curr.id
+    LEFT JOIN users u_appr ON tr.approved_by_id = u_appr.id
     ORDER BY tr.created_at DESC
   `;
   db.all(query, [], (err, rows) => {
@@ -461,78 +464,120 @@ router.post('/:id/transfer-request', (req, res) => {
   });
 });
 
-// PUT Respond to task transfer request (Accept or Decline)
+// PUT Respond to task transfer request (Approve/Accept or Decline) - Front Office & Management Only
 router.put('/transfers/:transferId/respond', (req, res) => {
   const { transferId } = req.params;
-  const { action, response_note } = req.body; // 'accept' or 'decline'
+  const { action, response_note, user_id, user_role } = req.body; // 'accept' or 'decline'
 
   if (!['accept', 'decline'].includes(action)) {
     return res.status(400).json({ error: 'Invalid action. Must be accept or decline.' });
   }
 
-  db.get("SELECT * FROM task_transfers WHERE id = ?", [transferId], (err, transfer) => {
-    if (err || !transfer) return res.status(404).json({ error: 'Transfer request not found' });
-    if (transfer.status !== 'pending') {
-      return res.status(400).json({ error: 'This transfer request has already been processed.' });
+  const permittedRoles = ['manager', 'management', 'director', 'developer'];
+
+  const executeResponse = (approver) => {
+    // If approver role is known, ensure it belongs to management / front office
+    if (approver && !permittedRoles.includes(approver.role.toLowerCase())) {
+      return res.status(403).json({
+        error: 'Permission Denied: Task transfer requests can only be permitted and approved by Front Office Managers or Management staff.'
+      });
     }
 
-    const newStatus = action === 'accept' ? 'accepted' : 'declined';
-    const now = new Date().toISOString();
+    db.get("SELECT * FROM task_transfers WHERE id = ?", [transferId], (err, transfer) => {
+      if (err || !transfer) return res.status(404).json({ error: 'Transfer request not found' });
+      if (transfer.status !== 'pending') {
+        return res.status(400).json({ error: 'This transfer request has already been processed.' });
+      }
 
-    db.run(
-      "UPDATE task_transfers SET status = ?, response_note = ?, updated_at = ? WHERE id = ?",
-      [newStatus, response_note ? response_note.trim() : null, now, transferId],
-      function (err) {
-        if (err) return res.status(500).json({ error: err.message });
+      const newStatus = action === 'accept' ? 'accepted' : 'declined';
+      const now = new Date().toISOString();
+      const approvedById = approver ? approver.id : (user_id || null);
 
-        if (action === 'accept') {
-          // Reassign task to target colleague!
-          db.run(
-            "UPDATE tasks SET user_id = ?, updated_at = ? WHERE id = ?",
-            [transfer.to_user_id, now, transfer.task_id],
-            (err) => {
-              if (err) console.error('Failed to update task user_id:', err);
+      db.run(
+        "UPDATE task_transfers SET status = ?, response_note = ?, approved_by_id = ?, updated_at = ? WHERE id = ?",
+        [newStatus, response_note ? response_note.trim() : null, approvedById, now, transferId],
+        function (err) {
+          if (err) return res.status(500).json({ error: err.message });
 
-              getTaskWithUser(transfer.task_id, (err, updatedTask) => {
-                const io = req.app.get('io');
-                if (io) {
-                  io.emit('task_updated', updatedTask);
-                  io.emit('task_transfer_accepted', { transferId, task: updatedTask });
-                }
+          if (action === 'accept') {
+            // Reassign task to target colleague!
+            db.run(
+              "UPDATE tasks SET user_id = ?, updated_at = ? WHERE id = ?",
+              [transfer.to_user_id, now, transfer.task_id],
+              (err) => {
+                if (err) console.error('Failed to update task user_id:', err);
+
+                getTaskWithUser(transfer.task_id, (err, updatedTask) => {
+                  const io = req.app.get('io');
+                  if (io) {
+                    io.emit('task_updated', updatedTask);
+                    io.emit('task_transfer_accepted', {
+                      transferId,
+                      task: updatedTask,
+                      approver_name: approver ? approver.name : 'Front Office Management'
+                    });
+                  }
+                });
+              }
+            );
+          } else {
+            const io = req.app.get('io');
+            if (io) {
+              io.emit('task_transfer_declined', {
+                transferId,
+                declined_by_name: approver ? approver.name : 'Front Office Management'
               });
             }
-          );
-        } else {
-          const io = req.app.get('io');
-          if (io) {
-            io.emit('task_transfer_declined', { transferId });
           }
+
+          // Return updated transfer record
+          const fetchQuery = `
+            SELECT 
+              tr.*, 
+              t.title as task_title, 
+              t.description as task_description,
+              t.task_date as task_date,
+              t.priority as task_priority,
+              t.status as task_status,
+              u_from.name as from_user_name,
+              u_to.name as to_user_name,
+              u_appr.name as approved_by_name,
+              u_appr.role as approved_by_role
+            FROM task_transfers tr
+            JOIN tasks t ON tr.task_id = t.id
+            JOIN users u_from ON tr.from_user_id = u_from.id
+            JOIN users u_to ON tr.to_user_id = u_to.id
+            LEFT JOIN users u_appr ON tr.approved_by_id = u_appr.id
+            WHERE tr.id = ?
+          `;
+
+          db.get(fetchQuery, [transferId], (err, updatedTransfer) => {
+            res.json(updatedTransfer);
+          });
         }
+      );
+    });
+  };
 
-        // Return updated transfer log
-        const fetchQuery = `
-          SELECT 
-            tr.*, 
-            t.title as task_title, 
-            t.description as task_description,
-            t.task_date as task_date,
-            t.priority as task_priority,
-            t.status as task_status,
-            u_from.name as from_user_name,
-            u_to.name as to_user_name
-          FROM task_transfers tr
-          JOIN tasks t ON tr.task_id = t.id
-          JOIN users u_from ON tr.from_user_id = u_from.id
-          JOIN users u_to ON tr.to_user_id = u_to.id
-          WHERE tr.id = ?
-        `;
-
-        db.get(fetchQuery, [transferId], (err, updatedTransfer) => {
-          res.json(updatedTransfer);
-        });
+  if (user_id) {
+    db.get("SELECT id, name, role FROM users WHERE id = ?", [user_id], (err, user) => {
+      if (err) return res.status(500).json({ error: err.message });
+      if (user) {
+        executeResponse(user);
+      } else {
+        executeResponse({ id: user_id, role: user_role || 'designer' });
       }
-    );
-  });
+    });
+  } else if (user_role) {
+    if (!permittedRoles.includes(user_role.toLowerCase())) {
+      return res.status(403).json({
+        error: 'Permission Denied: Task transfer requests can only be permitted and approved by Front Office Managers or Management staff.'
+      });
+    }
+    executeResponse(null);
+  } else {
+    executeResponse(null);
+  }
 });
 
 module.exports = router;
