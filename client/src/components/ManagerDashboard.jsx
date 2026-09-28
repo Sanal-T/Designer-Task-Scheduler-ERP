@@ -352,7 +352,9 @@ export default function ManagerDashboard({
             <div class={`text-3xl font-heading font-black tracking-tight ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>{totalCount}</div>
             <span class="text-xs font-bold text-blue-600 dark:text-blue-400 bg-blue-500/10 border border-blue-500/20 px-2 py-0.5 rounded-full">{completionPct}% Done</span>
           </div>
-          <div class="w-full bg-slate-100 dark:bg-[#21262d] h-2 rounded-full mt-3 overflow-hidden">
+          <div class={`w-full h-2.5 rounded-full mt-3 overflow-hidden transition-colors ${
+            isLight ? 'bg-slate-200/80 border border-slate-300/40' : 'bg-[#21262d] border border-[#30363d]/70'
+          }`}>
             <div class="bg-gradient-to-r from-blue-600 to-indigo-500 h-full rounded-full transition-all duration-500" style={{ width: `${completionPct}%` }}></div>
           </div>
         </div>

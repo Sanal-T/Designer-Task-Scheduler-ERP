@@ -1059,7 +1059,9 @@ export default function DirectorDashboard({
                         </div>
                       </div>
 
-                      <div class="w-full bg-slate-200 dark:bg-[#30363d] h-4 rounded-xl overflow-hidden flex relative">
+                      <div class={`w-full h-3.5 rounded-xl overflow-hidden flex relative transition-colors ${
+                        isLight ? 'bg-slate-200/80 border border-slate-300/40' : 'bg-[#21262d] border border-[#30363d]/70'
+                      }`}>
                         {completedWidth > 0 && (
                           <div 
                             style={{ width: `${completedWidth}%` }} 
@@ -1153,7 +1155,9 @@ export default function DirectorDashboard({
                               <strong class="text-emerald-600 dark:text-emerald-400">{dDone}</strong>/{dCount} completed
                             </span>
                           </div>
-                          <div class="w-full bg-slate-200 dark:bg-[#30363d] h-3 rounded-full overflow-hidden">
+                          <div class={`w-full h-3 rounded-full overflow-hidden transition-colors ${
+                            isLight ? 'bg-slate-200/80 border border-slate-300/40' : 'bg-[#21262d] border border-[#30363d]/70'
+                          }`}>
                             {dCount > 0 ? (
                               <div class="h-full rounded-full overflow-hidden flex transition-all duration-500" style={{ width: `${barPercent}%` }}>
                                 {doneWidth > 0 && (
@@ -1232,7 +1236,9 @@ export default function DirectorDashboard({
                               {formatHours(d.seconds)}
                             </span>
                           </div>
-                          <div class="w-full bg-slate-200 dark:bg-[#30363d] h-3 rounded-full overflow-hidden">
+                          <div class={`w-full h-3 rounded-full overflow-hidden transition-colors ${
+                            isLight ? 'bg-slate-200/80 border border-slate-300/40' : 'bg-[#21262d] border border-[#30363d]/70'
+                          }`}>
                             <div 
                               class="bg-amber-500 h-full rounded-full transition-all duration-500" 
                               style={{ width: `${barPercent}%` }}

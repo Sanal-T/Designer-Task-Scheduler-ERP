@@ -333,7 +333,9 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme }
                         </span>
                       </div>
 
-                      <div class="w-full bg-slate-200 dark:bg-[#161b22] h-3 rounded-full overflow-hidden">
+                      <div class={`w-full h-3 rounded-full overflow-hidden transition-colors ${
+                        isLight ? 'bg-slate-200/80 border border-slate-300/40' : 'bg-[#21262d] border border-[#30363d]/70'
+                      }`}>
                         <div
                           class="bg-gradient-to-r from-blue-600 to-indigo-500 h-full rounded-full transition-all duration-500"
                           style={{ width: `${relPct}%` }}

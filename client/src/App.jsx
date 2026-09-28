@@ -371,14 +371,18 @@ export default function App() {
     localStorage.setItem('theme', nextTheme);
   };
 
-  // Sync theme class to document body
+  // Sync theme class to document body and root html
   useEffect(() => {
     document.body.classList.remove('theme-light', 'theme-dark');
     document.body.classList.add(`theme-${theme}`);
     if (theme === 'light') {
+      document.documentElement.classList.remove('dark');
+      document.body.classList.remove('dark');
       document.body.style.backgroundColor = '#f8fafc';
       document.body.style.color = '#0f172a';
     } else {
+      document.documentElement.classList.add('dark');
+      document.body.classList.add('dark');
       document.body.style.backgroundColor = '#0d1117';
       document.body.style.color = '#e6edf3';
     }
