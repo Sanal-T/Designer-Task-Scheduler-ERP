@@ -28,6 +28,7 @@ export default function ManagerDashboard({
   const [selectedDesignerFilter, setSelectedDesignerFilter] = useState('all');
   const [selectedStatusFilter, setSelectedStatusFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [rosterSearch, setRosterSearch] = useState('');
   const [, setTick] = useState(0);
 
   // Session Logs Modal State
@@ -600,7 +601,15 @@ export default function ManagerDashboard({
           return 'signage';
         };
 
-        const safeDesigners = designers || [];
+        const safeDesigners = (designers || []).filter(d => {
+          if (!d) return false;
+          if (!rosterSearch.trim()) return true;
+          const q = rosterSearch.toLowerCase();
+          const matchName = (d.name || '').toLowerCase().includes(q);
+          const matchSpec = (d.specialization || '').toLowerCase().includes(q);
+          const matchTasks = (tasks || []).some(t => t.user_id === d.id && ((t.title || '').toLowerCase().includes(q) || (t.description || '').toLowerCase().includes(q)));
+          return matchName || matchSpec || matchTasks;
+        });
         const signageDesigners = safeDesigners.filter(d => d && getCategory(d) === 'signage');
         const interiorDesigners = safeDesigners.filter(d => d && getCategory(d) === 'interior');
         const managementDesigners = safeDesigners.filter(d => d && getCategory(d) === 'management');
@@ -633,7 +642,7 @@ export default function ManagerDashboard({
                       ? 'bg-blue-50 text-blue-600 border-blue-200'
                       : 'bg-[#21262d] text-blue-400 border-[#30363d]'
                   }`}>
-                    {designer.name.charAt(0)}
+                    {(designer.name || 'D').charAt(0)}
                   </div>
                   <div>
                     <div class="flex items-center space-x-2">
