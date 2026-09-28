@@ -29,7 +29,7 @@ export default function TaskModal({ designers, initialDesignerId, editingTask = 
 
   const getDefaultDeadlineTime = () => {
     const d = getDefaultScheduledDate();
-    return `${d}T17:00`;
+    return `${d}T18:00`;
   };
 
   const [userId, setUserId] = useState(editingTask?.user_id || initialDesignerId || (designers[0]?.id || ''));
@@ -190,7 +190,7 @@ export default function TaskModal({ designers, initialDesignerId, editingTask = 
                       type="button"
                       onClick={() => {
                         setTaskDate(todayStr);
-                        setDeadlineAt(`${todayStr}T17:00`);
+                        setDeadlineAt(`${todayStr}T18:00`);
                       }}
                       class={`px-2.5 py-0.5 rounded-md text-[11px] transition-all font-semibold ${
                         taskDate === todayStr
@@ -208,7 +208,7 @@ export default function TaskModal({ designers, initialDesignerId, editingTask = 
                       type="button"
                       onClick={() => {
                         setTaskDate(tomorrowStr);
-                        setDeadlineAt(`${tomorrowStr}T17:00`);
+                        setDeadlineAt(`${tomorrowStr}T18:00`);
                       }}
                       class={`px-2.5 py-0.5 rounded-md text-[11px] transition-all font-semibold ${
                         taskDate === tomorrowStr
@@ -230,7 +230,7 @@ export default function TaskModal({ designers, initialDesignerId, editingTask = 
                   onChange={(e) => {
                     const d = e.target.value;
                     setTaskDate(d);
-                    if (d) setDeadlineAt(`${d}T17:00`);
+                    if (d) setDeadlineAt(`${d}T18:00`);
                   }}
                   class={`w-full border rounded-xl px-3.5 py-3 text-sm font-semibold focus:outline-none transition ${
                     isLight
@@ -259,7 +259,7 @@ export default function TaskModal({ designers, initialDesignerId, editingTask = 
                 )}
               </div>
 
-              {/* Practical Preset Quick Options */}
+              {/* Practical Preset Quick Options for Standard 9 AM - 6 PM Shift */}
               <div class="flex items-center flex-wrap gap-1.5 mb-2.5">
                 <button
                   type="button"
@@ -283,17 +283,17 @@ export default function TaskModal({ designers, initialDesignerId, editingTask = 
                   type="button"
                   onClick={() => {
                     setTaskDate(todayStr);
-                    setDeadlineAt(`${todayStr}T17:00`);
+                    setDeadlineAt(`${todayStr}T18:00`);
                   }}
                   class={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition flex items-center space-x-1 ${
-                    deadlineAt === `${todayStr}T17:00`
+                    deadlineAt === `${todayStr}T18:00`
                       ? 'bg-blue-600 text-white border-blue-700 shadow-sm'
                       : isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200' : 'bg-[#21262d] hover:bg-[#30363d] text-slate-300 border-[#30363d]'
                   }`}
-                  title="End of Day Delivery (5:00 PM today)"
+                  title="Standard Shift End Delivery (6:00 PM today)"
                 >
                   <Clock class="w-3 h-3 text-blue-500" />
-                  <span>Today 5:00 PM (EOD)</span>
+                  <span>Today 6:00 PM (Shift End)</span>
                 </button>
 
                 <button
@@ -307,10 +307,10 @@ export default function TaskModal({ designers, initialDesignerId, editingTask = 
                       ? 'bg-blue-600 text-white border-blue-700 shadow-sm'
                       : isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200' : 'bg-[#21262d] hover:bg-[#30363d] text-slate-300 border-[#30363d]'
                   }`}
-                  title="Night Shift Delivery (8:00 PM today)"
+                  title="Overtime / Late Delivery (8:00 PM today)"
                 >
                   <Clock class="w-3 h-3 text-indigo-400" />
-                  <span>Today 8:00 PM</span>
+                  <span>Today 8:00 PM (Late/OT)</span>
                 </button>
 
                 <button
@@ -324,7 +324,7 @@ export default function TaskModal({ designers, initialDesignerId, editingTask = 
                       ? 'bg-blue-600 text-white border-blue-700 shadow-sm'
                       : isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200' : 'bg-[#21262d] hover:bg-[#30363d] text-slate-300 border-[#30363d]'
                   }`}
-                  title="Tomorrow 1:30 PM"
+                  title="Tomorrow Mid-day Delivery (1:30 PM)"
                 >
                   <Calendar class="w-3 h-3 text-emerald-500" />
                   <span>Tomorrow 1:30 PM</span>
@@ -334,17 +334,17 @@ export default function TaskModal({ designers, initialDesignerId, editingTask = 
                   type="button"
                   onClick={() => {
                     setTaskDate(tomorrowStr);
-                    setDeadlineAt(`${tomorrowStr}T17:00`);
+                    setDeadlineAt(`${tomorrowStr}T18:00`);
                   }}
                   class={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition flex items-center space-x-1 ${
-                    deadlineAt === `${tomorrowStr}T17:00`
+                    deadlineAt === `${tomorrowStr}T18:00`
                       ? 'bg-blue-600 text-white border-blue-700 shadow-sm'
                       : isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200' : 'bg-[#21262d] hover:bg-[#30363d] text-slate-300 border-[#30363d]'
                   }`}
-                  title="Tomorrow EOD (5:00 PM)"
+                  title="Tomorrow Shift End Delivery (6:00 PM)"
                 >
                   <Calendar class="w-3 h-3 text-emerald-500" />
-                  <span>Tomorrow 5:00 PM</span>
+                  <span>Tomorrow 6:00 PM (Shift End)</span>
                 </button>
 
                 <button
@@ -382,7 +382,7 @@ export default function TaskModal({ designers, initialDesignerId, editingTask = 
                 }`}
               />
               <p class="text-[11px] font-medium text-slate-400 mt-1">
-                Choose a practical preset above or customize the exact date and delivery time.
+                Standard Shift: 9:00 AM – 6:00 PM. Choose a practical preset above or customize date & delivery time.
               </p>
             </div>
 
