@@ -592,31 +592,47 @@ export default function DirectorDashboard({
     <div class="w-full px-6 lg:px-8 pt-6 pb-12 space-y-6">
       
       {/* Managing Director Executive Header Banner */}
-      <div class={`p-6 sm:p-8 rounded-3xl border shadow-xl relative overflow-hidden ${
+      <div class={`p-6 sm:p-8 rounded-3xl border shadow-xl relative overflow-hidden transition-all ${
         isLight
-          ? 'bg-gradient-to-br from-slate-900 via-[#0f172a] to-slate-900 text-white border-slate-800/80 shadow-slate-900/10'
+          ? 'bg-gradient-to-br from-white via-blue-50/25 to-slate-50 text-slate-900 border-slate-200/90 shadow-slate-200/50'
           : 'bg-gradient-to-br from-[#161b22] via-[#1c2128] to-[#0d1117] text-white border-[#30363d] shadow-black/40'
       }`}>
         {/* Subtle Decorative Ambient Glow */}
-        <div class="absolute -top-24 -right-24 w-96 h-96 bg-blue-500/15 rounded-full blur-3xl pointer-events-none" />
-        <div class="absolute -bottom-24 -left-24 w-96 h-96 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
+        <div class={`absolute -top-24 -right-24 w-96 h-96 rounded-full blur-3xl pointer-events-none ${
+          isLight ? 'bg-blue-400/10' : 'bg-blue-500/15'
+        }`} />
+        <div class={`absolute -bottom-24 -left-24 w-96 h-96 rounded-full blur-3xl pointer-events-none ${
+          isLight ? 'bg-indigo-400/10' : 'bg-indigo-500/10'
+        }`} />
 
         <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div class="space-y-2.5">
             <div class="flex items-center space-x-3">
-              <div class="h-10 w-10 rounded-2xl bg-gradient-to-br from-blue-500/20 to-indigo-500/20 border border-blue-400/30 text-blue-400 flex items-center justify-center shrink-0 shadow-inner">
-                <Building2 class="w-5 h-5 text-blue-400" />
+              <div class={`h-10 w-10 rounded-2xl border flex items-center justify-center shrink-0 shadow-inner ${
+                isLight
+                  ? 'bg-blue-50 text-blue-600 border-blue-200/80 shadow-sm'
+                  : 'bg-gradient-to-br from-blue-500/20 to-indigo-500/20 border-blue-400/30 text-blue-400'
+              }`}>
+                <Building2 class="w-5 h-5" />
               </div>
-              <div class="inline-flex items-center px-3 py-1 rounded-full text-xs font-extrabold bg-blue-500/15 border border-blue-400/30 text-blue-300 backdrop-blur-sm">
-                <Sparkles class="w-3.5 h-3.5 mr-1.5 text-blue-400" />
+              <div class={`inline-flex items-center px-3 py-1 rounded-full text-xs font-extrabold border backdrop-blur-sm ${
+                isLight
+                  ? 'bg-blue-50/80 border-blue-200/80 text-blue-700 shadow-sm'
+                  : 'bg-blue-500/15 border-blue-400/30 text-blue-300'
+              }`}>
+                <Sparkles class="w-3.5 h-3.5 mr-1.5" />
                 <span>Managing Director Portal</span>
               </div>
             </div>
 
-            <h1 class="text-2xl sm:text-3xl font-heading font-black tracking-tight text-white">
+            <h1 class={`text-2xl sm:text-3xl font-heading font-black tracking-tight ${
+              isLight ? 'text-slate-900' : 'text-white'
+            }`}>
               Executive Operations & Dispatch Oversight
             </h1>
-            <p class="text-xs sm:text-sm text-slate-300 max-w-2xl font-normal leading-relaxed">
+            <p class={`text-xs sm:text-sm max-w-2xl font-normal leading-relaxed ${
+              isLight ? 'text-slate-600' : 'text-slate-300'
+            }`}>
               Complete organization-wide visibility into Front Office Manager task dispatches, designer workload execution, real-time hours, and peer work delegation audit trails.
             </p>
           </div>
@@ -624,7 +640,11 @@ export default function DirectorDashboard({
           <div class="flex items-center flex-wrap gap-3 shrink-0">
             <button
               onClick={onOpenAddDesignerModal}
-              class="px-4 py-2.5 rounded-xl border border-white/20 bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition flex items-center space-x-2 backdrop-blur-md active:scale-95 shadow-sm"
+              class={`px-4 py-2.5 rounded-xl border text-xs font-bold transition flex items-center space-x-2 backdrop-blur-md active:scale-95 shadow-sm ${
+                isLight
+                  ? 'border-slate-300 bg-white hover:bg-slate-50 text-slate-700 shadow-sm'
+                  : 'border-white/20 bg-white/10 hover:bg-white/20 text-white'
+              }`}
             >
               <UserPlus class="w-4 h-4" />
               <span>Add Profile</span>
