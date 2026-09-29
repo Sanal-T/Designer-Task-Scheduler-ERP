@@ -221,9 +221,9 @@ export default function ManagerDashboard({
     const isOverdue = task.status !== 'completed' && !isNaN(d.getTime()) && Date.now() > d.getTime();
 
     return (
-      <span class={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold flex items-center space-x-1 ${
+      <span class={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold inline-flex items-center space-x-1.5 whitespace-nowrap shrink-0 ${
         isOverdue
-          ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30 animate-pulse'
+          ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30'
           : 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20'
       }`}>
         <Clock class="w-3 h-3 shrink-0" />
@@ -839,16 +839,22 @@ export default function ManagerDashboard({
                           isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
                         }`}
                       >
-                        <div class="flex items-center justify-between">
-                          <span class={`font-bold ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
-                            {t.title}
-                          </span>
-                          <div class="flex items-center space-x-1.5">
-                            {getDeadlineBadge(t)}
+                        <div class="flex items-start justify-between gap-2">
+                          <div class="space-y-1 min-w-0 flex-1">
+                            <span class={`font-bold block truncate ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
+                              {t.title}
+                            </span>
+                            {t.deadline_at && (
+                              <div>
+                                {getDeadlineBadge(t)}
+                              </div>
+                            )}
+                          </div>
+                          <div class="flex items-center space-x-1.5 shrink-0 pt-0.5">
                             {getPriorityBadge(t.priority)}
                             <button
                               onClick={() => onDeleteTask(t.id)}
-                              class="text-slate-400 hover:text-rose-500 transition"
+                              class="text-slate-400 hover:text-rose-500 transition p-0.5"
                               title="Delete task"
                             >
                               <Trash2 class="w-3.5 h-3.5" />
@@ -1599,20 +1605,31 @@ export default function ManagerDashboard({
                     title="Click to view full task details"
                   >
                     {/* Header: Designer Avatar + Priority Badge */}
-                    <div class="flex items-center justify-between">
-                      <div class="flex items-center space-x-2">
-                        <div class="h-7 w-7 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 font-extrabold text-xs flex items-center justify-center border border-blue-500/20">
+                    <div class="flex items-center justify-between gap-2">
+                      <div class="flex items-center space-x-2 min-w-0">
+                        <div class="h-7 w-7 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 font-extrabold text-xs flex items-center justify-center border border-blue-500/20 shrink-0">
                           {t.user_name ? t.user_name.charAt(0) : 'D'}
                         </div>
-                        <span class="text-xs font-bold text-slate-700 dark:text-slate-300 truncate max-w-[110px]">
+                        <span class="text-xs font-bold text-slate-700 dark:text-slate-300 truncate">
                           {t.user_name || 'Unassigned'}
                         </span>
                       </div>
-                      <div class="flex items-center space-x-1.5">
-                        {getDeadlineBadge(t)}
+                      <div class="flex items-center space-x-1.5 shrink-0">
                         {getPriorityBadge(t.priority)}
                       </div>
                     </div>
+
+                    {/* Deadline / Overdue & Mid-Day Push Row */}
+                    {(t.deadline_at || t.is_midday === 1) && (
+                      <div class="flex items-center justify-between flex-wrap gap-1.5 -mt-1">
+                        {getDeadlineBadge(t)}
+                        {t.is_midday === 1 && (
+                          <span class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-amber-500 text-amber-950 uppercase tracking-wider shrink-0">
+                            Mid-Day Push
+                          </span>
+                        )}
+                      </div>
+                    )}
 
                     {/* Task Title & Description */}
                     <div class="space-y-1.5 flex-1">
@@ -1818,13 +1835,17 @@ export default function ManagerDashboard({
                       draggedTaskId === task.id ? 'opacity-40 scale-95 border-amber-500 ring-2 ring-amber-500/50' : ''
                     } ${isLight ? 'bg-white border-slate-200 hover:border-amber-400' : 'bg-[#21262d] border-[#30363d] hover:border-amber-500/60'}`}
                   >
-                    <div class="flex items-center justify-between text-xs font-bold">
-                      <span class="text-blue-600 dark:text-blue-400">{task.user_name}</span>
-                      <div class="flex items-center space-x-1.5">
-                        {getDeadlineBadge(task)}
+                    <div class="flex items-center justify-between gap-2 text-xs font-bold">
+                      <span class="text-blue-600 dark:text-blue-400 truncate">{task.user_name}</span>
+                      <div class="shrink-0">
                         {getPriorityBadge(task.priority)}
                       </div>
                     </div>
+                    {task.deadline_at && (
+                      <div class="flex items-center -mt-0.5">
+                        {getDeadlineBadge(task)}
+                      </div>
+                    )}
                     <h4 class={`font-bold text-sm ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>{task.title}</h4>
                     <div class="flex items-center justify-between pt-2 text-[11px] text-slate-400 dark:text-[#8b949e] font-medium">
                       <span class="font-mono text-blue-500 font-bold flex items-center gap-1"><Clock class="w-3 h-3 text-blue-500" /> {formatSeconds(getTaskActiveSeconds(task))}</span>
@@ -1873,13 +1894,17 @@ export default function ManagerDashboard({
                       draggedTaskId === task.id ? 'opacity-40 scale-95 border-emerald-500 ring-2 ring-emerald-500/50' : ''
                     } ${isLight ? 'bg-emerald-50/50 border-emerald-200 hover:border-emerald-400' : 'bg-[#121d17] border-emerald-800/40 hover:border-emerald-600'}`}
                   >
-                    <div class="flex items-center justify-between text-xs font-bold">
-                      <span class="text-emerald-700 dark:text-emerald-300">{task.user_name}</span>
-                      <div class="flex items-center space-x-1.5">
-                        {getDeadlineBadge(task)}
+                    <div class="flex items-center justify-between gap-2 text-xs font-bold">
+                      <span class="text-emerald-700 dark:text-emerald-300 truncate">{task.user_name}</span>
+                      <div class="shrink-0">
                         {getPriorityBadge(task.priority)}
                       </div>
                     </div>
+                    {task.deadline_at && (
+                      <div class="flex items-center -mt-0.5">
+                        {getDeadlineBadge(task)}
+                      </div>
+                    )}
                     <h4 class={`font-bold text-sm ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>{task.title}</h4>
                     <div class="flex items-center justify-between pt-2 text-[11px] text-slate-400 dark:text-[#8b949e] font-medium">
                       <span class="font-mono text-emerald-500 font-bold flex items-center gap-1"><Clock class="w-3 h-3 text-emerald-500" /> {formatSeconds(getTaskActiveSeconds(task))}</span>
@@ -1928,13 +1953,17 @@ export default function ManagerDashboard({
                       draggedTaskId === task.id ? 'opacity-40 scale-95 border-rose-500 ring-2 ring-rose-500/50' : ''
                     } ${isLight ? 'bg-rose-50/50 border-rose-200 hover:border-rose-400' : 'bg-[#231517] border-rose-800/40 hover:border-rose-600'}`}
                   >
-                    <div class="flex items-center justify-between text-xs font-bold">
-                      <span class="text-rose-700 dark:text-rose-300">{task.user_name}</span>
-                      <div class="flex items-center space-x-1.5">
-                        {getDeadlineBadge(task)}
+                    <div class="flex items-center justify-between gap-2 text-xs font-bold">
+                      <span class="text-rose-700 dark:text-rose-300 truncate">{task.user_name}</span>
+                      <div class="shrink-0">
                         {getPriorityBadge(task.priority)}
                       </div>
                     </div>
+                    {task.deadline_at && (
+                      <div class="flex items-center -mt-0.5">
+                        {getDeadlineBadge(task)}
+                      </div>
+                    )}
                     <h4 class={`font-bold text-sm ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>{task.title}</h4>
                     {task.reason && (
                       <p class="text-xs text-rose-600 dark:text-rose-300 italic font-medium">"{task.reason}"</p>

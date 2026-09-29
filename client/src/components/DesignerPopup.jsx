@@ -144,9 +144,9 @@ export default function DesignerPopup({
     const isOverdue = task.status !== 'completed' && !isNaN(d.getTime()) && Date.now() > d.getTime();
 
     return (
-      <span class={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold flex items-center space-x-1 ${
+      <span class={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold inline-flex items-center space-x-1.5 whitespace-nowrap shrink-0 ${
         isOverdue
-          ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30 animate-pulse'
+          ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30'
           : 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20'
       }`}>
         <Clock class="w-3 h-3 shrink-0" />
@@ -604,31 +604,39 @@ export default function DesignerPopup({
                   title="Click anywhere on card to open full task details modal"
                 >
                   
-                  {/* Priority, Deadline & Mid-day Tag */}
-                  <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex items-center space-x-1.5">
-                      {getDeadlineBadge(task)}
+                  {/* Priority & Status Badges */}
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="shrink-0">
                       {getPriorityBadge(task.priority)}
                     </div>
 
-                    {task.is_midday === 1 && (
-                      <span class="px-2.5 py-0.5 rounded text-[11px] font-bold bg-amber-500 text-amber-950 uppercase tracking-wider">
-                        Mid-Day Push
-                      </span>
-                    )}
+                    <div class="flex items-center space-x-1.5 flex-wrap gap-1">
+                      {task.is_midday === 1 && (
+                        <span class="px-2.5 py-0.5 rounded text-[11px] font-bold bg-amber-500 text-amber-950 uppercase tracking-wider shrink-0">
+                          Mid-Day Push
+                        </span>
+                      )}
 
-                    {isRunning && (
-                      <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-600 text-white animate-pulse flex items-center space-x-1">
-                        <span>● Live Working</span>
-                      </span>
-                    )}
+                      {isRunning && (
+                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-600 text-white animate-pulse flex items-center space-x-1 shrink-0">
+                          <span>● Live Working</span>
+                        </span>
+                      )}
 
-                    {isPaused && (
-                      <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/30">
-                        Work Paused
-                      </span>
-                    )}
+                      {isPaused && (
+                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/30 shrink-0">
+                          Work Paused
+                        </span>
+                      )}
+                    </div>
                   </div>
+
+                  {/* Deadline / Overdue Alert */}
+                  {task.deadline_at && (
+                    <div class="flex items-center -mt-1">
+                      {getDeadlineBadge(task)}
+                    </div>
+                  )}
 
                   {/* Title & Specs */}
                   <div>
