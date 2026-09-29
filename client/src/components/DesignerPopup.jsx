@@ -455,7 +455,7 @@ export default function DesignerPopup({
                   ? 'bg-amber-50/80 border-amber-200/90 hover:bg-amber-100/60 shadow-amber-500/5' 
                   : 'bg-amber-950/20 border-amber-800/40 hover:bg-amber-950/40 shadow-black/20'
               }`}
-              title="Click to view Studio Leaderboard & Team Standings"
+              title="Click to view Leaderboard & Team Standings"
             >
               <div class={`w-11 h-11 rounded-2xl flex items-center justify-center font-heading font-black text-sm shrink-0 shadow-inner ${
                 myDeptRank === 1
@@ -481,7 +481,7 @@ export default function DesignerPopup({
                   Rank #{myDeptRank} in {myDeptKey === 'interior' ? 'Int & Ext' : 'Signage'}
                 </div>
                 <div class={`text-[11px] font-medium flex items-center gap-1 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                  <span>#{myCurrentRank} Studio Overall</span>
+                  <span>#{myCurrentRank} Overall</span>
                   <span class="group-hover:translate-x-0.5 transition-transform">→</span>
                 </div>
               </div>

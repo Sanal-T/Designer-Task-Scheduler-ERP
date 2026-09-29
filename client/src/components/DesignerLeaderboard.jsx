@@ -312,7 +312,7 @@ export default function DesignerLeaderboard({
           type: 'gold',
           icon: Trophy,
           title: `You're #1 in ${deptLabel}! 👑`,
-          desc: `You lead the ${deptLabel} Department with a ${formatSeconds(leadSecs)} lead ahead of ${runnerUp.name}. You're also Ranked #${myOverallRank} studio-wide!`
+          desc: `You lead the ${deptLabel} Department with a ${formatSeconds(leadSecs)} lead ahead of ${runnerUp.name}. You're also Ranked #${myOverallRank} overall!`
         };
       }
       return {
@@ -362,7 +362,7 @@ export default function DesignerLeaderboard({
       type: 'climbing',
       icon: TrendingUp,
       title: `Ranked #${myDeptRank} in ${deptLabel}`,
-      desc: `Log your live active work hours to rise in both ${deptLabel} and studio-wide standings!`
+      desc: `Log your live active work hours to rise in both ${deptLabel} and overall standings!`
     };
   }, [myEntry, allDesignersRanked]);
 
@@ -518,7 +518,7 @@ export default function DesignerLeaderboard({
         </div>
 
         <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 px-2 shrink-0">
-          Showing: <strong className="text-amber-600 dark:text-amber-400">{departmentFilter === 'all' ? 'All Studio' : departmentFilter === 'interior' ? 'Interior & Exterior' : 'Signage'}</strong> standings
+          Showing: <strong className="text-amber-600 dark:text-amber-400">{departmentFilter === 'all' ? 'Overall' : departmentFilter === 'interior' ? 'Interior & Exterior' : 'Signage'}</strong> standings
         </div>
       </div>
 
@@ -672,7 +672,7 @@ export default function DesignerLeaderboard({
                   </span>
 
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200">
-                    Studio Overall: Rank #{myEntry.overallRank}
+                    Overall: Rank #{myEntry.overallRank}
                   </span>
 
                   {myEntry.isLiveWorking && (
@@ -749,7 +749,7 @@ export default function DesignerLeaderboard({
                   ? '📐 Interior & Exterior Podium Leaders' 
                   : departmentFilter === 'signage' 
                   ? '🎨 Signage Podium Leaders' 
-                  : '🏆 Studio Overall Podium Leaders'}
+                  : '🏆 Overall Podium Leaders'}
               </span>
             </h4>
             <span className="text-xs text-slate-400 font-medium">
@@ -942,7 +942,7 @@ export default function DesignerLeaderboard({
             <TrendingUp className="w-4 h-4 text-blue-500" />
             <h4 className={`font-heading font-black text-sm ${isLight ? 'text-slate-900' : 'text-white'}`}>
               {departmentFilter === 'all' 
-                ? 'Full Studio Standings' 
+                ? 'Overall Standings' 
                 : departmentFilter === 'interior' 
                 ? 'Interior & Exterior Department Standings' 
                 : 'Signage Department Standings'}
@@ -1137,9 +1137,9 @@ export default function DesignerLeaderboard({
                             </span>
                           )}
                           {d.overallRank === 1 && (
-                            <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-500 text-slate-950 flex items-center space-x-1" title="Studio-wide overall leader">
+                            <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-500 text-slate-950 flex items-center space-x-1" title="Overall leader">
                               <Star className="w-3 h-3" />
-                              <span>Studio #1</span>
+                              <span>Overall #1</span>
                             </span>
                           )}
                           {d.completedCount >= 5 && (
