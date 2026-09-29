@@ -167,19 +167,14 @@ export default function LoginScreen({ designers, managers = [], director, develo
           <div class="h-11 w-11 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center shadow-lg shadow-blue-500/20">
             <Sparkles class="w-5 h-5 text-white" />
           </div>
-          <div>
-            <div class="flex items-center space-x-2">
-              <h1 class={`font-heading font-black text-xl tracking-tight ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
-                Designer<span class="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-indigo-500 dark:from-blue-400 dark:to-indigo-400">TaskHub</span>
-              </h1>
-              <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60 flex items-center gap-1.5 shadow-sm">
-                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 dot-online"></span>
-                <span>System Online</span>
-              </span>
-            </div>
-            <p class={`text-xs font-medium ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>
-              Enterprise Task Management & Scheduling Platform
-            </p>
+          <div class="flex items-center space-x-2">
+            <h1 class={`font-heading font-black text-xl tracking-tight ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
+              Designer<span class="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-indigo-500 dark:from-blue-400 dark:to-indigo-400">TaskHub</span>
+            </h1>
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60 flex items-center gap-1.5 shadow-sm">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 dot-online"></span>
+              <span>System Online</span>
+            </span>
           </div>
         </div>
 
@@ -228,9 +223,6 @@ export default function LoginScreen({ designers, managers = [], director, develo
             <h2 class={`text-xl font-heading font-black tracking-tight ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
               Secure Station Authentication
             </h2>
-            <p class={`text-xs font-medium mt-1 ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>
-              Front Office Operations & Task Console
-            </p>
 
             {/* Navigation Tabs */}
             <div class={`grid grid-cols-2 gap-1 p-1 rounded-xl mt-5 border ${

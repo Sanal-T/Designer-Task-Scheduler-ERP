@@ -134,15 +134,10 @@ export default function Navbar({
             <div class="h-10 w-10 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center shadow-lg shadow-blue-500/20 group-hover:scale-105 transition-transform">
               <Sparkles class="w-5 h-5 text-white" />
             </div>
-            <div>
-              <div class="flex items-center space-x-2">
-                <h1 class={`font-heading font-black text-lg tracking-tight ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
-                  Designer<span class="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-indigo-500 dark:from-blue-400 dark:to-indigo-400">TaskHub</span>
-                </h1>
-              </div>
-              <p class={`text-[11px] font-semibold tracking-wide uppercase ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>
-                Front Office Operations
-              </p>
+            <div class="flex items-center">
+              <h1 class={`font-heading font-black text-lg tracking-tight ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
+                Designer<span class="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-indigo-500 dark:from-blue-400 dark:to-indigo-400">TaskHub</span>
+              </h1>
             </div>
           </div>
 
