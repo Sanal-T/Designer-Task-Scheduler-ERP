@@ -45,12 +45,31 @@ export default function ManagerDashboard({
     setSearchParams({ tab: modeName }, { replace: true });
   };
 
+  const [selectedDeptFilter, setSelectedDeptFilter] = useState('all'); // 'all' | 'signage' | 'interior'
   const [selectedDesignerFilter, setSelectedDesignerFilter] = useState('all');
   const [selectedManagerFilter, setSelectedManagerFilter] = useState('all');
   const [selectedStatusFilter, setSelectedStatusFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [rosterSearch, setRosterSearch] = useState('');
   const [, setTick] = useState(0);
+
+  // Helper: Categorize user into department
+  const getDesignerDepartment = (user) => {
+    if (!user) return 'signage';
+    if (user.department) {
+      const d = user.department.toLowerCase();
+      if (d.includes('interior') || d.includes('exterior')) return 'interior';
+      if (d.includes('signage') || d.includes('graphic')) return 'signage';
+    }
+    const spec = (user.specialization || '').toLowerCase();
+    if (spec.includes('management') || spec.includes('manager') || spec.includes('operations') || spec.includes('project') || spec.includes('executive') || spec.includes('lead')) {
+      return 'management';
+    }
+    if (spec.includes('interior') || spec.includes('exterior') || spec.includes('3d') || spec.includes('architect')) {
+      return 'interior';
+    }
+    return 'signage';
+  };
 
   // Session Logs Modal State
   const [selectedLogTask, setSelectedLogTask] = useState(null);
@@ -182,6 +201,10 @@ export default function ManagerDashboard({
   const filteredTasks = (tasks || []).filter((t) => {
     if (!t) return false;
     if (!isTaskForSelectedDate(t)) return false;
+    if (selectedDeptFilter !== 'all') {
+      const taskDesigner = (designers || []).find(d => Number(d.id) === Number(t.user_id));
+      if (!taskDesigner || getDesignerDepartment(taskDesigner) !== selectedDeptFilter) return false;
+    }
     if (selectedDesignerFilter !== 'all' && t.user_id !== Number(selectedDesignerFilter)) return false;
     if (selectedManagerFilter !== 'all' && String(t.assigned_by_id) !== String(selectedManagerFilter)) return false;
     if (selectedStatusFilter !== 'all' && t.status !== selectedStatusFilter) return false;
@@ -1478,6 +1501,22 @@ export default function ManagerDashboard({
                 )}
               </div>
 
+              {/* Department Filter */}
+              <select
+                value={selectedDeptFilter}
+                onChange={(e) => {
+                  setSelectedDeptFilter(e.target.value);
+                  setSelectedDesignerFilter('all');
+                }}
+                class={`border rounded-xl px-3 py-1.5 text-xs font-semibold focus:outline-none ${
+                  isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3]'
+                }`}
+              >
+                <option value="all">All Departments</option>
+                <option value="signage">🎨 Signage Department</option>
+                <option value="interior">📐 Interior & Exterior</option>
+              </select>
+
               {/* Designer Filter */}
               <select
                 value={selectedDesignerFilter}
@@ -1487,9 +1526,20 @@ export default function ManagerDashboard({
                 }`}
               >
                 <option value="all">All Designers</option>
-                {designers.map(d => (
-                  <option key={d.id} value={d.id}>{d.name}</option>
-                ))}
+                <optgroup label="🎨 Signage Designers">
+                  {designers
+                    .filter(d => getDesignerDepartment(d) === 'signage')
+                    .map(d => (
+                      <option key={d.id} value={d.id}>{d.name}</option>
+                    ))}
+                </optgroup>
+                <optgroup label="📐 Interior & Exterior Designers">
+                  {designers
+                    .filter(d => getDesignerDepartment(d) === 'interior')
+                    .map(d => (
+                      <option key={d.id} value={d.id}>{d.name}</option>
+                    ))}
+                </optgroup>
               </select>
 
               {/* Assigner / Front Office Manager Filter */}
@@ -1714,6 +1764,22 @@ export default function ManagerDashboard({
                 )}
               </div>
 
+              {/* Department Filter */}
+              <select
+                value={selectedDeptFilter}
+                onChange={(e) => {
+                  setSelectedDeptFilter(e.target.value);
+                  setSelectedDesignerFilter('all');
+                }}
+                class={`border rounded-xl px-3 py-1.5 text-xs font-semibold focus:outline-none ${
+                  isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3]'
+                }`}
+              >
+                <option value="all">All Departments</option>
+                <option value="signage">🎨 Signage Department</option>
+                <option value="interior">📐 Interior & Exterior</option>
+              </select>
+
               {/* Designer Filter */}
               <select
                 value={selectedDesignerFilter}
@@ -1723,9 +1789,20 @@ export default function ManagerDashboard({
                 }`}
               >
                 <option value="all">All Designers</option>
-                {designers.map(d => (
-                  <option key={d.id} value={d.id}>{d.name}</option>
-                ))}
+                <optgroup label="🎨 Signage Designers">
+                  {designers
+                    .filter(d => getDesignerDepartment(d) === 'signage')
+                    .map(d => (
+                      <option key={d.id} value={d.id}>{d.name}</option>
+                    ))}
+                </optgroup>
+                <optgroup label="📐 Interior & Exterior Designers">
+                  {designers
+                    .filter(d => getDesignerDepartment(d) === 'interior')
+                    .map(d => (
+                      <option key={d.id} value={d.id}>{d.name}</option>
+                    ))}
+                </optgroup>
               </select>
 
               {/* Assigner / Front Office Manager Filter */}

@@ -5,12 +5,27 @@ import {
   Building2, Users, User, ShieldCheck, CheckCircle2, Clock, AlertTriangle, 
   Search, Filter, Plus, UserPlus, RefreshCw, Eye, ArrowRightLeft, 
   BarChart3, Layers, FileText, ChevronRight, Sparkles, TrendingUp, Mail, Edit3, Edit,
-  X, ExternalLink, Zap, Calendar, XCircle, Briefcase, Printer, Download, Table, LayoutList
+  X, ExternalLink, Zap, Calendar, XCircle, Briefcase, Printer, Download, Table, LayoutList,
+  Palette, Ruler
 } from 'lucide-react';
 import TaskDetailsModal from './TaskDetailsModal';
 import WorkTransferDetailsModal from './WorkTransferDetailsModal';
 import { useScrollLock } from '../utils/scrollLock';
 import { useEscapeKey } from '../utils/escapeStack';
+
+const getDesignerDepartment = (user) => {
+  if (!user) return 'signage';
+  if (user.department) {
+    const d = user.department.toLowerCase();
+    if (d.includes('interior') || d.includes('exterior')) return 'interior';
+    if (d.includes('signage') || d.includes('graphic')) return 'signage';
+  }
+  const spec = (user.specialization || '').toLowerCase();
+  if (spec.includes('interior') || spec.includes('exterior') || spec.includes('3d') || spec.includes('architect')) {
+    return 'interior';
+  }
+  return 'signage';
+};
 
 const parseUtcDate = (dateStr) => {
   if (!dateStr) return null;
@@ -2667,11 +2682,24 @@ export default function DirectorDashboard({
                   }`}
                 >
                   <option value="all">All Designers</option>
-                  {designers.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.name}
-                    </option>
-                  ))}
+                  <optgroup label="🎨 Signage Designers">
+                    {designers
+                      .filter(d => getDesignerDepartment(d) === 'signage')
+                      .map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.name}
+                        </option>
+                      ))}
+                  </optgroup>
+                  <optgroup label="📐 Interior & Exterior Designers">
+                    {designers
+                      .filter(d => getDesignerDepartment(d) === 'interior')
+                      .map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.name}
+                        </option>
+                      ))}
+                  </optgroup>
                 </select>
               </div>
 
@@ -3107,61 +3135,106 @@ export default function DirectorDashboard({
       })()}
 
       {/* VIEW 3: DESIGNERS & LIVE WORK HOURS */}
-      {activeTab === 'roster' && (
-        <div class={`p-6 rounded-2xl border ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
-          <div class="flex items-center justify-between mb-6">
-            <div>
-              <h3 class="font-extrabold text-lg">Designers</h3>
-              <p class="text-xs text-slate-400">All designers registered across graphic, interior, and digital departments.</p>
-            </div>
-            <button
-              onClick={onOpenAddDesignerModal}
-              class="px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold rounded-xl shadow-md flex items-center space-x-1.5 transition active:scale-95"
-            >
-              <UserPlus class="w-4 h-4" />
-              <span>Add Profile</span>
-            </button>
-          </div>
+      {activeTab === 'roster' && (() => {
+        const signageDesigners = designers.filter(d => getDesignerDepartment(d) === 'signage');
+        const interiorDesigners = designers.filter(d => getDesignerDepartment(d) === 'interior');
 
-          <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-            {designers.map((d) => {
-              const designerTasks = tasks.filter((t) => Number(t.user_id) === Number(d.id));
-              const designerCompleted = designerTasks.filter((t) => t.status === 'completed').length;
-              const totalActiveSeconds = designerTasks.reduce((acc, t) => acc + getTaskActiveSeconds(t), 0);
+        const renderDesignerCard = (d) => {
+          const designerTasks = tasks.filter((t) => Number(t.user_id) === Number(d.id));
+          const designerCompleted = designerTasks.filter((t) => t.status === 'completed').length;
+          const totalActiveSeconds = designerTasks.reduce((acc, t) => acc + getTaskActiveSeconds(t), 0);
+          const deptKey = getDesignerDepartment(d);
 
-              return (
-                <div key={d.id} class={`p-4 rounded-2xl border transition-all hover:border-blue-500/50 hover:shadow-md ${
-                  isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
-                }`}>
-                  <div class="flex items-start justify-between mb-2">
-                    <div>
-                      <span class="font-extrabold text-sm block">{d.name}</span>
-                      <p class="text-xs text-slate-400 font-medium">{d.specialization || 'Graphic Designer'}</p>
-                      <div class="text-[11px] text-blue-600 dark:text-blue-400 font-semibold flex items-center space-x-1 mt-1">
-                        <Mail class="w-3 h-3" />
-                        <span>{d.email || 'No email set'}</span>
-                      </div>
-                    </div>
-                    <button
-                      onClick={() => onOpenEditDesignerModal && onOpenEditDesignerModal(d)}
-                      class="px-2.5 py-1 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow transition flex items-center space-x-1 shrink-0 active:scale-95"
-                      title="Edit Designer Profile & Email Address"
-                    >
-                      <Edit3 class="w-3 h-3" />
-                      <span>Edit</span>
-                    </button>
+          return (
+            <div key={d.id} class={`p-4 rounded-2xl border transition-all hover:border-blue-500/50 hover:shadow-md ${
+              isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+            }`}>
+              <div class="flex items-start justify-between mb-2">
+                <div>
+                  <div class="flex items-center space-x-1.5">
+                    <span class="font-extrabold text-sm block">{d.name}</span>
+                    <span class={`px-2 py-0.2 rounded-full text-[9px] font-extrabold ${
+                      deptKey === 'interior' ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300' : 'bg-blue-500/20 text-blue-700 dark:text-blue-300'
+                    }`}>
+                      {deptKey === 'interior' ? 'Int & Ext' : 'Signage'}
+                    </span>
                   </div>
-
-                  <div class="flex items-center justify-between text-xs pt-3 mt-3 border-t border-slate-200 dark:border-[#30363d]">
-                    <span>Tasks: <strong>{designerCompleted}/{designerTasks.length}</strong></span>
-                    <span>Hours: <strong class="text-amber-600 dark:text-amber-400">{formatHours(totalActiveSeconds)} ({formatDurationExact(totalActiveSeconds)})</strong></span>
+                  <p class="text-xs text-slate-400 font-medium">{d.specialization}</p>
+                  <div class="text-[11px] text-blue-600 dark:text-blue-400 font-semibold flex items-center space-x-1 mt-1">
+                    <Mail class="w-3 h-3" />
+                    <span>{d.email || 'No email set'}</span>
                   </div>
                 </div>
-              );
-            })}
+                <button
+                  onClick={() => onOpenEditDesignerModal && onOpenEditDesignerModal(d)}
+                  class="px-2.5 py-1 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow transition flex items-center space-x-1 shrink-0 active:scale-95"
+                  title="Edit Designer Profile & Email Address"
+                >
+                  <Edit3 class="w-3 h-3" />
+                  <span>Edit</span>
+                </button>
+              </div>
+
+              <div class="flex items-center justify-between text-xs pt-3 mt-3 border-t border-slate-200 dark:border-[#30363d]">
+                <span>Tasks: <strong>{designerCompleted}/{designerTasks.length}</strong></span>
+                <span>Hours: <strong class="text-amber-600 dark:text-amber-400">{formatHours(totalActiveSeconds)} ({formatDurationExact(totalActiveSeconds)})</strong></span>
+              </div>
+            </div>
+          );
+        };
+
+        return (
+          <div class={`p-6 rounded-2xl border space-y-8 ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
+            <div class="flex items-center justify-between mb-2">
+              <div>
+                <h3 class="font-extrabold text-lg">Studio Designers by Department</h3>
+                <p class="text-xs text-slate-400">Designers organized across Signage and Interior & Exterior departments.</p>
+              </div>
+              <button
+                onClick={onOpenAddDesignerModal}
+                class="px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold rounded-xl shadow-md flex items-center space-x-1.5 transition active:scale-95"
+              >
+                <UserPlus class="w-4 h-4" />
+                <span>Add Profile</span>
+              </button>
+            </div>
+
+            {/* Department 1: Signage Designers */}
+            <div class="space-y-4">
+              <div class="flex items-center justify-between border-b pb-2 border-slate-200 dark:border-[#30363d]">
+                <div class="flex items-center space-x-2">
+                  <span class="px-3 py-1 rounded-full text-xs font-extrabold bg-blue-500 text-white uppercase tracking-wider flex items-center gap-1.5">
+                    <Palette class="w-3.5 h-3.5" /> Signage Designers
+                  </span>
+                  <span class="text-xs font-bold text-slate-500 dark:text-slate-400">
+                    ({signageDesigners.length} Designers)
+                  </span>
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                {signageDesigners.map(renderDesignerCard)}
+              </div>
+            </div>
+
+            {/* Department 2: Interior & Exterior Designers */}
+            <div class="space-y-4">
+              <div class="flex items-center justify-between border-b pb-2 border-slate-200 dark:border-[#30363d]">
+                <div class="flex items-center space-x-2">
+                  <span class="px-3 py-1 rounded-full text-xs font-extrabold bg-amber-500 text-amber-950 uppercase tracking-wider flex items-center gap-1.5">
+                    <Ruler class="w-3.5 h-3.5" /> Interior & Exterior Designers
+                  </span>
+                  <span class="text-xs font-bold text-slate-500 dark:text-slate-400">
+                    ({interiorDesigners.length} Designers)
+                  </span>
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                {interiorDesigners.map(renderDesignerCard)}
+              </div>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* VIEW 4: TASK WORK TRANSFER & DELEGATION AUDIT LOG */}
       {activeTab === 'transfers' && (

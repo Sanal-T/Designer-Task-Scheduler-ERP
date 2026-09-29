@@ -3,8 +3,8 @@ import { UserPlus, AlertCircle } from 'lucide-react';
 import AnimatedModal from './AnimatedModal';
 
 const DESIGNER_ROLES = [
-  'Graphic Designer',
-  'Senior Graphic Designer',
+  'Signage Designer',
+  'Senior Signage Designer',
   'Interior & Exterior Designer',
   'Senior Interior & Exterior Designer'
 ];
@@ -28,7 +28,7 @@ export default function AddDesignerModal({ onClose, onMinimize, onSubmit, theme 
 
   const [accountRole, setAccountRole] = useState('designer'); // 'designer' | 'manager' | 'management'
   const [name, setName] = useState('');
-  const [selectedRole, setSelectedRole] = useState('Graphic Designer');
+  const [selectedRole, setSelectedRole] = useState('Signage Designer');
   const [customRole, setCustomRole] = useState('');
   const [email, setEmail] = useState('');
   const [status, setStatus] = useState('active');
@@ -41,7 +41,7 @@ export default function AddDesignerModal({ onClose, onMinimize, onSubmit, theme 
     } else if (newRole === 'management') {
       setSelectedRole('Management & Operations');
     } else {
-      setSelectedRole('Graphic Designer');
+      setSelectedRole('Signage Designer');
     }
     setCustomRole('');
   };
@@ -62,9 +62,12 @@ export default function AddDesignerModal({ onClose, onMinimize, onSubmit, theme 
       return;
     }
 
+    const isInterior = finalSpecialization.toLowerCase().includes('interior') || finalSpecialization.toLowerCase().includes('exterior');
+
     onSubmit({
       name: name.trim(),
-      role: accountRole === 'designer' ? 'designer' : 'manager',
+      role: accountRole === 'designer' ? 'designer' : accountRole === 'management' ? 'management' : 'manager',
+      department: accountRole === 'designer' ? (isInterior ? 'Interior & Exterior' : 'Signage') : null,
       specialization: finalSpecialization,
       email: email.trim(),
       status

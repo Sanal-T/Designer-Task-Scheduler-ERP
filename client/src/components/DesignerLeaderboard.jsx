@@ -1,7 +1,8 @@
 import React, { useState, useMemo } from 'react';
 import { 
   Trophy, Medal, Crown, Flame, Zap, Award, Target, TrendingUp, 
-  Clock, CheckCircle2, User, Sparkles, Star, ArrowUp, ArrowRight, ShieldCheck, ChevronRight
+  Clock, CheckCircle2, User, Sparkles, Star, ArrowUp, ArrowRight, ShieldCheck, ChevronRight,
+  Palette, Ruler, Layers, Building2
 } from 'lucide-react';
 
 // UTC date parser avoiding double timezone offsets
@@ -25,7 +26,7 @@ const getLocalDateString = (d = new Date()) => {
   return `${year}-${month}-${day}`;
 };
 
-// Time formatting helper
+// Time formatting helpers
 const formatSeconds = (sec = 0) => {
   if (!sec || sec <= 0) return '00m 00s';
   const hrs = Math.floor(sec / 3600);
@@ -43,6 +44,25 @@ const formatHoursBrief = (sec = 0) => {
   return `${hrs.toFixed(1)}h`;
 };
 
+// Helper: classify designer into department (interior vs signage)
+export const getDesignerDepartment = (user) => {
+  if (!user) return 'signage';
+  if (user.department) {
+    const d = user.department.toLowerCase();
+    if (d.includes('interior') || d.includes('exterior')) return 'interior';
+    if (d.includes('signage') || d.includes('graphic')) return 'signage';
+  }
+  const spec = (user.specialization || '').toLowerCase();
+  if (spec.includes('interior') || spec.includes('exterior') || spec.includes('3d') || spec.includes('architect')) {
+    return 'interior';
+  }
+  return 'signage';
+};
+
+export const getDepartmentLabel = (deptKey) => {
+  return deptKey === 'interior' ? 'Interior & Exterior' : 'Signage';
+};
+
 export default function DesignerLeaderboard({ 
   currentDesigner, 
   designers = [], 
@@ -52,6 +72,7 @@ export default function DesignerLeaderboard({
 }) {
   const isLight = theme === 'light';
   const [timeframe, setTimeframe] = useState('today'); // 'today' | 'week' | 'month' | 'all'
+  const [departmentFilter, setDepartmentFilter] = useState('all'); // 'all' | 'interior' | 'signage'
 
   const todayStr = useMemo(() => getLocalDateString(), []);
 
@@ -124,9 +145,8 @@ export default function DesignerLeaderboard({
     return 0;
   };
 
-  // Build ranked leaderboard dataset
-  const leaderboard = useMemo(() => {
-    // Only include real designers
+  // Compute all designer metrics with department metadata
+  const allDesignersRanked = useMemo(() => {
     const designerList = (designers && designers.length > 0)
       ? designers.filter(d => !d.role || d.role.toLowerCase() === 'designer')
       : [];
@@ -176,8 +196,12 @@ export default function DesignerLeaderboard({
       const isLiveWorking = Boolean(runningTask);
       const isPaused = !isLiveWorking && dTasks.some(t => t.timer_status === 'paused');
 
+      const deptKey = getDesignerDepartment(d);
+
       return {
         ...d,
+        deptKey,
+        deptLabel: getDepartmentLabel(deptKey),
         seconds,
         completedCount,
         pendingCount,
@@ -189,114 +213,163 @@ export default function DesignerLeaderboard({
       };
     });
 
-    // Rank sorting: seconds descending, then completedCount descending, then name
+    // 1. Overall sort: seconds descending, completedCount descending, name ascending
     computed.sort((a, b) => {
       if (b.seconds !== a.seconds) return b.seconds - a.seconds;
       if (b.completedCount !== a.completedCount) return b.completedCount - a.completedCount;
       return a.name.localeCompare(b.name);
     });
 
-    // Assign rank positions
-    return computed.map((entry, idx) => ({
+    // 2. Assign overall rank
+    const withOverall = computed.map((entry, idx) => ({
       ...entry,
-      rank: idx + 1
+      overallRank: idx + 1
     }));
+
+    // 3. Assign department rank
+    const deptCounters = { interior: 0, signage: 0 };
+    return withOverall.map((entry) => {
+      deptCounters[entry.deptKey] = (deptCounters[entry.deptKey] || 0) + 1;
+      return {
+        ...entry,
+        departmentRank: deptCounters[entry.deptKey]
+      };
+    });
   }, [designers, tasks, timeframe, todayStr, weekRange, monthRange, currentDesigner]);
 
-  // Max seconds for progress bar baseline
+  // Filtered leaderboard according to active departmentFilter
+  const leaderboard = useMemo(() => {
+    if (departmentFilter === 'all') {
+      return allDesignersRanked.map(d => ({ ...d, rank: d.overallRank }));
+    }
+    return allDesignersRanked
+      .filter(d => d.deptKey === departmentFilter)
+      .map(d => ({ ...d, rank: d.departmentRank }));
+  }, [allDesignersRanked, departmentFilter]);
+
+  // Department Summaries for Battle / Comparative View
+  const departmentStats = useMemo(() => {
+    const interiorList = allDesignersRanked.filter(d => d.deptKey === 'interior');
+    const signageList = allDesignersRanked.filter(d => d.deptKey === 'signage');
+
+    const computeSummary = (list) => {
+      const totalSecs = list.reduce((sum, d) => sum + d.seconds, 0);
+      const totalDelivered = list.reduce((sum, d) => sum + d.completedCount, 0);
+      const activeOnClock = list.filter(d => d.isLiveWorking).length;
+      const avgSecs = list.length > 0 ? Math.round(totalSecs / list.length) : 0;
+      const topDesigner = list[0] || null;
+      return { count: list.length, totalSecs, totalDelivered, activeOnClock, avgSecs, topDesigner };
+    };
+
+    return {
+      interior: computeSummary(interiorList),
+      signage: computeSummary(signageList)
+    };
+  }, [allDesignersRanked]);
+
+  // Max seconds for progress bar baseline in the current filtered view
   const maxActiveSeconds = useMemo(() => {
     const max = Math.max(...leaderboard.map(d => d.seconds), 0);
-    return max > 0 ? max : 3600; // at least 1h baseline
+    return max > 0 ? max : 3600;
   }, [leaderboard]);
 
-  // Current logged in designer entry and comparative insights
+  // Current logged in designer entry
   const myEntry = useMemo(() => {
-    return leaderboard.find(d => d.isSelf) || null;
-  }, [leaderboard]);
+    return allDesignersRanked.find(d => d.isSelf) || null;
+  }, [allDesignersRanked]);
 
+  // Top 3 for the currently selected filter (Overall, Interior, or Signage)
   const top3 = useMemo(() => {
     return leaderboard.slice(0, 3);
   }, [leaderboard]);
 
-  // Overall studio totals in selected period
+  // Overall studio totals
   const studioSummary = useMemo(() => {
-    const totalSecs = leaderboard.reduce((acc, d) => acc + d.seconds, 0);
-    const totalDelivered = leaderboard.reduce((acc, d) => acc + d.completedCount, 0);
-    const activeOnClock = leaderboard.filter(d => d.isLiveWorking).length;
-    const avgSecs = leaderboard.length > 0 ? Math.round(totalSecs / leaderboard.length) : 0;
+    const totalSecs = allDesignersRanked.reduce((acc, d) => acc + d.seconds, 0);
+    const totalDelivered = allDesignersRanked.reduce((acc, d) => acc + d.completedCount, 0);
+    const activeOnClock = allDesignersRanked.filter(d => d.isLiveWorking).length;
+    const avgSecs = allDesignersRanked.length > 0 ? Math.round(totalSecs / allDesignersRanked.length) : 0;
     return { totalSecs, totalDelivered, activeOnClock, avgSecs };
-  }, [leaderboard]);
+  }, [allDesignersRanked]);
 
-  // Comparative motivation message for the logged-in designer
+  // Motivational insights tailored to the current designer
   const motivationInsight = useMemo(() => {
     if (!myEntry) return null;
-    const myRank = myEntry.rank;
+    const myDeptRank = myEntry.departmentRank;
+    const myOverallRank = myEntry.overallRank;
+    const myDeptKey = myEntry.deptKey;
+    const deptLabel = myEntry.deptLabel;
 
-    if (myRank === 1) {
-      const runnerUp = leaderboard[1];
+    const deptPeers = allDesignersRanked.filter(d => d.deptKey === myDeptKey);
+    const deptLeader = deptPeers[0];
+
+    // Leading their department
+    if (myDeptRank === 1) {
+      const runnerUp = deptPeers[1];
       if (runnerUp && runnerUp.seconds > 0) {
         const leadSecs = myEntry.seconds - runnerUp.seconds;
         return {
           type: 'gold',
           icon: Trophy,
-          title: "You're Leading the Studio Leaderboard! 👑",
-          desc: `You hold 1st Place with a lead of ${formatSeconds(leadSecs)} ahead of ${runnerUp.name}. Maintain your focus!`
+          title: `You're #1 in ${deptLabel}! 👑`,
+          desc: `You lead the ${deptLabel} Department with a ${formatSeconds(leadSecs)} lead ahead of ${runnerUp.name}. You're also Ranked #${myOverallRank} studio-wide!`
         };
       }
       return {
         type: 'gold',
         icon: Crown,
-        title: "You're in 1st Place! 🏆",
-        desc: "You have logged the most productive hours in the studio for this timeframe. Keep up the high velocity!"
+        title: `You're #1 in ${deptLabel}! 🏆`,
+        desc: `You hold 1st Place in the ${deptLabel} Department! Keep setting the standard for your team.`
       };
     }
 
-    if (myRank === 2) {
-      const leader = leaderboard[0];
-      const gapSecs = Math.max(0, leader.seconds - myEntry.seconds);
+    // 2nd in department
+    if (myDeptRank === 2 && deptLeader) {
+      const gapSecs = Math.max(0, deptLeader.seconds - myEntry.seconds);
       return {
         type: 'silver',
         icon: Zap,
-        title: "You're in 2nd Place — Fighting for Gold! 🥈",
-        desc: `You are only ${formatSeconds(gapSecs)} behind ${leader.name}. A solid work sprint can propel you to #1!`
+        title: `Rank #2 in ${deptLabel} — Striking Distance! 🥈`,
+        desc: `You are only ${formatSeconds(gapSecs)} behind department leader ${deptLeader.name}. A solid work sprint can take you to #1 in ${deptLabel}!`
       };
     }
 
-    if (myRank === 3) {
-      const secondPlace = leaderboard[1];
-      const gapToSecond = Math.max(0, secondPlace.seconds - myEntry.seconds);
+    // 3rd in department
+    if (myDeptRank === 3) {
+      const secondPlace = deptPeers[1];
+      const gapToSecond = secondPlace ? Math.max(0, secondPlace.seconds - myEntry.seconds) : 0;
       return {
         type: 'bronze',
         icon: Medal,
-        title: "You're on the Podium in 3rd Place! 🥉",
-        desc: `You're holding a medal spot! Only ${formatSeconds(gapToSecond)} behind 2nd place ${secondPlace.name}.`
+        title: `Podium Spot in ${deptLabel} (Rank #3)! 🥉`,
+        desc: `You hold a medal place in ${deptLabel}! Only ${formatSeconds(gapToSecond)} behind 2nd place ${secondPlace?.name || 'ahead'}.`
       };
     }
 
-    // Rank 4 or lower
-    const podiumSpot = leaderboard[2];
+    // Rank 4 or lower in department
+    const podiumSpot = deptPeers[2];
     if (podiumSpot) {
       const gapToPodium = Math.max(0, podiumSpot.seconds - myEntry.seconds);
       return {
         type: 'climbing',
         icon: Flame,
-        title: `You are Ranked #${myRank} in the Team! 🚀`,
-        desc: `You need ${formatSeconds(gapToPodium)} of productive work to reach the Top 3 Podium (currently held by ${podiumSpot.name}). Climb up!`
+        title: `Ranked #${myDeptRank} in ${deptLabel} 🚀`,
+        desc: `You need ${formatSeconds(gapToPodium)} of focused work to claim a podium spot in ${deptLabel} (currently held by ${podiumSpot.name}). Climb up!`
       };
     }
 
     return {
       type: 'climbing',
       icon: TrendingUp,
-      title: `Ranked #${myRank} in the Team`,
-      desc: "Track your live hours and deliver tasks to rise through the studio standings!"
+      title: `Ranked #${myDeptRank} in ${deptLabel}`,
+      desc: `Log your live active work hours to rise in both ${deptLabel} and studio-wide standings!`
     };
-  }, [myEntry, leaderboard]);
+  }, [myEntry, allDesignersRanked]);
 
   return (
     <div className="space-y-6">
 
-      {/* 1. Header & Timeframe Switcher Ribbon */}
+      {/* 1. Leaderboard Header Ribbon with Timeframe Filters */}
       <div className={`p-5 rounded-3xl border shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4 transition ${
         isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
       }`}>
@@ -307,14 +380,14 @@ export default function DesignerLeaderboard({
           <div>
             <div className="flex items-center space-x-2">
               <h3 className={`text-xl font-heading font-black tracking-tight ${isLight ? 'text-slate-900' : 'text-white'}`}>
-                Studio Productivity Leaderboard
+                Designer Productivity Leaderboard
               </h3>
               <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
                 Live Rankings
               </span>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">
-              Rankings based on active stopwatch production time & completed task deliveries
+              Live tracking by department: Interior & Exterior vs Signage Designers
             </p>
           </div>
         </div>
@@ -377,14 +450,195 @@ export default function DesignerLeaderboard({
         </div>
       </div>
 
-      {/* 2. Personal Motivation & Position Spotlight Banner */}
+      {/* 2. Department Division Selector Tabs */}
+      <div className={`p-2 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+        isLight ? 'bg-slate-100/80 border-slate-200' : 'bg-[#161b22]/90 border-[#30363d]'
+      }`}>
+        <div className="flex items-center space-x-2 overflow-x-auto">
+          <span className="text-[11px] font-heading font-bold uppercase tracking-wider text-slate-400 pl-2 shrink-0">
+            Department:
+          </span>
+
+          {/* All Departments */}
+          <button
+            type="button"
+            onClick={() => setDepartmentFilter('all')}
+            className={`px-3.5 py-2 rounded-xl text-xs font-heading font-extrabold transition-all flex items-center space-x-2 shrink-0 ${
+              departmentFilter === 'all'
+                ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md shadow-blue-500/25 ring-1 ring-blue-400'
+                : isLight ? 'text-slate-600 hover:text-slate-900 hover:bg-white/80' : 'text-[#8b949e] hover:text-white hover:bg-[#21262d]'
+            }`}
+          >
+            <Building2 className="w-4 h-4" />
+            <span>All Departments</span>
+            <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-black ${
+              departmentFilter === 'all' ? 'bg-white/20 text-white' : isLight ? 'bg-slate-200 text-slate-700' : 'bg-[#30363d] text-[#c9d1d9]'
+            }`}>
+              {allDesignersRanked.length}
+            </span>
+          </button>
+
+          {/* Interior & Exterior Designers */}
+          <button
+            type="button"
+            onClick={() => setDepartmentFilter('interior')}
+            className={`px-3.5 py-2 rounded-xl text-xs font-heading font-extrabold transition-all flex items-center space-x-2 shrink-0 ${
+              departmentFilter === 'interior'
+                ? 'bg-gradient-to-r from-amber-500 to-amber-600 text-amber-950 shadow-md shadow-amber-500/25 ring-1 ring-amber-400'
+                : isLight ? 'text-amber-800 hover:text-amber-950 hover:bg-amber-100/60' : 'text-amber-400 hover:text-white hover:bg-amber-950/40'
+            }`}
+          >
+            <Ruler className="w-4 h-4" />
+            <span>Interior & Exterior Designers</span>
+            <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-black ${
+              departmentFilter === 'interior' ? 'bg-amber-950/30 text-amber-950' : isLight ? 'bg-amber-200 text-amber-900' : 'bg-amber-900/60 text-amber-200'
+            }`}>
+              {departmentStats.interior.count}
+            </span>
+          </button>
+
+          {/* Signage Designers */}
+          <button
+            type="button"
+            onClick={() => setDepartmentFilter('signage')}
+            className={`px-3.5 py-2 rounded-xl text-xs font-heading font-extrabold transition-all flex items-center space-x-2 shrink-0 ${
+              departmentFilter === 'signage'
+                ? 'bg-gradient-to-r from-cyan-600 to-blue-600 text-white shadow-md shadow-cyan-500/25 ring-1 ring-cyan-400'
+                : isLight ? 'text-blue-800 hover:text-blue-950 hover:bg-blue-100/60' : 'text-blue-400 hover:text-white hover:bg-blue-950/40'
+            }`}
+          >
+            <Palette className="w-4 h-4" />
+            <span>Signage Designers</span>
+            <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-black ${
+              departmentFilter === 'signage' ? 'bg-white/20 text-white' : isLight ? 'bg-blue-200 text-blue-900' : 'bg-blue-900/60 text-blue-200'
+            }`}>
+              {departmentStats.signage.count}
+            </span>
+          </button>
+        </div>
+
+        <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 px-2 shrink-0">
+          Showing: <strong className="text-amber-600 dark:text-amber-400">{departmentFilter === 'all' ? 'All Studio' : departmentFilter === 'interior' ? 'Interior & Exterior' : 'Signage'}</strong> standings
+        </div>
+      </div>
+
+      {/* 3. Department Comparison Battle Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {/* Interior & Exterior Card */}
+        <div 
+          onClick={() => setDepartmentFilter('interior')}
+          className={`p-5 rounded-3xl border transition cursor-pointer hover:scale-[1.01] ${
+            departmentFilter === 'interior' ? 'ring-2 ring-amber-500 shadow-md' : ''
+          } ${
+            isLight ? 'bg-gradient-to-br from-amber-50/70 via-white to-amber-100/40 border-amber-200' : 'bg-gradient-to-br from-amber-950/20 via-[#161b22] to-amber-950/10 border-amber-800/40'
+          }`}
+        >
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center space-x-2">
+              <span className="p-2 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400">
+                <Ruler className="w-4 h-4" />
+              </span>
+              <div>
+                <h4 className={`font-heading font-black text-sm ${isLight ? 'text-amber-950' : 'text-amber-300'}`}>
+                  Interior & Exterior Department
+                </h4>
+                <p className="text-[11px] text-slate-400 font-medium">
+                  {departmentStats.interior.count} Specialized Designers
+                </p>
+              </div>
+            </div>
+            {departmentStats.interior.activeOnClock > 0 && (
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500 text-white animate-pulse flex items-center space-x-1">
+                <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping" />
+                <span>{departmentStats.interior.activeOnClock} on Clock</span>
+              </span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-3 gap-2 pt-2 border-t border-amber-200/60 dark:border-amber-900/40">
+            <div>
+              <div className="text-[10px] uppercase font-bold text-slate-400">Total Logged</div>
+              <div className="text-base font-heading font-black text-amber-600 dark:text-amber-400 font-mono">
+                {formatHoursBrief(departmentStats.interior.totalSecs)}
+              </div>
+            </div>
+            <div>
+              <div className="text-[10px] uppercase font-bold text-slate-400">Delivered</div>
+              <div className="text-base font-heading font-black text-emerald-600 dark:text-emerald-400">
+                {departmentStats.interior.totalDelivered} tasks
+              </div>
+            </div>
+            <div>
+              <div className="text-[10px] uppercase font-bold text-slate-400">Dept #1 Leader</div>
+              <div className="text-xs font-heading font-black truncate text-slate-900 dark:text-white" title={departmentStats.interior.topDesigner?.name}>
+                {departmentStats.interior.topDesigner?.name ? `👑 ${departmentStats.interior.topDesigner.name}` : '--'}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Signage Card */}
+        <div 
+          onClick={() => setDepartmentFilter('signage')}
+          className={`p-5 rounded-3xl border transition cursor-pointer hover:scale-[1.01] ${
+            departmentFilter === 'signage' ? 'ring-2 ring-cyan-500 shadow-md' : ''
+          } ${
+            isLight ? 'bg-gradient-to-br from-blue-50/70 via-white to-cyan-50/40 border-blue-200' : 'bg-gradient-to-br from-blue-950/20 via-[#161b22] to-cyan-950/10 border-blue-800/40'
+          }`}
+        >
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center space-x-2">
+              <span className="p-2 rounded-xl bg-blue-500/20 text-blue-600 dark:text-blue-400">
+                <Palette className="w-4 h-4" />
+              </span>
+              <div>
+                <h4 className={`font-heading font-black text-sm ${isLight ? 'text-blue-950' : 'text-blue-300'}`}>
+                  Signage Department
+                </h4>
+                <p className="text-[11px] text-slate-400 font-medium">
+                  {departmentStats.signage.count} Specialized Designers
+                </p>
+              </div>
+            </div>
+            {departmentStats.signage.activeOnClock > 0 && (
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500 text-white animate-pulse flex items-center space-x-1">
+                <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping" />
+                <span>{departmentStats.signage.activeOnClock} on Clock</span>
+              </span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-3 gap-2 pt-2 border-t border-blue-200/60 dark:border-blue-900/40">
+            <div>
+              <div className="text-[10px] uppercase font-bold text-slate-400">Total Logged</div>
+              <div className="text-base font-heading font-black text-blue-600 dark:text-blue-400 font-mono">
+                {formatHoursBrief(departmentStats.signage.totalSecs)}
+              </div>
+            </div>
+            <div>
+              <div className="text-[10px] uppercase font-bold text-slate-400">Delivered</div>
+              <div className="text-base font-heading font-black text-emerald-600 dark:text-emerald-400">
+                {departmentStats.signage.totalDelivered} tasks
+              </div>
+            </div>
+            <div>
+              <div className="text-[10px] uppercase font-bold text-slate-400">Dept #1 Leader</div>
+              <div className="text-xs font-heading font-black truncate text-slate-900 dark:text-white" title={departmentStats.signage.topDesigner?.name}>
+                {departmentStats.signage.topDesigner?.name ? `👑 ${departmentStats.signage.topDesigner.name}` : '--'}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 4. Personal Motivation & Department Spotlight Banner */}
       {myEntry && motivationInsight && (
         <div className={`relative overflow-hidden p-6 rounded-3xl border shadow-lg transition-all ${
-          myEntry.rank === 1
+          myEntry.departmentRank === 1
             ? isLight
               ? 'bg-gradient-to-r from-amber-50 via-yellow-50/50 to-amber-100/40 border-amber-300'
               : 'bg-gradient-to-r from-amber-950/40 via-[#161b22] to-amber-950/30 border-amber-500/50 shadow-amber-500/10'
-            : myEntry.rank <= 3
+            : myEntry.departmentRank <= 3
             ? isLight
               ? 'bg-gradient-to-r from-blue-50 via-indigo-50/40 to-slate-50 border-blue-200'
               : 'bg-gradient-to-r from-blue-950/40 via-[#161b22] to-slate-900 border-blue-500/40'
@@ -394,25 +648,33 @@ export default function DesignerLeaderboard({
         }`}>
           <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-5">
             <div className="flex items-start space-x-4">
-              {/* Rank Position Badge */}
+              {/* Department Rank Position Badge */}
               <div className={`w-16 h-16 rounded-2xl flex flex-col items-center justify-center font-heading font-black shrink-0 border shadow-md ${
-                myEntry.rank === 1
+                myEntry.departmentRank === 1
                   ? 'bg-gradient-to-br from-amber-400 to-amber-600 text-slate-950 border-amber-300'
-                  : myEntry.rank === 2
+                  : myEntry.departmentRank === 2
                   ? 'bg-gradient-to-br from-slate-200 to-slate-400 text-slate-900 border-slate-100'
-                  : myEntry.rank === 3
+                  : myEntry.departmentRank === 3
                   ? 'bg-gradient-to-br from-amber-600 to-amber-800 text-white border-amber-500/50'
                   : 'bg-blue-600 text-white border-blue-400'
               }`}>
-                <span className="text-[10px] uppercase font-bold tracking-wider leading-none">RANK</span>
-                <span className="text-2xl leading-none font-black mt-0.5">#{myEntry.rank}</span>
+                <span className="text-[9px] uppercase font-bold tracking-wider leading-none">DEPT</span>
+                <span className="text-2xl leading-none font-black mt-0.5">#{myEntry.departmentRank}</span>
               </div>
 
               <div>
                 <div className="flex items-center space-x-2 flex-wrap gap-y-1">
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-blue-600 text-white shadow-sm">
-                    Your Performance Spotlight
+                  <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase text-white shadow-sm flex items-center space-x-1 ${
+                    myEntry.deptKey === 'interior' ? 'bg-amber-600' : 'bg-blue-600'
+                  }`}>
+                    {myEntry.deptKey === 'interior' ? <Ruler className="w-3 h-3" /> : <Palette className="w-3 h-3" />}
+                    <span>{myEntry.deptLabel} Department</span>
                   </span>
+
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200">
+                    Studio Overall: Rank #{myEntry.overallRank}
+                  </span>
+
                   {myEntry.isLiveWorking && (
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500 text-white animate-pulse flex items-center space-x-1">
                       <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping" />
@@ -448,23 +710,23 @@ export default function DesignerLeaderboard({
                 <div className="text-[10px] uppercase font-extrabold text-slate-400 tracking-wider">
                   Productive Hours
                 </div>
-                <div className="text-xl font-heading font-black text-amber-600 dark:text-amber-400 font-mono tracking-tight">
+                <div className="text-xl md:text-2xl font-heading font-black text-amber-600 dark:text-amber-400 font-mono">
                   {formatSeconds(myEntry.seconds)}
                 </div>
                 <div className="text-[10px] text-slate-400 font-medium">
-                  {formatHoursBrief(myEntry.seconds)} total on tasks
+                  {timeframe === 'today' ? "Today's log" : timeframe === 'week' ? "This week" : timeframe === 'month' ? "This month" : "Cumulative"}
                 </div>
               </div>
 
-              <div className="border-l border-slate-200 dark:border-slate-800 pl-6">
+              <div className="border-l pl-6 border-slate-200 dark:border-slate-800">
                 <div className="text-[10px] uppercase font-extrabold text-slate-400 tracking-wider">
                   Delivered
                 </div>
-                <div className="text-xl font-heading font-black text-emerald-600 dark:text-emerald-400 tracking-tight">
-                  {myEntry.completedCount} tasks
+                <div className="text-xl md:text-2xl font-heading font-black text-emerald-600 dark:text-emerald-400">
+                  {myEntry.completedCount} <span className="text-xs font-bold text-slate-400">tasks</span>
                 </div>
                 <div className="text-[10px] text-slate-400 font-medium">
-                  {myEntry.pendingCount} currently queued
+                  {myEntry.pendingCount} queued
                 </div>
               </div>
             </div>
@@ -472,16 +734,26 @@ export default function DesignerLeaderboard({
         </div>
       )}
 
-      {/* 3. Top 3 Olympic-Style Podium Cards */}
+      {/* 5. Podium Showcase (Reflects Filter: Overall or Department) */}
       {top3.length > 0 && (
-        <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h4 className="font-heading font-black text-sm uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center space-x-1.5">
+        <div className={`p-6 rounded-3xl border shadow-sm ${
+          isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+        }`}>
+          <div className="flex items-center justify-between mb-6">
+            <h4 className={`font-heading font-black text-base flex items-center space-x-2 ${
+              isLight ? 'text-slate-900' : 'text-white'
+            }`}>
               <Trophy className="w-4 h-4 text-amber-500" />
-              <span>Studio Podium Leaders</span>
+              <span>
+                {departmentFilter === 'interior' 
+                  ? '📐 Interior & Exterior Podium Leaders' 
+                  : departmentFilter === 'signage' 
+                  ? '🎨 Signage Podium Leaders' 
+                  : '🏆 Studio Overall Podium Leaders'}
+              </span>
             </h4>
             <span className="text-xs text-slate-400 font-medium">
-              Top 3 Most Productive Designers
+              Top 3 Most Productive {departmentFilter === 'all' ? 'Designers' : `${getDepartmentLabel(departmentFilter)} Designers`}
             </span>
           </div>
 
@@ -501,11 +773,11 @@ export default function DesignerLeaderboard({
                     <Medal className="w-3 h-3 text-slate-700" />
                     <span>#2 Silver</span>
                   </span>
-                  {top3[1].isLiveWorking && (
-                    <span className="px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-emerald-500 text-white animate-pulse">
-                      Live on Clock
-                    </span>
-                  )}
+                  <span className={`px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase ${
+                    top3[1].deptKey === 'interior' ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30' : 'bg-blue-500/20 text-blue-700 dark:text-blue-300 border border-blue-500/30'
+                  }`}>
+                    {top3[1].deptKey === 'interior' ? 'Interior & Exterior' : 'Signage'}
+                  </span>
                   {top3[1].isSelf && (
                     <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-blue-600 text-white uppercase">
                       YOU
@@ -521,7 +793,7 @@ export default function DesignerLeaderboard({
                     {top3[1].name}
                   </h5>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate">
-                    {top3[1].specialization || 'Graphic Designer'}
+                    {top3[1].specialization}
                   </p>
                 </div>
 
@@ -556,11 +828,11 @@ export default function DesignerLeaderboard({
                     <Crown className="w-3.5 h-3.5" />
                     <span>#1 Gold Champion</span>
                   </span>
-                  {top3[0].isLiveWorking && (
-                    <span className="px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-emerald-500 text-white animate-pulse">
-                      Live on Clock
-                    </span>
-                  )}
+                  <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${
+                    top3[0].deptKey === 'interior' ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30' : 'bg-blue-500/20 text-blue-700 dark:text-blue-300 border border-blue-500/30'
+                  }`}>
+                    {top3[0].deptKey === 'interior' ? 'Interior & Exterior' : 'Signage'}
+                  </span>
                   {top3[0].isSelf && (
                     <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-blue-600 text-white uppercase shadow-sm">
                       YOU
@@ -568,33 +840,32 @@ export default function DesignerLeaderboard({
                   )}
                 </div>
 
-                <div className="text-center py-3 space-y-1.5">
+                <div className="text-center py-3 space-y-1">
                   <div className="relative inline-block">
-                    <div className="w-18 h-18 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-600 text-slate-950 font-black text-2xl flex items-center justify-center mx-auto border-4 border-amber-300 shadow-lg">
+                    <div className="w-18 h-18 rounded-3xl bg-gradient-to-br from-amber-400 to-amber-600 text-slate-950 font-black text-2xl flex items-center justify-center mx-auto shadow-lg border-2 border-amber-300">
                       {top3[0].name.charAt(0)}
                     </div>
-                    <span className="absolute -top-3 -right-2 text-xl">👑</span>
+                    <span className="absolute -top-2.5 -right-2 text-xl drop-shadow">👑</span>
                   </div>
-                  <h5 className="font-heading font-black text-lg md:text-xl mt-2 truncate">
+                  <h5 className="font-heading font-black text-lg mt-2 tracking-tight">
                     {top3[0].name}
                   </h5>
-                  <p className="text-xs text-amber-700 dark:text-amber-300 font-bold truncate">
-                    {top3[0].specialization || 'Lead Graphic Designer'}
+                  <p className="text-xs text-amber-700 dark:text-amber-300 font-bold">
+                    {top3[0].specialization}
                   </p>
                 </div>
 
-                <div className="pt-3.5 border-t border-amber-300/40 dark:border-amber-700/40 mt-2 space-y-2.5">
+                <div className="pt-3 border-t border-amber-300/60 dark:border-amber-900/60 mt-2 space-y-2">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-[11px] font-extrabold uppercase text-slate-500 dark:text-slate-400">Production Time:</span>
-                    <span className="font-mono font-black text-base text-amber-600 dark:text-amber-400">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase">Productive Time:</span>
+                    <span className="font-mono font-black text-base text-amber-600 dark:text-amber-300">
                       {formatSeconds(top3[0].seconds)}
                     </span>
                   </div>
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-[11px] font-extrabold uppercase text-slate-500 dark:text-slate-400">Tasks Delivered:</span>
-                    <span className="font-extrabold text-sm text-emerald-600 dark:text-emerald-400 flex items-center space-x-1">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>{top3[0].completedCount} completed</span>
+                    <span className="text-[11px] font-bold text-slate-400 uppercase">Tasks Delivered:</span>
+                    <span className="font-black text-emerald-600 dark:text-emerald-400">
+                      {top3[0].completedCount} completed
                     </span>
                   </div>
                 </div>
@@ -615,11 +886,11 @@ export default function DesignerLeaderboard({
                     <Medal className="w-3 h-3 text-amber-300" />
                     <span>#3 Bronze</span>
                   </span>
-                  {top3[2].isLiveWorking && (
-                    <span className="px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-emerald-500 text-white animate-pulse">
-                      Live on Clock
-                    </span>
-                  )}
+                  <span className={`px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase ${
+                    top3[2].deptKey === 'interior' ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30' : 'bg-blue-500/20 text-blue-700 dark:text-blue-300 border border-blue-500/30'
+                  }`}>
+                    {top3[2].deptKey === 'interior' ? 'Interior & Exterior' : 'Signage'}
+                  </span>
                   {top3[2].isSelf && (
                     <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-blue-600 text-white uppercase">
                       YOU
@@ -635,7 +906,7 @@ export default function DesignerLeaderboard({
                     {top3[2].name}
                   </h5>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate">
-                    {top3[2].specialization || 'Graphic Designer'}
+                    {top3[2].specialization}
                   </p>
                 </div>
 
@@ -660,24 +931,28 @@ export default function DesignerLeaderboard({
         </div>
       )}
 
-      {/* 4. Full Studio Rankings Table */}
+      {/* 6. Full Standings Table */}
       <div className={`rounded-3xl border overflow-hidden shadow-sm ${
         isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
       }`}>
-        <div className={`p-4 border-b flex items-center justify-between gap-3 ${
+        <div className={`p-4 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
           isLight ? 'bg-slate-50/80 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
         }`}>
           <div className="flex items-center space-x-2">
             <TrendingUp className="w-4 h-4 text-blue-500" />
             <h4 className={`font-heading font-black text-sm ${isLight ? 'text-slate-900' : 'text-white'}`}>
-              Full Studio Standings
+              {departmentFilter === 'all' 
+                ? 'Full Studio Standings' 
+                : departmentFilter === 'interior' 
+                ? 'Interior & Exterior Department Standings' 
+                : 'Signage Department Standings'}
             </h4>
             <span className="px-2 py-0.5 rounded-full text-xs font-extrabold bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
               {leaderboard.length} Designers
             </span>
           </div>
 
-          <div className="text-xs text-slate-400 font-medium hidden sm:block">
+          <div className="text-xs text-slate-400 font-medium">
             Ranked by productive work hours logged
           </div>
         </div>
@@ -688,10 +963,11 @@ export default function DesignerLeaderboard({
               <tr className={`border-b text-[11px] font-heading font-extrabold uppercase tracking-wider ${
                 isLight ? 'bg-slate-50 text-slate-500 border-slate-200' : 'bg-[#1c2128] text-slate-400 border-[#30363d]'
               }`}>
-                <th className="py-3 px-4 w-20 text-center">Rank</th>
+                <th className="py-3 px-4 w-16 text-center">Rank</th>
                 <th className="py-3 px-4">Designer</th>
+                <th className="py-3 px-4">Department</th>
                 <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4 w-64">Productive Time & Share</th>
+                <th className="py-3 px-4 w-60">Productive Time & Share</th>
                 <th className="py-3 px-4 text-center">Delivered</th>
                 <th className="py-3 px-4 text-center">Queued</th>
                 <th className="py-3 px-4">Achievements</th>
@@ -700,7 +976,7 @@ export default function DesignerLeaderboard({
             <tbody className={`divide-y ${isLight ? 'divide-slate-200' : 'divide-[#30363d]'}`}>
               {leaderboard.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-8 text-center text-slate-400 font-medium">
+                  <td colSpan={8} className="py-8 text-center text-slate-400 font-medium">
                     No designer records found.
                   </td>
                 </tr>
@@ -740,7 +1016,7 @@ export default function DesignerLeaderboard({
                         </span>
                       </td>
 
-                      {/* Designer Name & Specialization */}
+                      {/* Designer Name & Details */}
                       <td className="py-3.5 px-4 align-middle">
                         <div className="flex items-center space-x-2.5">
                           <div className={`w-8 h-8 rounded-xl font-black text-xs flex items-center justify-center shrink-0 border ${
@@ -751,114 +1027,130 @@ export default function DesignerLeaderboard({
                             {d.name.charAt(0)}
                           </div>
                           <div>
-                            <div className="flex items-center space-x-1.5">
-                              <span className="font-extrabold text-sm leading-tight">
-                                {d.name}
-                              </span>
+                            <div className="font-heading font-black text-sm flex items-center space-x-1.5">
+                              <span>{d.name}</span>
                               {isCurrent && (
-                                <span className="px-2 py-0.2 rounded-full text-[9px] font-black uppercase bg-blue-600 text-white shadow-sm animate-pulse">
+                                <span className="px-1.5 py-0.2 rounded-md text-[9px] font-black bg-blue-600 text-white uppercase">
                                   YOU
                                 </span>
                               )}
                             </div>
                             <div className="text-[11px] text-slate-400 font-medium">
-                              {d.specialization || 'Graphic Designer'}
+                              {d.specialization}
                             </div>
                           </div>
                         </div>
                       </td>
 
-                      {/* Live Status */}
+                      {/* Department Badge & Specific Ranks */}
+                      <td className="py-3.5 px-4 align-middle whitespace-nowrap">
+                        <div className="space-y-1">
+                          <span className={`inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                            d.deptKey === 'interior'
+                              ? isLight ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-amber-950/40 text-amber-300 border-amber-800/40'
+                              : isLight ? 'bg-blue-50 text-blue-800 border-blue-200' : 'bg-blue-950/40 text-blue-300 border-blue-800/40'
+                          }`}>
+                            {d.deptKey === 'interior' ? <Ruler className="w-3 h-3 text-amber-500" /> : <Palette className="w-3 h-3 text-blue-500" />}
+                            <span>{d.deptLabel}</span>
+                          </span>
+                          <div className="text-[10px] text-slate-400 font-mono">
+                            Dept Rank: <strong>#{d.departmentRank}</strong> • Overall: <strong>#{d.overallRank}</strong>
+                          </div>
+                        </div>
+                      </td>
+
+                      {/* Working Status */}
                       <td className="py-3.5 px-4 align-middle whitespace-nowrap">
                         {d.isLiveWorking ? (
-                          <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-emerald-500 text-white shadow-sm animate-pulse">
-                            <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping" />
-                            <span>Live on Clock</span>
-                          </span>
+                          <div className="space-y-1">
+                            <span className="inline-flex items-center space-x-1.5 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500 text-white animate-pulse shadow-sm">
+                              <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping" />
+                              <span>Live on Clock</span>
+                            </span>
+                            {d.runningTaskTitle && (
+                              <p className="text-[10px] text-emerald-600 dark:text-emerald-400 truncate max-w-[140px] font-medium" title={d.runningTaskTitle}>
+                                {d.runningTaskTitle}
+                              </p>
+                            )}
+                          </div>
                         ) : d.isPaused ? (
-                          <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                          <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
                             <span>Paused</span>
                           </span>
                         ) : (
-                          <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-[10px] font-medium text-slate-400 bg-slate-100 dark:bg-[#21262d]">
-                            <span>Idle / Ready</span>
+                          <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 dark:bg-[#21262d] text-slate-400">
+                            <span>Idle / Off</span>
                           </span>
                         )}
                       </td>
 
-                      {/* Productive Time & Relative Progress Bar */}
+                      {/* Productive Time & Benchmark Progress Bar */}
                       <td className="py-3.5 px-4 align-middle">
-                        <div className="space-y-1">
-                          <div className="flex items-center justify-between text-xs">
-                            <span className="font-mono font-black text-amber-600 dark:text-amber-400 text-xs">
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between text-xs font-mono">
+                            <span className="font-heading font-black text-amber-600 dark:text-amber-400">
                               {formatSeconds(d.seconds)}
                             </span>
-                            <span className="text-[10px] font-mono text-slate-400">
-                              {pct}%
+                            <span className="text-[10px] text-slate-400 font-bold">
+                              {pct}% of #1
                             </span>
                           </div>
-                          <div className={`w-full h-2 rounded-full overflow-hidden ${
-                            isLight ? 'bg-slate-100' : 'bg-[#21262d]'
-                          }`}>
+                          <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
                             <div 
-                              className={`h-full rounded-full transition-all duration-700 ${
+                              className={`h-full rounded-full transition-all duration-500 ${
                                 d.rank === 1
-                                  ? 'bg-gradient-to-r from-amber-400 to-amber-500 shadow-sm'
+                                  ? 'bg-gradient-to-r from-amber-400 to-amber-500'
                                   : d.rank === 2
                                   ? 'bg-gradient-to-r from-slate-300 to-slate-400'
                                   : d.rank === 3
-                                  ? 'bg-gradient-to-r from-amber-600 to-amber-700'
-                                  : isCurrent
-                                  ? 'bg-gradient-to-r from-blue-500 to-indigo-500'
-                                  : 'bg-blue-500/80'
+                                  ? 'bg-gradient-to-r from-amber-700 to-amber-600'
+                                  : d.deptKey === 'interior'
+                                  ? 'bg-gradient-to-r from-amber-500 to-yellow-500'
+                                  : 'bg-gradient-to-r from-blue-500 to-indigo-500'
                               }`}
-                              style={{ width: `${Math.max(pct, d.seconds > 0 ? 3 : 0)}%` }}
+                              style={{ width: `${Math.min(100, Math.max(5, pct))}%` }}
                             />
                           </div>
                         </div>
                       </td>
 
-                      {/* Delivered Count */}
-                      <td className="py-3.5 px-4 text-center align-middle whitespace-nowrap">
-                        <span className={`inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-lg text-xs font-extrabold ${
-                          d.completedCount > 0
-                            ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
-                            : 'text-slate-400'
-                        }`}>
-                          {d.completedCount > 0 && <CheckCircle2 className="w-3 h-3 mr-0.5 text-emerald-500" />}
+                      {/* Completed Tasks */}
+                      <td className="py-3.5 px-4 text-center align-middle">
+                        <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-xl font-heading font-black text-xs bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                          <CheckCircle2 className="w-3.5 h-3.5" />
                           <span>{d.completedCount}</span>
                         </span>
                       </td>
 
-                      {/* Queued Count */}
-                      <td className="py-3.5 px-4 text-center align-middle whitespace-nowrap">
-                        <span className="px-2.5 py-0.5 rounded-lg text-xs font-bold font-mono text-slate-500 dark:text-slate-400">
-                          {d.pendingCount}
-                        </span>
+                      {/* Pending Queued */}
+                      <td className="py-3.5 px-4 text-center align-middle font-mono font-bold text-slate-500 dark:text-slate-400">
+                        {d.pendingCount}
                       </td>
 
-                      {/* Achievement Badges */}
-                      <td className="py-3.5 px-4 align-middle">
-                        <div className="flex items-center space-x-1 flex-wrap gap-y-1">
-                          {d.rank === 1 && (
-                            <span className="px-2 py-0.5 rounded text-[10px] font-extrabold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 inline-flex items-center space-x-1">
-                              <span>👑 Leader</span>
+                      {/* Dynamic Achievement Badges */}
+                      <td className="py-3.5 px-4 align-middle whitespace-nowrap">
+                        <div className="flex items-center space-x-1 flex-wrap gap-1">
+                          {d.departmentRank === 1 && (
+                            <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20 flex items-center space-x-1" title={`#1 in ${d.deptLabel}`}>
+                              <Crown className="w-3 h-3 text-amber-500" />
+                              <span>{d.deptKey === 'interior' ? 'Interior Lead' : 'Signage Lead'}</span>
                             </span>
                           )}
-                          {d.rank <= 3 && d.rank > 1 && (
-                            <span className="px-2 py-0.5 rounded text-[10px] font-extrabold bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 inline-flex items-center space-x-1">
-                              <span>🥉 Podium</span>
+                          {d.overallRank === 1 && (
+                            <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-500 text-slate-950 flex items-center space-x-1" title="Studio-wide overall leader">
+                              <Star className="w-3 h-3" />
+                              <span>Studio #1</span>
                             </span>
                           )}
-                          {d.completedCount >= 2 && (
-                            <span className="px-2 py-0.5 rounded text-[10px] font-extrabold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 inline-flex items-center space-x-1">
-                              <Zap className="w-2.5 h-2.5 mr-0.5" />
-                              <span>Speed Deliverer</span>
+                          {d.completedCount >= 5 && (
+                            <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 flex items-center space-x-1" title="High volume task deliverer">
+                              <Sparkles className="w-3 h-3 text-blue-500" />
+                              <span>High Delivery</span>
                             </span>
                           )}
-                          {d.seconds >= 7200 && (
-                            <span className="px-2 py-0.5 rounded text-[10px] font-extrabold bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 inline-flex items-center space-x-1">
-                              <Flame className="w-2.5 h-2.5 mr-0.5 text-purple-500" />
+                          {d.seconds >= 14400 && (
+                            <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 flex items-center space-x-1" title="Over 4 hours productive work">
+                              <Clock className="w-3 h-3 text-purple-500" />
                               <span>Deep Focus</span>
                             </span>
                           )}
@@ -873,8 +1165,8 @@ export default function DesignerLeaderboard({
         </div>
       </div>
 
-      {/* 5. Studio Collective Productivity Ribbon */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
+      {/* 7. Studio Summary Metrics Footnote */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <div className={`p-4 rounded-2xl border ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
           <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">
             Studio Total Logged

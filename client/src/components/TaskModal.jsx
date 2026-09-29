@@ -9,10 +9,18 @@ function getLocalDateString(d = new Date()) {
   return `${year}-${month}-${day}`;
 }
 
-function getTomorrowDateString() {
-  const d = new Date();
-  d.setDate(d.getDate() + 1);
-  return getLocalDateString(d);
+function getDesignerDepartment(user) {
+  if (!user) return 'signage';
+  if (user.department) {
+    const d = user.department.toLowerCase();
+    if (d.includes('interior') || d.includes('exterior')) return 'interior';
+    if (d.includes('signage') || d.includes('graphic')) return 'signage';
+  }
+  const spec = (user.specialization || '').toLowerCase();
+  if (spec.includes('interior') || spec.includes('exterior') || spec.includes('3d') || spec.includes('architect')) {
+    return 'interior';
+  }
+  return 'signage';
 }
 
 export default function TaskModal({ designers, initialDesignerId, editingTask = null, currentUser, onClose, onMinimize, onSubmit, theme }) {
@@ -110,11 +118,24 @@ export default function TaskModal({ designers, initialDesignerId, editingTask = 
                 }`}
               >
                 <option value="" disabled class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>-- Choose Employee --</option>
-                {designers.map((d) => (
-                  <option key={d.id} value={d.id} class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>
-                    {d.name}
-                  </option>
-                ))}
+                <optgroup label="🎨 Signage Designers" class={isLight ? 'bg-slate-100 text-blue-900 font-bold' : 'bg-[#1c2128] text-blue-400 font-bold'}>
+                  {designers
+                    .filter(d => getDesignerDepartment(d) === 'signage')
+                    .map((d) => (
+                      <option key={d.id} value={d.id} class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>
+                        {d.name} ({d.specialization || 'Signage Designer'})
+                      </option>
+                    ))}
+                </optgroup>
+                <optgroup label="📐 Interior & Exterior Designers" class={isLight ? 'bg-slate-100 text-amber-900 font-bold' : 'bg-[#1c2128] text-amber-400 font-bold'}>
+                  {designers
+                    .filter(d => getDesignerDepartment(d) === 'interior')
+                    .map((d) => (
+                      <option key={d.id} value={d.id} class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>
+                        {d.name} ({d.specialization || 'Interior & Exterior Designer'})
+                      </option>
+                    ))}
+                </optgroup>
               </select>
             </div>
 

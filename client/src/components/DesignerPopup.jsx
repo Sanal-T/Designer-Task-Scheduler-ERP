@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { 
   CheckCircle2, Clock, AlertTriangle, AlertCircle, Calendar, 
-  CheckSquare, Bell, Flame, Trophy, Play, Pause, Square, Coffee, Users, Send, Share2, Eye, FileText, Edit3, Medal, Crown
+  CheckSquare, Bell, Flame, Trophy, Play, Pause, Square, Coffee, Users, Send, Share2, Eye, FileText, Edit3, Medal, Crown, Palette, Ruler
 } from 'lucide-react';
 import AnimatedModal from './AnimatedModal';
 import TaskDetailsModal from './TaskDetailsModal';
@@ -190,7 +190,25 @@ export default function DesignerPopup({
     return total;
   };
 
-  // Current logged in designer's live rank in the team
+  // Helper: Get designer department
+  const getDesignerDepartment = (user) => {
+    if (!user) return 'signage';
+    if (user.department) {
+      const d = user.department.toLowerCase();
+      if (d.includes('interior') || d.includes('exterior')) return 'interior';
+      if (d.includes('signage') || d.includes('graphic')) return 'signage';
+    }
+    const spec = (user.specialization || '').toLowerCase();
+    if (spec.includes('interior') || spec.includes('exterior') || spec.includes('3d') || spec.includes('architect')) {
+      return 'interior';
+    }
+    return 'signage';
+  };
+
+  const myDeptKey = useMemo(() => getDesignerDepartment(designer), [designer]);
+  const myDeptLabel = myDeptKey === 'interior' ? 'Interior & Exterior' : 'Signage';
+
+  // Current logged in designer's live rank in the team (Overall)
   const myCurrentRank = useMemo(() => {
     const designerList = (designers && designers.length > 0)
       ? designers.filter(d => !d.role || d.role.toLowerCase() === 'designer')
@@ -206,6 +224,23 @@ export default function DesignerPopup({
     const idx = ranked.findIndex(d => Number(d.id) === Number(designer.id));
     return idx !== -1 ? idx + 1 : 1;
   }, [designers, tasks, designer]);
+
+  // Current logged in designer's rank within their department
+  const myDeptRank = useMemo(() => {
+    const designerList = (designers && designers.length > 0)
+      ? designers.filter(d => (!d.role || d.role.toLowerCase() === 'designer') && getDesignerDepartment(d) === myDeptKey)
+      : [];
+    if (designerList.length === 0 || !designer) return 1;
+
+    const ranked = designerList.map((d) => {
+      const dTasks = tasks.filter(t => Number(t.user_id) === Number(d.id));
+      const secs = dTasks.reduce((sum, t) => sum + getTaskActiveSeconds(t), 0);
+      return { id: d.id, secs };
+    }).sort((a, b) => b.secs - a.secs);
+
+    const idx = ranked.findIndex(d => Number(d.id) === Number(designer.id));
+    return idx !== -1 ? idx + 1 : 1;
+  }, [designers, tasks, designer, myDeptKey]);
 
   // Handle Timer Actions (Start, Pause, Stop)
   const handleTimerAction = async (taskId, action) => {
@@ -363,13 +398,23 @@ export default function DesignerPopup({
 
         <div class="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
           <div>
-            <div class={`inline-flex items-center space-x-2 px-3.5 py-1 rounded-full text-xs font-heading font-bold mb-3 border backdrop-blur-md ${
-              isLight
-                ? 'bg-blue-50/80 text-blue-700 border-blue-200/80 shadow-sm'
-                : 'bg-blue-950/40 text-blue-300 border-blue-800/40 shadow-sm'
-            }`}>
-              <Calendar class="w-3.5 h-3.5 text-blue-500" />
-              <span>Designer Workstation & Work Time Tracker</span>
+            <div class="flex items-center gap-2 flex-wrap mb-3">
+              <div class={`inline-flex items-center space-x-2 px-3.5 py-1 rounded-full text-xs font-heading font-bold border backdrop-blur-md ${
+                isLight
+                  ? 'bg-blue-50/80 text-blue-700 border-blue-200/80 shadow-sm'
+                  : 'bg-blue-950/40 text-blue-300 border-blue-800/40 shadow-sm'
+              }`}>
+                <Calendar class="w-3.5 h-3.5 text-blue-500" />
+                <span>Designer Workstation</span>
+              </div>
+              <div class={`inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-xs font-heading font-extrabold border ${
+                myDeptKey === 'interior'
+                  ? isLight ? 'bg-amber-50 text-amber-800 border-amber-300/80 shadow-sm' : 'bg-amber-950/40 text-amber-300 border-amber-800/60 shadow-sm'
+                  : isLight ? 'bg-blue-50 text-blue-800 border-blue-300/80 shadow-sm' : 'bg-blue-950/40 text-blue-300 border-blue-800/60 shadow-sm'
+              }`}>
+                {myDeptKey === 'interior' ? <Ruler class="w-3.5 h-3.5 text-amber-500" /> : <Palette class="w-3.5 h-3.5 text-blue-500" />}
+                <span>{myDeptLabel} Department</span>
+              </div>
             </div>
             <h2 class={`text-2xl lg:text-3xl font-heading font-black tracking-tight ${isLight ? 'text-slate-900' : 'text-white'}`}>
               Welcome back, <span class="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-indigo-500 dark:from-blue-400 dark:to-indigo-400">{designer?.name}</span>
@@ -392,30 +437,30 @@ export default function DesignerPopup({
               title="Click to view Studio Leaderboard & Team Standings"
             >
               <div class={`w-11 h-11 rounded-2xl flex items-center justify-center font-heading font-black text-sm shrink-0 shadow-inner ${
-                myCurrentRank === 1
+                myDeptRank === 1
                   ? 'bg-gradient-to-br from-amber-400 to-yellow-500 text-amber-950 ring-2 ring-amber-400/50'
-                  : myCurrentRank === 2
+                  : myDeptRank === 2
                   ? 'bg-gradient-to-br from-slate-200 to-slate-400 text-slate-800 ring-2 ring-slate-300/50'
-                  : myCurrentRank === 3
+                  : myDeptRank === 3
                   ? 'bg-gradient-to-br from-amber-600 to-amber-700 text-amber-100 ring-2 ring-amber-600/50'
                   : isLight
                   ? 'bg-slate-100 text-slate-700 border border-slate-200'
                   : 'bg-slate-800 text-slate-300 border border-slate-700'
               }`}>
-                {myCurrentRank === 1 ? '👑' : myCurrentRank === 2 ? '🥈' : myCurrentRank === 3 ? '🥉' : `#${myCurrentRank}`}
+                {myDeptRank === 1 ? '👑' : myDeptRank === 2 ? '🥈' : myDeptRank === 3 ? '🥉' : `#${myDeptRank}`}
               </div>
               <div>
                 <div class={`text-[10px] font-heading font-bold uppercase tracking-wider flex items-center gap-1.5 ${
                   isLight ? 'text-amber-700' : 'text-amber-400'
                 }`}>
                   <Trophy class="w-3.5 h-3.5" />
-                  <span>Team Standing</span>
+                  <span>{myDeptKey === 'interior' ? 'Int & Ext Standing' : 'Signage Standing'}</span>
                 </div>
                 <div class={`text-lg font-heading font-black tracking-tight ${isLight ? 'text-slate-900' : 'text-white'}`}>
-                  Rank #{myCurrentRank}
+                  Rank #{myDeptRank} in {myDeptKey === 'interior' ? 'Int & Ext' : 'Signage'}
                 </div>
                 <div class={`text-[11px] font-medium flex items-center gap-1 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                  <span>Leaderboard</span>
+                  <span>#{myCurrentRank} Studio Overall</span>
                   <span class="group-hover:translate-x-0.5 transition-transform">→</span>
                 </div>
               </div>
@@ -941,13 +986,24 @@ export default function DesignerPopup({
                 }`}
               >
                 <option value="">-- Choose Colleague --</option>
-                {designers
-                  .filter((d) => d.id !== designer.id)
-                  .map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.name} ({d.specialization})
-                    </option>
-                  ))}
+                <optgroup label="🎨 Signage Designers">
+                  {designers
+                    .filter((d) => d.id !== designer.id && getDesignerDepartment(d) === 'signage')
+                    .map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.name} ({d.specialization})
+                      </option>
+                    ))}
+                </optgroup>
+                <optgroup label="📐 Interior & Exterior Designers">
+                  {designers
+                    .filter((d) => d.id !== designer.id && getDesignerDepartment(d) === 'interior')
+                    .map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.name} ({d.specialization})
+                      </option>
+                    ))}
+                </optgroup>
               </select>
             </div>
 

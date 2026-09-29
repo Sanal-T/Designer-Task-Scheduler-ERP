@@ -28,7 +28,8 @@ db.serialize(() => {
   `);
 
   // Migrate missing columns if upgrading existing db
-  db.run(`ALTER TABLE users ADD COLUMN specialization TEXT DEFAULT 'Graphic Designer'`, () => {});
+  db.run(`ALTER TABLE users ADD COLUMN specialization TEXT DEFAULT 'Signage Designer'`, () => {});
+  db.run(`ALTER TABLE users ADD COLUMN department TEXT`, () => {});
   db.run(`ALTER TABLE users ADD COLUMN email TEXT`, () => {});
   db.run(`ALTER TABLE users ADD COLUMN phone TEXT`, () => {});
   db.run(`ALTER TABLE users ADD COLUMN password TEXT DEFAULT 'Staff@123'`, () => {});

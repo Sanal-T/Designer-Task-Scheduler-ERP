@@ -3,8 +3,8 @@ import { UserCheck, AlertCircle, Trash2, Lock, Eye, EyeOff, Key } from 'lucide-r
 import AnimatedModal from './AnimatedModal';
 
 const PRESET_SPECIALIZATIONS = [
-  'Graphic Designer',
-  'Senior Graphic Designer',
+  'Signage Designer',
+  'Senior Signage Designer',
   'Interior & Exterior Designer',
   'Senior Interior & Exterior Designer'
 ];
@@ -16,7 +16,7 @@ export default function EditDesignerModal({ designer, currentUser, onClose, onMi
   const rawName = designer?.name || '';
   const cleanName = rawName.replace(/\s*\([^)]*\)\s*/g, '').trim();
 
-  const currentSpec = designer?.specialization || 'Graphic Designer';
+  const currentSpec = designer?.specialization || 'Signage Designer';
   const isPreset = PRESET_SPECIALIZATIONS.includes(currentSpec);
 
   const [name, setName] = useState(cleanName);
@@ -44,8 +44,11 @@ export default function EditDesignerModal({ designer, currentUser, onClose, onMi
       return;
     }
 
+    const isInterior = finalSpecialization.toLowerCase().includes('interior') || finalSpecialization.toLowerCase().includes('exterior');
+
     onSubmit(designer.id, {
       name: name.trim(),
+      department: isInterior ? 'Interior & Exterior' : 'Signage',
       specialization: finalSpecialization,
       email: email.trim(),
       ...(isDeveloper ? { password: password.trim() } : {}),
