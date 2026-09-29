@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import TaskDetailsModal from './TaskDetailsModal';
 import WorkTransferDetailsModal from './WorkTransferDetailsModal';
+import { useScrollLock } from '../utils/scrollLock';
 
 const parseUtcDate = (dateStr) => {
   if (!dateStr) return null;
@@ -464,6 +465,9 @@ export default function DirectorDashboard({
   const [modalReportMode, setModalReportMode] = useState('daily-report');
   const [selectedTransferAudit, setSelectedTransferAudit] = useState(null);
   const [, setTick] = useState(0);
+
+  // Lock background scrolling when analytics pop-up modal is open
+  useScrollLock(!!analyticsModalConfig);
 
   // 1-sec Ticker interval for live active timers on director screen
   useEffect(() => {
@@ -2200,8 +2204,13 @@ export default function DirectorDashboard({
       {/* ANALYTICS DETAILS POP-UP MODAL SCREEN */}
       {analyticsModalConfig && (
         <div 
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-md animate-fadeIn p-2 sm:p-4 md:p-6" 
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-md animate-fadeIn p-2 sm:p-4 md:p-6 overscroll-contain modal-scroll-lock" 
           onClick={closeAnalyticsModal}
+          onWheel={(e) => {
+            if (e.target === e.currentTarget) {
+              e.preventDefault();
+            }
+          }}
         >
           {/* Print Style Injector */}
           <style>{`
@@ -2231,7 +2240,7 @@ export default function DirectorDashboard({
           `}</style>
 
           <div 
-            className={`w-full max-w-6xl xl:max-w-7xl max-h-[92vh] flex flex-col rounded-3xl border shadow-2xl overflow-hidden transition-all duration-200 transform ${
+            className={`w-full max-w-6xl xl:max-w-7xl max-h-[92vh] flex flex-col rounded-3xl border shadow-2xl overflow-hidden transition-all duration-200 transform overscroll-contain modal-scroll-lock ${
               isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#161b22] border-[#30363d] text-[#e6edf3]'
             }`}
             onClick={(e) => e.stopPropagation()}
@@ -2449,7 +2458,7 @@ export default function DirectorDashboard({
             {/* Modal Body: Daily Report vs Matrix Table */}
             {modalReportMode === 'daily-report' ? (
               /* DAILY TIME TRACKER REPORT VIEW (Matching User Mockup & Better Styled) */
-              <div id="daily-time-tracker-report-print" className="flex-1 min-h-0 overflow-y-auto px-4 md:px-6 py-4 space-y-4">
+              <div id="daily-time-tracker-report-print" className="flex-1 min-h-0 overflow-y-auto overscroll-contain modal-scroll-lock px-4 md:px-6 py-4 space-y-4">
                 {/* 4 Summary KPI Cards with Color Accent Top Borders */}
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
                   {/* Card 1: Workers Logged (Blue top accent) */}
@@ -2704,7 +2713,7 @@ export default function DirectorDashboard({
               </div>
             ) : (
               /* DETAILED MATRIX TABLE VIEW */
-              <div className="flex-1 min-h-0 overflow-y-auto px-4 md:px-6 py-3">
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain modal-scroll-lock px-4 md:px-6 py-3">
                 <div className={`border rounded-2xl overflow-hidden shadow-sm flex flex-col ${
                   isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
                 }`}>

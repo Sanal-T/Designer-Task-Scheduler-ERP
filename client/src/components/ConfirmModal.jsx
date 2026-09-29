@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Trash2, X, RotateCcw } from 'lucide-react';
+import { useScrollLock } from '../utils/scrollLock';
 
 export default function ConfirmModal({
   isOpen,
@@ -16,6 +17,9 @@ export default function ConfirmModal({
 }) {
   const isLight = theme === 'light';
   const [isClosing, setIsClosing] = useState(false);
+
+  // Lock background body scroll completely while confirm modal is open
+  useScrollLock(isOpen);
 
   useEffect(() => {
     setIsClosing(false);
@@ -58,13 +62,18 @@ export default function ConfirmModal({
   return (
     <div
       onClick={handleClose}
-      class={`fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md cursor-pointer ${
+      onWheel={(e) => {
+        if (e.target === e.currentTarget) {
+          e.preventDefault();
+        }
+      }}
+      className={`fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md cursor-pointer overscroll-contain modal-scroll-lock ${
         isClosing ? 'animate-backdrop-exit' : 'animate-backdrop-fade'
       }`}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        class={`border rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl relative cursor-default ${
+        className={`border rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl relative cursor-default overscroll-contain ${
           isClosing ? 'animate-modal-exit' : 'animate-modal-enter'
         } ${
           isLight

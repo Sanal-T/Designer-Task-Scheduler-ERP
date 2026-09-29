@@ -4,6 +4,7 @@ import {
   Plus, History, Sun, Moon, Monitor, ArrowRight, LayoutDashboard,
   CheckSquare, Terminal, FileSpreadsheet, Keyboard, X, Sparkles, Building2, Code
 } from 'lucide-react';
+import { useScrollLock } from '../utils/scrollLock';
 
 export default function CommandPalette({
   isOpen,
@@ -29,6 +30,9 @@ export default function CommandPalette({
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef(null);
+
+  // Lock background scrolling when command palette is open
+  useScrollLock(isOpen);
 
   useEffect(() => {
     if (isOpen) {
@@ -243,11 +247,16 @@ export default function CommandPalette({
   return (
     <div 
       onClick={onClose}
-      class="fixed inset-0 z-50 flex items-start justify-center pt-16 p-4 bg-slate-950/70 backdrop-blur-md cursor-pointer animate-backdrop-fade"
+      onWheel={(e) => {
+        if (e.target === e.currentTarget) {
+          e.preventDefault();
+        }
+      }}
+      className="fixed inset-0 z-50 flex items-start justify-center pt-16 p-4 bg-slate-950/70 backdrop-blur-md cursor-pointer animate-backdrop-fade overscroll-contain modal-scroll-lock"
     >
       <div 
         onClick={e => e.stopPropagation()}
-        class={`w-full max-w-2xl rounded-3xl border shadow-2xl overflow-hidden cursor-default animate-modal-enter ${
+        className={`w-full max-w-2xl rounded-3xl border shadow-2xl overflow-hidden cursor-default animate-modal-enter overscroll-contain ${
           isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#161b22] border-[#30363d] text-[#e6edf3]'
         }`}
       >

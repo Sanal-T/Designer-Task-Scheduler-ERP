@@ -343,3 +343,16 @@
   animation: livePulseGlow 2.5s infinite ease-in-out;
 }
 
+/* Universal Modal Background Scroll Lock & Scroll Isolation */
+html.modal-open,
+body.modal-open {
+  overflow: hidden !important;
+  overscroll-behavior: none !important;
+  height: 100% !important;
+}
+
+.modal-scroll-lock {
+  overscroll-behavior: contain !important;
+  touch-action: pan-y;
+}
+

@@ -1,11 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { X, Minus } from 'lucide-react';
+import { useScrollLock } from '../utils/scrollLock';
 
 export default function AnimatedModal({ 
   onClose, onMinimize, children, maxWidth = 'max-w-lg', theme 
 }) {
   const isLight = theme === 'light';
   const [isClosing, setIsClosing] = useState(false);
+
+  // Lock background body scroll completely while modal is open
+  useScrollLock(true);
 
   // Soothing fast 140ms exit trigger (zero motion blur or eye discomfort)
   const handleClose = () => {
@@ -39,13 +43,19 @@ export default function AnimatedModal({
   return (
     <div 
       onClick={handleClose}
-      class={`fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm cursor-pointer ${
+      onWheel={(e) => {
+        // Prevent background scroll chaining if scrolling on backdrop padding
+        if (e.target === e.currentTarget) {
+          e.preventDefault();
+        }
+      }}
+      className={`fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm cursor-pointer overscroll-contain modal-scroll-lock ${
         isClosing ? 'animate-backdrop-exit' : 'animate-backdrop-fade'
       }`}
     >
       <div 
         onClick={(e) => e.stopPropagation()}
-        class={`border rounded-3xl ${maxWidth} w-full p-6 sm:p-8 shadow-xl relative cursor-default ${
+        className={`border rounded-3xl ${maxWidth} w-full p-6 sm:p-8 shadow-xl relative cursor-default overscroll-contain max-h-[90vh] overflow-y-auto ${
           isClosing ? 'animate-modal-exit' : 'animate-modal-enter'
         } ${
           isLight
