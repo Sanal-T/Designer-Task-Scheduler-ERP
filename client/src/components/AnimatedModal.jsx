@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { X, Minus } from 'lucide-react';
 import { useScrollLock } from '../utils/scrollLock';
 
@@ -7,6 +7,7 @@ export default function AnimatedModal({
 }) {
   const isLight = theme === 'light';
   const [isClosing, setIsClosing] = useState(false);
+  const scrollRef = useRef(null);
 
   // Lock background body scroll completely while modal is open
   useScrollLock(true);
@@ -40,22 +41,35 @@ export default function AnimatedModal({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
+  // Isolate mouse wheel event completely on the modal so underlying page NEVER scrolls
+  const handleWheel = (e) => {
+    e.stopPropagation();
+    const el = scrollRef.current;
+    if (!el) return;
+    const { scrollTop, scrollHeight, clientHeight } = el;
+    const isAtTop = scrollTop <= 0;
+    const isAtBottom = scrollTop + clientHeight >= scrollHeight - 1;
+    if ((isAtTop && e.deltaY < 0) || (isAtBottom && e.deltaY > 0)) {
+      e.preventDefault();
+    }
+  };
+
   return (
     <div 
       onClick={handleClose}
       onWheel={(e) => {
         // Prevent background scroll chaining if scrolling on backdrop padding
-        if (e.target === e.currentTarget) {
-          e.preventDefault();
-        }
+        e.preventDefault();
+        e.stopPropagation();
       }}
-      className={`fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm cursor-pointer overscroll-contain modal-scroll-lock ${
+      className={`fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 md:p-6 bg-slate-950/70 backdrop-blur-sm cursor-pointer overscroll-contain modal-scroll-lock ${
         isClosing ? 'animate-backdrop-exit' : 'animate-backdrop-fade'
       }`}
     >
       <div 
         onClick={(e) => e.stopPropagation()}
-        className={`border rounded-3xl ${maxWidth} w-full p-6 sm:p-8 shadow-xl relative cursor-default overscroll-contain max-h-[90vh] overflow-y-auto ${
+        onWheel={handleWheel}
+        className={`border rounded-3xl ${maxWidth} w-full shadow-2xl relative cursor-default flex flex-col max-h-[92vh] overflow-hidden overscroll-contain modal-scroll-lock transition-all duration-150 ${
           isClosing ? 'animate-modal-exit' : 'animate-modal-enter'
         } ${
           isLight
@@ -64,35 +78,39 @@ export default function AnimatedModal({
         }`}
       >
         {/* Header Control Buttons */}
-        <div class="absolute top-5 right-5 flex items-center space-x-1 z-10">
+        <div className="absolute top-4 right-4 flex items-center space-x-1 z-20">
           {onMinimize && (
             <button
               type="button"
               onClick={handleMinimize}
-              class={`p-2 rounded-xl transition ${
+              className={`p-2 rounded-xl transition ${
                 isLight ? 'text-slate-400 hover:text-slate-700 hover:bg-slate-100' : 'text-[#8b949e] hover:text-white hover:bg-[#21262d]'
               }`}
               title="Minimize to Dock"
             >
-              <Minus class="w-4 h-4" />
+              <Minus className="w-4 h-4" />
             </button>
           )}
 
           <button
             type="button"
             onClick={handleClose}
-            class={`p-2 rounded-xl transition ${
+            className={`p-2 rounded-xl transition ${
               isLight ? 'text-slate-400 hover:text-slate-700 hover:bg-slate-100' : 'text-[#8b949e] hover:text-white hover:bg-[#21262d]'
             }`}
             title="Close Window"
           >
-            <X class="w-5 h-5" />
+            <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Render Form Contents & pass handleClose for cancel buttons */}
-        {typeof children === 'function' ? children({ handleClose, handleMinimize }) : children}
-
+        {/* Modal Scrollable Content Container */}
+        <div 
+          ref={scrollRef}
+          className="flex-1 overflow-y-auto overscroll-contain modal-scroll-lock p-6 sm:p-8"
+        >
+          {typeof children === 'function' ? children({ handleClose, handleMinimize }) : children}
+        </div>
       </div>
     </div>
   );

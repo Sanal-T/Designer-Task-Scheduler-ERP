@@ -2,47 +2,48 @@ import React, { useState } from 'react';
 import { Plus, AlertCircle, Edit3, Clock, Calendar, Zap, Sparkles } from 'lucide-react';
 import AnimatedModal from './AnimatedModal';
 
-function getDefaultScheduledDate() {
-  const d = new Date();
-  const dayOfWeek = d.getDay(); // 0 = Sun, 1 = Mon, ..., 6 = Sat
-  
-  if (dayOfWeek === 6) {
-    // Saturday -> Default to Monday (+2 days)
-    d.setDate(d.getDate() + 2);
-  } else if (dayOfWeek === 0) {
-    // Sunday -> Default to Monday (+1 day)
-    d.setDate(d.getDate() + 1);
-  } else {
-    // Mon-Fri -> Default to Tomorrow (+1 day)
-    d.setDate(d.getDate() + 1);
-  }
-
+function getLocalDateString(d = new Date()) {
   const year = d.getFullYear();
   const month = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
 }
 
+function getTomorrowDateString() {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  return getLocalDateString(d);
+}
+
 export default function TaskModal({ designers, initialDesignerId, editingTask = null, currentUser, onClose, onMinimize, onSubmit, theme }) {
   const isLight = theme === 'light';
   const isEditing = Boolean(editingTask);
 
-  const getDefaultDeadlineTime = () => {
-    const d = getDefaultScheduledDate();
-    return `${d}T18:00`;
-  };
+  const todayStr = getLocalDateString();
+  const tomorrowStr = getTomorrowDateString();
+  const getDefaultDeadlineTime = () => `${todayStr}T18:00`;
 
   const [userId, setUserId] = useState(editingTask?.user_id || initialDesignerId || (designers[0]?.id || ''));
   const [title, setTitle] = useState(editingTask?.title || '');
   const [description, setDescription] = useState(editingTask?.description || '');
   const [priority, setPriority] = useState(editingTask?.priority || 'medium');
-  const [taskDate, setTaskDate] = useState(editingTask?.task_date || getDefaultScheduledDate);
+  const [taskDate, setTaskDate] = useState(editingTask?.task_date || todayStr);
   const [deadlineAt, setDeadlineAt] = useState(editingTask?.deadline_at || getDefaultDeadlineTime);
   const [isMidday, setIsMidday] = useState(Boolean(editingTask?.is_midday));
   const [error, setError] = useState('');
 
-  const todayStr = new Date().toISOString().split('T')[0];
-  const tomorrowStr = getDefaultScheduledDate();
+  const getDispatchSubtitle = () => {
+    if (isEditing) return `Modify specs for Task #${editingTask.id}`;
+    if (!currentUser) return 'Task Assignment & Dispatch';
+    if (currentUser.role === 'director') return 'Managing Director Dispatch';
+    if (currentUser.role === 'developer') return 'Operations Dispatch';
+    if (currentUser.role === 'manager') {
+      const spec = `${currentUser.specialization || ''} ${currentUser.name || ''}`.toLowerCase();
+      if (spec.includes('project')) return 'Project Manager Dispatch';
+      return 'Front Office Manager Dispatch';
+    }
+    return 'Operations Task Dispatch';
+  };
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -80,7 +81,7 @@ export default function TaskModal({ designers, initialDesignerId, editingTask = 
                 {isEditing ? 'Edit Task Details' : 'Assign Task to Designer'}
               </h3>
               <p class={`text-xs font-medium ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>
-                {isEditing ? `Modify specs for Task #${editingTask.id}` : 'Front Office Manager Dispatch'}
+                {getDispatchSubtitle()}
               </p>
             </div>
           </div>
@@ -407,8 +408,10 @@ export default function TaskModal({ designers, initialDesignerId, editingTask = 
             </div>
 
             {/* Action Buttons */}
-            <div class={`flex items-center justify-end space-x-3 pt-4 border-t ${
-              isLight ? 'border-slate-200' : 'border-[#30363d]'
+            <div class={`sticky bottom-0 -mx-6 sm:-mx-8 px-6 sm:px-8 py-4 -mb-6 sm:-mb-8 mt-6 border-t backdrop-blur-md z-10 flex items-center justify-end space-x-3 ${
+              isLight 
+                ? 'bg-white/95 border-slate-200 shadow-[0_-4px_12px_rgba(0,0,0,0.05)]' 
+                : 'bg-[#161b22]/95 border-[#30363d] shadow-[0_-4px_12px_rgba(0,0,0,0.3)]'
             }`}>
               <button
                 type="button"
