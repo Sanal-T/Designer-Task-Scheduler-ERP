@@ -141,6 +141,44 @@ function getTaskSessionsForDate(task, dateStr) {
   });
 }
 
+function isTaskForDate(task, dateStr) {
+  if (!task) return false;
+  if (!dateStr || dateStr === 'all') return true;
+
+  // 1. Has session logs on dateStr
+  const hasLogsOnDate = (task.time_logs || []).some(log => {
+    if (!log.start_time) return false;
+    const logD = parseUtcDate(log.start_time);
+    return logD && !isNaN(logD.getTime()) && getLocalDateString(logD) === dateStr;
+  });
+  if (hasLogsOnDate) return true;
+
+  // 2. Scheduled for dateStr
+  const taskDate = task.task_date || (task.created_at ? task.created_at.split(' ')[0].split('T')[0] : null);
+  if (taskDate === dateStr) return true;
+
+  // 3. Completed on dateStr
+  if (task.completed_at) {
+    const compD = parseUtcDate(task.completed_at);
+    if (compD && !isNaN(compD.getTime()) && getLocalDateString(compD) === dateStr) {
+      return true;
+    }
+  }
+
+  // 4. Carried over to dateStr: scheduled before dateStr and is still not completed (pending or incomplete)
+  if (taskDate && taskDate < dateStr && task.status !== 'completed') {
+    return true;
+  }
+
+  return false;
+}
+
+function isTaskCarriedOver(task, dateStr) {
+  if (!task || !dateStr || dateStr === 'all') return false;
+  const taskDate = task.task_date || (task.created_at ? task.created_at.split(' ')[0].split('T')[0] : null);
+  return Boolean(taskDate && taskDate < dateStr && task.status !== 'completed');
+}
+
 function formatDateFull(dateStr) {
   if (!dateStr) return '';
   const parts = String(dateStr).split('-');
@@ -655,15 +693,9 @@ export default function DirectorDashboard({
     const f = analyticsModalConfig.filter;
 
     const list = tasks.filter((t) => {
-      // Date filter: matches if task has work logged on targetDate or is scheduled for targetDate
+      // Date filter: matches if task has work logged on targetDate, is scheduled for targetDate, completed on targetDate, or carried over from prior dates
       if (targetDateForModal) {
-        const hasLogsOnDate = (t.time_logs || []).some(log => {
-          if (!log.start_time) return false;
-          const logD = parseUtcDate(log.start_time);
-          return logD && !isNaN(logD.getTime()) && getLocalDateString(logD) === targetDateForModal;
-        });
-        const isScheduledForDate = t.task_date === targetDateForModal || (!t.task_date && t.created_at && t.created_at.split(' ')[0].split('T')[0] === targetDateForModal);
-        if (!hasLogsOnDate && !isScheduledForDate) return false;
+        if (!isTaskForDate(t, targetDateForModal)) return false;
       }
 
       if (f.status && t.status !== f.status) return false;
@@ -1666,6 +1698,7 @@ export default function DirectorDashboard({
         const activeSecs = targetDateForModal
           ? getTaskActiveSecondsForDate(task, targetDateForModal)
           : getTaskActiveSeconds(task);
+        const carriedOver = isTaskCarriedOver(task, targetDateForModal);
 
         let startTime = 'N/A';
         let endTimeDisplay = 'N/A';
@@ -1681,7 +1714,7 @@ export default function DirectorDashboard({
             endTimeDisplay = 'paused';
           }
         } else {
-          if (task.first_started_at) {
+          if (task.first_started_at && !carriedOver) {
             startTime = formatTime12h(task.first_started_at);
           }
           if (task.status === 'completed' && task.completed_at) {
@@ -1690,8 +1723,14 @@ export default function DirectorDashboard({
             endTimeDisplay = 'running';
           } else if (task.timer_status === 'paused') {
             endTimeDisplay = 'paused';
+          } else if (task.status === 'incomplete') {
+            endTimeDisplay = 'incomplete';
           } else if (task.status === 'completed') {
             endTimeDisplay = 'Completed';
+          } else if (carriedOver) {
+            endTimeDisplay = 'carried_over';
+          } else {
+            endTimeDisplay = 'queued';
           }
         }
 
@@ -1744,9 +1783,14 @@ export default function DirectorDashboard({
                 </p>
               )}
               <div className="flex items-center space-x-1.5 flex-wrap gap-y-1">
-                {task.task_date && modalDateScope === 'all' && (
-                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 dark:bg-[#21262d] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#30363d]">
-                    {formatReportDate(task.task_date)}
+                {task.task_date && (modalDateScope === 'all' || carriedOver) && (
+                  <span className={`px-2 py-0.5 rounded text-[10px] font-extrabold border inline-flex items-center ${
+                    carriedOver
+                      ? 'bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/30'
+                      : 'bg-slate-100 dark:bg-[#21262d] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-[#30363d]'
+                  }`}>
+                    {carriedOver && <ArrowRightLeft className="w-3 h-3 mr-1 text-purple-500" />}
+                    <span>{carriedOver ? `Carried Over (${formatReportDate(task.task_date)})` : formatReportDate(task.task_date)}</span>
                   </span>
                 )}
                 {task.is_midday === 1 && (
@@ -1768,6 +1812,18 @@ export default function DirectorDashboard({
                   <span className="px-2 py-0.5 rounded text-[10px] font-extrabold bg-emerald-500/10 text-emerald-600 border border-emerald-500/20 inline-flex items-center">
                     <CheckCircle2 className="w-3 h-3 mr-1 text-emerald-500" />
                     <span>Delivered</span>
+                  </span>
+                )}
+                {task.status === 'incomplete' && (
+                  <span className="px-2 py-0.5 rounded text-[10px] font-extrabold bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 inline-flex items-center" title={task.reason || 'Reported Incomplete'}>
+                    <AlertTriangle className="w-3 h-3 mr-1 text-rose-500" />
+                    <span>Incomplete {task.reason ? `• ${task.reason}` : ''}</span>
+                  </span>
+                )}
+                {task.status === 'pending' && !carriedOver && (
+                  <span className="px-2 py-0.5 rounded text-[10px] font-extrabold bg-slate-100 dark:bg-[#21262d] text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-[#30363d] inline-flex items-center">
+                    <Clock className="w-3 h-3 mr-1 text-slate-400" />
+                    <span>Queued</span>
                   </span>
                 )}
               </div>
@@ -1831,6 +1887,18 @@ export default function DirectorDashboard({
               ) : endTimeDisplay === 'paused' ? (
                 <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-600 border border-amber-500/20">
                   Paused
+                </span>
+              ) : endTimeDisplay === 'incomplete' ? (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/10 text-rose-600 border border-rose-500/20">
+                  Incomplete
+                </span>
+              ) : endTimeDisplay === 'carried_over' ? (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20">
+                  Carried Over
+                </span>
+              ) : endTimeDisplay === 'queued' ? (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 dark:bg-[#21262d] dark:text-slate-400 border border-slate-200 dark:border-[#30363d]">
+                  Queued
                 </span>
               ) : endTimeDisplay !== 'N/A' ? (
                 <span className="text-slate-700 dark:text-slate-300 font-bold">{endTimeDisplay}</span>
@@ -2027,7 +2095,7 @@ export default function DirectorDashboard({
 
         {/* Total Logged Hours */}
         <div 
-          onClick={() => openAnalyticsModal('Design Time Tracker Daily Report', 'Cumulative time tracking and designer daily tasks report', { hasLoggedHours: true, sortWorkHours: true }, 'amber')}
+          onClick={() => openAnalyticsModal('Design Time Tracker Daily Report', 'Cumulative time tracking and designer daily tasks report', { sortWorkHours: true }, 'amber')}
           title="Click to view Design Time Tracker Daily Report"
           class={`p-4 rounded-2xl border transition-all duration-200 cursor-pointer card-interactive relative overflow-hidden ${
             isLight ? 'bg-white border-slate-200/90 hover:border-amber-400 hover:shadow-lg' : 'bg-[#161b22] border-[#30363d] hover:border-amber-500 hover:shadow-xl'
@@ -3519,25 +3587,27 @@ export default function DirectorDashboard({
                   <div className="flex items-center space-x-1">
                     <button
                       type="button"
-                      onClick={() => setAnalyticsModalConfig(prev => ({ ...prev, filter: { ...prev.filter, hasLoggedHours: true } }))}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition border ${
-                        analyticsModalConfig.filter?.hasLoggedHours
-                          ? 'bg-amber-500 text-slate-950 font-extrabold border-amber-600 shadow-sm'
-                          : isLight ? 'bg-white text-slate-600 hover:bg-slate-100 border-slate-300' : 'bg-[#21262d] text-slate-400 hover:bg-[#30363d] border-[#30363d]'
-                      }`}
-                    >
-                      Tasks With Time ({tasks.filter(t => getTaskActiveSeconds(t) > 0).length})
-                    </button>
-                    <button
-                      type="button"
                       onClick={() => setAnalyticsModalConfig(prev => ({ ...prev, filter: { ...prev.filter, hasLoggedHours: false } }))}
                       className={`px-3 py-1.5 rounded-xl text-xs font-bold transition border ${
                         !analyticsModalConfig.filter?.hasLoggedHours
                           ? 'bg-amber-500 text-slate-950 font-extrabold border-amber-600 shadow-sm'
                           : isLight ? 'bg-white text-slate-600 hover:bg-slate-100 border-slate-300' : 'bg-[#21262d] text-slate-400 hover:bg-[#30363d] border-[#30363d]'
                       }`}
+                      title="View all queued, pending, and carried-over tasks for this date"
                     >
-                      All Tasks ({tasks.length})
+                      All Queue & Carried Over ({tasks.filter(t => isTaskForDate(t, targetDateForModal)).length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAnalyticsModalConfig(prev => ({ ...prev, filter: { ...prev.filter, hasLoggedHours: true } }))}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition border ${
+                        analyticsModalConfig.filter?.hasLoggedHours
+                          ? 'bg-amber-500 text-slate-950 font-extrabold border-amber-600 shadow-sm'
+                          : isLight ? 'bg-white text-slate-600 hover:bg-slate-100 border-slate-300' : 'bg-[#21262d] text-slate-400 hover:bg-[#30363d] border-[#30363d]'
+                      }`}
+                      title="Filter strictly to tasks with active stopwatch seconds logged on this date"
+                    >
+                      Only With Logged Time ({tasks.filter(t => isTaskForDate(t, targetDateForModal) && (targetDateForModal ? getTaskActiveSecondsForDate(t, targetDateForModal) : getTaskActiveSeconds(t)) > 0).length})
                     </button>
                   </div>
                 )}

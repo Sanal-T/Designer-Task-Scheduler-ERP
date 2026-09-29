@@ -152,7 +152,8 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme }
         const logD = parseUtcDate(log.start_time);
         return logD && !isNaN(logD.getTime()) && getLocalDateString(logD) === todayStr;
       });
-      return t.task_date === todayStr || hasLogsToday;
+      const isCarriedOver = Boolean(t.task_date && t.task_date < todayStr && t.status !== 'completed');
+      return t.task_date === todayStr || hasLogsToday || isCarriedOver;
     }
     if (period === 'week') {
       const hasLogsInWeek = (t.time_logs || []).some(log => {
