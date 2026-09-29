@@ -90,13 +90,25 @@ export default function TaskDetailsModal({
     return `${date}-${month}-${year} ${formattedHours}:${minutes} ${ampm}`;
   };
 
+  const formatDisplayDate = (dStr) => {
+    if (!dStr) return 'Unscheduled';
+    const parts = dStr.split('-');
+    if (parts.length === 3) {
+      const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      const mIdx = parseInt(parts[1], 10) - 1;
+      const mName = monthNames[mIdx] || parts[1];
+      return `${parts[2]}-${mName}-${parts[0]}`;
+    }
+    return dStr;
+  };
+
   const isOverdue = task?.deadline_at && task?.status !== 'completed' && (() => {
     const d = new Date(task.deadline_at.includes('T') ? task.deadline_at : task.deadline_at.replace(' ', 'T'));
     return !isNaN(d.getTime()) && Date.now() > d.getTime();
   })();
 
   return (
-    <AnimatedModal isOpen={true} onClose={onClose} maxWidth="max-w-xl" theme={theme}>
+    <AnimatedModal isOpen={true} onClose={onClose} maxWidth="max-w-2xl" theme={theme}>
       <div class="space-y-5 p-1">
         
         {/* 1. Header Section */}
@@ -187,54 +199,86 @@ export default function TaskDetailsModal({
           </div>
         )}
 
-        {/* 4. Key Metrics Grid */}
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div class={`p-3.5 rounded-2xl border space-y-1 ${
+        {/* 4. Key Metrics Grid (Spacious 2-column layout - zero truncation or awkward wrapping) */}
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          {/* Assigned Designer */}
+          <div class={`p-4 rounded-2xl border space-y-1.5 ${
             isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#161b22] border-[#30363d]'
           }`}>
-            <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block">Created / Staff</span>
-            <div class="font-bold text-slate-900 dark:text-white flex items-center space-x-1.5 truncate">
-              <User class="w-3.5 h-3.5 text-blue-500 shrink-0" />
-              <span class="truncate text-xs">{userName}</span>
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block">
+              Assigned Designer
+            </span>
+            <div class="font-extrabold text-slate-900 dark:text-white flex items-center space-x-2 text-sm">
+              <div class="h-6 w-6 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 font-extrabold text-xs flex items-center justify-center border border-blue-500/20 shrink-0">
+                {userName ? userName.charAt(0) : 'D'}
+              </div>
+              <span class="truncate">{userName || 'Unassigned'}</span>
             </div>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 pt-0.5 border-t border-slate-200/60 dark:border-slate-800">
+              Dispatched by: <strong class="text-slate-700 dark:text-slate-300">{task?.assigned_by_name || 'Front Office Operations'}</strong>
+            </p>
           </div>
 
-          <div class={`p-3.5 rounded-2xl border space-y-1 ${
-            isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#161b22] border-[#30363d]'
-          }`}>
-            <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block">Scheduled Date</span>
-            <div class="font-bold text-slate-900 dark:text-white flex items-center space-x-1.5">
-              <Calendar class="w-3.5 h-3.5 text-purple-500 shrink-0" />
-              <span class="text-xs font-mono">{displayDate}</span>
-            </div>
-          </div>
-
-          <div class={`p-3.5 rounded-2xl border space-y-1 ${
+          {/* Work Deadline & Overdue Status */}
+          <div class={`p-4 rounded-2xl border space-y-1.5 ${
             isOverdue
               ? 'bg-rose-500/10 border-rose-500/30'
               : isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#161b22] border-[#30363d]'
           }`}>
-            <span class={`text-[10px] font-extrabold uppercase tracking-wider flex items-center gap-1 ${
-              isOverdue ? 'text-rose-500 animate-pulse' : 'text-slate-400'
-            }`}>
-              {isOverdue ? <><AlertTriangle class="w-3 h-3 inline text-rose-500" /> Overdue</> : 'Work Deadline'}
-            </span>
-            <div class={`font-bold flex items-center space-x-1 font-mono text-xs ${
-              isOverdue ? 'text-rose-600 dark:text-rose-400 font-extrabold' : 'text-slate-900 dark:text-white'
-            }`}>
-              <Clock class={`w-3.5 h-3.5 shrink-0 ${isOverdue ? 'text-rose-500' : 'text-blue-500'}`} />
-              <span class="truncate">{formatDeadline(task?.deadline_at)}</span>
+            <div class="flex items-center justify-between">
+              <span class={`text-[10px] font-extrabold uppercase tracking-wider ${
+                isOverdue ? 'text-rose-500 font-extrabold' : 'text-slate-400'
+              }`}>
+                Work Deadline
+              </span>
+              {isOverdue && (
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-500 text-white uppercase tracking-wider flex items-center gap-1 shadow-sm">
+                  <AlertTriangle class="w-2.5 h-2.5" />
+                  <span>Overdue</span>
+                </span>
+              )}
             </div>
+            <div class={`font-extrabold flex items-center space-x-2 font-mono text-sm whitespace-nowrap ${
+              isOverdue ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white'
+            }`}>
+              <Clock class={`w-4 h-4 shrink-0 ${isOverdue ? 'text-rose-500' : 'text-blue-500'}`} />
+              <span>{formatDeadline(task?.deadline_at)}</span>
+            </div>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 pt-0.5 border-t border-slate-200/60 dark:border-slate-800">
+              Shift Target: <strong class="text-slate-700 dark:text-slate-300 font-mono">{formatDisplayDate(displayDate)}</strong>
+            </p>
           </div>
 
-          <div class={`p-3.5 rounded-2xl border space-y-1 ${
+          {/* Scheduled Date */}
+          <div class={`p-4 rounded-2xl border space-y-1.5 ${
             isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#161b22] border-[#30363d]'
           }`}>
-            <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block">Work Time</span>
-            <div class="font-extrabold text-blue-600 dark:text-blue-400 flex items-center space-x-1.5 font-mono">
-              <Clock class="w-3.5 h-3.5 text-blue-500 shrink-0" />
-              <span class="text-xs">{formatSeconds(task?.total_active_seconds || 0)}</span>
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block">
+              Scheduled Shift Date
+            </span>
+            <div class="font-extrabold text-slate-900 dark:text-white flex items-center space-x-2 text-sm font-mono whitespace-nowrap">
+              <Calendar class="w-4 h-4 text-purple-500 shrink-0" />
+              <span>{formatDisplayDate(displayDate)}</span>
             </div>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 pt-0.5 border-t border-slate-200/60 dark:border-slate-800">
+              Work Queue Execution Target
+            </p>
+          </div>
+
+          {/* Active Work Time */}
+          <div class={`p-4 rounded-2xl border space-y-1.5 ${
+            isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+          }`}>
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block">
+              Active Work Hours
+            </span>
+            <div class="font-mono font-extrabold text-blue-600 dark:text-blue-400 flex items-center space-x-2 text-sm whitespace-nowrap">
+              <Clock class="w-4 h-4 text-blue-500 shrink-0" />
+              <span>{formatSeconds(task?.total_active_seconds || 0)}</span>
+            </div>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 pt-0.5 border-t border-slate-200/60 dark:border-slate-800">
+              Exact cumulative production time
+            </p>
           </div>
         </div>
 

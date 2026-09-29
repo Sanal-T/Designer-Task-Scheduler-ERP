@@ -168,7 +168,7 @@ export default function ManagerDashboard({
   const dateTasks = (tasks || []).filter(isTaskForSelectedDate);
   const totalCount = dateTasks.length;
   const completedCount = dateTasks.filter(t => t.status === 'completed').length;
-  const pendingCount = dateTasks.filter(t => t.status !== 'completed').length;
+  const pendingCount = dateTasks.filter(t => t.status === 'pending').length;
   const incompleteCount = dateTasks.filter(t => t.status === 'incomplete').length;
 
   const completionPct = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
