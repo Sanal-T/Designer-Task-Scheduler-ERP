@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import { 
   Building2, Users, User, ShieldCheck, CheckCircle2, Clock, AlertTriangle, 
@@ -3017,7 +3018,7 @@ export default function DirectorDashboard({
       )}
 
       {/* ANALYTICS DETAILS POP-UP MODAL SCREEN */}
-      {analyticsModalConfig && (
+      {analyticsModalConfig && typeof document !== 'undefined' && createPortal(
         <div 
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-md animate-fadeIn p-2 sm:p-4 md:p-6 overscroll-contain modal-scroll-lock" 
           onClick={closeAnalyticsModal}
@@ -3777,7 +3778,8 @@ export default function DirectorDashboard({
             </div>
 
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Task Details Modal Overlay */}

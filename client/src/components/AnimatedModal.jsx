@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Minus } from 'lucide-react';
 import { useScrollLock } from '../utils/scrollLock';
 import { useEscapeKey } from '../utils/escapeStack';
@@ -47,7 +48,7 @@ export default function AnimatedModal({
     }
   };
 
-  return (
+  const modalContent = (
     <div 
       onClick={handleClose}
       onWheel={(e) => {
@@ -107,4 +108,6 @@ export default function AnimatedModal({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 }
