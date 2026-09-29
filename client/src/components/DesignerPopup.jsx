@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { 
   CheckCircle2, Clock, AlertTriangle, AlertCircle, Calendar, 
-  CheckSquare, Bell, Flame, Trophy, Play, Pause, Square, Coffee, History, RotateCcw, RotateCw, Users, Send, Share2, Eye, FileText, Edit3
+  CheckSquare, Bell, Flame, Trophy, Play, Pause, Square, Coffee, Users, Send, Share2, Eye, FileText, Edit3
 } from 'lucide-react';
 import AnimatedModal from './AnimatedModal';
 import TaskDetailsModal from './TaskDetailsModal';
@@ -496,66 +496,6 @@ export default function DesignerPopup({
             </span>
           </button>
         </div>
-
-        {/* Undo / Redo Actions */}
-        {onUndo && (
-          <div class={`flex items-center space-x-1 p-1 rounded-xl border ${
-            isLight ? 'bg-slate-50 border-slate-200' : 'bg-slate-900 border-slate-800'
-          }`}>
-            <button
-              onClick={onUndo}
-              disabled={!canUndo}
-              class={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1 ${
-                canUndo 
-                  ? 'bg-blue-600 hover:bg-blue-500 text-white shadow-sm active:scale-95' 
-                  : 'text-slate-400 dark:text-slate-600 opacity-40 cursor-not-allowed'
-              }`}
-              title="Undo last action (Ctrl + Z)"
-            >
-              <RotateCcw class="w-3.5 h-3.5" />
-              <span>Undo</span>
-            </button>
-
-            <button
-              onClick={onRedo}
-              disabled={!canRedo}
-              class={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1 ${
-                canRedo 
-                  ? 'bg-purple-600 hover:bg-purple-500 text-white shadow-sm active:scale-95' 
-                  : 'text-slate-400 dark:text-slate-600 opacity-40 cursor-not-allowed'
-              }`}
-              title="Redo undone action (Ctrl + Y)"
-            >
-              <RotateCw class="w-3.5 h-3.5" />
-              <span>Redo</span>
-            </button>
-
-            {onOpenHistory && (
-              <>
-                <div class="h-4 w-px bg-slate-200 dark:bg-slate-700"></div>
-                <button
-                  onClick={onOpenHistory}
-                  class={`px-2 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 ${
-                    historyCount > 0
-                      ? isLight
-                        ? 'text-slate-700 hover:bg-slate-200/70 hover:text-slate-900 active:scale-95'
-                        : 'text-[#c9d1d9] hover:bg-[#30363d] hover:text-white active:scale-95'
-                      : 'text-slate-400 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-[#30363d]'
-                  }`}
-                  title="View Action History (Ctrl + H)"
-                >
-                  <History class="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                  <span>History</span>
-                  {historyCount > 0 && (
-                    <span class="px-1.5 py-0.2 rounded-full text-[10px] font-extrabold bg-blue-600 text-white leading-tight">
-                      {historyCount}
-                    </span>
-                  )}
-                </button>
-              </>
-            )}
-          </div>
-        )}
       </div>
 
       {/* Task Grid */}

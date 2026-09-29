@@ -240,15 +240,15 @@ export default function Navbar({
               <button
                 onClick={onUndo}
                 disabled={!canUndo}
-                class={`p-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1 ${
+                class={`px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 ${
                   canUndo 
-                    ? 'text-blue-600 dark:text-blue-400 hover:bg-blue-500/10 active:scale-95' 
+                    ? 'text-blue-600 dark:text-blue-400 hover:bg-blue-500/15 active:scale-95 cursor-pointer' 
                     : 'text-slate-400 dark:text-slate-600 opacity-40 cursor-not-allowed'
                 }`}
                 title="Undo last action (Ctrl + Z)"
               >
-                <RotateCcw class="w-4 h-4" />
-                <span class="hidden sm:inline text-[11px]">Undo</span>
+                <RotateCcw class="w-3.5 h-3.5 shrink-0" />
+                <span class="hidden sm:inline text-[11px] font-bold">Undo</span>
               </button>
 
               <div class="h-4 w-px bg-slate-200 dark:bg-slate-700"></div>
@@ -256,15 +256,15 @@ export default function Navbar({
               <button
                 onClick={onRedo}
                 disabled={!canRedo}
-                class={`p-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1 ${
+                class={`px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 ${
                   canRedo 
-                    ? 'text-purple-600 dark:text-purple-400 hover:bg-purple-500/10 active:scale-95' 
+                    ? 'text-purple-600 dark:text-purple-400 hover:bg-purple-500/15 active:scale-95 cursor-pointer' 
                     : 'text-slate-400 dark:text-slate-600 opacity-40 cursor-not-allowed'
                 }`}
                 title="Redo undone action (Ctrl + Y)"
               >
-                <RotateCw class="w-4 h-4" />
-                <span class="hidden sm:inline text-[11px]">Redo</span>
+                <RotateCw class="w-3.5 h-3.5 shrink-0" />
+                <span class="hidden sm:inline text-[11px] font-bold">Redo</span>
               </button>
 
               {onOpenHistory && (
@@ -272,17 +272,17 @@ export default function Navbar({
                   <div class="h-4 w-px bg-slate-200 dark:bg-slate-700"></div>
                   <button
                     onClick={onOpenHistory}
-                    class={`p-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 ${
+                    class={`px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 ${
                       historyCount > 0
                         ? isLight
-                          ? 'text-slate-700 hover:bg-slate-200/70 hover:text-slate-900 active:scale-95'
-                          : 'text-[#c9d1d9] hover:bg-[#30363d] hover:text-white active:scale-95'
+                          ? 'text-slate-700 hover:bg-slate-200/70 hover:text-slate-900 active:scale-95 cursor-pointer'
+                          : 'text-[#c9d1d9] hover:bg-[#30363d] hover:text-white active:scale-95 cursor-pointer'
                         : 'text-slate-400 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-[#30363d]'
                     }`}
                     title="View Action & Change History (Ctrl + H)"
                   >
-                    <History class="w-4 h-4 text-amber-500 shrink-0" />
-                    <span class="hidden sm:inline text-[11px]">History</span>
+                    <History class="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                    <span class="hidden sm:inline text-[11px] font-bold">History</span>
                     {historyCount > 0 && (
                       <span class="px-1.5 py-0.2 rounded-full text-[10px] font-extrabold bg-blue-600 text-white leading-tight">
                         {historyCount}
