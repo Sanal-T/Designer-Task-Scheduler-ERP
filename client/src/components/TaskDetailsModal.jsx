@@ -137,20 +137,6 @@ export default function TaskDetailsModal({
             }`}>
               {displayStatus}
             </span>
-
-            {task && onEditTask && (
-              <button
-                onClick={() => {
-                  onClose();
-                  onEditTask(task);
-                }}
-                class="ml-auto px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-sm transition flex items-center space-x-1.5 active:scale-95"
-                title="Edit task specifications, priority, deadline, or assigned designer"
-              >
-                <Edit3 class="w-3.5 h-3.5" />
-                <span>Edit Task</span>
-              </button>
-            )}
           </div>
 
           <h2 class={`text-xl font-black tracking-tight leading-snug ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>

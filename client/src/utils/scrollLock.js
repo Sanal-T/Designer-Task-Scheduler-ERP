@@ -1,56 +1,50 @@
 import { useEffect } from 'react';
 
 let lockCount = 0;
-let prevHtmlOverflow = '';
-let prevBodyOverflow = '';
-let prevBodyPaddingRight = '';
+let savedScrollY = 0;
 
 /**
  * Locks background document scroll when a modal or dialog is open.
- * Uses reference counting so multiple stacked modals do not prematurely unlock scrolling.
+ * Uses bulletproof position: fixed with negative scroll offset so the
+ * background never jumps to the top and retains its exact scroll position.
  */
 export function lockScroll() {
   if (typeof document === 'undefined') return;
   lockCount++;
   if (lockCount === 1) {
-    const html = document.documentElement;
-    const body = document.body;
+    // Record exact current scroll position before modifying any styles
+    savedScrollY = window.scrollY || window.pageYOffset || document.documentElement.scrollTop || document.body.scrollTop || 0;
 
-    prevHtmlOverflow = html.style.overflow;
-    prevBodyOverflow = body.style.overflow;
-    prevBodyPaddingRight = body.style.paddingRight;
-
-    // Calculate scrollbar width to prevent layout shift
-    const scrollbarWidth = window.innerWidth - html.clientWidth;
-
-    html.classList.add('modal-open');
-    body.classList.add('modal-open');
-
-    html.style.overflow = 'hidden';
-    body.style.overflow = 'hidden';
-
-    if (scrollbarWidth > 0) {
-      body.style.paddingRight = `${scrollbarWidth}px`;
-    }
+    // Fix body in place at the exact current scroll offset so background NEVER jumps to top
+    document.body.style.position = 'fixed';
+    document.body.style.top = `-${savedScrollY}px`;
+    document.body.style.left = '0';
+    document.body.style.right = '0';
+    document.body.style.width = '100%';
+    document.body.style.overflow = 'hidden';
   }
 }
 
 /**
  * Releases background document scroll lock when a modal closes.
+ * Restores the exact scroll position seamlessly without any visual jumps.
  */
 export function unlockScroll() {
   if (typeof document === 'undefined') return;
   lockCount = Math.max(0, lockCount - 1);
   if (lockCount === 0) {
-    const html = document.documentElement;
-    const body = document.body;
+    const scrollY = savedScrollY;
 
-    html.classList.remove('modal-open');
-    body.classList.remove('modal-open');
+    // Release fixed body styling
+    document.body.style.position = '';
+    document.body.style.top = '';
+    document.body.style.left = '';
+    document.body.style.right = '';
+    document.body.style.width = '';
+    document.body.style.overflow = '';
 
-    html.style.overflow = prevHtmlOverflow;
-    body.style.overflow = prevBodyOverflow;
-    body.style.paddingRight = prevBodyPaddingRight;
+    // Instantly restore exact previous scroll position
+    window.scrollTo(0, scrollY);
   }
 }
 
