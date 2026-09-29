@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { X, Minus } from 'lucide-react';
 import { useScrollLock } from '../utils/scrollLock';
+import { useEscapeKey } from '../utils/escapeStack';
 
 export default function AnimatedModal({ 
   onClose, onMinimize, children, maxWidth = 'max-w-lg', theme 
@@ -21,6 +22,9 @@ export default function AnimatedModal({
     }, 140);
   };
 
+  // Close on Escape key press (registered in universal LIFO escape stack)
+  useEscapeKey(handleClose, !isClosing);
+
   // Soothing fast 140ms minimize trigger
   const handleMinimize = () => {
     if (isClosing) return;
@@ -29,17 +33,6 @@ export default function AnimatedModal({
       if (onMinimize) onMinimize();
     }, 140);
   };
-
-  // Close on Escape key press
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        handleClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
 
   // Isolate mouse wheel event completely on the modal so underlying page NEVER scrolls
   const handleWheel = (e) => {

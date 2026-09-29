@@ -9,6 +9,7 @@ import {
 import TaskDetailsModal from './TaskDetailsModal';
 import WorkTransferDetailsModal from './WorkTransferDetailsModal';
 import { useScrollLock } from '../utils/scrollLock';
+import { useEscapeKey } from '../utils/escapeStack';
 
 const parseUtcDate = (dateStr) => {
   if (!dateStr) return null;
@@ -524,6 +525,22 @@ export default function DirectorDashboard({
   const closeAnalyticsModal = () => {
     setAnalyticsModalConfig(null);
     setModalSearchTerm('');
+  };
+
+  // Close analytics pop-up modal on Escape key press (registered in universal LIFO escape stack)
+  useEscapeKey(closeAnalyticsModal, !!analyticsModalConfig);
+
+  // Wheel boundary handler so scrolling inside analytics pop-up never scrolls underlying director dashboard
+  const handleAnalyticsModalWheel = (e) => {
+    e.stopPropagation();
+    const el = e.currentTarget.querySelector('.overflow-y-auto');
+    if (!el) return;
+    const { scrollTop, scrollHeight, clientHeight } = el;
+    const isAtTop = scrollTop <= 0;
+    const isAtBottom = scrollTop + clientHeight >= scrollHeight - 1;
+    if ((isAtTop && e.deltaY < 0) || (isAtBottom && e.deltaY > 0)) {
+      e.preventDefault();
+    }
   };
 
   const availableDatesWithWork = useMemo(() => {
@@ -3005,9 +3022,8 @@ export default function DirectorDashboard({
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-md animate-fadeIn p-2 sm:p-4 md:p-6 overscroll-contain modal-scroll-lock" 
           onClick={closeAnalyticsModal}
           onWheel={(e) => {
-            if (e.target === e.currentTarget) {
-              e.preventDefault();
-            }
+            e.preventDefault();
+            e.stopPropagation();
           }}
         >
           <div 
@@ -3015,6 +3031,7 @@ export default function DirectorDashboard({
               isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#161b22] border-[#30363d] text-[#e6edf3]'
             }`}
             onClick={(e) => e.stopPropagation()}
+            onWheel={handleAnalyticsModalWheel}
           >
             {/* Modal Executive Header Banner */}
             <div className={`px-6 py-4 md:py-5 border-b flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shrink-0 shadow-sm ${

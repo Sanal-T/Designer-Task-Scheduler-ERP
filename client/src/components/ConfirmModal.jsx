@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Trash2, X, RotateCcw } from 'lucide-react';
 import { useScrollLock } from '../utils/scrollLock';
+import { useEscapeKey } from '../utils/escapeStack';
 
 export default function ConfirmModal({
   isOpen,
@@ -37,14 +38,15 @@ export default function ConfirmModal({
     if (onConfirm) onConfirm();
   };
 
+  // Close on Escape key press (registered in universal LIFO escape stack)
+  useEscapeKey(handleClose, isOpen && !isClosing);
+
+  // Quick Enter key trigger when not focused in input/textarea
   useEffect(() => {
     if (!isOpen) return;
 
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        handleClose();
-      } else if (e.key === 'Enter') {
+      if (e.key === 'Enter') {
         const tag = document.activeElement ? document.activeElement.tagName.toLowerCase() : '';
         if (tag !== 'button' && tag !== 'input' && tag !== 'textarea') {
           e.preventDefault();

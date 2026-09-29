@@ -5,6 +5,7 @@ import {
   CheckSquare, Terminal, FileSpreadsheet, Keyboard, X, Sparkles, Building2, Code
 } from 'lucide-react';
 import { useScrollLock } from '../utils/scrollLock';
+import { useEscapeKey } from '../utils/escapeStack';
 
 export default function CommandPalette({
   isOpen,
@@ -33,6 +34,9 @@ export default function CommandPalette({
 
   // Lock background scrolling when command palette is open
   useScrollLock(isOpen);
+
+  // Close command palette on Escape key (registered in universal LIFO escape stack)
+  useEscapeKey(onClose, isOpen);
 
   useEffect(() => {
     if (isOpen) {
