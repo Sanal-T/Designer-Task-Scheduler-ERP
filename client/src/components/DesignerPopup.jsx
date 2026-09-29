@@ -1,17 +1,18 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { 
   CheckCircle2, Clock, AlertTriangle, AlertCircle, Calendar, 
-  CheckSquare, Bell, Flame, Trophy, Play, Pause, Square, Coffee, Users, Send, Share2, Eye, FileText, Edit3
+  CheckSquare, Bell, Flame, Trophy, Play, Pause, Square, Coffee, Users, Send, Share2, Eye, FileText, Edit3, Medal, Crown
 } from 'lucide-react';
 import AnimatedModal from './AnimatedModal';
 import TaskDetailsModal from './TaskDetailsModal';
+import DesignerLeaderboard from './DesignerLeaderboard';
 
 export default function DesignerPopup({ 
   designer, designers = [], tasks, taskTransfers = [], onUpdateTaskStatus, onRequestTransfer, onRespondTransfer, onOpenReportModal, onEditTask, onOpenTaskModal, newMiddayTaskAlert, theme, onUndo, onRedo, canUndo, canRedo, onOpenHistory, historyCount = 0 
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab = searchParams.get('tab') || 'today'; // 'today', 'upcoming', 'completed', 'transfers'
+  const activeTab = searchParams.get('tab') || 'today'; // 'today', 'upcoming', 'completed', 'leaderboard', 'transfers'
 
   const setActiveTab = (tabName) => {
     setSearchParams({ tab: tabName }, { replace: true });
@@ -189,6 +190,23 @@ export default function DesignerPopup({
     return total;
   };
 
+  // Current logged in designer's live rank in the team
+  const myCurrentRank = useMemo(() => {
+    const designerList = (designers && designers.length > 0)
+      ? designers.filter(d => !d.role || d.role.toLowerCase() === 'designer')
+      : [];
+    if (designerList.length === 0 || !designer) return 1;
+
+    const ranked = designerList.map((d) => {
+      const dTasks = tasks.filter(t => Number(t.user_id) === Number(d.id));
+      const secs = dTasks.reduce((sum, t) => sum + getTaskActiveSeconds(t), 0);
+      return { id: d.id, secs };
+    }).sort((a, b) => b.secs - a.secs);
+
+    const idx = ranked.findIndex(d => Number(d.id) === Number(designer.id));
+    return idx !== -1 ? idx + 1 : 1;
+  }, [designers, tasks, designer]);
+
   // Handle Timer Actions (Start, Pause, Stop)
   const handleTimerAction = async (taskId, action) => {
     try {
@@ -361,17 +379,60 @@ export default function DesignerPopup({
             </p>
           </div>
 
-          {/* Progress Pill Counter */}
-          <div class={`flex items-center gap-4 border px-5 py-3.5 rounded-2xl shrink-0 shadow-sm ${
-            isLight ? 'bg-slate-50/80 border-slate-200' : 'bg-[#21262d]/80 border-[#30363d]'
-          }`}>
-            <div>
-              <div class={`text-xs font-heading font-bold uppercase tracking-wider ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>Today's Progress</div>
-              <div class={`text-2xl font-heading font-black tracking-tight ${isLight ? 'text-slate-900' : 'text-white'}`}>{completionPct}% Complete</div>
-              <div class={`text-[11px] font-medium ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>{completedToday.length} of {todayTasks.length} tasks done</div>
-            </div>
-            <div class="w-12 h-12 rounded-2xl bg-blue-500/10 border border-blue-500/30 flex items-center justify-center font-heading font-black text-xs text-blue-600 dark:text-blue-400 shadow-inner">
-              {completionPct === 100 ? <Trophy class="w-6 h-6 text-amber-500" /> : `${completionPct}%`}
+          {/* Action / Quick Info Widgets */}
+          <div class="flex items-center gap-3 flex-wrap">
+            {/* Team Standing Widget */}
+            <button
+              onClick={() => setActiveTab('leaderboard')}
+              class={`flex items-center gap-3.5 border px-4 py-3 rounded-2xl shrink-0 shadow-sm transition hover:scale-[1.02] active:scale-95 text-left group ${
+                isLight 
+                  ? 'bg-amber-50/80 border-amber-200/90 hover:bg-amber-100/60 shadow-amber-500/5' 
+                  : 'bg-amber-950/20 border-amber-800/40 hover:bg-amber-950/40 shadow-black/20'
+              }`}
+              title="Click to view Studio Leaderboard & Team Standings"
+            >
+              <div class={`w-11 h-11 rounded-2xl flex items-center justify-center font-heading font-black text-sm shrink-0 shadow-inner ${
+                myCurrentRank === 1
+                  ? 'bg-gradient-to-br from-amber-400 to-yellow-500 text-amber-950 ring-2 ring-amber-400/50'
+                  : myCurrentRank === 2
+                  ? 'bg-gradient-to-br from-slate-200 to-slate-400 text-slate-800 ring-2 ring-slate-300/50'
+                  : myCurrentRank === 3
+                  ? 'bg-gradient-to-br from-amber-600 to-amber-700 text-amber-100 ring-2 ring-amber-600/50'
+                  : isLight
+                  ? 'bg-slate-100 text-slate-700 border border-slate-200'
+                  : 'bg-slate-800 text-slate-300 border border-slate-700'
+              }`}>
+                {myCurrentRank === 1 ? '👑' : myCurrentRank === 2 ? '🥈' : myCurrentRank === 3 ? '🥉' : `#${myCurrentRank}`}
+              </div>
+              <div>
+                <div class={`text-[10px] font-heading font-bold uppercase tracking-wider flex items-center gap-1.5 ${
+                  isLight ? 'text-amber-700' : 'text-amber-400'
+                }`}>
+                  <Trophy class="w-3.5 h-3.5" />
+                  <span>Team Standing</span>
+                </div>
+                <div class={`text-lg font-heading font-black tracking-tight ${isLight ? 'text-slate-900' : 'text-white'}`}>
+                  Rank #{myCurrentRank}
+                </div>
+                <div class={`text-[11px] font-medium flex items-center gap-1 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                  <span>Leaderboard</span>
+                  <span class="group-hover:translate-x-0.5 transition-transform">→</span>
+                </div>
+              </div>
+            </button>
+
+            {/* Progress Pill Counter */}
+            <div class={`flex items-center gap-4 border px-5 py-3.5 rounded-2xl shrink-0 shadow-sm ${
+              isLight ? 'bg-slate-50/80 border-slate-200' : 'bg-[#21262d]/80 border-[#30363d]'
+            }`}>
+              <div>
+                <div class={`text-xs font-heading font-bold uppercase tracking-wider ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>Today's Progress</div>
+                <div class={`text-2xl font-heading font-black tracking-tight ${isLight ? 'text-slate-900' : 'text-white'}`}>{completionPct}% Complete</div>
+                <div class={`text-[11px] font-medium ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>{completedToday.length} of {todayTasks.length} tasks done</div>
+              </div>
+              <div class="w-12 h-12 rounded-2xl bg-blue-500/10 border border-blue-500/30 flex items-center justify-center font-heading font-black text-xs text-blue-600 dark:text-blue-400 shadow-inner">
+                {completionPct === 100 ? <Trophy class="w-6 h-6 text-amber-500" /> : `${completionPct}%`}
+              </div>
             </div>
           </div>
         </div>
@@ -514,10 +575,38 @@ export default function DesignerPopup({
               {completedToday.length}
             </span>
           </button>
+
+          {/* Leaderboard Tab */}
+          <button
+            onClick={() => setActiveTab('leaderboard')}
+            class={`px-4 py-2 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap ${
+              activeTab === 'leaderboard'
+                ? 'bg-gradient-to-r from-amber-500 to-amber-600 text-white shadow-md shadow-amber-500/25 ring-1 ring-amber-400/40'
+                : isLight
+                ? 'text-amber-800 hover:text-amber-950 hover:bg-amber-100/60'
+                : 'text-amber-400 hover:text-white hover:bg-amber-950/40'
+            }`}
+          >
+            <Trophy class="w-4 h-4 text-amber-500" />
+            <span>Team Leaderboard</span>
+            <span class={`ml-1 px-1.5 py-0.2 rounded-full text-[10px] font-mono font-black ${
+              activeTab === 'leaderboard' ? 'bg-black/30 text-white' : isLight ? 'bg-amber-200 text-amber-900' : 'bg-amber-900/60 text-amber-200'
+            }`}>
+              #{myCurrentRank}
+            </span>
+          </button>
         </div>
       </div>
 
-      {/* Task Grid */}
+      {/* Main Content Area: Leaderboard or Task Grid */}
+      {activeTab === 'leaderboard' ? (
+        <DesignerLeaderboard
+          currentDesigner={designer}
+          designers={designers}
+          tasks={tasks}
+          theme={theme}
+        />
+      ) : (
       <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
         {displayedTasks.length === 0 ? (
           <div class={`col-span-full border rounded-2xl p-16 text-center ${
@@ -806,6 +895,7 @@ export default function DesignerPopup({
           })
         )}
       </div>
+      )}
 
       {/* Work Delegation Modal */}
       {transferModalTask && (
