@@ -6,7 +6,7 @@ import Navbar from './components/Navbar';
 import LoginScreen from './components/LoginScreen';
 import ManagerDashboard from './components/ManagerDashboard';
 import DirectorDashboard from './components/DirectorDashboard';
-import DesignerPopup from './components/DesignerPopup';
+import DesignerPopup, { isSeniorDesigner } from './components/DesignerPopup';
 import DeveloperPortal from './components/DeveloperPortal';
 import TaskModal from './components/TaskModal';
 import AddDesignerModal from './components/AddDesignerModal';
@@ -339,7 +339,7 @@ export default function App() {
 
       // Quick New Task (N)
       if (e.key.toLowerCase() === 'n' && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        if (currentUser && currentUser.role !== 'designer') {
+        if (currentUser && (currentUser.role !== 'designer' || isSeniorDesigner(currentUser))) {
           e.preventDefault();
           handleOpenTaskModal();
           return;

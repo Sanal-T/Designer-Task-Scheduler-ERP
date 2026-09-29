@@ -50,6 +50,9 @@ export default function TaskModal({ designers, initialDesignerId, editingTask = 
       if (spec.includes('project')) return 'Project Manager Dispatch';
       return 'Front Office Manager Dispatch';
     }
+    if (currentUser.role === 'designer') {
+      return `Senior Designer Delegation (${currentUser.name})`;
+    }
     return 'Operations Task Dispatch';
   };
 
@@ -86,7 +89,7 @@ export default function TaskModal({ designers, initialDesignerId, editingTask = 
             </div>
             <div>
               <h3 class={`font-extrabold text-xl ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
-                {isEditing ? 'Edit Task Details' : 'Assign Task to Designer'}
+                {isEditing ? 'Edit Task Details' : currentUser?.role === 'designer' ? 'Assign Task to Colleague' : 'Assign Task to Designer'}
               </h3>
               <p class={`text-xs font-medium ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>
                 {getDispatchSubtitle()}

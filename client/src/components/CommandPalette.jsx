@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { useScrollLock } from '../utils/scrollLock';
 import { useEscapeKey } from '../utils/escapeStack';
+import { isSeniorDesigner } from './DesignerPopup';
 
 export default function CommandPalette({
   isOpen,
@@ -93,11 +94,12 @@ export default function CommandPalette({
   const allActions = [
     {
       id: 'create-task',
-      title: 'Create New Task',
+      title: currentUser?.role === 'designer' ? 'Assign Task to Colleague' : 'Create New Task',
       shortcut: 'N',
       icon: Plus,
       category: 'Actions',
-      keywords: 'create new task assign dispatch add',
+      keywords: 'create new task assign dispatch add delegate colleague',
+      visible: currentUser ? (currentUser.role !== 'designer' || isSeniorDesigner(currentUser)) : true,
       run: () => {
         onClose();
         if (onOpenTaskModal) onOpenTaskModal();
@@ -165,10 +167,12 @@ export default function CommandPalette({
     }
   ];
 
-  const matchedActions = allActions.filter(a => {
-    if (!q) return true;
-    return a.title.toLowerCase().includes(q) || a.category.toLowerCase().includes(q) || (a.keywords && a.keywords.toLowerCase().includes(q));
-  });
+  const matchedActions = allActions
+    .filter(a => a.visible !== false)
+    .filter(a => {
+      if (!q) return true;
+      return a.title.toLowerCase().includes(q) || a.category.toLowerCase().includes(q) || (a.keywords && a.keywords.toLowerCase().includes(q));
+    });
 
   // Navigation Items
   const navItems = [

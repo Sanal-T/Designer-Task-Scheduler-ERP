@@ -2,11 +2,22 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { 
   CheckCircle2, Clock, AlertTriangle, AlertCircle, Calendar, 
-  CheckSquare, Bell, Flame, Trophy, Play, Pause, Square, Coffee, Users, Send, Share2, Eye, FileText, Edit3, Medal, Crown, Palette, Ruler
+  CheckSquare, Bell, Flame, Trophy, Play, Pause, Square, Coffee, Users, Send, Share2, Eye, FileText, Edit3, Medal, Crown, Palette, Ruler,
+  Plus, UserCheck, User
 } from 'lucide-react';
 import AnimatedModal from './AnimatedModal';
 import TaskDetailsModal from './TaskDetailsModal';
 import DesignerLeaderboard from './DesignerLeaderboard';
+
+// Senior Designers authorized to assign and delegate tasks to other designers
+export const isSeniorDesigner = (user) => {
+  if (!user) return false;
+  const name = (user.name || '').toLowerCase();
+  const spec = (user.specialization || '').toLowerCase();
+  if (name.includes('george') || name.includes('shahana') || name.includes('akhil')) return true;
+  if (spec.includes('senior') || spec.includes('lead') || spec.includes('head')) return true;
+  return false;
+};
 
 export default function DesignerPopup({ 
   designer, designers = [], tasks, taskTransfers = [], onUpdateTaskStatus, onRequestTransfer, onRespondTransfer, onOpenReportModal, onEditTask, onOpenTaskModal, newMiddayTaskAlert, theme, onUndo, onRedo, canUndo, canRedo, onOpenHistory, historyCount = 0 
@@ -49,7 +60,15 @@ export default function DesignerPopup({
     return () => clearInterval(timer);
   }, []);
 
+  const isSenior = useMemo(() => isSeniorDesigner(designer), [designer]);
+
   const designerTasks = tasks.filter(t => t.user_id === designer.id);
+
+  // Tasks assigned by this senior designer to other colleagues
+  const assignedByMeTasks = useMemo(() => {
+    if (!isSenior || !designer) return [];
+    return (tasks || []).filter(t => Number(t.assigned_by_id) === Number(designer.id) && Number(t.user_id) !== Number(designer.id));
+  }, [tasks, designer, isSenior]);
 
   // Today / Active Workstation: include tasks scheduled for today, completed today, uncompleted tasks carried over, or tasks worked on today
   const todayTasks = designerTasks.filter(t => {
@@ -76,7 +95,11 @@ export default function DesignerPopup({
 
   const displayedTasks = activeTab === 'today' 
     ? todayTasks 
-    : (activeTab === 'upcoming' ? upcomingTasks : pastCompleted);
+    : (activeTab === 'upcoming' 
+      ? upcomingTasks 
+      : (activeTab === 'assigned' 
+        ? assignedByMeTasks 
+        : pastCompleted));
 
   // Filter pending incoming transfer requests targeting this designer
   const incomingTransfers = taskTransfers.filter(
@@ -415,6 +438,12 @@ export default function DesignerPopup({
                 {myDeptKey === 'interior' ? <Ruler class="w-3.5 h-3.5 text-amber-500" /> : <Palette class="w-3.5 h-3.5 text-blue-500" />}
                 <span>{myDeptLabel} Department</span>
               </div>
+              {isSenior && (
+                <div class="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-xs font-heading font-extrabold bg-gradient-to-r from-amber-500/20 via-yellow-500/15 to-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-400/50 shadow-sm">
+                  <Crown class="w-3.5 h-3.5 text-amber-500" />
+                  <span>Senior Designer • Task Delegation Active</span>
+                </div>
+              )}
             </div>
             <h2 class={`text-2xl lg:text-3xl font-heading font-black tracking-tight ${isLight ? 'text-slate-900' : 'text-white'}`}>
               Welcome back, <span class="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-indigo-500 dark:from-blue-400 dark:to-indigo-400">{designer?.name}</span>
@@ -426,6 +455,17 @@ export default function DesignerPopup({
 
           {/* Action / Quick Info Widgets */}
           <div class="flex items-center gap-3 flex-wrap">
+            {/* Senior Designer Task Assignment Button */}
+            {isSenior && onOpenTaskModal && (
+              <button
+                onClick={() => onOpenTaskModal()}
+                class="px-4 py-3 rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-heading font-black shadow-md shadow-blue-500/25 flex items-center space-x-2 transition hover:scale-[1.02] active:scale-95 shrink-0"
+                title="Senior Designer Dispatch: Click to assign a new task to any colleague"
+              >
+                <Plus class="w-4 h-4" />
+                <span>Assign Task to Colleague</span>
+              </button>
+            )}
             {/* Team Standing Widget */}
             <button
               onClick={() => setActiveTab('leaderboard')}
@@ -640,7 +680,41 @@ export default function DesignerPopup({
               #{myCurrentRank}
             </span>
           </button>
+
+          {/* Assigned by Me Tab (Senior Designers) */}
+          {isSenior && (
+            <button
+              onClick={() => setActiveTab('assigned')}
+              class={`px-4 py-2 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap ${
+                activeTab === 'assigned'
+                  ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-500/25 ring-1 ring-indigo-400/40'
+                  : isLight
+                  ? 'text-indigo-800 hover:text-indigo-950 hover:bg-indigo-50/80'
+                  : 'text-indigo-400 hover:text-white hover:bg-indigo-950/40'
+              }`}
+            >
+              <UserCheck class="w-4 h-4" />
+              <span>Assigned by Me</span>
+              <span class={`ml-1 px-1.5 py-0.2 rounded-full text-[10px] font-mono font-black ${
+                activeTab === 'assigned' ? 'bg-black/30 text-white' : isLight ? 'bg-indigo-100 text-indigo-900' : 'bg-indigo-900/60 text-indigo-200'
+              }`}>
+                {assignedByMeTasks.length}
+              </span>
+            </button>
+          )}
         </div>
+
+        {/* Quick Assign Task button for Senior Designers */}
+        {isSenior && onOpenTaskModal && (
+          <button
+            onClick={() => onOpenTaskModal()}
+            class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-heading font-bold shadow-sm flex items-center space-x-1.5 transition active:scale-95 shrink-0"
+            title="Senior Designer Task Assignment"
+          >
+            <Plus class="w-3.5 h-3.5" />
+            <span class="hidden sm:inline">Assign Task</span>
+          </button>
+        )}
       </div>
 
       {/* Main Content Area: Leaderboard or Task Grid */}
@@ -657,15 +731,32 @@ export default function DesignerPopup({
           <div class={`col-span-full border rounded-2xl p-16 text-center ${
             isLight ? 'bg-white border-slate-200' : 'bg-slate-900 border-slate-800'
           }`}>
-            <div class="h-12 w-12 rounded-xl bg-blue-50 dark:bg-slate-800 text-blue-600 dark:text-blue-400 flex items-center justify-center mx-auto mb-3">
-              <CheckSquare class="w-6 h-6" />
+            <div class={`h-12 w-12 rounded-xl flex items-center justify-center mx-auto mb-3 ${
+              activeTab === 'assigned'
+                ? 'bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-400'
+                : 'bg-blue-50 dark:bg-slate-800 text-blue-600 dark:text-blue-400'
+            }`}>
+              {activeTab === 'assigned' ? <Send class="w-6 h-6" /> : <CheckSquare class="w-6 h-6" />}
             </div>
-            <h3 class={`text-base font-bold ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>No tasks in this view</h3>
+            <h3 class={`text-base font-bold ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
+              {activeTab === 'assigned' ? 'No Tasks Delegated Yet' : 'No tasks in this view'}
+            </h3>
             <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm mx-auto font-medium">
-              {activeTab === 'today'
-                ? "You have no tasks assigned for today yet. Your front office manager will add tasks if needed."
+              {activeTab === 'assigned'
+                ? "You haven't assigned any tasks to other team members yet. Click below to delegate a task across Interior, Exterior, or Signage teams."
+                : activeTab === 'today'
+                ? "You have no tasks assigned for today yet. Your front office manager or senior designers will add tasks if needed."
                 : "No upcoming or completed tasks found."}
             </p>
+            {activeTab === 'assigned' && onOpenTaskModal && (
+              <button
+                onClick={() => onOpenTaskModal()}
+                class="mt-4 px-4 py-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white rounded-xl text-xs font-bold shadow-md shadow-purple-500/20 transition flex items-center space-x-1.5 mx-auto active:scale-95"
+              >
+                <Plus class="w-4 h-4" />
+                <span>+ Assign Task to Colleague</span>
+              </button>
+            )}
           </div>
         ) : (
           displayedTasks.map((task) => {
@@ -729,6 +820,24 @@ export default function DesignerPopup({
                     <div class="flex items-center -mt-1">
                       {getDeadlineBadge(task)}
                     </div>
+                  )}
+
+                  {/* Senior Designer Delegation attribution / Assignee information */}
+                  {activeTab === 'assigned' ? (
+                    <div class="flex items-center space-x-1.5 px-2.5 py-1 rounded-lg bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/20 text-xs font-bold w-fit">
+                      <UserCheck class="w-3.5 h-3.5 text-purple-600 dark:text-purple-400 shrink-0" />
+                      <span>Assigned To: <span class="font-extrabold underline">{designers.find(d => d.id === task.user_id)?.name || task.assigned_to_name || 'Team Colleague'}</span></span>
+                    </div>
+                  ) : (
+                    task.assigned_by_name && (
+                      <div class="flex items-center space-x-1 px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 w-fit">
+                        <span class="opacity-70">Assigned by:</span>
+                        <strong class="font-semibold text-slate-800 dark:text-slate-100">{task.assigned_by_name}</strong>
+                        {task.assigned_by_role && (
+                          <span class="text-[10px] opacity-75">({task.assigned_by_role})</span>
+                        )}
+                      </div>
+                    )
                   )}
 
                   {/* Title & Specs */}
@@ -837,8 +946,53 @@ export default function DesignerPopup({
                 {/* Live Timer Controls & Action Buttons */}
                 <div class="mt-4 pt-3.5 border-t border-slate-200 dark:border-slate-800 space-y-2">
                   
-                  {/* Two Main Stop/Start Controls */}
-                  {!isCompleted ? (
+                  {activeTab === 'assigned' ? (
+                    <div class="space-y-2">
+                      <div class={`p-2.5 rounded-xl border text-xs flex items-center justify-between ${
+                        isRunning
+                          ? (isLight ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-emerald-950/40 border-emerald-800 text-emerald-200')
+                          : isPaused
+                          ? (isLight ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-amber-950/40 border-amber-800 text-amber-200')
+                          : isCompleted
+                          ? (isLight ? 'bg-blue-50 border-blue-200 text-blue-800' : 'bg-blue-950/40 border-blue-800 text-blue-200')
+                          : (isLight ? 'bg-slate-50 border-slate-200 text-slate-700' : 'bg-slate-900 border-slate-800 text-slate-300')
+                      }`}>
+                        <div class="flex items-center space-x-2">
+                          <span class={`h-2.5 w-2.5 rounded-full ${
+                            isRunning ? 'bg-emerald-500 animate-pulse' : isPaused ? 'bg-amber-500' : isCompleted ? 'bg-blue-500' : 'bg-slate-400'
+                          }`} />
+                          <span class="font-bold">
+                            {isRunning ? 'Colleague Live on Clock' : isPaused ? 'Colleague Paused Work' : isCompleted ? 'Task Delivered' : 'Pending Start'}
+                          </span>
+                        </div>
+                        <span class="font-mono font-bold">{formatSeconds(activeSec)}</span>
+                      </div>
+
+                      <div class="flex items-center gap-2">
+                        {(onEditTask || onOpenTaskModal) && (
+                          <button
+                            onClick={() => (onEditTask || onOpenTaskModal)(task)}
+                            class="flex-1 py-2 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1.5 shadow-sm active:scale-95 bg-purple-600 hover:bg-purple-500 text-white"
+                            title="Edit task specifications, deadline, priority, or reassign"
+                          >
+                            <Edit3 class="w-3.5 h-3.5" />
+                            <span>Edit Specs / Reassign</span>
+                          </button>
+                        )}
+                        <button
+                          onClick={() => setSelectedDetailsTask(task)}
+                          class={`py-2 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1 border active:scale-95 ${
+                            isLight
+                              ? 'bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-700'
+                              : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
+                          }`}
+                        >
+                          <Eye class="w-3.5 h-3.5" />
+                          <span>Details</span>
+                        </button>
+                      </div>
+                    </div>
+                  ) : !isCompleted ? (
                     <div class="space-y-2">
                       <div class="flex items-center gap-2">
                         {isRunning ? (
