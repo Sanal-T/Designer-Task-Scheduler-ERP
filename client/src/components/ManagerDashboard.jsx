@@ -107,7 +107,28 @@ export default function ManagerDashboard({
   };
 
   const isLight = theme === 'light';
-  const todayStr = new Date().toISOString().split('T')[0];
+
+  // Parse UTC ISO strings safely without local timezone double-offset
+  const parseUtcDate = (dateStr) => {
+    if (!dateStr) return null;
+    if (typeof dateStr === 'string') {
+      let s = dateStr.trim();
+      if (!s.endsWith('Z') && !s.includes('+')) {
+        s = s.replace(' ', 'T') + 'Z';
+      }
+      return new Date(s);
+    }
+    return new Date(dateStr);
+  };
+
+  // Local calendar date string (YYYY-MM-DD) avoiding UTC offset skew
+  const getLocalDateString = (d = new Date()) => {
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  };
+  const todayStr = getLocalDateString();
 
   // 1-sec Ticker interval for live active timers on manager screen
   useEffect(() => {
@@ -115,15 +136,26 @@ export default function ManagerDashboard({
     return () => clearInterval(timer);
   }, []);
 
-  // Helper function: check if task belongs to selectedDate (scheduled today, completed today, or carried-over uncompleted)
+  // Helper function: check if task belongs to selectedDate (scheduled today, completed today, has session logs today, or carried-over uncompleted)
   const isTaskForSelectedDate = (t) => {
     if (!t) return false;
     if (!selectedDate) return true;
-    const completedDateStr = t.completed_at ? t.completed_at.slice(0, 10) : null;
-    const completedOnSelectedDate = completedDateStr === selectedDate;
+    let completedOnSelectedDate = false;
+    if (t.completed_at) {
+      const compD = parseUtcDate(t.completed_at);
+      if (compD && !isNaN(compD.getTime()) && getLocalDateString(compD) === selectedDate) {
+        completedOnSelectedDate = true;
+      }
+    }
+    const hasLogsOnDate = (t.time_logs || []).some(log => {
+      if (!log.start_time) return false;
+      const logD = parseUtcDate(log.start_time);
+      return logD && !isNaN(logD.getTime()) && getLocalDateString(logD) === selectedDate;
+    });
     return (
       t.task_date === selectedDate ||
       completedOnSelectedDate ||
+      hasLogsOnDate ||
       (t.task_date <= selectedDate && t.status !== 'completed')
     );
   };
@@ -177,19 +209,6 @@ export default function ManagerDashboard({
   const pendingTasksList = filteredTasks.filter(t => t.status === 'pending');
   const completedTasksList = filteredTasks.filter(t => t.status === 'completed');
   const incompleteTasksList = filteredTasks.filter(t => t.status === 'incomplete');
-
-  // Parse UTC ISO strings safely without local timezone double-offset
-  const parseUtcDate = (dateStr) => {
-    if (!dateStr) return null;
-    if (typeof dateStr === 'string') {
-      let s = dateStr.trim();
-      if (!s.endsWith('Z') && !s.includes('+')) {
-        s = s.replace(' ', 'T') + 'Z';
-      }
-      return new Date(s);
-    }
-    return new Date(dateStr);
-  };
 
   // Deadline Formatting & Badge Helpers
   const formatDeadline = (deadlineStr) => {
@@ -248,7 +267,7 @@ export default function ManagerDashboard({
     if (!isoString) return '--:--';
     const d = parseUtcDate(isoString);
     if (!d || isNaN(d.getTime())) return '--:--';
-    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
+    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
   };
 
   const getTaskActiveSeconds = (task) => {
@@ -2101,7 +2120,7 @@ export default function ManagerDashboard({
                       <div>
                         <span class="font-sans text-[11px] font-bold text-slate-400 block">Session #{idx + 1}</span>
                         <span class="font-extrabold text-slate-900 dark:text-[#e6edf3]">
-                          {formatClockTime(log.start_time)} &rarr; {log.end_time ? formatClockTime(log.end_time) : 'Active'}
+                          {formatClockTime(log.start_time)} &rarr; {log.end_time ? `Paused at ${formatClockTime(log.end_time)}` : 'Live Working'}
                         </span>
                       </div>
                       <span class="font-extrabold text-purple-500 bg-purple-500/10 px-2.5 py-1 rounded-lg border border-purple-500/20">

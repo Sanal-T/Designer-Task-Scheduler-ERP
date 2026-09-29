@@ -15,7 +15,7 @@ export default function TaskDetailsModal({
   onEditTask,
   theme 
 }) {
-  const [taskLogs, setTaskLogs] = useState([]);
+  const [taskLogs, setTaskLogs] = useState(() => (task && task.time_logs ? task.time_logs : []));
   const [loadingLogs, setLoadingLogs] = useState(false);
   const [showLogs, setShowLogs] = useState(false);
 
@@ -23,12 +23,18 @@ export default function TaskDetailsModal({
   const isManagementStaff = currentUser && ['manager', 'management', 'director', 'developer'].includes(currentUser.role?.toLowerCase());
 
   useEffect(() => {
-    if (task && showLogs) {
+    if (task?.time_logs && task.time_logs.length > 0) {
+      setTaskLogs(task.time_logs);
+    }
+  }, [task]);
+
+  useEffect(() => {
+    if (task && showLogs && (!task.time_logs || task.time_logs.length === 0)) {
       setLoadingLogs(true);
       fetch(`/api/tasks/${task.id}/logs`)
         .then((res) => res.json())
         .then((data) => {
-          setTaskLogs(data);
+          setTaskLogs(data || []);
           setLoadingLogs(false);
         })
         .catch((err) => {
@@ -301,7 +307,7 @@ export default function TaskDetailsModal({
                         <div>
                           <span class="font-sans text-[10px] font-bold text-slate-400 block">Session #{idx + 1}</span>
                           <span class="font-extrabold text-slate-900 dark:text-white">
-                            {formatClockTime(log.start_time)} &rarr; {log.end_time ? formatClockTime(log.end_time) : 'Active Work'}
+                            {formatClockTime(log.start_time)} &rarr; {log.end_time ? `Paused at ${formatClockTime(log.end_time)}` : 'Live Working'}
                           </span>
                         </div>
                         <span class="font-extrabold text-purple-600 dark:text-purple-400 bg-purple-500/10 px-2 py-0.5 rounded-lg border border-purple-500/20">

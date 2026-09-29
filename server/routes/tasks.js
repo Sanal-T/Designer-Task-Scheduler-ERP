@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const db = require('../database');
 
-// Helper to get formatted task with user details
+// Helper to get formatted task with user details and all time logs
 function getTaskWithUser(taskId, callback) {
   const query = `
     SELECT t.*, 
@@ -13,7 +13,17 @@ function getTaskWithUser(taskId, callback) {
     LEFT JOIN users mgr ON t.assigned_by_id = mgr.id
     WHERE t.id = ?
   `;
-  db.get(query, [taskId], callback);
+  db.get(query, [taskId], (err, task) => {
+    if (err || !task) return callback(err, task);
+    db.all(
+      "SELECT * FROM task_time_logs WHERE task_id = ? ORDER BY id ASC",
+      [taskId],
+      (lErr, logs) => {
+        task.time_logs = logs || [];
+        callback(null, task);
+      }
+    );
+  });
 }
 
 // GET tasks with optional filters
@@ -53,7 +63,20 @@ router.get('/', (req, res) => {
     if (err) {
       return res.status(500).json({ error: err.message });
     }
-    res.json(rows);
+    // Efficiently map all time logs into tasks
+    db.all("SELECT * FROM task_time_logs ORDER BY id ASC", [], (lErr, allLogs) => {
+      const logMap = {};
+      if (allLogs) {
+        allLogs.forEach(log => {
+          if (!logMap[log.task_id]) logMap[log.task_id] = [];
+          logMap[log.task_id].push(log);
+        });
+      }
+      rows.forEach(t => {
+        t.time_logs = logMap[t.id] || [];
+      });
+      res.json(rows);
+    });
   });
 });
 
@@ -312,28 +335,56 @@ router.put('/:id/status', (req, res) => {
   const completedAt = status === 'completed' ? now : null;
   const timerStatus = status === 'completed' ? 'stopped' : 'idle';
 
-  const query = `
-    UPDATE tasks 
-    SET status = ?, reason = ?, completed_at = ?, timer_status = ?, updated_at = ? 
-    WHERE id = ?
-  `;
-
-  db.run(query, [status, updatedReason, completedAt, timerStatus, now, taskId], function (err) {
-    if (err) {
-      return res.status(500).json({ error: err.message });
-    }
-
-    getTaskWithUser(taskId, (err, task) => {
-      if (err) return res.status(500).json({ error: err.message });
-
-      const io = req.app.get('io');
-      if (io) {
-        io.emit('task_updated', task);
+  // Check and close any open work session log
+  db.get(
+    "SELECT * FROM task_time_logs WHERE task_id = ? AND end_time IS NULL ORDER BY id DESC LIMIT 1",
+    [taskId],
+    (sErr, session) => {
+      let sessionDuration = 0;
+      if (session && session.start_time) {
+        const startMs = new Date(session.start_time).getTime();
+        sessionDuration = Math.max(0, Math.floor((new Date(now).getTime() - startMs) / 1000));
       }
 
-      res.json(task);
-    });
-  });
+      const updateTaskRecord = () => {
+        db.get("SELECT total_active_seconds FROM tasks WHERE id = ?", [taskId], (tErr, row) => {
+          const newTotalSecs = ((row && row.total_active_seconds) || 0) + sessionDuration;
+          const query = `
+            UPDATE tasks 
+            SET status = ?, reason = ?, completed_at = ?, timer_status = ?, total_active_seconds = ?, updated_at = ? 
+            WHERE id = ?
+          `;
+
+          db.run(query, [status, updatedReason, completedAt, timerStatus, newTotalSecs, now, taskId], function (err) {
+            if (err) {
+              return res.status(500).json({ error: err.message });
+            }
+
+            getTaskWithUser(taskId, (err, task) => {
+              if (err) return res.status(500).json({ error: err.message });
+
+              const io = req.app.get('io');
+              if (io) {
+                io.emit('task_updated', task);
+              }
+
+              res.json(task);
+            });
+          });
+        });
+      };
+
+      if (session) {
+        db.run(
+          "UPDATE task_time_logs SET end_time = ?, duration_seconds = ? WHERE id = ?",
+          [now, sessionDuration, session.id],
+          updateTaskRecord
+        );
+      } else {
+        updateTaskRecord();
+      }
+    }
+  );
 });
 
 // DELETE task

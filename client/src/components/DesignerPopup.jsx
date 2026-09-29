@@ -30,7 +30,15 @@ export default function DesignerPopup({
   const [isSubmittingTransfer, setIsSubmittingTransfer] = useState(false);
 
   const isLight = theme === 'light';
-  const todayStr = new Date().toISOString().split('T')[0];
+
+  // Local calendar date string (YYYY-MM-DD) avoiding UTC offset skew
+  const getLocalDateString = (d = new Date()) => {
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  };
+  const todayStr = getLocalDateString();
 
   // Live stopwatch ticker interval (1 sec)
   useEffect(() => {
@@ -42,10 +50,21 @@ export default function DesignerPopup({
 
   const designerTasks = tasks.filter(t => t.user_id === designer.id);
 
-  // Today / Active Workstation: include tasks scheduled for today OR uncompleted tasks carried over from past dates
-  const todayTasks = designerTasks.filter(t => 
-    t.task_date === todayStr || (t.task_date <= todayStr && t.status !== 'completed')
-  );
+  // Today / Active Workstation: include tasks scheduled for today, completed today, uncompleted tasks carried over, or tasks worked on today
+  const todayTasks = designerTasks.filter(t => {
+    if (t.task_date === todayStr) return true;
+    if (t.status !== 'completed' && t.task_date <= todayStr) return true;
+    if (t.completed_at) {
+      const compD = parseUtcDate(t.completed_at);
+      if (compD && !isNaN(compD.getTime()) && getLocalDateString(compD) === todayStr) return true;
+    }
+    const hasLogsToday = (t.time_logs || []).some(log => {
+      if (!log.start_time) return false;
+      const logD = parseUtcDate(log.start_time);
+      return logD && !isNaN(logD.getTime()) && getLocalDateString(logD) === todayStr;
+    });
+    return hasLogsToday;
+  });
   const pendingToday = todayTasks.filter(t => t.status !== 'completed');
   const completedToday = todayTasks.filter(t => t.status === 'completed');
 
@@ -112,7 +131,7 @@ export default function DesignerPopup({
     if (!isoString) return '--:--';
     const d = parseUtcDate(isoString);
     if (!d || isNaN(d.getTime())) return '--:--';
-    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
+    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
   };
 
   const formatDeadline = (deadlineStr) => {
@@ -604,29 +623,63 @@ export default function DesignerPopup({
                   </div>
 
                   {/* Live Work Time Tracker & Timestamp Section */}
-                  <div class={`p-3.5 rounded-xl border space-y-2 text-xs font-mono font-semibold ${
-                    isRunning 
-                      ? (isLight ? 'bg-slate-50 border-slate-200 text-slate-800' : 'bg-emerald-950/60 border-emerald-700 text-emerald-200')
-                      : (isLight ? 'bg-slate-50 border-slate-200 text-slate-800' : 'bg-slate-950 border-slate-800 text-slate-200')
-                  }`}>
-                    <div class="flex items-center justify-between text-[11px] font-sans font-bold opacity-80 border-b pb-1.5 border-slate-200 dark:border-slate-800">
-                      <span class="flex items-center space-x-1">
-                        <Clock class="w-3.5 h-3.5 text-blue-500" />
-                        <span>Start Time: {formatClockTime(task.first_started_at)}</span>
-                      </span>
-                      <span class="flex items-center space-x-1">
-                        <CheckCircle2 class="w-3.5 h-3.5 text-emerald-500" />
-                        <span>End Time: {task.completed_at ? formatClockTime(task.completed_at) : (isRunning ? 'Active' : 'Paused')}</span>
-                      </span>
-                    </div>
+                  {(() => {
+                    const logs = task.time_logs || [];
+                    let startDisplay = formatClockTime(task.first_started_at);
+                    let endDisplay = 'N/A';
+                    if (logs.length > 0) {
+                      startDisplay = formatClockTime(logs[0].start_time);
+                      const lastSession = logs[logs.length - 1];
+                      if (!lastSession.end_time && isRunning) {
+                        endDisplay = 'Live Working';
+                      } else if (lastSession.end_time) {
+                        endDisplay = `Paused at ${formatClockTime(lastSession.end_time)}`;
+                      } else {
+                        endDisplay = 'Paused';
+                      }
+                    } else {
+                      if (task.completed_at) {
+                        endDisplay = formatClockTime(task.completed_at);
+                      } else if (isRunning) {
+                        endDisplay = 'Live Working';
+                      } else if (isPaused) {
+                        endDisplay = 'Paused';
+                      }
+                    }
 
-                    <div class="flex items-center justify-between pt-0.5">
-                      <span class="text-[11px] font-sans uppercase font-bold text-slate-400">Total Work Duration:</span>
-                      <span class="text-sm font-extrabold text-blue-600 dark:text-blue-400">
-                        {formatSeconds(activeSec)}
-                      </span>
-                    </div>
-                  </div>
+                    return (
+                      <div class={`p-3.5 rounded-xl border space-y-2 text-xs font-mono font-semibold ${
+                        isRunning 
+                          ? (isLight ? 'bg-slate-50 border-slate-200 text-slate-800' : 'bg-emerald-950/60 border-emerald-700 text-emerald-200')
+                          : (isLight ? 'bg-slate-50 border-slate-200 text-slate-800' : 'bg-slate-950 border-slate-800 text-slate-200')
+                      }`}>
+                        <div class="flex items-center justify-between text-[11px] font-sans font-bold opacity-80 border-b pb-1.5 border-slate-200 dark:border-slate-800">
+                          <span class="flex items-center space-x-1">
+                            <Clock class="w-3.5 h-3.5 text-blue-500" />
+                            <span>Start: {startDisplay}</span>
+                          </span>
+                          <span class="flex items-center space-x-1">
+                            <CheckCircle2 class="w-3.5 h-3.5 text-emerald-500" />
+                            <span>{isCompleted ? 'Delivered:' : 'End / Pause:'} {endDisplay}</span>
+                          </span>
+                        </div>
+
+                        <div class="flex items-center justify-between pt-0.5">
+                          <span class="text-[11px] font-sans uppercase font-bold text-slate-400">Total Work Duration:</span>
+                          <span class="text-sm font-extrabold text-blue-600 dark:text-blue-400">
+                            {formatSeconds(activeSec)}
+                          </span>
+                        </div>
+
+                        {logs.length > 0 && (
+                          <div class="pt-1 border-t border-slate-200/60 dark:border-slate-800/60 flex items-center justify-between text-[10px] font-sans text-slate-500">
+                            <span>Logged Sessions: <strong class="font-mono text-purple-600 dark:text-purple-400">{logs.length} {logs.length === 1 ? 'interval' : 'intervals'}</strong></span>
+                            <span class="text-[10px] text-blue-500 font-bold hover:underline">View All Pauses &rarr;</span>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   {/* Non-Completion Reason Box */}
                   {isIncomplete && task.reason && (

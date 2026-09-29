@@ -5,8 +5,13 @@ import {
 } from 'lucide-react';
 
 export default function StaffTimeAnalytics({ designers = [], tasks = [], theme }) {
-  const isLight = theme === 'light';
-  const todayStr = new Date().toISOString().split('T')[0];
+  const getLocalDateString = (d = new Date()) => {
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  };
+  const todayStr = getLocalDateString();
 
   // Filters State
   const [period, setPeriod] = useState('all'); // 'today', 'week', 'month', 'all', 'custom'
@@ -76,6 +81,34 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme }
     return total;
   };
 
+  // Calculate task active seconds scoped to a specific local date (YYYY-MM-DD)
+  const getTaskActiveSecondsForDate = (task, dateStr) => {
+    if (!task || !dateStr) return 0;
+    const logs = task.time_logs || [];
+    if (logs.length > 0) {
+      let total = 0;
+      logs.forEach(log => {
+        if (!log.start_time) return;
+        const logD = parseUtcDate(log.start_time);
+        if (!logD || isNaN(logD.getTime())) return;
+        const dStr = getLocalDateString(logD);
+        if (dStr === dateStr) {
+          let dur = log.duration_seconds || 0;
+          if (!log.end_time && task.timer_status === 'running') {
+            dur += Math.max(0, Math.floor((Date.now() - logD.getTime()) / 1000));
+          }
+          total += dur;
+        }
+      });
+      return total;
+    }
+    const taskD = task.task_date || (task.created_at ? task.created_at.split(' ')[0].split('T')[0] : null);
+    if (taskD === dateStr) {
+      return getTaskActiveSeconds(task);
+    }
+    return 0;
+  };
+
   // Time Formatter (HH:MM:SS)
   const formatSeconds = (sec) => {
     if (!sec || sec <= 0) return '00m 00s';
@@ -103,8 +136,8 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme }
     const sunday = new Date(monday);
     sunday.setDate(monday.getDate() + 6);
     return {
-      start: monday.toISOString().split('T')[0],
-      end: sunday.toISOString().split('T')[0]
+      start: getLocalDateString(monday),
+      end: getLocalDateString(sunday)
     };
   };
 
@@ -114,16 +147,42 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme }
   // Filter tasks based on selected date period
   const periodFilteredTasks = tasks.filter((t) => {
     if (period === 'today') {
-      return t.task_date === todayStr;
+      const hasLogsToday = (t.time_logs || []).some(log => {
+        if (!log.start_time) return false;
+        const logD = parseUtcDate(log.start_time);
+        return logD && !isNaN(logD.getTime()) && getLocalDateString(logD) === todayStr;
+      });
+      return t.task_date === todayStr || hasLogsToday;
     }
     if (period === 'week') {
-      return t.task_date >= weekRange.start && t.task_date <= weekRange.end;
+      const hasLogsInWeek = (t.time_logs || []).some(log => {
+        if (!log.start_time) return false;
+        const logD = parseUtcDate(log.start_time);
+        if (!logD || isNaN(logD.getTime())) return false;
+        const d = getLocalDateString(logD);
+        return d >= weekRange.start && d <= weekRange.end;
+      });
+      return (t.task_date >= weekRange.start && t.task_date <= weekRange.end) || hasLogsInWeek;
     }
     if (period === 'month') {
-      return t.task_date.startsWith(currentMonthPrefix);
+      const hasLogsInMonth = (t.time_logs || []).some(log => {
+        if (!log.start_time) return false;
+        const logD = parseUtcDate(log.start_time);
+        if (!logD || isNaN(logD.getTime())) return false;
+        const d = getLocalDateString(logD);
+        return d.startsWith(currentMonthPrefix);
+      });
+      return t.task_date.startsWith(currentMonthPrefix) || hasLogsInMonth;
     }
     if (period === 'custom') {
-      return t.task_date >= customStartDate && t.task_date <= customEndDate;
+      const hasLogsInCustom = (t.time_logs || []).some(log => {
+        if (!log.start_time) return false;
+        const logD = parseUtcDate(log.start_time);
+        if (!logD || isNaN(logD.getTime())) return false;
+        const d = getLocalDateString(logD);
+        return d >= customStartDate && d <= customEndDate;
+      });
+      return (t.task_date >= customStartDate && t.task_date <= customEndDate) || hasLogsInCustom;
     }
     return true; // 'all'
   });
@@ -135,7 +194,12 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme }
       const category = getDesignerCategory(user);
       const categoryLabel = getCategoryLabel(user);
       const userTasks = periodFilteredTasks.filter((t) => t.user_id === user.id);
-      const totalSeconds = userTasks.reduce((acc, t) => acc + getTaskActiveSeconds(t), 0);
+      const totalSeconds = userTasks.reduce((acc, t) => {
+        if (period === 'today') {
+          return acc + getTaskActiveSecondsForDate(t, todayStr);
+        }
+        return acc + getTaskActiveSeconds(t);
+      }, 0);
       const completedCount = userTasks.filter((t) => t.status === 'completed').length;
       const pendingCount = userTasks.filter((t) => t.status === 'pending').length;
       const incompleteCount = userTasks.filter((t) => t.status === 'incomplete').length;

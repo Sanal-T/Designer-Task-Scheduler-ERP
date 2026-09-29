@@ -102,6 +102,45 @@ function getYesterdayDateString() {
   return getLocalDateString(d);
 }
 
+function getTaskActiveSecondsForDate(task, dateStr) {
+  if (!task || !dateStr) return 0;
+  const logs = task.time_logs || [];
+  if (logs.length > 0) {
+    let total = 0;
+    logs.forEach(log => {
+      if (!log.start_time) return;
+      const logD = parseUtcDate(log.start_time);
+      if (!logD || isNaN(logD.getTime())) return;
+      const dStr = getLocalDateString(logD);
+      if (dStr === dateStr) {
+        let dur = log.duration_seconds || 0;
+        if (!log.end_time && task.timer_status === 'running') {
+          dur += Math.max(0, Math.floor((Date.now() - logD.getTime()) / 1000));
+        }
+        total += dur;
+      }
+    });
+    return total;
+  }
+  const taskD = task.task_date || (task.created_at ? task.created_at.split(' ')[0].split('T')[0] : null);
+  if (taskD === dateStr) {
+    return getTaskActiveSeconds(task);
+  }
+  return 0;
+}
+
+function getTaskSessionsForDate(task, dateStr) {
+  if (!task) return [];
+  const logs = task.time_logs || [];
+  if (!dateStr || dateStr === 'all') return logs;
+  return logs.filter(log => {
+    if (!log.start_time) return false;
+    const logD = parseUtcDate(log.start_time);
+    if (!logD || isNaN(logD.getTime())) return false;
+    return getLocalDateString(logD) === dateStr;
+  });
+}
+
 function formatDateFull(dateStr) {
   if (!dateStr) return '';
   const parts = String(dateStr).split('-');
@@ -547,15 +586,42 @@ export default function DirectorDashboard({
   const availableDatesWithWork = useMemo(() => {
     const dateMap = new Map();
     tasks.forEach((t) => {
-      const dStr = t.task_date || (t.created_at ? t.created_at.split(' ')[0].split('T')[0] : null);
-      if (!dStr) return;
-      const sec = getTaskActiveSeconds(t);
-      if (!dateMap.has(dStr)) {
-        dateMap.set(dStr, { date: dStr, totalSeconds: 0, taskCount: 0 });
+      const logs = t.time_logs || [];
+      if (logs.length > 0) {
+        logs.forEach((log) => {
+          if (!log.start_time) return;
+          const logD = parseUtcDate(log.start_time);
+          if (!logD || isNaN(logD.getTime())) return;
+          const dStr = getLocalDateString(logD);
+          if (!dStr) return;
+          if (!dateMap.has(dStr)) {
+            dateMap.set(dStr, { date: dStr, totalSeconds: 0, taskCount: 0, taskIds: new Set() });
+          }
+          const entry = dateMap.get(dStr);
+          let dur = log.duration_seconds || 0;
+          if (!log.end_time && t.timer_status === 'running') {
+            dur += Math.max(0, Math.floor((Date.now() - logD.getTime()) / 1000));
+          }
+          entry.totalSeconds += dur;
+          if (!entry.taskIds.has(t.id)) {
+            entry.taskIds.add(t.id);
+            entry.taskCount += 1;
+          }
+        });
+      } else {
+        const dStr = t.task_date || (t.created_at ? t.created_at.split(' ')[0].split('T')[0] : null);
+        if (!dStr) return;
+        const sec = getTaskActiveSeconds(t);
+        if (!dateMap.has(dStr)) {
+          dateMap.set(dStr, { date: dStr, totalSeconds: 0, taskCount: 0, taskIds: new Set() });
+        }
+        const entry = dateMap.get(dStr);
+        entry.totalSeconds += sec;
+        if (!entry.taskIds.has(t.id)) {
+          entry.taskIds.add(t.id);
+          entry.taskCount += 1;
+        }
       }
-      const entry = dateMap.get(dStr);
-      entry.totalSeconds += sec;
-      entry.taskCount += 1;
     });
     return Array.from(dateMap.values()).sort((a, b) => b.date.localeCompare(a.date));
   }, [tasks]);
@@ -576,25 +642,28 @@ export default function DirectorDashboard({
     return 'All Work Dates (Date-Wise Arranged)';
   }, [modalDateScope, modalSelectedDate]);
 
+  const targetDateForModal = modalDateScope === 'today'
+    ? getLocalDateString()
+    : modalDateScope === 'yesterday'
+    ? getYesterdayDateString()
+    : modalDateScope === 'custom'
+    ? modalSelectedDate
+    : null;
+
   const modalTasks = React.useMemo(() => {
     if (!analyticsModalConfig || !analyticsModalConfig.filter) return [];
     const f = analyticsModalConfig.filter;
-    const todayStr = getLocalDateString();
-    const yesterdayStr = getYesterdayDateString();
-
-    const targetDate = modalDateScope === 'today'
-      ? todayStr
-      : modalDateScope === 'yesterday'
-      ? yesterdayStr
-      : modalDateScope === 'custom'
-      ? modalSelectedDate
-      : null; // 'all' means all dates
 
     const list = tasks.filter((t) => {
-      // Strict date filter when a single date scope is active
-      if (targetDate) {
-        const taskD = t.task_date || (t.created_at ? t.created_at.split(' ')[0].split('T')[0] : null);
-        if (taskD !== targetDate) return false;
+      // Date filter: matches if task has work logged on targetDate or is scheduled for targetDate
+      if (targetDateForModal) {
+        const hasLogsOnDate = (t.time_logs || []).some(log => {
+          if (!log.start_time) return false;
+          const logD = parseUtcDate(log.start_time);
+          return logD && !isNaN(logD.getTime()) && getLocalDateString(logD) === targetDateForModal;
+        });
+        const isScheduledForDate = t.task_date === targetDateForModal || (!t.task_date && t.created_at && t.created_at.split(' ')[0].split('T')[0] === targetDateForModal);
+        if (!hasLogsOnDate && !isScheduledForDate) return false;
       }
 
       if (f.status && t.status !== f.status) return false;
@@ -608,8 +677,11 @@ export default function DirectorDashboard({
       if (f.managerId !== undefined && String(t.assigned_by_id) !== String(f.managerId)) return false;
       if (f.designerId !== undefined && String(t.user_id) !== String(f.designerId)) return false;
 
-      // Filter by hasLoggedHours: only tasks with recorded active time
-      if (f.hasLoggedHours && getTaskActiveSeconds(t) <= 0) return false;
+      // Filter by hasLoggedHours: only tasks with recorded active time on this target date (or overall)
+      if (f.hasLoggedHours) {
+        const activeSecs = targetDateForModal ? getTaskActiveSecondsForDate(t, targetDateForModal) : getTaskActiveSeconds(t);
+        if (activeSecs <= 0) return false;
+      }
 
       if (modalSearchTerm.trim()) {
         const q = modalSearchTerm.toLowerCase();
@@ -634,13 +706,17 @@ export default function DirectorDashboard({
 
     // If viewing working hours audit or leaderboard for a single date, rank from highest logged time to lowest
     if (f.hasLoggedHours || f.sortWorkHours || analyticsModalConfig.badgeColor === 'amber') {
-      return [...list].sort((a, b) => getTaskActiveSeconds(b) - getTaskActiveSeconds(a));
+      return [...list].sort((a, b) => {
+        const secA = targetDateForModal ? getTaskActiveSecondsForDate(a, targetDateForModal) : getTaskActiveSeconds(a);
+        const secB = targetDateForModal ? getTaskActiveSecondsForDate(b, targetDateForModal) : getTaskActiveSeconds(b);
+        return secB - secA;
+      });
     }
 
     return list;
-  }, [analyticsModalConfig, tasks, modalSearchTerm, modalDateScope, modalSelectedDate]);
+  }, [analyticsModalConfig, tasks, modalSearchTerm, modalDateScope, modalSelectedDate, targetDateForModal]);
 
-  const buildGroupedDesigners = (taskList) => {
+  const buildGroupedDesigners = (taskList, dateScope = null) => {
     if (!taskList || taskList.length === 0) return [];
 
     const map = new Map();
@@ -663,7 +739,7 @@ export default function DirectorDashboard({
 
       const entry = map.get(dId);
       entry.tasks.push(task);
-      const activeSecs = getTaskActiveSeconds(task);
+      const activeSecs = dateScope ? getTaskActiveSecondsForDate(task, dateScope) : getTaskActiveSeconds(task);
       entry.totalActiveSeconds += activeSecs;
       if (task.status === 'completed') {
         entry.completedCount += 1;
@@ -675,8 +751,8 @@ export default function DirectorDashboard({
     // Sort tasks within each designer: tasks with logged time first (descending), then by id
     map.forEach((entry) => {
       entry.tasks.sort((a, b) => {
-        const secA = getTaskActiveSeconds(a);
-        const secB = getTaskActiveSeconds(b);
+        const secA = dateScope ? getTaskActiveSecondsForDate(a, dateScope) : getTaskActiveSeconds(a);
+        const secB = dateScope ? getTaskActiveSecondsForDate(b, dateScope) : getTaskActiveSeconds(b);
         if (secB !== secA) return secB - secA;
         return (b.id || 0) - (a.id || 0);
       });
@@ -687,43 +763,61 @@ export default function DirectorDashboard({
   };
 
   const groupedDesigners = useMemo(() => {
-    return buildGroupedDesigners(modalTasks);
-  }, [modalTasks]);
+    return buildGroupedDesigners(modalTasks, targetDateForModal);
+  }, [modalTasks, targetDateForModal]);
 
   const dateWiseGroups = useMemo(() => {
     if (!modalTasks || modalTasks.length === 0) return [];
     const dateMap = new Map();
 
     modalTasks.forEach((task) => {
-      const dStr = task.task_date || (task.created_at ? task.created_at.split(' ')[0].split('T')[0] : 'Unspecified Date');
-      if (!dateMap.has(dStr)) {
-        dateMap.set(dStr, {
-          date: dStr,
-          dateFormatted: formatDateFull(dStr),
-          tasks: [],
-          totalActiveSeconds: 0,
-          completedCount: 0,
-          pendingCount: 0,
+      const datesForTask = new Set();
+      const logs = task.time_logs || [];
+      if (logs.length > 0) {
+        logs.forEach(log => {
+          if (!log.start_time) return;
+          const logD = parseUtcDate(log.start_time);
+          if (logD && !isNaN(logD.getTime())) {
+            datesForTask.add(getLocalDateString(logD));
+          }
         });
       }
-      const group = dateMap.get(dStr);
-      group.tasks.push(task);
-      const secs = getTaskActiveSeconds(task);
-      group.totalActiveSeconds += secs;
-      if (task.status === 'completed') {
-        group.completedCount += 1;
-      } else {
-        group.pendingCount += 1;
+      if (task.task_date) {
+        datesForTask.add(task.task_date);
+      } else if (task.created_at) {
+        datesForTask.add(task.created_at.split(' ')[0].split('T')[0]);
       }
+
+      datesForTask.forEach(dStr => {
+        if (!dateMap.has(dStr)) {
+          dateMap.set(dStr, {
+            date: dStr,
+            dateFormatted: formatDateFull(dStr),
+            tasks: [],
+            totalActiveSeconds: 0,
+            completedCount: 0,
+            pendingCount: 0,
+          });
+        }
+        const group = dateMap.get(dStr);
+        group.tasks.push(task);
+        const secs = getTaskActiveSecondsForDate(task, dStr);
+        group.totalActiveSeconds += secs;
+        if (task.status === 'completed') {
+          group.completedCount += 1;
+        } else {
+          group.pendingCount += 1;
+        }
+      });
     });
 
     // Sort dates descending (latest date first)
     const sorted = Array.from(dateMap.values()).sort((a, b) => b.date.localeCompare(a.date));
 
-    // For each date, build grouped designers
+    // For each date, build grouped designers with seconds scoped to that date
     return sorted.map((dGroup) => ({
       ...dGroup,
-      groupedDesigners: buildGroupedDesigners(dGroup.tasks),
+      groupedDesigners: buildGroupedDesigners(dGroup.tasks, dGroup.date),
     }));
   }, [modalTasks]);
 
@@ -732,16 +826,29 @@ export default function DirectorDashboard({
   }, [groupedDesigners]);
 
   const reportTasksCompleted = useMemo(() => {
+    if (targetDateForModal) {
+      return modalTasks.filter(t => {
+        if (t.status !== 'completed') return false;
+        if (t.completed_at) {
+          const compD = parseUtcDate(t.completed_at);
+          if (compD && getLocalDateString(compD) === targetDateForModal) return true;
+        }
+        return t.task_date === targetDateForModal;
+      }).length;
+    }
     return modalTasks.filter(t => t.status === 'completed').length;
-  }, [modalTasks]);
+  }, [modalTasks, targetDateForModal]);
 
   const reportTasksPending = useMemo(() => {
     return modalTasks.filter(t => t.status !== 'completed').length;
   }, [modalTasks]);
 
   const reportTotalSeconds = useMemo(() => {
-    return modalTasks.reduce((acc, t) => acc + getTaskActiveSeconds(t), 0);
-  }, [modalTasks]);
+    return modalTasks.reduce((acc, t) => {
+      const s = targetDateForModal ? getTaskActiveSecondsForDate(t, targetDateForModal) : getTaskActiveSeconds(t);
+      return acc + s;
+    }, 0);
+  }, [modalTasks, targetDateForModal]);
 
   const handleExportDailyReportCsv = () => {
     const headers = [
@@ -752,32 +859,58 @@ export default function DirectorDashboard({
       'Client / Notes',
       'Priority',
       'Start Time',
-      'End Time',
+      'End Time / Pause',
       'Duration Formatted',
       'Duration Seconds',
-      'Status'
+      'Status',
+      'Work Sessions Breakdown'
     ];
     const rows = [];
     const dateGroupsToExport = modalDateScope === 'all'
       ? dateWiseGroups
       : [{
-          date: modalDateScope === 'today' ? getLocalDateString() : (modalDateScope === 'yesterday' ? getYesterdayDateString() : modalSelectedDate),
+          date: targetDateForModal,
           groupedDesigners
         }];
 
     dateGroupsToExport.forEach(dGroup => {
       dGroup.groupedDesigners.forEach(group => {
         group.tasks.forEach(t => {
-          const activeSecs = getTaskActiveSeconds(t);
-          const startTime = t.first_started_at
-            ? formatTime12h(t.first_started_at)
-            : (activeSecs > 0 && t.created_at ? formatTime12h(t.created_at) : 'N/A');
-          const endTime = (t.status === 'completed' && t.completed_at)
-            ? formatTime12h(t.completed_at)
-            : (t.timer_status === 'running'
-                ? 'Live Working'
-                : (t.timer_status === 'paused' ? 'Paused' : (t.status === 'completed' ? 'Completed' : 'N/A')));
-          const durationStr = activeSecs > 0 ? formatDurationExact(activeSecs) : 'N/A';
+          const sessionsForDate = getTaskSessionsForDate(t, dGroup.date);
+          const activeSecs = dGroup.date ? getTaskActiveSecondsForDate(t, dGroup.date) : getTaskActiveSeconds(t);
+          let startTime = 'N/A';
+          let endTime = 'N/A';
+
+          if (sessionsForDate.length > 0) {
+            startTime = formatTime12h(sessionsForDate[0].start_time);
+            const lastSession = sessionsForDate[sessionsForDate.length - 1];
+            if (!lastSession.end_time && t.timer_status === 'running') {
+              endTime = 'Live Working';
+            } else if (lastSession.end_time) {
+              endTime = `Paused at ${formatTime12h(lastSession.end_time)}`;
+            } else {
+              endTime = 'Paused';
+            }
+          } else {
+            if (t.first_started_at) startTime = formatTime12h(t.first_started_at);
+            if (t.status === 'completed' && t.completed_at) {
+              endTime = formatTime12h(t.completed_at);
+            } else if (t.timer_status === 'running') {
+              endTime = 'Live Working';
+            } else if (t.timer_status === 'paused') {
+              endTime = 'Paused';
+            } else if (t.status === 'completed') {
+              endTime = 'Completed';
+            }
+          }
+
+          const durationStr = activeSecs > 0 ? formatDurationExact(activeSecs) : '0m 00s';
+          const sessionBreakdownStr = sessionsForDate.map((s, idx) => {
+            const isLive = !s.end_time && t.timer_status === 'running';
+            const sDur = s.duration_seconds || (isLive ? Math.max(0, Math.floor((Date.now() - new Date(s.start_time).getTime()) / 1000)) : 0);
+            const pauseTime = isLive ? 'Live Working' : (s.end_time ? `Paused ${formatTime12h(s.end_time)}` : 'Paused');
+            return `[#${idx + 1}: ${formatTime12h(s.start_time)} -> ${pauseTime} (${formatDurationExact(sDur)})]`;
+          }).join('; ');
 
           rows.push([
             `"${dGroup.date || t.task_date || ''}"`,
@@ -790,7 +923,8 @@ export default function DirectorDashboard({
             `"${endTime}"`,
             `"${durationStr}"`,
             activeSecs,
-            `"${t.status || 'pending'}"`
+            `"${t.status || 'pending'}"`,
+            `"${(sessionBreakdownStr || 'No granular sessions').replace(/"/g, '""')}"`
           ]);
         });
       });
@@ -828,23 +962,35 @@ export default function DirectorDashboard({
             let tableRowsHtml = '';
             dGroup.groupedDesigners.forEach(group => {
               group.tasks.forEach((task, tIndex) => {
-                const activeSecs = getTaskActiveSeconds(task);
-                const startTime = task.first_started_at
-                  ? formatTime12h(task.first_started_at)
-                  : (activeSecs > 0 && task.created_at ? formatTime12h(task.created_at) : 'N/A');
-
+                const sessionsForDate = getTaskSessionsForDate(task, dGroup.date);
+                const activeSecs = getTaskActiveSecondsForDate(task, dGroup.date);
+                let startTime = 'N/A';
                 let endTimeDisplay = 'N/A';
-                if (task.status === 'completed' && task.completed_at) {
-                  endTimeDisplay = formatTime12h(task.completed_at);
-                } else if (task.timer_status === 'running') {
-                  endTimeDisplay = 'Live Working';
-                } else if (task.timer_status === 'paused') {
-                  endTimeDisplay = 'Paused';
-                } else if (task.status === 'completed') {
-                  endTimeDisplay = 'Completed';
+
+                if (sessionsForDate.length > 0) {
+                  startTime = formatTime12h(sessionsForDate[0].start_time);
+                  const lastSession = sessionsForDate[sessionsForDate.length - 1];
+                  if (!lastSession.end_time && task.timer_status === 'running') {
+                    endTimeDisplay = 'Live Working';
+                  } else if (lastSession.end_time) {
+                    endTimeDisplay = formatTime12h(lastSession.end_time);
+                  } else {
+                    endTimeDisplay = 'Paused';
+                  }
+                } else {
+                  if (task.first_started_at) startTime = formatTime12h(task.first_started_at);
+                  if (task.status === 'completed' && task.completed_at) {
+                    endTimeDisplay = formatTime12h(task.completed_at);
+                  } else if (task.timer_status === 'running') {
+                    endTimeDisplay = 'Live Working';
+                  } else if (task.timer_status === 'paused') {
+                    endTimeDisplay = 'Paused';
+                  } else if (task.status === 'completed') {
+                    endTimeDisplay = 'Completed';
+                  }
                 }
 
-                const durationStr = activeSecs > 0 ? formatDurationExact(activeSecs) : 'N/A';
+                const durationStr = activeSecs > 0 ? formatDurationExact(activeSecs) : '0m 00s';
 
                 let badgesHtml = '';
                 if (task.is_midday === 1) badgesHtml += '<span class="badge badge-urgent">URGENT MID-DAY</span>';
@@ -852,6 +998,21 @@ export default function DirectorDashboard({
                 else if (task.priority === 'low') badgesHtml += '<span class="badge badge-low">LOW</span>';
                 else badgesHtml += '<span class="badge badge-medium">MEDIUM</span>';
                 if (task.status === 'completed') badgesHtml += '<span class="badge badge-delivered">DELIVERED</span>';
+
+                let sessionsPrintHtml = '';
+                if (sessionsForDate.length > 0) {
+                  sessionsPrintHtml = `
+                    <div style="margin-top: 4px; padding-top: 3px; border-top: 1px dashed #cbd5e1; font-size: 10px; font-family: monospace; color: #475569;">
+                      <span style="font-family: sans-serif; font-weight: bold; color: #1e40af; font-size: 9px; text-transform: uppercase;">Work Sessions & Pauses (${sessionsForDate.length}):</span><br/>
+                      ${sessionsForDate.map((s, sIdx) => {
+                        const isLive = !s.end_time && task.timer_status === 'running';
+                        const sDur = s.duration_seconds || (isLive ? Math.max(0, Math.floor((Date.now() - new Date(s.start_time).getTime()) / 1000)) : 0);
+                        const pauseStr = isLive ? '<span style="color: #16a34a; font-weight: bold;">Live Working</span>' : (s.end_time ? `Paused at <strong>${formatTime12h(s.end_time)}</strong>` : 'Paused');
+                        return `<span style="display: inline-block; margin-right: 6px; margin-top: 2px; background: #f8fafc; border: 1px solid #e2e8f0; padding: 2px 6px; border-radius: 4px;">#${sIdx + 1}: <strong>${formatTime12h(s.start_time)}</strong> &rarr; ${pauseStr} <span style="color: #2563eb; font-weight: bold;">(${formatDurationExact(sDur)})</span></span>`;
+                      }).join(' ')}
+                    </div>
+                  `;
+                }
 
                 const designerCellHtml = tIndex === 0 ? `
                   <td rowspan="${group.tasks.length}" class="designer-cell">
@@ -869,6 +1030,7 @@ export default function DirectorDashboard({
                       <div class="task-title">${task.title || 'Untitled Task'}</div>
                       ${task.description ? `<div class="task-desc">${task.description}</div>` : ''}
                       <div style="margin-top: 3px;">${badgesHtml}</div>
+                      ${sessionsPrintHtml}
                     </td>
                     <td class="time-cell">${startTime}</td>
                     <td class="time-cell">${endTimeDisplay}</td>
@@ -918,23 +1080,38 @@ export default function DirectorDashboard({
         } else {
           groupedDesigners.forEach(group => {
             group.tasks.forEach((task, tIndex) => {
-              const activeSecs = getTaskActiveSeconds(task);
-              const startTime = task.first_started_at
-                ? formatTime12h(task.first_started_at)
-                : (activeSecs > 0 && task.created_at ? formatTime12h(task.created_at) : 'N/A');
+              const sessionsForDate = getTaskSessionsForDate(task, targetDateForModal);
+              const activeSecs = targetDateForModal
+                ? getTaskActiveSecondsForDate(task, targetDateForModal)
+                : getTaskActiveSeconds(task);
 
+              let startTime = 'N/A';
               let endTimeDisplay = 'N/A';
-              if (task.status === 'completed' && task.completed_at) {
-                endTimeDisplay = formatTime12h(task.completed_at);
-              } else if (task.timer_status === 'running') {
-                endTimeDisplay = 'Live Working';
-              } else if (task.timer_status === 'paused') {
-                endTimeDisplay = 'Paused';
-              } else if (task.status === 'completed') {
-                endTimeDisplay = 'Completed';
+
+              if (sessionsForDate.length > 0) {
+                startTime = formatTime12h(sessionsForDate[0].start_time);
+                const lastSession = sessionsForDate[sessionsForDate.length - 1];
+                if (!lastSession.end_time && task.timer_status === 'running') {
+                  endTimeDisplay = 'Live Working';
+                } else if (lastSession.end_time) {
+                  endTimeDisplay = formatTime12h(lastSession.end_time);
+                } else {
+                  endTimeDisplay = 'Paused';
+                }
+              } else {
+                if (task.first_started_at) startTime = formatTime12h(task.first_started_at);
+                if (task.status === 'completed' && task.completed_at) {
+                  endTimeDisplay = formatTime12h(task.completed_at);
+                } else if (task.timer_status === 'running') {
+                  endTimeDisplay = 'Live Working';
+                } else if (task.timer_status === 'paused') {
+                  endTimeDisplay = 'Paused';
+                } else if (task.status === 'completed') {
+                  endTimeDisplay = 'Completed';
+                }
               }
 
-              const durationStr = activeSecs > 0 ? formatDurationExact(activeSecs) : 'N/A';
+              const durationStr = activeSecs > 0 ? formatDurationExact(activeSecs) : '0m 00s';
 
               let badgesHtml = '';
               if (task.is_midday === 1) badgesHtml += '<span class="badge badge-urgent">URGENT MID-DAY</span>';
@@ -942,6 +1119,21 @@ export default function DirectorDashboard({
               else if (task.priority === 'low') badgesHtml += '<span class="badge badge-low">LOW</span>';
               else badgesHtml += '<span class="badge badge-medium">MEDIUM</span>';
               if (task.status === 'completed') badgesHtml += '<span class="badge badge-delivered">DELIVERED</span>';
+
+              let sessionsPrintHtml = '';
+              if (sessionsForDate.length > 0) {
+                sessionsPrintHtml = `
+                  <div style="margin-top: 4px; padding-top: 3px; border-top: 1px dashed #cbd5e1; font-size: 10px; font-family: monospace; color: #475569;">
+                    <span style="font-family: sans-serif; font-weight: bold; color: #1e40af; font-size: 9px; text-transform: uppercase;">Work Sessions & Pauses (${sessionsForDate.length}):</span><br/>
+                    ${sessionsForDate.map((s, sIdx) => {
+                      const isLive = !s.end_time && task.timer_status === 'running';
+                      const sDur = s.duration_seconds || (isLive ? Math.max(0, Math.floor((Date.now() - new Date(s.start_time).getTime()) / 1000)) : 0);
+                      const pauseStr = isLive ? '<span style="color: #16a34a; font-weight: bold;">Live Working</span>' : (s.end_time ? `Paused at <strong>${formatTime12h(s.end_time)}</strong>` : 'Paused');
+                      return `<span style="display: inline-block; margin-right: 6px; margin-top: 2px; background: #f8fafc; border: 1px solid #e2e8f0; padding: 2px 6px; border-radius: 4px;">#${sIdx + 1}: <strong>${formatTime12h(s.start_time)}</strong> &rarr; ${pauseStr} <span style="color: #2563eb; font-weight: bold;">(${formatDurationExact(sDur)})</span></span>`;
+                    }).join(' ')}
+                  </div>
+                `;
+              }
 
               const designerCellHtml = tIndex === 0 ? `
                 <td rowspan="${group.tasks.length}" class="designer-cell">
@@ -959,6 +1151,7 @@ export default function DirectorDashboard({
                     <div class="task-title">${task.title || 'Untitled Task'}</div>
                     ${task.description ? `<div class="task-desc">${task.description}</div>` : ''}
                     <div style="margin-top: 3px;">${badgesHtml}</div>
+                    ${sessionsPrintHtml}
                   </td>
                   <td class="time-cell">${startTime}</td>
                   <td class="time-cell">${endTimeDisplay}</td>
@@ -1469,20 +1662,37 @@ export default function DirectorDashboard({
 
     return groups.map((group) => {
       return group.tasks.map((task, tIndex) => {
-        const activeSecs = getTaskActiveSeconds(task);
-        const startTime = task.first_started_at
-          ? formatTime12h(task.first_started_at)
-          : (activeSecs > 0 && task.created_at ? formatTime12h(task.created_at) : 'N/A');
+        const sessionsForDate = getTaskSessionsForDate(task, targetDateForModal);
+        const activeSecs = targetDateForModal
+          ? getTaskActiveSecondsForDate(task, targetDateForModal)
+          : getTaskActiveSeconds(task);
 
+        let startTime = 'N/A';
         let endTimeDisplay = 'N/A';
-        if (task.status === 'completed' && task.completed_at) {
-          endTimeDisplay = formatTime12h(task.completed_at);
-        } else if (task.timer_status === 'running') {
-          endTimeDisplay = 'running';
-        } else if (task.timer_status === 'paused') {
-          endTimeDisplay = 'paused';
-        } else if (task.status === 'completed') {
-          endTimeDisplay = 'Completed';
+
+        if (sessionsForDate.length > 0) {
+          startTime = formatTime12h(sessionsForDate[0].start_time);
+          const lastSession = sessionsForDate[sessionsForDate.length - 1];
+          if (!lastSession.end_time && task.timer_status === 'running') {
+            endTimeDisplay = 'running';
+          } else if (lastSession.end_time) {
+            endTimeDisplay = formatTime12h(lastSession.end_time);
+          } else {
+            endTimeDisplay = 'paused';
+          }
+        } else {
+          if (task.first_started_at) {
+            startTime = formatTime12h(task.first_started_at);
+          }
+          if (task.status === 'completed' && task.completed_at) {
+            endTimeDisplay = formatTime12h(task.completed_at);
+          } else if (task.timer_status === 'running') {
+            endTimeDisplay = 'running';
+          } else if (task.timer_status === 'paused') {
+            endTimeDisplay = 'paused';
+          } else if (task.status === 'completed') {
+            endTimeDisplay = 'Completed';
+          }
         }
 
         return (
@@ -1561,6 +1771,45 @@ export default function DirectorDashboard({
                   </span>
                 )}
               </div>
+
+              {/* Every Start Time & Pause Time Breakdown */}
+              {sessionsForDate.length > 0 && (
+                <div className="mt-2.5 pt-2 border-t border-slate-200/80 dark:border-slate-800/80 space-y-1">
+                  <div className="flex items-center space-x-1.5 text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                    <Clock className="w-3 h-3 text-blue-500 shrink-0" />
+                    <span>Start & Pause Timestamps ({sessionsForDate.length} sessions):</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 pt-0.5">
+                    {sessionsForDate.map((s, sIdx) => {
+                      const isLive = !s.end_time && task.timer_status === 'running';
+                      const sessionSecs = s.duration_seconds || (isLive ? Math.max(0, Math.floor((Date.now() - new Date(s.start_time).getTime()) / 1000)) : 0);
+                      return (
+                        <div 
+                          key={s.id || sIdx}
+                          className={`inline-flex items-center space-x-1.5 px-2 py-0.5 rounded-lg text-[10px] font-mono border transition ${
+                            isLive
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-300 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-700 animate-pulse'
+                              : isLight
+                              ? 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                              : 'bg-[#21262d] text-[#c9d1d9] border-[#30363d] hover:bg-[#30363d]'
+                          }`}
+                          title={`Session #${sIdx + 1}: Started at ${formatTime12h(s.start_time)}${s.end_time ? `, Paused at ${formatTime12h(s.end_time)}` : ' (Currently Active)'}`}
+                        >
+                          <span className="font-sans font-bold text-slate-400">#{sIdx + 1}:</span>
+                          <span className="font-bold text-blue-600 dark:text-blue-400">{formatTime12h(s.start_time)}</span>
+                          <span className="text-slate-400 font-bold">&rarr;</span>
+                          <span className={`font-bold ${isLive ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
+                            {isLive ? 'Live Working' : (s.end_time ? `Paused ${formatTime12h(s.end_time)}` : 'Paused')}
+                          </span>
+                          <span className="text-slate-500 dark:text-slate-400 font-bold font-mono">
+                            ({formatDurationExact(sessionSecs)})
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </td>
 
             {/* Start Time */}
