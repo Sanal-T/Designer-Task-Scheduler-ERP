@@ -422,14 +422,6 @@ export default function DesignerPopup({
         <div class="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
           <div>
             <div class="flex items-center gap-2 flex-wrap mb-3">
-              <div class={`inline-flex items-center space-x-2 px-3.5 py-1 rounded-full text-xs font-heading font-bold border backdrop-blur-md ${
-                isLight
-                  ? 'bg-blue-50/80 text-blue-700 border-blue-200/80 shadow-sm'
-                  : 'bg-blue-950/40 text-blue-300 border-blue-800/40 shadow-sm'
-              }`}>
-                <Calendar class="w-3.5 h-3.5 text-blue-500" />
-                <span>Designer Workstation</span>
-              </div>
               <div class={`inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-xs font-heading font-extrabold border ${
                 myDeptKey === 'interior'
                   ? isLight ? 'bg-amber-50 text-amber-800 border-amber-300/80 shadow-sm' : 'bg-amber-950/40 text-amber-300 border-amber-800/60 shadow-sm'
@@ -455,17 +447,6 @@ export default function DesignerPopup({
 
           {/* Action / Quick Info Widgets */}
           <div class="flex items-center gap-3 flex-wrap">
-            {/* Senior Designer Task Assignment Button */}
-            {isSenior && onOpenTaskModal && (
-              <button
-                onClick={() => onOpenTaskModal()}
-                class="px-4 py-3 rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-heading font-black shadow-md shadow-blue-500/25 flex items-center space-x-2 transition hover:scale-[1.02] active:scale-95 shrink-0"
-                title="Senior Designer Dispatch: Click to assign a new task to any colleague"
-              >
-                <Plus class="w-4 h-4" />
-                <span>Assign Task to Colleague</span>
-              </button>
-            )}
             {/* Team Standing Widget */}
             <button
               onClick={() => setActiveTab('leaderboard')}
@@ -677,7 +658,7 @@ export default function DesignerPopup({
             <span class={`ml-1 px-1.5 py-0.2 rounded-full text-[10px] font-mono font-black ${
               activeTab === 'leaderboard' ? 'bg-black/30 text-white' : isLight ? 'bg-amber-200 text-amber-900' : 'bg-amber-900/60 text-amber-200'
             }`}>
-              #{myCurrentRank}
+              #{myDeptRank}
             </span>
           </button>
 
@@ -754,7 +735,7 @@ export default function DesignerPopup({
                 class="mt-4 px-4 py-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white rounded-xl text-xs font-bold shadow-md shadow-purple-500/20 transition flex items-center space-x-1.5 mx-auto active:scale-95"
               >
                 <Plus class="w-4 h-4" />
-                <span>+ Assign Task to Colleague</span>
+                <span>Assign Task to Colleague</span>
               </button>
             )}
           </div>
