@@ -641,6 +641,406 @@ export default function DirectorDashboard({
     document.body.removeChild(link);
   };
 
+  const handlePrintDailyReport = () => {
+    const reportDateFormatted = formatReportDate(selectedDate);
+    const nowFormatted = new Date().toLocaleString();
+
+    let bodyContent = '';
+
+    if (modalReportMode === 'daily-report') {
+      let tableRowsHtml = '';
+      if (groupedDesigners.length === 0) {
+        tableRowsHtml = `
+          <tr>
+            <td colspan="5" style="text-align: center; padding: 24px; color: #94a3b8; font-weight: 500;">
+              No designer task records found for this date.
+            </td>
+          </tr>
+        `;
+      } else {
+        groupedDesigners.forEach(group => {
+          group.tasks.forEach((task, tIndex) => {
+            const activeSecs = getTaskActiveSeconds(task);
+            const startTime = task.first_started_at
+              ? formatTime12h(task.first_started_at)
+              : (activeSecs > 0 && task.created_at ? formatTime12h(task.created_at) : 'N/A');
+
+            let endTimeDisplay = 'N/A';
+            if (task.status === 'completed' && task.completed_at) {
+              endTimeDisplay = formatTime12h(task.completed_at);
+            } else if (task.timer_status === 'running') {
+              endTimeDisplay = 'Live Working';
+            } else if (task.timer_status === 'paused') {
+              endTimeDisplay = 'Paused';
+            } else if (task.status === 'completed') {
+              endTimeDisplay = 'Completed';
+            }
+
+            const durationStr = activeSecs > 0 ? formatDurationExact(activeSecs) : 'N/A';
+
+            let badgesHtml = '';
+            if (task.is_midday === 1) {
+              badgesHtml += '<span class="badge badge-urgent">URGENT MID-DAY</span>';
+            }
+            if (task.priority === 'high') {
+              badgesHtml += '<span class="badge badge-high">HIGH</span>';
+            } else if (task.priority === 'low') {
+              badgesHtml += '<span class="badge badge-low">LOW</span>';
+            } else {
+              badgesHtml += '<span class="badge badge-medium">MEDIUM</span>';
+            }
+            if (task.status === 'completed') {
+              badgesHtml += '<span class="badge badge-delivered">DELIVERED</span>';
+            }
+
+            const designerCellHtml = tIndex === 0 ? `
+              <td rowspan="${group.tasks.length}" class="designer-cell">
+                <div style="font-weight: 800; color: #1e40af; font-size: 13px;">${group.designerName}</div>
+                <div class="designer-sub">${group.specialization}</div>
+                <div class="designer-time">Logged: ${formatDurationExact(group.totalActiveSeconds)}</div>
+                <div class="designer-sub" style="margin-top: 3px;">${group.completedCount} of ${group.tasks.length} completed</div>
+              </td>
+            ` : '';
+
+            tableRowsHtml += `
+              <tr>
+                ${designerCellHtml}
+                <td>
+                  <div class="task-title">${task.title || 'Untitled Task'}</div>
+                  ${task.description ? `<div class="task-desc">${task.description}</div>` : ''}
+                  <div style="margin-top: 3px;">${badgesHtml}</div>
+                </td>
+                <td class="time-cell">${startTime}</td>
+                <td class="time-cell">${endTimeDisplay}</td>
+                <td class="duration-cell">${durationStr}</td>
+              </tr>
+            `;
+          });
+        });
+      }
+
+      bodyContent = `
+        <div class="header-banner">
+          <h1>Design Time Tracker Daily Report</h1>
+          <div class="date-line">Date: ${reportDateFormatted}</div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-card blue">
+            <div class="kpi-label">Workers Logged</div>
+            <div class="kpi-value">${reportWorkersLogged}</div>
+            <div class="kpi-sub">Active designers on shift</div>
+          </div>
+          <div class="kpi-card green">
+            <div class="kpi-label">Tasks Completed</div>
+            <div class="kpi-value">${reportTasksCompleted}</div>
+            <div class="kpi-sub">Finished & delivered</div>
+          </div>
+          <div class="kpi-card red">
+            <div class="kpi-label">Tasks Pending</div>
+            <div class="kpi-value">${reportTasksPending}</div>
+            <div class="kpi-sub">In progress & queued</div>
+          </div>
+          <div class="kpi-card amber">
+            <div class="kpi-label">Total Time Logged</div>
+            <div class="kpi-value" style="font-size: 17px; margin-top: 4px;">${formatDurationExact(reportTotalSeconds)}</div>
+            <div class="kpi-sub">${formatHours(reportTotalSeconds)} cumulative</div>
+          </div>
+        </div>
+
+        <div class="section-header">
+          <span>Designers Detailed Tasks (${groupedDesigners.length} Designers - ${modalTasks.length} Dispatches)</span>
+        </div>
+
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 140px;">Designer Name</th>
+              <th>Task / Client Name</th>
+              <th style="width: 90px;">Start Time</th>
+              <th style="width: 90px;">End Time</th>
+              <th style="width: 95px;">Duration</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${tableRowsHtml}
+          </tbody>
+        </table>
+      `;
+    } else {
+      let tableRowsHtml = '';
+      if (modalTasks.length === 0) {
+        tableRowsHtml = '<tr><td colspan="6" style="text-align: center; padding: 24px;">No records match this filter.</td></tr>';
+      } else {
+        modalTasks.forEach(t => {
+          const activeSecs = getTaskActiveSeconds(t);
+          tableRowsHtml += `
+            <tr>
+              <td>
+                <div class="task-title">${t.title || 'Untitled Task'}</div>
+                ${t.description ? `<div class="task-desc">${t.description}</div>` : ''}
+              </td>
+              <td>${t.assigned_by_name || 'Front Office'}</td>
+              <td>${t.user_name || 'Unassigned'}</td>
+              <td>${t.task_date || 'N/A'}</td>
+              <td>${t.status === 'completed' ? 'Delivered' : t.status === 'incomplete' ? 'Incomplete' : 'In Progress'}</td>
+              <td class="duration-cell">${activeSecs > 0 ? formatDurationExact(activeSecs) : '0s'}</td>
+            </tr>
+          `;
+        });
+      }
+
+      bodyContent = `
+        <div class="header-banner">
+          <h1>${analyticsModalConfig ? analyticsModalConfig.title : 'Dispatch Matrix Report'}</h1>
+          <div class="date-line">Date: ${reportDateFormatted} &bull; Total: ${modalTasks.length} Dispatches</div>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Task Title & Details</th>
+              <th>Assigned By</th>
+              <th>Assigned To</th>
+              <th>Scheduled Date</th>
+              <th>Status</th>
+              <th>Active Hours</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${tableRowsHtml}
+          </tbody>
+        </table>
+      `;
+    }
+
+    const printHtml = `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="utf-8">
+        <title>Design Time Tracker Daily Report - ${reportDateFormatted}</title>
+        <style>
+          @page {
+            size: A4 portrait;
+            margin: 10mm 12mm;
+          }
+          * {
+            box-sizing: border-box;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+          }
+          body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+            color: #0f172a;
+            background: #ffffff;
+            font-size: 11px;
+          }
+          .header-banner {
+            background: #1e3a8a !important;
+            color: #ffffff !important;
+            padding: 16px 20px;
+            border-radius: 8px;
+            text-align: center;
+            margin-bottom: 16px;
+          }
+          .header-banner h1 {
+            margin: 0 0 4px 0;
+            font-size: 20px;
+            font-weight: 900;
+            letter-spacing: -0.5px;
+            color: #ffffff !important;
+          }
+          .header-banner .date-line {
+            font-size: 12px;
+            font-weight: 600;
+            color: #bfdbfe !important;
+          }
+          .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 10px;
+            margin-bottom: 18px;
+          }
+          .kpi-card {
+            border: 1px solid #cbd5e1;
+            border-top: 4px solid #3b82f6;
+            border-radius: 8px;
+            padding: 10px 12px;
+            text-align: center;
+            background: #f8fafc !important;
+          }
+          .kpi-card.blue { border-top-color: #2563eb !important; }
+          .kpi-card.green { border-top-color: #10b981 !important; }
+          .kpi-card.red { border-top-color: #ef4444 !important; }
+          .kpi-card.amber { border-top-color: #f59e0b !important; }
+          .kpi-label {
+            font-size: 9.5px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: #64748b;
+            margin-bottom: 4px;
+          }
+          .kpi-value {
+            font-size: 24px;
+            font-weight: 900;
+            line-height: 1.1;
+          }
+          .kpi-card.blue .kpi-value { color: #1d4ed8; }
+          .kpi-card.green .kpi-value { color: #047857; }
+          .kpi-card.red .kpi-value { color: #b91c1c; }
+          .kpi-card.amber .kpi-value { color: #b45309; }
+          .kpi-sub {
+            font-size: 9px;
+            color: #64748b;
+            margin-top: 3px;
+          }
+          .section-header {
+            font-size: 13px;
+            font-weight: 900;
+            color: #1e3a8a;
+            margin: 0 0 10px 0;
+            padding-bottom: 5px;
+            border-bottom: 2px solid #2563eb;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+          }
+          table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 10.5px;
+          }
+          thead {
+            display: table-header-group;
+          }
+          tr {
+            page-break-inside: avoid;
+          }
+          th {
+            background: #f1f5f9 !important;
+            color: #1e3a8a !important;
+            font-weight: 800;
+            text-align: left;
+            padding: 8px 10px;
+            border: 1px solid #cbd5e1;
+            font-size: 10px;
+            text-transform: uppercase;
+          }
+          td {
+            padding: 7px 10px;
+            border: 1px solid #cbd5e1;
+            vertical-align: middle;
+          }
+          td.designer-cell {
+            background: #f8fafc !important;
+            font-weight: 800;
+            color: #1d4ed8;
+            vertical-align: top;
+          }
+          .designer-sub {
+            font-size: 9px;
+            color: #64748b;
+            font-weight: 500;
+            margin-top: 1px;
+          }
+          .designer-time {
+            display: inline-block;
+            margin-top: 4px;
+            padding: 2px 6px;
+            background: #fef3c7 !important;
+            border: 1px solid #fde68a;
+            border-radius: 4px;
+            color: #92400e !important;
+            font-weight: 700;
+            font-family: monospace;
+            font-size: 9.5px;
+          }
+          .task-title {
+            font-weight: 800;
+            color: #0f172a;
+            font-size: 11px;
+          }
+          .task-desc {
+            font-size: 9.5px;
+            color: #64748b;
+            margin-top: 1px;
+          }
+          .badge {
+            display: inline-block;
+            font-size: 8.5px;
+            font-weight: 800;
+            padding: 1px 5px;
+            border-radius: 4px;
+            margin-right: 4px;
+            margin-top: 2px;
+            border: 1px solid transparent;
+          }
+          .badge-urgent { background: #fef3c7 !important; color: #92400e !important; border-color: #fde68a; }
+          .badge-high { background: #ffe4e6 !important; color: #be123c !important; border-color: #fecdd3; }
+          .badge-medium { background: #eff6ff !important; color: #1d4ed8 !important; border-color: #bfdbfe; }
+          .badge-low { background: #ecfdf5 !important; color: #047857 !important; border-color: #a7f3d0; }
+          .badge-delivered { background: #dcfce7 !important; color: #15803d !important; border-color: #bbf7d0; }
+          .time-cell {
+            font-family: monospace;
+            font-weight: 600;
+            white-space: nowrap;
+            font-size: 10px;
+          }
+          .duration-cell {
+            font-family: monospace;
+            font-weight: 800;
+            white-space: nowrap;
+            color: #0f172a;
+          }
+          .report-footer {
+            margin-top: 16px;
+            padding-top: 8px;
+            border-top: 1px solid #e2e8f0;
+            display: flex;
+            justify-content: space-between;
+            font-size: 9px;
+            color: #94a3b8;
+          }
+        </style>
+      </head>
+      <body>
+        ${bodyContent}
+        <div class="report-footer">
+          <span>Designers Task Scheduler & Operations System</span>
+          <span>Generated: ${nowFormatted}</span>
+        </div>
+      </body>
+      </html>
+    `;
+
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentWindow.document;
+    doc.open();
+    doc.write(printHtml);
+    doc.close();
+
+    iframe.contentWindow.focus();
+    setTimeout(() => {
+      iframe.contentWindow.print();
+      setTimeout(() => {
+        if (document.body.contains(iframe)) {
+          document.body.removeChild(iframe);
+        }
+      }, 2000);
+    }, 350);
+  };
+
   const navigateToMatrix = (filters = {}) => {
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
@@ -2212,33 +2612,6 @@ export default function DirectorDashboard({
             }
           }}
         >
-          {/* Print Style Injector */}
-          <style>{`
-            @media print {
-              body * {
-                visibility: hidden !important;
-              }
-              #daily-time-tracker-report-print, #daily-time-tracker-report-print * {
-                visibility: visible !important;
-              }
-              #daily-time-tracker-report-print {
-                position: fixed !important;
-                left: 0 !important;
-                top: 0 !important;
-                width: 100vw !important;
-                min-height: 100vh !important;
-                background: white !important;
-                color: #0f172a !important;
-                padding: 24px !important;
-                z-index: 999999 !important;
-                overflow: visible !important;
-              }
-              .no-print {
-                display: none !important;
-              }
-            }
-          `}</style>
-
           <div 
             className={`w-full max-w-6xl xl:max-w-7xl max-h-[92vh] flex flex-col rounded-3xl border shadow-2xl overflow-hidden transition-all duration-200 transform overscroll-contain modal-scroll-lock ${
               isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#161b22] border-[#30363d] text-[#e6edf3]'
@@ -2364,7 +2737,7 @@ export default function DirectorDashboard({
                 {/* Print Button */}
                 <button
                   type="button"
-                  onClick={() => window.print()}
+                  onClick={handlePrintDailyReport}
                   className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 active:scale-95 shadow-sm border ${
                     modalReportMode === 'daily-report'
                       ? 'bg-white/10 hover:bg-white/20 border-white/20 text-white'

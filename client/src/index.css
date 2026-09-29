@@ -356,3 +356,11 @@ body.modal-open {
   touch-action: pan-y;
 }
 
+@media print {
+  html.modal-open,
+  body.modal-open {
+    overflow: visible !important;
+    height: auto !important;
+  }
+}
+
