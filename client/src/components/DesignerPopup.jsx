@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { 
   CheckCircle2, Clock, AlertTriangle, AlertCircle, Calendar, 
-  CheckSquare, Bell, Flame, Trophy, Play, Pause, Square, Coffee, Users, Send, Share2, Eye, FileText, Edit3, Medal, Crown, Palette, Ruler,
+  CheckSquare, Bell, Flame, Trophy, Play, Pause, Square, Coffee, Users, Send, Share2, Eye, FileText, Edit3, Medal, Crown, Award, Palette, Ruler,
   Plus, UserCheck, User
 } from 'lucide-react';
 import AnimatedModal from './AnimatedModal';
@@ -468,7 +468,15 @@ export default function DesignerPopup({
                   ? 'bg-slate-100 text-slate-700 border border-slate-200'
                   : 'bg-slate-800 text-slate-300 border border-slate-700'
               }`}>
-                {myDeptRank === 1 ? '👑' : myDeptRank === 2 ? '🥈' : myDeptRank === 3 ? '🥉' : `#${myDeptRank}`}
+                {myDeptRank === 1 ? (
+                  <Crown class="w-5 h-5 fill-amber-950 text-amber-950" />
+                ) : myDeptRank === 2 ? (
+                  <Medal class="w-5 h-5 text-slate-800" />
+                ) : myDeptRank === 3 ? (
+                  <Award class="w-5 h-5 text-amber-100" />
+                ) : (
+                  `#${myDeptRank}`
+                )}
               </div>
               <div>
                 <div class={`text-[10px] font-heading font-bold uppercase tracking-wider flex items-center gap-1.5 ${

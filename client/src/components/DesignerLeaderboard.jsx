@@ -44,6 +44,14 @@ const formatHoursBrief = (sec = 0) => {
   return `${hrs.toFixed(1)}h`;
 };
 
+// Two-letter monogram initials for designers (e.g. AS for Abhishek Shaji)
+export const getDesignerInitials = (name) => {
+  if (!name) return 'DS';
+  const parts = name.trim().split(' ').filter(Boolean);
+  if (parts.length === 1) return parts[0].substring(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+};
+
 // Helper: classify designer into department (interior vs signage)
 export const getDesignerDepartment = (user) => {
   if (!user) return 'signage';
@@ -311,14 +319,14 @@ export default function DesignerLeaderboard({
         return {
           type: 'gold',
           icon: Trophy,
-          title: `You're #1 in ${deptLabel}! 👑`,
+          title: `You're #1 in ${deptLabel}!`,
           desc: `You lead the ${deptLabel} Department with a ${formatSeconds(leadSecs)} lead ahead of ${runnerUp.name}. You're also Ranked #${myOverallRank} overall!`
         };
       }
       return {
         type: 'gold',
         icon: Crown,
-        title: `You're #1 in ${deptLabel}! 🏆`,
+        title: `You're #1 in ${deptLabel}!`,
         desc: `You hold 1st Place in the ${deptLabel} Department! Keep setting the standard for your team.`
       };
     }
@@ -329,7 +337,7 @@ export default function DesignerLeaderboard({
       return {
         type: 'silver',
         icon: Zap,
-        title: `Rank #2 in ${deptLabel} — Striking Distance! 🥈`,
+        title: `Rank #2 in ${deptLabel} — Striking Distance!`,
         desc: `You are only ${formatSeconds(gapSecs)} behind department leader ${deptLeader.name}. A solid work sprint can take you to #1 in ${deptLabel}!`
       };
     }
@@ -341,7 +349,7 @@ export default function DesignerLeaderboard({
       return {
         type: 'bronze',
         icon: Medal,
-        title: `Podium Spot in ${deptLabel} (Rank #3)! 🥉`,
+        title: `Podium Spot in ${deptLabel} (Rank #3)!`,
         desc: `You hold a medal place in ${deptLabel}! Only ${formatSeconds(gapToSecond)} behind 2nd place ${secondPlace?.name || 'ahead'}.`
       };
     }
@@ -353,7 +361,7 @@ export default function DesignerLeaderboard({
       return {
         type: 'climbing',
         icon: Flame,
-        title: `Ranked #${myDeptRank} in ${deptLabel} 🚀`,
+        title: `Ranked #${myDeptRank} in ${deptLabel}`,
         desc: `You need ${formatSeconds(gapToPodium)} of focused work to claim a podium spot in ${deptLabel} (currently held by ${podiumSpot.name}). Climb up!`
       };
     }
@@ -571,7 +579,12 @@ export default function DesignerLeaderboard({
             <div>
               <div className="text-[10px] uppercase font-bold text-slate-400">Dept #1 Leader</div>
               <div className="text-xs font-heading font-black truncate text-slate-900 dark:text-white" title={departmentStats.interior.topDesigner?.name}>
-                {departmentStats.interior.topDesigner?.name ? `👑 ${departmentStats.interior.topDesigner.name}` : '--'}
+                {departmentStats.interior.topDesigner?.name ? (
+                  <span className="flex items-center space-x-1">
+                    <Crown className="w-3.5 h-3.5 text-amber-500 fill-amber-500 shrink-0" />
+                    <span className="truncate">{departmentStats.interior.topDesigner.name}</span>
+                  </span>
+                ) : '--'}
               </div>
             </div>
           </div>
@@ -624,7 +637,12 @@ export default function DesignerLeaderboard({
             <div>
               <div className="text-[10px] uppercase font-bold text-slate-400">Dept #1 Leader</div>
               <div className="text-xs font-heading font-black truncate text-slate-900 dark:text-white" title={departmentStats.signage.topDesigner?.name}>
-                {departmentStats.signage.topDesigner?.name ? `👑 ${departmentStats.signage.topDesigner.name}` : '--'}
+                {departmentStats.signage.topDesigner?.name ? (
+                  <span className="flex items-center space-x-1">
+                    <Crown className="w-3.5 h-3.5 text-blue-500 fill-blue-500 shrink-0" />
+                    <span className="truncate">{departmentStats.signage.topDesigner.name}</span>
+                  </span>
+                ) : '--'}
               </div>
             </div>
           </div>
@@ -740,18 +758,22 @@ export default function DesignerLeaderboard({
           isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
         }`}>
           <div className="flex items-center justify-between mb-6">
-            <h4 className={`font-heading font-black text-base flex items-center space-x-2 ${
-              isLight ? 'text-slate-900' : 'text-white'
-            }`}>
-              <Trophy className="w-4 h-4 text-amber-500" />
-              <span>
-                {departmentFilter === 'interior' 
-                  ? '📐 Interior & Exterior Podium Leaders' 
-                  : departmentFilter === 'signage' 
-                  ? '🎨 Signage Podium Leaders' 
-                  : '🏆 Overall Podium Leaders'}
-              </span>
-            </h4>
+            <div className="flex items-center space-x-2.5">
+              <div className="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-500 shadow-sm">
+                <Trophy className="w-4 h-4 fill-amber-500/20" />
+              </div>
+              <div>
+                <h4 className={`font-heading font-black text-base ${
+                  isLight ? 'text-slate-900' : 'text-white'
+                }`}>
+                  {departmentFilter === 'interior' 
+                    ? 'Interior & Exterior Podium Leaders' 
+                    : departmentFilter === 'signage' 
+                    ? 'Signage Podium Leaders' 
+                    : 'Overall Podium Leaders'}
+                </h4>
+              </div>
+            </div>
             <span className="text-xs text-slate-400 font-medium">
               Top 3 Most Productive {departmentFilter === 'all' ? 'Designers' : `${getDepartmentLabel(departmentFilter)} Designers`}
             </span>
@@ -769,8 +791,8 @@ export default function DesignerLeaderboard({
                   : 'bg-gradient-to-b from-[#1c2128] via-[#161b22] to-[#12161b] border-slate-600/70'
               }`}>
                 <div className="flex items-center justify-between mb-3">
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-slate-300 text-slate-900 border border-slate-400 flex items-center space-x-1 shadow-sm">
-                    <Medal className="w-3 h-3 text-slate-700" />
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-heading font-black uppercase tracking-wider bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-600 flex items-center space-x-1 shadow-sm">
+                    <Medal className="w-3.5 h-3.5 text-slate-600 dark:text-slate-300" />
                     <span>#2 Silver</span>
                   </span>
                   <span className={`px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase ${
@@ -786,8 +808,13 @@ export default function DesignerLeaderboard({
                 </div>
 
                 <div className="text-center py-2 space-y-1">
-                  <div className="w-14 h-14 rounded-2xl bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-black text-xl flex items-center justify-center mx-auto border-2 border-slate-300 dark:border-slate-500 shadow-sm">
-                    {top3[1].name.charAt(0)}
+                  <div className="relative inline-block mx-auto mb-1">
+                    <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-slate-100 via-slate-200 to-slate-300 dark:from-slate-700 dark:via-slate-600 dark:to-slate-800 text-slate-800 dark:text-slate-100 font-heading font-black text-xl flex items-center justify-center mx-auto border-2 border-slate-300 dark:border-slate-500 shadow-md">
+                      {getDesignerInitials(top3[1].name)}
+                    </div>
+                    <div className="absolute -top-2.5 -right-2 w-7 h-7 rounded-full bg-gradient-to-tr from-slate-200 via-slate-100 to-slate-300 text-slate-800 border-2 border-white dark:border-slate-900 flex items-center justify-center shadow-md">
+                      <Medal className="w-3.5 h-3.5 text-slate-700" />
+                    </div>
                   </div>
                   <h5 className="font-heading font-black text-base mt-2 truncate">
                     {top3[1].name}
@@ -798,14 +825,20 @@ export default function DesignerLeaderboard({
                 </div>
 
                 <div className="pt-3 border-t border-slate-200 dark:border-[#30363d] mt-2 space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-[11px] font-bold text-slate-400 uppercase">Productive Time:</span>
-                    <span className="font-mono font-black text-amber-600 dark:text-amber-400">
+                  <div className="flex items-center justify-between text-xs px-1">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
+                      <Clock className="w-3 h-3 text-slate-400" />
+                      <span>Productive Time:</span>
+                    </span>
+                    <span className="font-mono font-black text-slate-800 dark:text-slate-100">
                       {formatSeconds(top3[1].seconds)}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-[11px] font-bold text-slate-400 uppercase">Tasks Delivered:</span>
+                  <div className="flex items-center justify-between text-xs px-1">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
+                      <CheckCircle2 className="w-3 h-3 text-emerald-500" />
+                      <span>Tasks Delivered:</span>
+                    </span>
                     <span className="font-extrabold text-emerald-600 dark:text-emerald-400">
                       {top3[1].completedCount} completed
                     </span>
@@ -824,8 +857,8 @@ export default function DesignerLeaderboard({
                   : 'bg-gradient-to-b from-amber-950/60 via-[#161b22] to-amber-950/40 border-amber-400/80 shadow-amber-500/20'
               }`}>
                 <div className="flex items-center justify-between mb-3">
-                  <span className="px-3 py-1 rounded-full text-xs font-black uppercase bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 border border-amber-300 flex items-center space-x-1.5 shadow-md">
-                    <Crown className="w-3.5 h-3.5" />
+                  <span className="px-3.5 py-1 rounded-full text-xs font-heading font-black uppercase tracking-wider bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 text-amber-950 border border-amber-300 flex items-center space-x-1.5 shadow-md ring-2 ring-amber-400/25">
+                    <Crown className="w-3.5 h-3.5 fill-amber-950" />
                     <span>#1 Gold Champion</span>
                   </span>
                   <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${
@@ -841,11 +874,13 @@ export default function DesignerLeaderboard({
                 </div>
 
                 <div className="text-center py-3 space-y-1">
-                  <div className="relative inline-block">
-                    <div className="w-18 h-18 rounded-3xl bg-gradient-to-br from-amber-400 to-amber-600 text-slate-950 font-black text-2xl flex items-center justify-center mx-auto shadow-lg border-2 border-amber-300">
-                      {top3[0].name.charAt(0)}
+                  <div className="relative inline-block mx-auto mb-1">
+                    <div className="w-20 h-20 rounded-3xl bg-gradient-to-br from-amber-300 via-amber-400 to-yellow-500 text-amber-950 font-heading font-black text-2xl flex items-center justify-center mx-auto shadow-xl border-2 border-amber-200 ring-4 ring-amber-400/25">
+                      {getDesignerInitials(top3[0].name)}
                     </div>
-                    <span className="absolute -top-2.5 -right-2 text-xl drop-shadow">👑</span>
+                    <div className="absolute -top-3 -right-2.5 w-8 h-8 rounded-full bg-gradient-to-tr from-amber-400 via-yellow-300 to-amber-500 flex items-center justify-center text-amber-950 shadow-lg ring-2 ring-white dark:ring-slate-900">
+                      <Crown className="w-4 h-4 fill-amber-950" />
+                    </div>
                   </div>
                   <h5 className="font-heading font-black text-lg mt-2 tracking-tight">
                     {top3[0].name}
@@ -856,14 +891,20 @@ export default function DesignerLeaderboard({
                 </div>
 
                 <div className="pt-3 border-t border-amber-300/60 dark:border-amber-900/60 mt-2 space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-[11px] font-bold text-slate-400 uppercase">Productive Time:</span>
-                    <span className="font-mono font-black text-base text-amber-600 dark:text-amber-300">
+                  <div className="flex items-center justify-between text-xs px-1">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
+                      <Clock className="w-3 h-3 text-slate-400" />
+                      <span>Productive Time:</span>
+                    </span>
+                    <span className="font-mono font-black text-base text-amber-700 dark:text-amber-300">
                       {formatSeconds(top3[0].seconds)}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-[11px] font-bold text-slate-400 uppercase">Tasks Delivered:</span>
+                  <div className="flex items-center justify-between text-xs px-1">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
+                      <CheckCircle2 className="w-3 h-3 text-emerald-500" />
+                      <span>Tasks Delivered:</span>
+                    </span>
                     <span className="font-black text-emerald-600 dark:text-emerald-400">
                       {top3[0].completedCount} completed
                     </span>
@@ -882,8 +923,8 @@ export default function DesignerLeaderboard({
                   : 'bg-gradient-to-b from-amber-950/20 via-[#161b22] to-[#12161b] border-amber-800/40'
               }`}>
                 <div className="flex items-center justify-between mb-3">
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-amber-700 text-white border border-amber-600 flex items-center space-x-1 shadow-sm">
-                    <Medal className="w-3 h-3 text-amber-300" />
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-heading font-black uppercase tracking-wider bg-gradient-to-r from-amber-700 via-amber-600 to-amber-800 text-amber-100 border border-amber-600 flex items-center space-x-1 shadow-sm">
+                    <Award className="w-3.5 h-3.5 text-amber-200" />
                     <span>#3 Bronze</span>
                   </span>
                   <span className={`px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase ${
@@ -899,8 +940,13 @@ export default function DesignerLeaderboard({
                 </div>
 
                 <div className="text-center py-2 space-y-1">
-                  <div className="w-14 h-14 rounded-2xl bg-amber-800/30 text-amber-600 dark:text-amber-400 font-black text-xl flex items-center justify-center mx-auto border-2 border-amber-700/50 shadow-sm">
-                    {top3[2].name.charAt(0)}
+                  <div className="relative inline-block mx-auto mb-1">
+                    <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-amber-700 via-amber-800 to-amber-900 text-amber-100 font-heading font-black text-xl flex items-center justify-center mx-auto border-2 border-amber-600/60 shadow-md">
+                      {getDesignerInitials(top3[2].name)}
+                    </div>
+                    <div className="absolute -top-2.5 -right-2 w-7 h-7 rounded-full bg-amber-700 text-amber-100 border-2 border-white dark:border-slate-900 flex items-center justify-center shadow-md">
+                      <Award className="w-3.5 h-3.5 text-amber-200" />
+                    </div>
                   </div>
                   <h5 className="font-heading font-black text-base mt-2 truncate">
                     {top3[2].name}
@@ -911,14 +957,20 @@ export default function DesignerLeaderboard({
                 </div>
 
                 <div className="pt-3 border-t border-slate-200 dark:border-[#30363d] mt-2 space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-[11px] font-bold text-slate-400 uppercase">Productive Time:</span>
-                    <span className="font-mono font-black text-amber-600 dark:text-amber-400">
+                  <div className="flex items-center justify-between text-xs px-1">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
+                      <Clock className="w-3 h-3 text-slate-400" />
+                      <span>Productive Time:</span>
+                    </span>
+                    <span className="font-mono font-black text-slate-800 dark:text-slate-100">
                       {formatSeconds(top3[2].seconds)}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-[11px] font-bold text-slate-400 uppercase">Tasks Delivered:</span>
+                  <div className="flex items-center justify-between text-xs px-1">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
+                      <CheckCircle2 className="w-3 h-3 text-emerald-500" />
+                      <span>Tasks Delivered:</span>
+                    </span>
                     <span className="font-extrabold text-emerald-600 dark:text-emerald-400">
                       {top3[2].completedCount} completed
                     </span>
@@ -1001,30 +1053,38 @@ export default function DesignerLeaderboard({
                     >
                       {/* Rank Position */}
                       <td className="py-3.5 px-4 text-center align-middle">
-                        <span className={`inline-flex items-center justify-center w-7 h-7 rounded-xl font-heading font-black text-xs shadow-sm ${
+                        <span className={`inline-flex items-center justify-center w-8 h-8 rounded-xl font-heading font-black text-xs shadow-sm ${
                           d.rank === 1
-                            ? 'bg-gradient-to-br from-amber-400 to-amber-500 text-slate-950 ring-2 ring-amber-300'
+                            ? 'bg-gradient-to-br from-amber-400 to-amber-500 text-amber-950 ring-2 ring-amber-300 shadow-amber-500/20'
                             : d.rank === 2
                             ? 'bg-gradient-to-br from-slate-200 to-slate-400 text-slate-900 ring-2 ring-slate-300'
                             : d.rank === 3
-                            ? 'bg-gradient-to-br from-amber-700 to-amber-900 text-white ring-2 ring-amber-600'
+                            ? 'bg-gradient-to-br from-amber-700 to-amber-900 text-amber-100 ring-2 ring-amber-600/70'
                             : isLight 
                             ? 'bg-slate-100 text-slate-600 border border-slate-200' 
                             : 'bg-[#21262d] text-slate-300 border border-[#30363d]'
                         }`}>
-                          {d.rank === 1 ? '🥇' : d.rank === 2 ? '🥈' : d.rank === 3 ? '🥉' : `#${d.rank}`}
+                          {d.rank === 1 ? (
+                            <Crown className="w-4 h-4 fill-amber-950 text-amber-950" />
+                          ) : d.rank === 2 ? (
+                            <Medal className="w-4 h-4 text-slate-800" />
+                          ) : d.rank === 3 ? (
+                            <Award className="w-4 h-4 text-amber-100" />
+                          ) : (
+                            <span>#{d.rank}</span>
+                          )}
                         </span>
                       </td>
 
                       {/* Designer Name & Details */}
                       <td className="py-3.5 px-4 align-middle">
                         <div className="flex items-center space-x-2.5">
-                          <div className={`w-8 h-8 rounded-xl font-black text-xs flex items-center justify-center shrink-0 border ${
+                          <div className={`w-9 h-9 rounded-xl font-heading font-black text-xs flex items-center justify-center shrink-0 border shadow-sm ${
                             d.rank === 1
-                              ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-400/40'
+                              ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-400/40'
                               : isLight ? 'bg-slate-100 text-slate-700 border-slate-200' : 'bg-[#21262d] text-slate-300 border-[#30363d]'
                           }`}>
-                            {d.name.charAt(0)}
+                            {getDesignerInitials(d.name)}
                           </div>
                           <div>
                             <div className="font-heading font-black text-sm flex items-center space-x-1.5">
@@ -1088,11 +1148,11 @@ export default function DesignerLeaderboard({
                       <td className="py-3.5 px-4 align-middle">
                         <div className="space-y-1.5">
                           <div className="flex items-center justify-between text-xs font-mono">
-                            <span className="font-heading font-black text-amber-600 dark:text-amber-400">
+                            <span className="font-heading font-black text-slate-800 dark:text-slate-100">
                               {formatSeconds(d.seconds)}
                             </span>
                             <span className="text-[10px] text-slate-400 font-bold">
-                              {pct}% of #1
+                              {maxActiveSeconds > 0 ? `${pct}% of #1` : '—'}
                             </span>
                           </div>
                           <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
@@ -1108,7 +1168,7 @@ export default function DesignerLeaderboard({
                                   ? 'bg-gradient-to-r from-amber-500 to-yellow-500'
                                   : 'bg-gradient-to-r from-blue-500 to-indigo-500'
                               }`}
-                              style={{ width: `${Math.min(100, Math.max(5, pct))}%` }}
+                              style={{ width: `${maxActiveSeconds > 0 ? Math.min(100, Math.max(5, pct)) : 0}%` }}
                             />
                           </div>
                         </div>
@@ -1131,26 +1191,26 @@ export default function DesignerLeaderboard({
                       <td className="py-3.5 px-4 align-middle whitespace-nowrap">
                         <div className="flex items-center space-x-1 flex-wrap gap-1">
                           {d.departmentRank === 1 && (
-                            <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20 flex items-center space-x-1" title={`#1 in ${d.deptLabel}`}>
-                              <Crown className="w-3 h-3 text-amber-500" />
+                            <span className="px-2.5 py-0.5 rounded-lg text-[10px] font-extrabold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 flex items-center space-x-1 shadow-xs" title={`#1 in ${d.deptLabel}`}>
+                              <Crown className="w-3.5 h-3.5 text-amber-500 fill-amber-500/30" />
                               <span>{d.deptKey === 'interior' ? 'Interior Lead' : 'Signage Lead'}</span>
                             </span>
                           )}
                           {d.overallRank === 1 && (
-                            <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-500 text-slate-950 flex items-center space-x-1" title="Overall leader">
-                              <Star className="w-3 h-3" />
+                            <span className="px-2.5 py-0.5 rounded-lg text-[10px] font-extrabold bg-amber-500 text-slate-950 flex items-center space-x-1 shadow-xs" title="Overall leader">
+                              <Trophy className="w-3.5 h-3.5 fill-current" />
                               <span>Overall #1</span>
                             </span>
                           )}
                           {d.completedCount >= 5 && (
-                            <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 flex items-center space-x-1" title="High volume task deliverer">
-                              <Sparkles className="w-3 h-3 text-blue-500" />
+                            <span className="px-2.5 py-0.5 rounded-lg text-[10px] font-extrabold bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30 flex items-center space-x-1 shadow-xs" title="High volume task deliverer">
+                              <Sparkles className="w-3.5 h-3.5 text-blue-500" />
                               <span>High Delivery</span>
                             </span>
                           )}
                           {d.seconds >= 14400 && (
-                            <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 flex items-center space-x-1" title="Over 4 hours productive work">
-                              <Clock className="w-3 h-3 text-purple-500" />
+                            <span className="px-2.5 py-0.5 rounded-lg text-[10px] font-extrabold bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-500/30 flex items-center space-x-1 shadow-xs" title="Over 4 hours productive work">
+                              <Zap className="w-3.5 h-3.5 text-purple-500 fill-purple-500/20" />
                               <span>Deep Focus</span>
                             </span>
                           )}

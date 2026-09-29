@@ -121,7 +121,7 @@ export default function TaskModal({ designers, initialDesignerId, editingTask = 
                 }`}
               >
                 <option value="" disabled class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>-- Choose Employee --</option>
-                <optgroup label="🎨 Signage Designers" class={isLight ? 'bg-slate-100 text-blue-900 font-bold' : 'bg-[#1c2128] text-blue-400 font-bold'}>
+                <optgroup label="Signage Department (Signage & Graphics)" class={isLight ? 'bg-slate-100 text-blue-900 font-bold' : 'bg-[#1c2128] text-blue-400 font-bold'}>
                   {designers
                     .filter(d => getDesignerDepartment(d) === 'signage')
                     .map((d) => (
@@ -130,7 +130,7 @@ export default function TaskModal({ designers, initialDesignerId, editingTask = 
                       </option>
                     ))}
                 </optgroup>
-                <optgroup label="📐 Interior & Exterior Designers" class={isLight ? 'bg-slate-100 text-amber-900 font-bold' : 'bg-[#1c2128] text-amber-400 font-bold'}>
+                <optgroup label="Interior & Exterior Department (3D & Architectural)" class={isLight ? 'bg-slate-100 text-amber-900 font-bold' : 'bg-[#1c2128] text-amber-400 font-bold'}>
                   {designers
                     .filter(d => getDesignerDepartment(d) === 'interior')
                     .map((d) => (
