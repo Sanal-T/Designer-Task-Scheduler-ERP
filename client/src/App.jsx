@@ -606,6 +606,10 @@ export default function App() {
   };
 
   const handleOpenTaskModal = (designerId = null, taskToEdit = null) => {
+    // Designers are not permitted to edit tasks
+    if (taskToEdit && currentUser?.role === 'designer') {
+      return;
+    }
     setTaskModalDesignerId(designerId || null);
     setEditingTask(taskToEdit || null);
     setIsTaskModalOpen(true);
@@ -970,8 +974,7 @@ export default function App() {
                   onRequestTransfer={handleRequestTransfer}
                   onRespondTransfer={handleRespondTransfer}
                   onOpenReportModal={(task) => setReportTask(task)}
-                  onEditTask={(task) => handleOpenTaskModal(null, task)}
-                  onOpenTaskModal={handleOpenTaskModal}
+                  onOpenTaskModal={() => handleOpenTaskModal()}
                   newMiddayTaskAlert={newMiddayTaskAlert}
                   theme={theme}
                   onUndo={handleUndo}

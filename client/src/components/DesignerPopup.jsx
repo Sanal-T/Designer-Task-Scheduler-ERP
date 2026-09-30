@@ -137,7 +137,7 @@ export const getDesignerDepartment = (user) => {
 };
 
 export default function DesignerPopup({ 
-  designer, designers = [], tasks = [], taskTransfers = [], onUpdateTaskStatus, onRequestTransfer, onRespondTransfer, onOpenReportModal, onEditTask, onOpenTaskModal, newMiddayTaskAlert, theme, onUndo, onRedo, canUndo, canRedo, onOpenHistory, historyCount = 0 
+  designer, designers = [], tasks = [], taskTransfers = [], onUpdateTaskStatus, onRequestTransfer, onRespondTransfer, onOpenReportModal, onOpenTaskModal, newMiddayTaskAlert, theme, onUndo, onRedo, canUndo, canRedo, onOpenHistory, historyCount = 0 
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = searchParams.get('tab') || 'today'; // 'today', 'upcoming', 'completed', 'leaderboard', 'transfers'
@@ -1255,19 +1255,9 @@ export default function DesignerPopup({
                       </div>
 
                       <div class="flex items-center gap-2">
-                        {(onEditTask || onOpenTaskModal) && (
-                          <button
-                            onClick={() => (onEditTask || onOpenTaskModal)(task)}
-                            class="flex-1 py-2 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1.5 shadow-sm active:scale-95 bg-purple-600 hover:bg-purple-500 text-white"
-                            title="Edit task specifications, deadline, priority, or reassign"
-                          >
-                            <Edit3 class="w-3.5 h-3.5" />
-                            <span>Edit Specs / Reassign</span>
-                          </button>
-                        )}
                         <button
                           onClick={() => setSelectedDetailsTask(task)}
-                          class={`py-2 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1 border active:scale-95 ${
+                          class={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1 border active:scale-95 ${
                             isLight
                               ? 'bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-700'
                               : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
@@ -1344,21 +1334,6 @@ export default function DesignerPopup({
                           <Share2 class="w-3.5 h-3.5" />
                           <span>Transfer Task</span>
                         </button>
-
-                        {(onEditTask || onOpenTaskModal) && (
-                          <button
-                            onClick={() => (onEditTask || onOpenTaskModal)(task)}
-                            class={`py-1.5 px-2.5 rounded-xl text-xs font-semibold transition flex items-center justify-center space-x-1 active:scale-95 ${
-                              isLight 
-                                ? 'bg-blue-50/80 text-blue-700 hover:bg-blue-100 border border-blue-200/80' 
-                                : 'bg-blue-950/30 hover:bg-blue-900/40 text-blue-300 border border-blue-800/40'
-                            }`}
-                            title="Edit task specifications, deadline, priority, or assigned designer"
-                          >
-                            <Edit3 class="w-3.5 h-3.5" />
-                            <span>Edit</span>
-                          </button>
-                        )}
                       </div>
                     </div>
                   ) : (
@@ -1498,11 +1473,6 @@ export default function DesignerPopup({
             setSelectedDetailsTransfer(null);
           }}
           onUpdateTaskStatus={onUpdateTaskStatus}
-          onEditTask={(task) => {
-            setSelectedDetailsTask(null);
-            if (onEditTask) onEditTask(task);
-            else if (onOpenTaskModal) onOpenTaskModal(null, task);
-          }}
           theme={theme}
         />
       )}
