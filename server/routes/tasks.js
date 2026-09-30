@@ -148,6 +148,51 @@ router.get('/:id/logs', (req, res) => {
   });
 });
 
+// PUT update activity type or notes on an individual session log
+router.put('/logs/:logId', (req, res) => {
+  const logId = req.params.logId;
+  const { activity_type, notes } = req.body;
+
+  if (!activity_type && notes === undefined) {
+    return res.status(400).json({ error: 'activity_type or notes required' });
+  }
+
+  let query = 'UPDATE task_time_logs SET ';
+  const updates = [];
+  const params = [];
+
+  if (activity_type) {
+    updates.push('activity_type = ?');
+    params.push(activity_type);
+  }
+  if (notes !== undefined) {
+    updates.push('notes = ?');
+    params.push(notes);
+  }
+
+  query += updates.join(', ') + ' WHERE id = ?';
+  params.push(logId);
+
+  db.run(query, params, function (err) {
+    if (err) return res.status(500).json({ error: err.message });
+    if (this.changes === 0) return res.status(404).json({ error: 'Session log not found' });
+
+    db.get('SELECT * FROM task_time_logs WHERE id = ?', [logId], (gErr, updatedLog) => {
+      if (gErr) return res.status(500).json({ error: gErr.message });
+
+      const io = req.app.get('io');
+      if (io && updatedLog) {
+        getTaskWithUser(updatedLog.task_id, (tErr, updatedTask) => {
+          if (!tErr && updatedTask) {
+            io.emit('task_updated', updatedTask);
+          }
+        });
+      }
+      res.json(updatedLog);
+    });
+  });
+});
+
 // POST new task (or restore deleted task)
 router.post('/', (req, res) => {
   const { id, user_id, assigned_by_id = null, title, description, priority = 'medium', task_date, deadline_at = null, is_midday = 0, status = 'pending', timer_status = 'idle', total_active_seconds = 0 } = req.body;

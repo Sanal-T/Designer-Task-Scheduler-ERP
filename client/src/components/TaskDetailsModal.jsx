@@ -305,7 +305,14 @@ export default function TaskDetailsModal({
                         isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#161b22] border-[#30363d]'
                       }`}>
                         <div>
-                          <span class="font-sans text-[10px] font-bold text-slate-400 block">Session #{idx + 1}</span>
+                          <div class="flex items-center space-x-2">
+                            <span class="font-sans text-[10px] font-bold text-slate-400">Session #{idx + 1}</span>
+                            {log.activity_type && (
+                              <span class="px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                                {log.activity_type}
+                              </span>
+                            )}
+                          </div>
                           <span class="font-extrabold text-slate-900 dark:text-white">
                             {formatClockTime(log.start_time)} &rarr; {log.end_time ? `Paused at ${formatClockTime(log.end_time)}` : 'Live Working'}
                           </span>
