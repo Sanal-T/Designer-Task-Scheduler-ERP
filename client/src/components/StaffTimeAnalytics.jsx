@@ -1,8 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { 
   Trophy, Medal, Award, Crown, TrendingUp, BarChart3, Clock, Calendar, 
-  Users, CheckCircle2, AlertTriangle, Download, Search, Play, Flame, Sparkles, Filter, ChevronDown, ChevronUp, Layers, Compass, Palette, Briefcase
+  Users, CheckCircle2, AlertTriangle, Download, Search, Play, Flame, Sparkles, Filter, ChevronDown, ChevronUp, Layers, Compass, Palette, Briefcase, FileSpreadsheet, ListChecks
 } from 'lucide-react';
+import {
+  formatIndianTime,
+  formatIndianReportDate,
+  formatDurationBrief,
+  formatDurationExact,
+  getTaskDetailedSessions
+} from '../utils/timeUtils';
 
 export default function StaffTimeAnalytics({ designers = [], tasks = [], theme }) {
   const getLocalDateString = (d = new Date()) => {
@@ -18,6 +25,8 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme }
   const [customStartDate, setCustomStartDate] = useState(todayStr);
   const [customEndDate, setCustomEndDate] = useState(todayStr);
   const [categoryFilter, setCategoryFilter] = useState('all'); // 'all', 'signage', 'interior'
+  const [selectedDesignerId, setSelectedDesignerId] = useState('all'); // Single Designer Filter
+  const [expandedSubTab, setExpandedSubTab] = useState({}); // map of userId -> 'ledger' | 'tasks'
   const [searchQuery, setSearchQuery] = useState('');
   const [viewStyle, setViewStyle] = useState('cards'); // 'cards', 'table'
   const [expandedUserId, setExpandedUserId] = useState(null);
@@ -224,8 +233,11 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme }
       };
     });
 
-  // Search Filtered
+  // Search & Designer Filtered
   const filteredStaffStats = allStaffStats.filter((stat) => {
+    if (selectedDesignerId !== 'all' && String(stat.user.id) !== String(selectedDesignerId)) {
+      return false;
+    }
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       const matchName = stat.user.name.toLowerCase().includes(q);
@@ -280,6 +292,55 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme }
     const link = document.createElement('a');
     link.setAttribute('href', encodedUri);
     link.setAttribute('download', `Staff_Working_Hours_${period}_Categorized_${todayStr}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  // Single Designer Timesheet CSV Export (Matching Image 2 Spreadsheet Ledger)
+  const exportDesignerTimesheetCsv = (stat) => {
+    if (!stat || !stat.user) return;
+    const headers = ['# ID,Date (IST),Designer,Task / Client Name,Department,Activity / Work Type,Start Time (IST),End Time (IST),Duration,Status'];
+    const sessions = stat.userTasks.flatMap(t => {
+      const taskSessions = getTaskDetailedSessions(t);
+      if (taskSessions.length > 0) return taskSessions;
+      const active = getTaskActiveSeconds(t);
+      if (active > 0 || t.first_started_at) {
+        return [{
+          sessionNumber: 1,
+          taskId: t.id,
+          taskTitle: t.title,
+          startTime: t.first_started_at || t.task_date,
+          endTime: t.completed_at || (t.timer_status === 'running' ? null : 'Paused'),
+          durationSeconds: active,
+          isLive: t.timer_status === 'running',
+          activityType: t.title.toLowerCase().includes('meeting') ? 'Boss Meeting' : t.title.toLowerCase().includes('lunch') ? 'Lunch Break' : '2D Drawing'
+        }];
+      }
+      return [];
+    }).sort((a, b) => {
+      if (a.startTime && b.startTime) return new Date(a.startTime) - new Date(b.startTime);
+      return 0;
+    });
+
+    const rows = sessions.map((s, idx) => {
+      const dateStr = s.startTime ? formatIndianReportDate(s.startTime) : 'N/A';
+      const designerStr = `"${stat.user.name.replace(/"/g, '""')}"`;
+      const titleStr = `"${(s.taskTitle || '').replace(/"/g, '""')}"`;
+      const deptStr = stat.category === 'interior' ? 'Interior' : 'Signage';
+      const actStr = `"${(s.activityType || 'Design Work').replace(/"/g, '""')}"`;
+      const startStr = s.startTime ? formatIndianTime(s.startTime) : 'N/A';
+      const endStr = s.isLive ? 'Live Working' : (s.endTime ? (s.endTime === 'Paused' ? 'Paused' : formatIndianTime(s.endTime)) : 'Paused');
+      const durStr = formatDurationBrief(s.durationSeconds);
+      const statusStr = s.isLive ? 'Live Working' : (s.endTime && s.endTime !== 'Paused' ? 'Completed' : 'Paused');
+      return `${idx + 1},${dateStr},${designerStr},${titleStr},${deptStr},${actStr},${startStr},${endStr},${durStr},${statusStr}`;
+    });
+
+    const csvContent = 'data:text/csv;charset=utf-8,' + [headers, ...rows].join('\n');
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement('a');
+    link.setAttribute('href', encodedUri);
+    link.setAttribute('download', `Timesheet_Ledger_${stat.user.name.replace(/\s+/g, '_')}_${todayStr}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -439,49 +500,232 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme }
 
                   </div>
 
-                  {/* Expandable Task Breakdown for Employee */}
-                  {isExpanded && (
-                    <div 
-                      onClick={(e) => e.stopPropagation()}
-                      class="pt-4 border-t border-slate-200 dark:border-[#30363d] space-y-3 animate-fade-in cursor-default select-text"
-                    >
-                      <div class="flex items-center justify-between text-xs font-bold text-slate-500">
-                        <span class="flex items-center space-x-1.5">
-                          <Layers class="w-3.5 h-3.5 text-blue-500" />
-                          <span>Task Work Breakdown ({stat.userTasks.length} tasks in {period.toUpperCase()})</span>
-                        </span>
-                        <span>Avg Time / Task: {formatSeconds(stat.avgSecPerTask)}</span>
-                      </div>
+                  {/* Expandable Task Breakdown & Timesheet Ledger for Employee */}
+                  {isExpanded && (() => {
+                    const userSessions = stat.userTasks.flatMap(t => {
+                      const taskSessions = getTaskDetailedSessions(t);
+                      if (taskSessions.length > 0) return taskSessions;
+                      const active = getTaskActiveSeconds(t);
+                      if (active > 0 || t.first_started_at) {
+                        return [{
+                          sessionNumber: 1,
+                          id: t.id,
+                          taskId: t.id,
+                          userId: t.user_id,
+                          taskTitle: t.title,
+                          startTime: t.first_started_at || t.task_date,
+                          endTime: t.completed_at || (t.timer_status === 'running' ? null : (t.timer_status === 'paused' ? 'Paused' : null)),
+                          durationSeconds: active,
+                          isLive: t.timer_status === 'running',
+                          activityType: t.title.toLowerCase().includes('meeting') ? 'Boss Meeting' : t.title.toLowerCase().includes('lunch') ? 'Lunch Break' : '2D Drawing',
+                          notes: ''
+                        }];
+                      }
+                      return [];
+                    }).sort((a, b) => {
+                      if (a.startTime && b.startTime) return new Date(a.startTime) - new Date(b.startTime);
+                      return 0;
+                    });
 
-                      {stat.userTasks.length === 0 ? (
-                        <div class="text-xs text-slate-400 italic py-2">No tasks logged for this timeframe.</div>
-                      ) : (
-                        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-                          {stat.userTasks.map((t) => (
-                            <div
-                              key={t.id}
-                              class={`p-3 rounded-xl border text-xs space-y-1.5 transition ${
-                                isLight ? 'bg-white border-slate-200 hover:border-blue-300' : 'bg-[#161b22] border-[#30363d] hover:border-blue-500/40'
+                    const currentSubTab = expandedSubTab[stat.user.id] || 'ledger';
+                    const totalSessionSecs = userSessions.reduce((sum, s) => sum + (s.durationSeconds || 0), 0);
+
+                    return (
+                      <div 
+                        onClick={(e) => e.stopPropagation()}
+                        class="pt-4 border-t border-slate-200 dark:border-[#30363d] space-y-3.5 animate-fade-in cursor-default select-text"
+                      >
+                        {/* Subtabs and Export Toolbar */}
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-1 border-b border-slate-200/60 dark:border-[#30363d]/60">
+                          <div class="flex items-center space-x-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setExpandedSubTab(prev => ({ ...prev, [stat.user.id]: 'ledger' }))}
+                              class={`px-3 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 ${
+                                currentSubTab === 'ledger'
+                                  ? 'bg-amber-500 text-slate-950 font-black shadow-sm'
+                                  : isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700' : 'bg-[#161b22] hover:bg-[#30363d] text-slate-300'
                               }`}
                             >
-                              <div class="flex items-center justify-between font-bold">
-                                <span class="truncate max-w-[150px]">{t.title}</span>
-                                <span class={`px-2 py-0.5 rounded text-[10px] uppercase font-extrabold ${
-                                  t.status === 'completed' ? 'bg-emerald-500/10 text-emerald-500' : 'bg-amber-500/10 text-amber-500'
-                                }`}>
-                                  {t.status}
-                                </span>
-                              </div>
-                              <div class="flex items-center justify-between text-[11px] text-slate-400 font-mono">
-                                <span class="flex items-center gap-1"><Calendar class="w-3 h-3 text-slate-400" /> {t.task_date}</span>
-                                <span class="text-blue-500 font-bold flex items-center gap-1"><Clock class="w-3 h-3" /> {formatSeconds(getTaskActiveSeconds(t))}</span>
-                              </div>
-                            </div>
-                          ))}
+                              <FileSpreadsheet class="w-3.5 h-3.5" />
+                              <span>Timesheet Ledger (IST)</span>
+                              <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-black/10 dark:bg-white/20 font-mono font-bold">
+                                {userSessions.length}
+                              </span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => setExpandedSubTab(prev => ({ ...prev, [stat.user.id]: 'tasks' }))}
+                              class={`px-3 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 ${
+                                currentSubTab === 'tasks'
+                                  ? 'bg-blue-600 text-white font-extrabold shadow-sm'
+                                  : isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700' : 'bg-[#161b22] hover:bg-[#30363d] text-slate-300'
+                              }`}
+                            >
+                              <ListChecks class="w-3.5 h-3.5" />
+                              <span>Task Cards ({stat.userTasks.length})</span>
+                            </button>
+                          </div>
+
+                          <div class="flex items-center space-x-2">
+                            <span class="text-[11px] font-mono font-bold text-slate-400 hidden md:inline">
+                              Total: <strong class="text-blue-600 dark:text-blue-400">{formatDurationExact(totalSessionSecs)}</strong>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => exportDesignerTimesheetCsv(stat)}
+                              class={`px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 active:scale-95 border ${
+                                isLight 
+                                  ? 'bg-white hover:bg-slate-100 border-slate-300 text-slate-700' 
+                                  : 'bg-[#161b22] hover:bg-[#30363d] border-[#30363d] text-slate-200'
+                              }`}
+                              title="Export this designer's Timesheet Ledger as CSV"
+                            >
+                              <Download class="w-3.5 h-3.5 text-amber-500" />
+                              <span>Export Ledger (CSV)</span>
+                            </button>
+                          </div>
                         </div>
-                      )}
-                    </div>
-                  )}
+
+                        {/* Content: Timesheet Ledger Table vs Task Cards */}
+                        {currentSubTab === 'ledger' ? (
+                          <div class={`rounded-xl border overflow-hidden ${
+                            isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+                          }`}>
+                            <div class="overflow-x-auto">
+                              <table class="w-full text-left border-collapse text-xs">
+                                <thead>
+                                  <tr class={`border-b text-[10px] font-black uppercase tracking-wider ${
+                                    isLight ? 'bg-slate-100 text-slate-700 border-slate-200' : 'bg-[#21262d] text-slate-400 border-[#30363d]'
+                                  }`}>
+                                    <th class="py-2.5 px-3 w-10 text-center">#</th>
+                                    <th class="py-2.5 px-3">Date (IST)</th>
+                                    <th class="py-2.5 px-3">Task / Client Name</th>
+                                    <th class="py-2.5 px-3">Activity / Work Type</th>
+                                    <th class="py-2.5 px-3">Start Time (IST)</th>
+                                    <th class="py-2.5 px-3">End / Pause Time (IST)</th>
+                                    <th class="py-2.5 px-3 font-mono">Duration</th>
+                                    <th class="py-2.5 px-3 text-center">Status</th>
+                                  </tr>
+                                </thead>
+                                <tbody class={`divide-y font-medium ${isLight ? 'divide-slate-200 text-slate-800' : 'divide-[#30363d] text-[#e6edf3]'}`}>
+                                  {userSessions.length === 0 ? (
+                                    <tr>
+                                      <td colSpan={8} class="py-6 text-center text-slate-400 italic">
+                                        No session intervals logged for this designer.
+                                      </td>
+                                    </tr>
+                                  ) : (
+                                    userSessions.map((s, sIdx) => {
+                                      const isLive = s.isLive;
+                                      const startTimeStr = s.startTime ? formatIndianTime(s.startTime) : 'N/A';
+                                      const endTimeStr = isLive ? 'Live Working' : (s.endTime ? (s.endTime === 'Paused' ? 'Paused' : formatIndianTime(s.endTime)) : 'Paused');
+                                      const dateStr = s.startTime ? formatIndianReportDate(s.startTime) : 'N/A';
+                                      const durStr = formatDurationBrief(s.durationSeconds || 0);
+
+                                      return (
+                                        <tr key={`${s.id || sIdx}-${sIdx}`} class={`transition ${
+                                          sIdx % 2 === 1 ? (isLight ? 'bg-slate-50/50' : 'bg-[#21262d]/20') : ''
+                                        }`}>
+                                          <td class="py-2 px-3 text-center font-mono font-bold text-slate-400 text-[11px]">
+                                            {sIdx + 1}
+                                          </td>
+                                          <td class="py-2 px-3 whitespace-nowrap font-bold text-slate-600 dark:text-slate-300 text-xs">
+                                            {dateStr}
+                                          </td>
+                                          <td class="py-2 px-3">
+                                            <div class="font-extrabold text-xs line-clamp-1">{s.taskTitle}</div>
+                                          </td>
+                                          <td class="py-2 px-3 whitespace-nowrap">
+                                            <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20">
+                                              {s.activityType || 'Design Work'}
+                                            </span>
+                                          </td>
+                                          <td class="py-2 px-3 whitespace-nowrap font-mono font-bold text-xs text-blue-600 dark:text-blue-400">
+                                            {startTimeStr}
+                                          </td>
+                                          <td class="py-2 px-3 whitespace-nowrap font-mono font-bold text-xs">
+                                            {isLive ? (
+                                              <span class="px-2 py-0.5 rounded text-[10px] font-black bg-emerald-500 text-white animate-pulse">
+                                                ● Live Working
+                                              </span>
+                                            ) : (
+                                              <span class={endTimeStr === 'Paused' ? 'text-amber-500' : 'text-slate-700 dark:text-slate-300'}>
+                                                {endTimeStr}
+                                              </span>
+                                            )}
+                                          </td>
+                                          <td class="py-2 px-3 whitespace-nowrap font-mono font-black text-xs text-amber-600 dark:text-amber-400">
+                                            {durStr} <span class="text-[10px] font-normal text-slate-400">({formatDurationExact(s.durationSeconds || 0)})</span>
+                                          </td>
+                                          <td class="py-2 px-3 text-center whitespace-nowrap">
+                                            <span class={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border ${
+                                              isLive
+                                                ? 'bg-emerald-500/20 text-emerald-600 border-emerald-500/40'
+                                                : s.endTime && s.endTime !== 'Paused'
+                                                ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20'
+                                                : 'bg-amber-500/10 text-amber-600 border-amber-500/20'
+                                            }`}>
+                                              {isLive ? 'Live' : (s.endTime && s.endTime !== 'Paused' ? 'Delivered' : 'Paused')}
+                                            </span>
+                                          </td>
+                                        </tr>
+                                      );
+                                    })
+                                  )}
+                                </tbody>
+                                {userSessions.length > 0 && (
+                                  <tfoot>
+                                    <tr class={`border-t font-heading font-black text-xs uppercase ${
+                                      isLight ? 'bg-slate-50 text-slate-800' : 'bg-[#21262d] text-[#e6edf3]'
+                                    }`}>
+                                      <td colSpan={6} class="py-2.5 px-3 text-right">
+                                        Cumulative Time:
+                                      </td>
+                                      <td class="py-2.5 px-3 font-mono font-black text-xs text-amber-500">
+                                        {formatDurationBrief(totalSessionSecs)} <span class="text-[10px] font-normal text-slate-400">({formatDurationExact(totalSessionSecs)})</span>
+                                      </td>
+                                      <td></td>
+                                    </tr>
+                                  </tfoot>
+                                )}
+                              </table>
+                            </div>
+                          </div>
+                        ) : (
+                          /* Task Cards View */
+                          stat.userTasks.length === 0 ? (
+                            <div class="text-xs text-slate-400 italic py-2">No tasks logged for this timeframe.</div>
+                          ) : (
+                            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                              {stat.userTasks.map((t) => (
+                                <div
+                                  key={t.id}
+                                  class={`p-3 rounded-xl border text-xs space-y-1.5 transition ${
+                                    isLight ? 'bg-white border-slate-200 hover:border-blue-300' : 'bg-[#161b22] border-[#30363d] hover:border-blue-500/40'
+                                  }`}
+                                >
+                                  <div class="flex items-center justify-between font-bold">
+                                    <span class="truncate max-w-[150px]">{t.title}</span>
+                                    <span class={`px-2 py-0.5 rounded text-[10px] uppercase font-extrabold ${
+                                      t.status === 'completed' ? 'bg-emerald-500/10 text-emerald-500' : 'bg-amber-500/10 text-amber-500'
+                                    }`}>
+                                      {t.status}
+                                    </span>
+                                  </div>
+                                  <div class="flex items-center justify-between text-[11px] text-slate-400 font-mono">
+                                    <span class="flex items-center gap-1"><Calendar class="w-3 h-3 text-slate-400" /> {t.task_date}</span>
+                                    <span class="text-blue-500 font-bold flex items-center gap-1"><Clock class="w-3 h-3" /> {formatDurationExact(getTaskActiveSeconds(t))}</span>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          )
+                        )}
+                      </div>
+                    );
+                  })()}
 
                 </div>
               );
@@ -734,6 +978,26 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme }
             >
               Management
             </button>
+          </div>
+
+          {/* Single Designer Selector Dropdown */}
+          <div class="flex items-center space-x-1.5 shrink-0">
+            <Users class={`w-3.5 h-3.5 ${isLight ? 'text-slate-500' : 'text-slate-400'}`} />
+            <select
+              value={selectedDesignerId}
+              onChange={(e) => setSelectedDesignerId(e.target.value)}
+              class={`px-3 py-1.5 rounded-xl border text-xs font-bold focus:outline-none transition cursor-pointer ${
+                selectedDesignerId !== 'all'
+                  ? 'ring-2 ring-blue-500 border-blue-500 bg-blue-50 text-blue-900 dark:bg-blue-950/80 dark:text-blue-200'
+                  : isLight ? 'bg-slate-50 border-slate-200 text-slate-800' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3]'
+              }`}
+              title="Isolate leaderboard & timesheet for single designer"
+            >
+              <option value="all">👥 All Designers ({designers.length})</option>
+              {designers.map(d => (
+                <option key={d.id} value={d.id}>👤 {d.name} ({d.specialization || d.department || 'Designer'})</option>
+              ))}
+            </select>
           </div>
 
           {/* Search Box */}

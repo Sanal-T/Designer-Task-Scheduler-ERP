@@ -80,6 +80,58 @@ router.get('/', (req, res) => {
   });
 });
 
+// GET /api/tasks/time-tracker - Fetch detailed session time tracking logs for all or single designer
+router.get('/time-tracker', (req, res) => {
+  const { user_id, date, start_date, end_date } = req.query;
+
+  let query = `
+    SELECT 
+      l.id as session_id,
+      l.task_id,
+      l.user_id,
+      u.name as user_name,
+      u.specialization,
+      u.department,
+      t.title as task_title,
+      t.description as task_description,
+      t.priority,
+      t.is_midday,
+      t.status as task_status,
+      t.timer_status,
+      t.task_date,
+      t.completed_at,
+      l.start_time,
+      l.end_time,
+      l.duration_seconds,
+      COALESCE(l.activity_type, 'Design Work') as activity_type,
+      l.notes
+    FROM task_time_logs l
+    JOIN tasks t ON l.task_id = t.id
+    JOIN users u ON l.user_id = u.id
+    WHERE 1=1
+  `;
+  const params = [];
+
+  if (user_id) {
+    query += " AND l.user_id = ?";
+    params.push(user_id);
+  }
+  if (date) {
+    query += " AND (date(l.start_time) = date(?) OR t.task_date = ?)";
+    params.push(date, date);
+  } else if (start_date && end_date) {
+    query += " AND (date(l.start_time) BETWEEN date(?) AND date(?) OR t.task_date BETWEEN ? AND ?)";
+    params.push(start_date, end_date, start_date, end_date);
+  }
+
+  query += " ORDER BY l.start_time ASC, l.id ASC";
+
+  db.all(query, params, (err, rows) => {
+    if (err) return res.status(500).json({ error: err.message });
+    res.json(rows || []);
+  });
+});
+
 // GET task session time logs
 router.get('/:id/logs', (req, res) => {
   const taskId = req.params.id;
@@ -141,7 +193,7 @@ router.post('/', (req, res) => {
 // PUT timer action (start, pause, stop, reset)
 router.put('/:id/timer', (req, res) => {
   const taskId = req.params.id;
-  const { action } = req.body; // 'start', 'pause', 'stop', 'reset'
+  const { action, activity_type, notes } = req.body; // 'start', 'pause', 'stop', 'reset'
 
   if (!['start', 'pause', 'stop_work', 'stop', 'complete', 'reset'].includes(action)) {
     return res.status(400).json({ error: 'Invalid timer action. Expected start, pause, stop_work, stop, complete, or reset.' });
@@ -156,16 +208,17 @@ router.put('/:id/timer', (req, res) => {
 
     if (action === 'start') {
       const firstStartedAt = task.first_started_at || now;
+      const activity = activity_type || 'Design Work';
 
       // Close any previous open session log just in case
       db.run(
         "UPDATE task_time_logs SET end_time = ? WHERE task_id = ? AND end_time IS NULL",
         [now, taskId],
         () => {
-          // Create new work session log
+          // Create new work session log with activity type
           db.run(
-            "INSERT INTO task_time_logs (task_id, user_id, start_time) VALUES (?, ?, ?)",
-            [taskId, task.user_id, now],
+            "INSERT INTO task_time_logs (task_id, user_id, start_time, activity_type, notes) VALUES (?, ?, ?, ?, ?)",
+            [taskId, task.user_id, now, activity, notes || null],
             (logErr) => {
               if (logErr) console.error('Error inserting task_time_log:', logErr.message);
 
@@ -204,10 +257,15 @@ router.put('/:id/timer', (req, res) => {
             sessionDuration = Math.max(0, Math.floor((endMs - startMs) / 1000));
           }
 
-          // Close active session log
+          // Close active session log and update notes / activity type if provided
           db.run(
-            "UPDATE task_time_logs SET end_time = ?, duration_seconds = ? WHERE task_id = ? AND end_time IS NULL",
-            [now, sessionDuration, taskId],
+            `UPDATE task_time_logs 
+             SET end_time = ?, 
+                 duration_seconds = ?,
+                 activity_type = COALESCE(?, activity_type),
+                 notes = COALESCE(?, notes)
+             WHERE task_id = ? AND end_time IS NULL`,
+            [now, sessionDuration, activity_type || null, notes || null, taskId],
             () => {
               const newTotalActiveSeconds = (task.total_active_seconds || 0) + sessionDuration;
               const newTimerStatus = isCompleteAction ? 'stopped' : 'paused';

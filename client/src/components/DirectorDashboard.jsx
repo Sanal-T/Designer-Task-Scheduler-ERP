@@ -12,6 +12,7 @@ import TaskDetailsModal from './TaskDetailsModal';
 import WorkTransferDetailsModal from './WorkTransferDetailsModal';
 import { useScrollLock } from '../utils/scrollLock';
 import { useEscapeKey } from '../utils/escapeStack';
+import { formatIndianTime, formatIndianReportDate, formatDurationBrief } from '../utils/timeUtils';
 
 const getDesignerDepartment = (user) => {
   if (!user) return 'signage';
@@ -70,38 +71,11 @@ function formatDurationExact(seconds) {
 }
 
 function formatTime12h(dateStr) {
-  if (!dateStr) return 'N/A';
-  const d = parseUtcDate(dateStr);
-  if (!d || isNaN(d.getTime())) return 'N/A';
-  let hours = d.getHours();
-  const minutes = String(d.getMinutes()).padStart(2, '0');
-  const seconds = String(d.getSeconds()).padStart(2, '0');
-  const ampm = hours >= 12 ? 'PM' : 'AM';
-  hours = hours % 12;
-  hours = hours ? hours : 12;
-  return `${hours}:${minutes}:${seconds} ${ampm}`;
+  return formatIndianTime(dateStr, true);
 }
 
 function formatReportDate(dateStr) {
-  if (!dateStr) {
-    const now = new Date();
-    const day = String(now.getDate()).padStart(2, '0');
-    const month = now.toLocaleString('en-US', { month: 'short' });
-    const year = now.getFullYear();
-    return `${day}-${month}-${year}`;
-  }
-  let d = parseUtcDate(dateStr);
-  if (!d || isNaN(d.getTime())) {
-    const parts = String(dateStr).split('-');
-    if (parts.length === 3) {
-      d = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
-    }
-  }
-  if (!d || isNaN(d.getTime())) return dateStr;
-  const day = String(d.getDate()).padStart(2, '0');
-  const month = d.toLocaleString('en-US', { month: 'short' });
-  const year = d.getFullYear();
-  return `${day}-${month}-${year}`;
+  return formatIndianReportDate(dateStr);
 }
 
 function getLocalDateString(d = new Date()) {
@@ -585,7 +559,8 @@ export default function DirectorDashboard({
   // Analytics Pop-up Details Modal State
   const [analyticsModalConfig, setAnalyticsModalConfig] = React.useState(null);
   const [modalSearchTerm, setModalSearchTerm] = React.useState('');
-  const [modalReportMode, setModalReportMode] = useState('daily-report');
+  const [modalReportMode, setModalReportMode] = useState('daily-report'); // 'daily-report' | 'timesheet-ledger' | 'table'
+  const [modalDesignerId, setModalDesignerId] = useState('all'); // 'all' or designer user id
   const [modalDateScope, setModalDateScope] = useState('today'); // 'today' | 'yesterday' | 'custom' | 'all'
   const [modalSelectedDate, setModalSelectedDate] = useState(() => getLocalDateString());
   const [selectedTransferAudit, setSelectedTransferAudit] = useState(null);
@@ -602,6 +577,7 @@ export default function DirectorDashboard({
 
   const openAnalyticsModal = (title, subtitle, filter = {}, badgeColor = 'blue') => {
     setModalSearchTerm('');
+    setModalDesignerId(filter.designerId ? String(filter.designerId) : 'all');
     setAnalyticsModalConfig({ title, subtitle, filter, badgeColor });
     if (badgeColor === 'amber' || filter.hasLoggedHours || filter.sortWorkHours) {
       setModalReportMode('daily-report');
@@ -618,6 +594,7 @@ export default function DirectorDashboard({
   const closeAnalyticsModal = () => {
     setAnalyticsModalConfig(null);
     setModalSearchTerm('');
+    setModalDesignerId('all');
   };
 
   // Close analytics pop-up modal on Escape key press (registered in universal LIFO escape stack)
@@ -722,7 +699,11 @@ export default function DirectorDashboard({
         }
       }
       if (f.managerId !== undefined && String(t.assigned_by_id) !== String(f.managerId)) return false;
-      if (f.designerId !== undefined && String(t.user_id) !== String(f.designerId)) return false;
+      if (modalDesignerId !== 'all') {
+        if (String(t.user_id) !== String(modalDesignerId)) return false;
+      } else if (f.designerId !== undefined && String(t.user_id) !== String(f.designerId)) {
+        return false;
+      }
 
       // Filter by hasLoggedHours: only tasks with recorded active time on this target date (or overall)
       if (f.hasLoggedHours) {
@@ -761,7 +742,67 @@ export default function DirectorDashboard({
     }
 
     return list;
-  }, [analyticsModalConfig, tasks, modalSearchTerm, modalDateScope, modalSelectedDate, targetDateForModal]);
+  }, [analyticsModalConfig, tasks, modalSearchTerm, modalDesignerId, modalDateScope, modalSelectedDate, targetDateForModal]);
+
+  // Chronological Timesheet Ledger flat rows (matching Image 2 mockup)
+  const timesheetLedgerRows = React.useMemo(() => {
+    const rows = [];
+    modalTasks.forEach((t) => {
+      const designerObj = designers.find(d => Number(d.id) === Number(t.user_id));
+      const designerName = (designerObj?.name || t.user_name || 'Designer').toUpperCase();
+      const department = getDesignerDepartment(designerObj || { specialization: t.user_specialization });
+      const deptLabel = department === 'interior' ? 'Interior' : 'Signage';
+
+      const sessions = getTaskSessionsForDate(t, targetDateForModal);
+      if (sessions.length > 0) {
+        sessions.forEach((s, sIdx) => {
+          const isLive = !s.end_time && t.timer_status === 'running';
+          const sDur = s.duration_seconds || (isLive ? Math.max(0, Math.floor((Date.now() - new Date(s.start_time).getTime()) / 1000)) : 0);
+          const sDate = s.start_time ? formatIndianReportDate(s.start_time) : formatReportDate(t.task_date);
+          rows.push({
+            id: s.id || `${t.id}-${sIdx + 1}`,
+            taskId: t.id,
+            date: sDate,
+            rawDate: s.start_time,
+            designerName,
+            clientName: t.title,
+            category: deptLabel,
+            activityType: s.activity_type || (t.title.toLowerCase().includes('meeting') ? 'Boss Meeting' : t.title.toLowerCase().includes('lunch') ? 'Lunch Break' : '2D Drawing'),
+            startTime: formatTime12h(s.start_time),
+            endTime: isLive ? 'Live Working' : (s.end_time ? formatTime12h(s.end_time) : 'Paused'),
+            durationStr: formatDurationBrief(sDur),
+            durationSecs: sDur,
+            status: isLive ? 'Live Working' : (s.end_time ? (t.status === 'completed' ? 'Delivered' : 'Paused') : 'Paused')
+          });
+        });
+      } else {
+        const activeSecs = targetDateForModal ? getTaskActiveSecondsForDate(t, targetDateForModal) : getTaskActiveSeconds(t);
+        const isLive = t.timer_status === 'running';
+        rows.push({
+          id: t.id,
+          taskId: t.id,
+          date: formatReportDate(t.task_date),
+          rawDate: t.first_started_at || t.task_date,
+          designerName,
+          clientName: t.title,
+          category: deptLabel,
+          activityType: t.title.toLowerCase().includes('meeting') ? 'Boss Meeting' : t.title.toLowerCase().includes('lunch') ? 'Lunch Break' : '2D Drawing',
+          startTime: t.first_started_at ? formatTime12h(t.first_started_at) : 'N/A',
+          endTime: t.completed_at ? formatTime12h(t.completed_at) : (isLive ? 'Live Working' : (t.timer_status === 'paused' ? 'Paused' : 'Queued')),
+          durationStr: activeSecs > 0 ? formatDurationBrief(activeSecs) : '0:00',
+          durationSecs: activeSecs,
+          status: t.status === 'completed' ? 'Delivered' : (isLive ? 'Live Working' : (t.timer_status === 'paused' ? 'Paused' : 'Queued'))
+        });
+      }
+    });
+
+    return rows.sort((a, b) => {
+      if (a.rawDate && b.rawDate) {
+        return new Date(a.rawDate) - new Date(b.rawDate);
+      }
+      return 0;
+    });
+  }, [modalTasks, targetDateForModal, designers]);
 
   const buildGroupedDesigners = (taskList, dateScope = null) => {
     if (!taskList || taskList.length === 0) return [];
@@ -898,6 +939,34 @@ export default function DirectorDashboard({
   }, [modalTasks, targetDateForModal]);
 
   const handleExportDailyReportCsv = () => {
+    if (modalReportMode === 'timesheet-ledger') {
+      const headers = ['ID', 'Date', 'Designer', 'Client / Project Name', 'Department', 'Activity / Work Type', 'Start Time (IST)', 'End Time (IST)', 'Duration', 'Duration (Sec)', 'Status'];
+      const rows = timesheetLedgerRows.map(r => [
+        `"${r.id}"`,
+        `"${r.date}"`,
+        `"${(r.designerName || '').replace(/"/g, '""')}"`,
+        `"${(r.clientName || '').replace(/"/g, '""')}"`,
+        `"${(r.category || '').replace(/"/g, '""')}"`,
+        `"${(r.activityType || '').replace(/"/g, '""')}"`,
+        `"${r.startTime}"`,
+        `"${r.endTime}"`,
+        `"${r.durationStr}"`,
+        r.durationSecs,
+        `"${r.status}"`
+      ]);
+
+      const csvContent = 'data:text/csv;charset=utf-8,\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+      const encodedUri = encodeURI(csvContent);
+      const link = document.createElement('a');
+      link.setAttribute('href', encodedUri);
+      const designerTag = modalDesignerId !== 'all' ? `_${(designers.find(d => Number(d.id) === Number(modalDesignerId))?.name || 'Designer').replace(/\s+/g, '_')}` : '';
+      link.setAttribute('download', `Design_Timesheet_Ledger${designerTag}_${modalSelectedDate || 'Today'}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      return;
+    }
+
     const headers = [
       'Date',
       'Designer Name',
@@ -994,7 +1063,66 @@ export default function DirectorDashboard({
 
     let bodyContent = '';
 
-    if (modalReportMode === 'daily-report') {
+    if (modalReportMode === 'timesheet-ledger') {
+      const selectedDesigner = designers.find(d => Number(d.id) === Number(modalDesignerId));
+      const designerTitle = selectedDesigner ? `${selectedDesigner.name} - Detailed Timesheet` : 'All Designers Timesheet Ledger';
+      let tableRowsHtml = '';
+      if (timesheetLedgerRows.length === 0) {
+        tableRowsHtml = '<tr><td colspan="10" style="text-align: center; padding: 24px; color: #64748b;">No time tracker sessions recorded for this selection.</td></tr>';
+      } else {
+        timesheetLedgerRows.forEach((r) => {
+          tableRowsHtml += `
+            <tr>
+              <td style="text-align: center; font-family: monospace; font-weight: bold; color: #64748b; font-size: 11px;">${r.id}</td>
+              <td style="white-space: nowrap; font-size: 11px;">${r.date}</td>
+              <td style="font-weight: 800; color: #1e40af; font-size: 11px;">${r.designerName}</td>
+              <td style="font-weight: 700; font-size: 12px;">${r.clientName}</td>
+              <td><span style="background: #fef3c7; color: #92400e; padding: 2px 6px; border-radius: 4px; font-weight: bold; font-size: 10px;">${r.category}</span></td>
+              <td><span style="background: #f1f5f9; color: #334155; padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: 600;">${r.activityType}</span></td>
+              <td style="font-family: monospace; font-weight: bold; color: #2563eb; white-space: nowrap; font-size: 11px;">${r.startTime}</td>
+              <td style="font-family: monospace; font-weight: bold; white-space: nowrap; font-size: 11px;">${r.endTime}</td>
+              <td style="text-align: right; font-family: monospace; font-weight: 800; font-size: 12px;">${r.durationStr}</td>
+              <td style="text-align: center; font-size: 10px; font-weight: 800;">${r.status}</td>
+            </tr>
+          `;
+        });
+      }
+
+      const totalLedgerSecs = timesheetLedgerRows.reduce((sum, r) => sum + (r.durationSecs || 0), 0);
+
+      bodyContent = `
+        <div class="header-banner">
+          <h1>Design Time Tracker - Timesheet Ledger</h1>
+          <div class="date-line">${designerTitle} &bull; Date: ${reportDateFormatted} &bull; Total: ${timesheetLedgerRows.length} Sessions</div>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 50px; text-align: center;"># ID</th>
+              <th style="width: 85px;">Date</th>
+              <th style="width: 110px;">Designer</th>
+              <th>Client / Project Name</th>
+              <th style="width: 75px;">Dept</th>
+              <th style="width: 110px;">Activity</th>
+              <th style="width: 90px;">Start (IST)</th>
+              <th style="width: 90px;">End (IST)</th>
+              <th style="width: 70px; text-align: right;">Duration</th>
+              <th style="width: 75px; text-align: center;">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${tableRowsHtml}
+          </tbody>
+          <tfoot>
+            <tr style="background: #f8fafc; font-weight: bold;">
+              <td colspan="8" style="text-align: right; padding: 8px 12px; font-size: 12px;">Total Work Duration:</td>
+              <td style="text-align: right; padding: 8px 12px; font-family: monospace; font-size: 13px; color: #1e40af;">${formatDurationBrief(totalLedgerSecs)}</td>
+              <td></td>
+            </tr>
+          </tfoot>
+        </table>
+      `;
+    } else if (modalReportMode === 'daily-report') {
       let sectionsHtml = '';
 
       if (modalDateScope === 'all') {
@@ -3503,9 +3631,7 @@ export default function DirectorDashboard({
                     className={`px-3 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 ${
                       modalReportMode === 'daily-report'
                         ? 'bg-white text-blue-900 font-extrabold shadow-sm'
-                        : modalReportMode === 'table' && isLight
-                        ? 'text-slate-600 hover:text-slate-900'
-                        : 'text-slate-400 hover:text-white'
+                        : isLight ? 'text-slate-600 hover:text-slate-900' : 'text-slate-400 hover:text-white'
                     }`}
                   >
                     <LayoutList className="w-3.5 h-3.5" />
@@ -3513,14 +3639,26 @@ export default function DirectorDashboard({
                   </button>
                   <button
                     type="button"
+                    onClick={() => setModalReportMode('timesheet-ledger')}
+                    className={`px-3 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 ${
+                      modalReportMode === 'timesheet-ledger'
+                        ? 'bg-amber-400 text-slate-950 font-black shadow-sm'
+                        : isLight ? 'text-slate-600 hover:text-slate-900' : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    <Table className="w-3.5 h-3.5" />
+                    <span>Timesheet Ledger</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setModalReportMode('table')}
                     className={`px-3 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 ${
                       modalReportMode === 'table'
                         ? isLight ? 'bg-white text-slate-900 font-extrabold shadow-sm' : 'bg-blue-600 text-white font-extrabold shadow-sm'
-                        : 'text-blue-100 hover:text-white'
+                        : isLight ? 'text-slate-600 hover:text-slate-900' : 'text-slate-400 hover:text-white'
                     }`}
                   >
-                    <Table className="w-3.5 h-3.5" />
+                    <Layers className="w-3.5 h-3.5" />
                     <span>Matrix Table</span>
                   </button>
                 </div>
@@ -3587,6 +3725,26 @@ export default function DirectorDashboard({
                       : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-blue-500'
                   }`}
                 />
+              </div>
+
+              {/* Single Designer Selector Filter */}
+              <div className="flex items-center space-x-1.5 shrink-0">
+                <Users className={`w-3.5 h-3.5 ${isLight ? 'text-slate-500' : 'text-slate-400'}`} />
+                <select
+                  value={modalDesignerId}
+                  onChange={(e) => setModalDesignerId(e.target.value)}
+                  className={`px-3 py-1.5 rounded-xl border text-xs font-bold focus:outline-none transition cursor-pointer ${
+                    modalDesignerId !== 'all'
+                      ? 'ring-2 ring-blue-500 border-blue-500 bg-blue-50 text-blue-900 dark:bg-blue-950/80 dark:text-blue-200'
+                      : isLight ? 'bg-white border-slate-300 text-slate-800 hover:bg-slate-50' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] hover:bg-[#30363d]'
+                  }`}
+                  title="Filter Time Tracker by Single Designer or All Designers"
+                >
+                  <option value="all">👥 All Designers ({designers.filter(d => !d.role || d.role.toLowerCase() === 'designer').length})</option>
+                  {designers.filter(d => !d.role || d.role.toLowerCase() === 'designer').map(d => (
+                    <option key={d.id} value={d.id}>👤 {d.name} ({d.specialization || d.department || 'Designer'})</option>
+                  ))}
+                </select>
               </div>
 
               <div className="flex items-center space-x-2 shrink-0 self-end sm:self-auto flex-wrap gap-y-2">
@@ -3979,6 +4137,222 @@ export default function DirectorDashboard({
                     </div>
                   )
                 )}
+              </div>
+            ) : modalReportMode === 'timesheet-ledger' ? (
+              /* TIMESHEET LEDGER TABLE VIEW (Matching Image 2 Mockup) */
+              <div id="daily-time-tracker-report-print" className="flex-1 min-h-0 overflow-y-auto overscroll-contain modal-scroll-lock px-4 md:px-6 py-4 space-y-4">
+                {/* 4 Summary KPI Cards */}
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
+                  <div className={`p-4 rounded-2xl border border-t-4 border-t-amber-500 shadow-sm transition ${
+                    isLight ? 'bg-white border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+                  }`}>
+                    <div className="text-[11px] font-extrabold uppercase tracking-widest text-slate-500 dark:text-[#8b949e] mb-1">
+                      Total Sessions
+                    </div>
+                    <div className="text-3xl md:text-4xl font-heading font-black text-amber-500 tracking-tight">
+                      {timesheetLedgerRows.length}
+                    </div>
+                    <div className="text-[11px] font-medium text-slate-400 mt-1">Start & Pause intervals</div>
+                  </div>
+
+                  <div className={`p-4 rounded-2xl border border-t-4 border-t-blue-500 shadow-sm transition ${
+                    isLight ? 'bg-white border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+                  }`}>
+                    <div className="text-[11px] font-extrabold uppercase tracking-widest text-slate-500 dark:text-[#8b949e] mb-1">
+                      Logged Designers
+                    </div>
+                    <div className="text-3xl md:text-4xl font-heading font-black text-blue-600 dark:text-blue-400 tracking-tight">
+                      {new Set(timesheetLedgerRows.map(r => r.designerName)).size}
+                    </div>
+                    <div className="text-[11px] font-medium text-slate-400 mt-1">
+                      {modalDesignerId !== 'all' ? 'Single designer filtered' : 'Active team members'}
+                    </div>
+                  </div>
+
+                  <div className={`p-4 rounded-2xl border border-t-4 border-t-emerald-500 shadow-sm transition ${
+                    isLight ? 'bg-white border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+                  }`}>
+                    <div className="text-[11px] font-extrabold uppercase tracking-widest text-slate-500 dark:text-[#8b949e] mb-1">
+                      Time Standard
+                    </div>
+                    <div className="text-2xl md:text-3xl font-heading font-black text-emerald-600 dark:text-emerald-400 tracking-tight flex items-center gap-1.5">
+                      <Clock className="w-6 h-6 text-emerald-500 inline" />
+                      <span>IST (12H)</span>
+                    </div>
+                    <div className="text-[11px] font-medium text-slate-400 mt-1">Indian Standard Time (Asia/Kolkata)</div>
+                  </div>
+
+                  <div className={`p-4 rounded-2xl border border-t-4 border-t-purple-500 shadow-sm transition ${
+                    isLight ? 'bg-white border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+                  }`}>
+                    <div className="text-[11px] font-extrabold uppercase tracking-widest text-slate-500 dark:text-[#8b949e] mb-1">
+                      Cumulative Duration
+                    </div>
+                    <div className="text-2xl md:text-3xl font-heading font-black text-purple-600 dark:text-purple-400 tracking-tight font-mono">
+                      {formatDurationExact(timesheetLedgerRows.reduce((sum, r) => sum + (r.durationSecs || 0), 0))}
+                    </div>
+                    <div className="text-[11px] font-bold text-purple-600/80 dark:text-purple-400/80 mt-1 font-mono">
+                      {formatDurationBrief(timesheetLedgerRows.reduce((sum, r) => sum + (r.durationSecs || 0), 0))} total hours
+                    </div>
+                  </div>
+                </div>
+
+                {/* Filter info banner if single designer selected */}
+                {modalDesignerId !== 'all' && (
+                  <div className={`p-3 rounded-xl border flex items-center justify-between text-xs font-bold ${
+                    isLight ? 'bg-blue-50/80 border-blue-200 text-blue-900' : 'bg-blue-950/40 border-blue-800 text-blue-200'
+                  }`}>
+                    <div className="flex items-center space-x-2">
+                      <Users className="w-4 h-4 text-blue-500" />
+                      <span>Viewing Timesheet Records specifically for: <span className="underline decoration-blue-500 font-extrabold">{designers.find(d => String(d.id) === String(modalDesignerId))?.name || 'Selected Designer'}</span></span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setModalDesignerId('all')}
+                      className="text-xs text-blue-600 hover:text-blue-800 dark:text-blue-400 font-bold hover:underline cursor-pointer"
+                    >
+                      Clear Filter (Show All)
+                    </button>
+                  </div>
+                )}
+
+                {/* Spreadsheet Table Container matching Image 2 */}
+                <div className={`border rounded-2xl overflow-hidden shadow-sm flex flex-col ${
+                  isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+                }`}>
+                  <div className="overflow-x-auto flex-1">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead className="sticky top-0 z-10 shadow-sm">
+                        <tr className={`border-b text-[11px] font-heading font-black uppercase tracking-wider ${
+                          isLight ? 'bg-slate-100 border-slate-300 text-slate-700' : 'bg-[#21262d] border-[#30363d] text-[#8b949e]'
+                        }`}>
+                          <th className="py-3 px-3 w-12 text-center"># ID</th>
+                          <th className="py-3 px-3">Date</th>
+                          <th className="py-3 px-3">Designer</th>
+                          <th className="py-3 px-4">Client / Project Name</th>
+                          <th className="py-3 px-3">Department</th>
+                          <th className="py-3 px-3">Activity / Work Type</th>
+                          <th className="py-3 px-3">Start Time (IST)</th>
+                          <th className="py-3 px-3">End Time (IST)</th>
+                          <th className="py-3 px-3 font-mono">Duration</th>
+                          <th className="py-3 px-3 text-center">Status</th>
+                          <th className="py-3 px-3 text-right no-print">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className={`divide-y font-medium ${isLight ? 'divide-slate-200 text-slate-800' : 'divide-[#30363d] text-[#e6edf3]'}`}>
+                        {timesheetLedgerRows.length === 0 ? (
+                          <tr>
+                            <td colSpan={11} className="py-12 text-center text-slate-400 font-medium">
+                              No time tracker session intervals recorded matching this filter.
+                            </td>
+                          </tr>
+                        ) : (
+                          timesheetLedgerRows.map((r, rIdx) => {
+                            const isLive = r.status === 'Live Working';
+                            const isDelivered = r.status === 'Delivered';
+                            return (
+                              <tr 
+                                key={`${r.id}-${rIdx}`}
+                                className={`transition hover:bg-amber-500/5 ${
+                                  rIdx % 2 === 1 ? (isLight ? 'bg-slate-50/50' : 'bg-[#161b22]/40') : ''
+                                }`}
+                              >
+                                <td className="py-3 px-3 text-center font-mono font-bold text-slate-400 text-[11px]">
+                                  {rIdx + 1}
+                                </td>
+                                <td className="py-3 px-3 whitespace-nowrap font-bold text-slate-600 dark:text-slate-300 text-xs">
+                                  {r.date}
+                                </td>
+                                <td className="py-3 px-3 whitespace-nowrap font-black tracking-wide text-xs">
+                                  <span className="text-blue-700 dark:text-blue-300 font-heading">
+                                    {r.designerName}
+                                  </span>
+                                </td>
+                                <td className="py-3 px-4">
+                                  <div className="font-extrabold text-xs leading-snug line-clamp-1">{r.clientName}</div>
+                                </td>
+                                <td className="py-3 px-3 whitespace-nowrap">
+                                  <span className={`px-2 py-0.5 rounded text-[10px] font-extrabold border ${
+                                    r.category === 'Interior'
+                                      ? 'bg-purple-500/10 text-purple-600 border-purple-500/20'
+                                      : 'bg-blue-500/10 text-blue-600 border-blue-500/20'
+                                  }`}>
+                                    {r.category}
+                                  </span>
+                                </td>
+                                <td className="py-3 px-3 whitespace-nowrap">
+                                  <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20 inline-flex items-center space-x-1">
+                                    <span>{r.activityType}</span>
+                                  </span>
+                                </td>
+                                <td className="py-3 px-3 whitespace-nowrap font-mono font-bold text-xs text-blue-600 dark:text-blue-400">
+                                  {r.startTime}
+                                </td>
+                                <td className="py-3 px-3 whitespace-nowrap font-mono font-bold text-xs">
+                                  {isLive ? (
+                                    <span className="px-2 py-0.5 rounded text-[10px] font-black bg-emerald-500 text-white animate-pulse">
+                                      ● Live Working
+                                    </span>
+                                  ) : (
+                                    <span className={r.endTime === 'Paused' ? 'text-amber-500' : 'text-slate-700 dark:text-slate-300'}>
+                                      {r.endTime}
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="py-3 px-3 whitespace-nowrap font-mono font-black text-xs text-amber-600 dark:text-amber-400">
+                                  {r.durationStr}
+                                </td>
+                                <td className="py-3 px-3 text-center whitespace-nowrap">
+                                  <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border ${
+                                    isLive
+                                      ? 'bg-emerald-500/20 text-emerald-600 border-emerald-500/40'
+                                      : isDelivered
+                                      ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20'
+                                      : 'bg-amber-500/10 text-amber-600 border-amber-500/20'
+                                  }`}>
+                                    {r.status}
+                                  </span>
+                                </td>
+                                <td className="py-3 px-3 text-right whitespace-nowrap no-print">
+                                  {r.taskId && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const targetT = tasks.find(t => t.id === r.taskId);
+                                        if (targetT) setSelectedDetailsTask(targetT);
+                                      }}
+                                      className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold shadow transition flex items-center space-x-1 shrink-0 ml-auto active:scale-95 cursor-pointer"
+                                    >
+                                      <Eye className="w-3 h-3" />
+                                      <span>View</span>
+                                    </button>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                      {timesheetLedgerRows.length > 0 && (
+                        <tfoot>
+                          <tr className={`border-t-2 font-heading font-black text-xs uppercase ${
+                            isLight ? 'bg-slate-100 border-slate-300 text-slate-800' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3]'
+                          }`}>
+                            <td colSpan={8} className="py-3.5 px-4 text-right tracking-wider">
+                              Cumulative Total Time:
+                            </td>
+                            <td className="py-3.5 px-3 font-mono font-black text-sm text-amber-500">
+                              {formatDurationBrief(timesheetLedgerRows.reduce((sum, r) => sum + (r.durationSecs || 0), 0))}
+                            </td>
+                            <td colSpan={2} className="py-3.5 px-3 text-slate-400 font-mono text-[11px] normal-case">
+                              ({formatDurationExact(timesheetLedgerRows.reduce((sum, r) => sum + (r.durationSecs || 0), 0))})
+                            </td>
+                          </tr>
+                        </tfoot>
+                      )}
+                    </table>
+                  </div>
+                </div>
               </div>
             ) : (
               /* DETAILED MATRIX TABLE VIEW */

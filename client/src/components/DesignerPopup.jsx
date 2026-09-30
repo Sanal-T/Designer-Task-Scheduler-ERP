@@ -8,6 +8,13 @@ import {
 import AnimatedModal from './AnimatedModal';
 import TaskDetailsModal from './TaskDetailsModal';
 import DesignerLeaderboard from './DesignerLeaderboard';
+import {
+  formatIndianTime,
+  formatIndianReportDate,
+  formatDurationBrief,
+  formatDurationExact,
+  getTaskDetailedSessions
+} from '../utils/timeUtils';
 
 // Senior Designers authorized to assign and delegate tasks to other designers
 export const isSeniorDesigner = (user) => {
@@ -52,11 +59,10 @@ export const formatSeconds = (sec) => {
   return `${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s`;
 };
 
+// Formats clock time strictly in Indian Standard Time (IST - Asia/Kolkata 12h AM/PM)
 export const formatClockTime = (isoString) => {
   if (!isoString) return '--:--';
-  const d = parseUtcDate(isoString);
-  if (!d || isNaN(d.getTime())) return '--:--';
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
+  return formatIndianTime(isoString);
 };
 
 export const formatDeadline = (deadlineStr) => {
@@ -151,6 +157,7 @@ export default function DesignerPopup({
   const [transferReason, setTransferReason] = useState('');
   const [transferError, setTransferError] = useState('');
   const [isSubmittingTransfer, setIsSubmittingTransfer] = useState(false);
+  const [expandedTaskSessions, setExpandedTaskSessions] = useState({});
 
   const isLight = theme === 'light';
   const todayStr = getLocalDateString();
@@ -286,12 +293,12 @@ export default function DesignerPopup({
   }, [safeDesigners, safeTasks, designer, myDeptKey]);
 
   // Handle Timer Actions (Start, Pause, Stop)
-  const handleTimerAction = async (taskId, action) => {
+  const handleTimerAction = async (taskId, action, extraPayload = {}) => {
     try {
       await fetch(`/api/tasks/${taskId}/timer`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action })
+        body: JSON.stringify({ action, ...extraPayload })
       });
     } catch (err) {
       console.error(`Error updating task timer action [${action}]:`, err);
@@ -585,23 +592,52 @@ export default function DesignerPopup({
                   {formatSeconds(runningSec)}
                 </div>
               </div>
-              <div class="flex items-center space-x-2">
-                <button
-                  onClick={() => handleTimerAction(runningTask.id, 'pause')}
-                  class="px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold transition flex items-center space-x-1.5 shadow-md active:scale-95"
-                  title="Pause work timer"
-                >
-                  <Pause class="w-4 h-4" />
-                  <span>Stop Work (Pause)</span>
-                </button>
-                <button
-                  onClick={() => handleTimerAction(runningTask.id, 'complete')}
-                  class="px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold transition flex items-center space-x-1.5 shadow-md active:scale-95"
-                  title="Mark task completed"
-                >
-                  <CheckCircle2 class="w-4 h-4" />
-                  <span>Complete Work</span>
-                </button>
+              <div class="flex flex-col space-y-2">
+                <div class="flex items-center space-x-2">
+                  <button
+                    onClick={() => handleTimerAction(runningTask.id, 'pause')}
+                    class="px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold transition flex items-center space-x-1.5 shadow-md active:scale-95 cursor-pointer"
+                    title="Pause work timer"
+                  >
+                    <Pause class="w-4 h-4" />
+                    <span>Stop Work (Pause)</span>
+                  </button>
+                  <button
+                    onClick={() => handleTimerAction(runningTask.id, 'complete')}
+                    class="px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold transition flex items-center space-x-1.5 shadow-md active:scale-95 cursor-pointer"
+                    title="Mark task completed"
+                  >
+                    <CheckCircle2 class="w-4 h-4" />
+                    <span>Complete Work</span>
+                  </button>
+                </div>
+                <div class="flex items-center space-x-1.5 flex-wrap gap-y-1">
+                  <span class="text-[10px] text-slate-400 font-bold">Quick Break:</span>
+                  <button
+                    type="button"
+                    onClick={() => handleTimerAction(runningTask.id, 'pause', { activity_type: 'Lunch Break' })}
+                    class="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/20 transition cursor-pointer"
+                    title="Pause for Lunch Break"
+                  >
+                    🍱 Lunch Break
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleTimerAction(runningTask.id, 'pause', { activity_type: 'Tea Break' })}
+                    class="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/20 transition cursor-pointer"
+                    title="Pause for Tea Break"
+                  >
+                    ☕ Tea Break
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleTimerAction(runningTask.id, 'pause', { activity_type: 'Boss Meeting' })}
+                    class="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-purple-500/10 hover:bg-purple-500/20 text-purple-600 dark:text-purple-400 border border-purple-500/20 transition cursor-pointer"
+                    title="Pause for Boss Meeting"
+                  >
+                    👥 Boss Meeting
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -924,9 +960,66 @@ export default function DesignerPopup({
                         </div>
 
                         {logs.length > 0 && (
-                          <div class="pt-1 border-t border-slate-200/60 dark:border-slate-800/60 flex items-center justify-between text-[10px] font-sans text-slate-500">
-                            <span>Logged Sessions: <strong class="font-mono text-purple-600 dark:text-purple-400">{logs.length} {logs.length === 1 ? 'interval' : 'intervals'}</strong></span>
-                            <span class="text-[10px] text-blue-500 font-bold hover:underline">View All Pauses &rarr;</span>
+                          <div class="pt-1.5 border-t border-slate-200/60 dark:border-slate-800/60 space-y-2">
+                            <div class="flex items-center justify-between text-[10px] font-sans text-slate-500">
+                              <span>Logged Sessions: <strong class="font-mono text-purple-600 dark:text-purple-400">{logs.length} {logs.length === 1 ? 'interval' : 'intervals'}</strong></span>
+                              <button
+                                type="button"
+                                onClick={() => setExpandedTaskSessions(prev => ({ ...prev, [task.id]: !prev[task.id] }))}
+                                class="text-[10px] text-blue-500 font-bold hover:underline cursor-pointer flex items-center space-x-1"
+                              >
+                                <span>{expandedTaskSessions[task.id] ? 'Hide Intervals ▲' : 'View All Pauses & Intervals ▼'}</span>
+                              </button>
+                            </div>
+
+                            {expandedTaskSessions[task.id] && (
+                              <div class="rounded-lg border overflow-hidden mt-1 text-[11px] font-sans">
+                                <table class="w-full text-left border-collapse">
+                                  <thead>
+                                    <tr class={`text-[9px] uppercase font-bold border-b ${
+                                      isLight ? 'bg-slate-100 text-slate-600 border-slate-200' : 'bg-slate-900 text-slate-400 border-slate-800'
+                                    }`}>
+                                      <th class="py-1 px-2">#</th>
+                                      <th class="py-1 px-2">Activity</th>
+                                      <th class="py-1 px-2 font-mono">Start (IST)</th>
+                                      <th class="py-1 px-2 font-mono">Pause / End (IST)</th>
+                                      <th class="py-1 px-2 font-mono text-right">Duration</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody class={`divide-y ${isLight ? 'divide-slate-200 text-slate-700' : 'divide-slate-800 text-slate-300'}`}>
+                                    {logs.map((s, sIdx) => {
+                                      const isLive = !s.end_time && isRunning;
+                                      const dur = s.duration_seconds || (isLive ? Math.max(0, Math.floor((Date.now() - new Date(s.start_time).getTime()) / 1000)) : 0);
+                                      return (
+                                        <tr key={s.id || sIdx} class="hover:bg-blue-500/5">
+                                          <td class="py-1 px-2 font-mono text-slate-400 text-[10px]">{sIdx + 1}</td>
+                                          <td class="py-1 px-2 font-semibold">
+                                            <span class="px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20">
+                                              {s.activity_type || 'Design Work'}
+                                            </span>
+                                          </td>
+                                          <td class="py-1 px-2 font-mono text-blue-600 dark:text-blue-400 text-[10px] font-bold whitespace-nowrap">
+                                            {formatClockTime(s.start_time)}
+                                          </td>
+                                          <td class="py-1 px-2 font-mono text-[10px] whitespace-nowrap">
+                                            {isLive ? (
+                                              <span class="text-emerald-500 font-bold animate-pulse">Live</span>
+                                            ) : s.end_time ? (
+                                              formatClockTime(s.end_time)
+                                            ) : (
+                                              <span class="text-amber-500 font-bold">Paused</span>
+                                            )}
+                                          </td>
+                                          <td class="py-1 px-2 font-mono text-right text-amber-600 dark:text-amber-400 font-bold text-[10px] whitespace-nowrap">
+                                            {formatDurationBrief(dur)}
+                                          </td>
+                                        </tr>
+                                      );
+                                    })}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )}
                           </div>
                         )}
                       </div>
@@ -1005,18 +1098,46 @@ export default function DesignerPopup({
                     <div class="space-y-2">
                       <div class="flex items-center gap-2">
                         {isRunning ? (
-                          <button
-                            onClick={() => handleTimerAction(task.id, 'pause')}
-                            class="flex-1 py-2.5 px-3 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1.5 shadow-sm active:scale-95"
-                            title="Temporarily stop timer to switch tasks"
-                          >
-                            <Pause class="w-4 h-4" />
-                            <span>Stop Work (Pause)</span>
-                          </button>
+                          <div class="flex flex-col space-y-1.5 flex-1">
+                            <button
+                              onClick={() => handleTimerAction(task.id, 'pause')}
+                              class="w-full py-2 px-3 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1.5 shadow-sm active:scale-95 cursor-pointer"
+                              title="Temporarily stop timer to switch tasks"
+                            >
+                              <Pause class="w-4 h-4" />
+                              <span>Stop Work (Pause)</span>
+                            </button>
+                            <div class="flex items-center space-x-1 justify-center">
+                              <button
+                                type="button"
+                                onClick={() => handleTimerAction(task.id, 'pause', { activity_type: 'Lunch Break' })}
+                                class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/20 transition cursor-pointer"
+                                title="Pause for Lunch Break"
+                              >
+                                🍱 Lunch
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleTimerAction(task.id, 'pause', { activity_type: 'Tea Break' })}
+                                class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/20 transition cursor-pointer"
+                                title="Pause for Tea Break"
+                              >
+                                ☕ Tea
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleTimerAction(task.id, 'pause', { activity_type: 'Boss Meeting' })}
+                                class="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-500/10 hover:bg-purple-500/20 text-purple-600 dark:text-purple-400 border border-purple-500/20 transition cursor-pointer"
+                                title="Pause for Boss Meeting"
+                              >
+                                👥 Meeting
+                              </button>
+                            </div>
+                          </div>
                         ) : (
                           <button
                             onClick={() => handleTimerAction(task.id, 'start')}
-                            class="flex-1 py-2.5 px-3 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1.5 shadow-sm active:scale-95"
+                            class="flex-1 py-2.5 px-3 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1.5 shadow-sm active:scale-95 cursor-pointer"
                             title="Start or resume working on this task"
                           >
                             <Play class="w-4 h-4" />

@@ -138,11 +138,17 @@ db.serialize(() => {
       start_time DATETIME NOT NULL,
       end_time DATETIME,
       duration_seconds INTEGER DEFAULT 0,
+      activity_type TEXT DEFAULT 'Design Work',
+      notes TEXT,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY (task_id) REFERENCES tasks (id) ON DELETE CASCADE,
       FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
     )
   `);
+
+  // Migrate missing columns if upgrading existing db
+  db.run(`ALTER TABLE task_time_logs ADD COLUMN activity_type TEXT DEFAULT 'Design Work'`, () => {});
+  db.run(`ALTER TABLE task_time_logs ADD COLUMN notes TEXT`, () => {});
 
   // Task Work Transfers & Peer Delegation Audit Table
   db.run(`
