@@ -13,7 +13,9 @@ import {
   formatIndianReportDate,
   formatDurationBrief,
   formatDurationExact,
-  getTaskDetailedSessions
+  getTaskDetailedSessions,
+  getEffectiveDeadline,
+  getTaskDeadlineInfo
 } from '../utils/timeUtils';
 
 // Senior Designers authorized to assign and delegate tasks to other designers
@@ -86,21 +88,24 @@ export const formatDeadline = (deadlineStr) => {
 };
 
 export const getDeadlineBadge = (task) => {
-  if (!task || !task.deadline_at) return null;
-  const formatted = formatDeadline(task.deadline_at);
-  if (!formatted) return null;
-  
-  const d = new Date(task.deadline_at.includes('T') ? task.deadline_at : task.deadline_at.replace(' ', 'T'));
-  const isOverdue = task.status !== 'completed' && !isNaN(d.getTime()) && Date.now() > d.getTime();
+  const info = getTaskDeadlineInfo(task);
+  if (!info) return null;
+
+  const { formattedDeadline, countdownText, urgency, isOverdue } = info;
+  const isUrgent = urgency === 'critical' || urgency === 'warning' || isOverdue;
 
   return (
-    <span className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold inline-flex items-center space-x-1.5 whitespace-nowrap shrink-0 ${
+    <span className={`px-2.5 py-1 rounded-lg text-xs font-mono font-bold inline-flex items-center space-x-1.5 whitespace-nowrap shrink-0 transition-all ${
       isOverdue
-        ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30'
-        : 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20'
-    }`}>
-      <Clock className="w-3 h-3 shrink-0" />
-      <span>{isOverdue ? `Overdue: ${formatted}` : `Due: ${formatted}`}</span>
+        ? 'bg-rose-500 text-white font-black shadow-xs animate-pulse ring-1 ring-rose-400'
+        : urgency === 'critical'
+        ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/40 font-black animate-pulse'
+        : urgency === 'warning'
+        ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/40 font-black'
+        : 'bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-500/20'
+    }`} title={`Deadline: ${formattedDeadline}`}>
+      <Clock className={`w-3.5 h-3.5 shrink-0 ${isUrgent ? 'text-current animate-pulse' : 'text-blue-500'}`} />
+      <span>{formattedDeadline} &bull; {countdownText}</span>
     </span>
   );
 };
@@ -914,7 +919,84 @@ export default function DesignerPopup({
           theme={theme}
         />
       ) : (
-      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div className="space-y-4">
+          {/* Dynamic Professional Deadline Notifications Banner */}
+          {(() => {
+            if (activeTab === 'completed' || activeTab === 'leaderboard') return null;
+            
+            // Find tasks approaching deadline or overdue among displayed pending tasks
+            const urgentTasks = displayedTasks
+              .filter(t => t.status !== 'completed')
+              .map(t => ({ task: t, info: getTaskDeadlineInfo(t) }))
+              .filter(item => item.info && (item.info.isOverdue || (item.info.diffMs > 0 && item.info.diffMs <= 2.5 * 3600 * 1000)))
+              .sort((a, b) => a.info.diffMs - b.info.diffMs);
+
+            if (urgentTasks.length === 0) return null;
+
+            const topUrgent = urgentTasks[0];
+            const isOverdue = topUrgent.info.isOverdue;
+
+            return (
+              <div className={`rounded-2xl p-4 border shadow-sm transition-all flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 ${
+                isOverdue
+                  ? (isLight ? 'bg-gradient-to-r from-rose-50 via-rose-50/80 to-white border-rose-300 ring-2 ring-rose-200' : 'bg-gradient-to-r from-rose-950/50 via-slate-900 to-slate-900 border-rose-800 ring-1 ring-rose-700/50')
+                  : (isLight ? 'bg-gradient-to-r from-amber-50 via-amber-50/80 to-white border-amber-300 ring-2 ring-amber-200' : 'bg-gradient-to-r from-amber-950/50 via-slate-900 to-slate-900 border-amber-800 ring-1 ring-amber-700/50')
+              }`}>
+                <div className="flex items-start sm:items-center space-x-3 min-w-0">
+                  <div className={`p-2.5 rounded-xl shrink-0 ${
+                    isOverdue 
+                      ? 'bg-rose-500 text-white animate-pulse shadow-md shadow-rose-500/20' 
+                      : 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
+                  }`}>
+                    {isOverdue ? <AlertTriangle className="w-5 h-5" /> : <Clock className="w-5 h-5 animate-pulse" />}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center space-x-2 flex-wrap gap-1">
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider ${
+                        isOverdue ? 'bg-rose-600 text-white' : 'bg-amber-500 text-slate-950'
+                      }`}>
+                        {isOverdue ? 'Overdue Action Required' : 'Approaching Deadline Alert'}
+                      </span>
+                      {urgentTasks.length > 1 && (
+                        <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                          +{urgentTasks.length - 1} more deadline{urgentTasks.length > 2 ? 's' : ''} today
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-xs sm:text-sm font-heading font-extrabold text-slate-900 dark:text-white mt-1 truncate">
+                      <span>{topUrgent.task.title}</span>
+                      <span className="font-normal text-slate-600 dark:text-slate-300 ml-2">
+                        &bull; Due {topUrgent.info.formattedDeadline}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center space-x-2 shrink-0 self-end sm:self-auto">
+                  <span className={`px-3 py-1.5 rounded-xl text-xs font-mono font-black border tracking-tight ${
+                    isOverdue 
+                      ? 'bg-rose-500 text-white border-rose-600 shadow-sm' 
+                      : 'bg-amber-400 text-slate-950 border-amber-500 shadow-sm'
+                  }`}>
+                    {topUrgent.info.countdownText}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDetailsTask(topUrgent.task)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition border cursor-pointer active:scale-95 ${
+                      isLight 
+                        ? 'bg-white hover:bg-slate-100 text-slate-800 border-slate-300' 
+                        : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
+                    }`}
+                  >
+                    View Task
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
+
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
         {displayedTasks.length === 0 ? (
           <div class={`col-span-full border rounded-2xl p-16 text-center ${
             isLight ? 'bg-white border-slate-200' : 'bg-slate-900 border-slate-800'
@@ -1003,12 +1085,64 @@ export default function DesignerPopup({
                     </div>
                   </div>
 
-                  {/* Deadline / Overdue Alert */}
-                  {task.deadline_at && (
-                    <div class="flex items-center -mt-1">
-                      {getDeadlineBadge(task)}
-                    </div>
-                  )}
+                  {/* Professional Deadline Notification Banner on Card */}
+                  {(() => {
+                    const dlInfo = getTaskDeadlineInfo(task);
+                    if (!dlInfo) return null;
+                    const { formattedDeadline, countdownText, urgency, isOverdue } = dlInfo;
+                    
+                    const urgencyStyles = {
+                      overdue: isLight 
+                        ? 'bg-rose-50/90 border-rose-300 text-rose-900 ring-1 ring-rose-200' 
+                        : 'bg-rose-950/40 border-rose-800/80 text-rose-200 ring-1 ring-rose-800/50',
+                      critical: isLight 
+                        ? 'bg-orange-50 border-orange-300 text-orange-950 ring-1 ring-orange-200' 
+                        : 'bg-orange-950/40 border-orange-800 text-orange-200 ring-1 ring-orange-800/50',
+                      warning: isLight 
+                        ? 'bg-amber-50 border-amber-300 text-amber-950 ring-1 ring-amber-200' 
+                        : 'bg-amber-950/40 border-amber-800 text-amber-200 ring-1 ring-amber-800/50',
+                      notice: isLight 
+                        ? 'bg-blue-50/80 border-blue-200 text-blue-900' 
+                        : 'bg-blue-950/30 border-blue-800/60 text-blue-200',
+                      normal: isLight 
+                        ? 'bg-slate-50 border-slate-200 text-slate-700' 
+                        : 'bg-[#21262d] border-[#30363d] text-slate-300',
+                      completed: isLight
+                        ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
+                        : 'bg-emerald-950/30 border-emerald-800/60 text-emerald-200',
+                    };
+
+                    const badgeStyles = {
+                      overdue: 'bg-rose-600 text-white font-black shadow-xs animate-pulse',
+                      critical: 'bg-rose-500 text-white font-black shadow-xs animate-pulse',
+                      warning: 'bg-amber-500 text-slate-950 font-black shadow-xs',
+                      notice: 'bg-blue-600 text-white font-bold shadow-xs',
+                      normal: isLight ? 'bg-slate-200 text-slate-800 font-bold' : 'bg-slate-700 text-white font-bold',
+                      completed: 'bg-emerald-600 text-white font-bold',
+                    };
+
+                    return (
+                      <div className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 text-xs transition-all ${
+                        urgencyStyles[urgency] || urgencyStyles.normal
+                      }`}>
+                        <div className="flex items-center space-x-2 min-w-0">
+                          <Clock className={`w-3.5 h-3.5 shrink-0 ${
+                            isOverdue ? 'text-rose-600 dark:text-rose-400' : urgency === 'critical' ? 'text-rose-500 animate-pulse' : urgency === 'warning' ? 'text-amber-500' : 'text-blue-500'
+                          }`} />
+                          <div className="truncate">
+                            <span className="text-[11px] font-medium opacity-75 mr-1">Deadline:</span>
+                            <strong className="font-heading font-extrabold text-xs">{formattedDeadline}</strong>
+                          </div>
+                        </div>
+                        <span className={`px-2.5 py-0.5 rounded-lg text-[11px] font-mono tracking-tight shrink-0 flex items-center space-x-1 ${
+                          badgeStyles[urgency] || badgeStyles.normal
+                        }`}>
+                          {isOverdue && <AlertTriangle className="w-3 h-3 mr-0.5 inline shrink-0" />}
+                          <span>{countdownText}</span>
+                        </span>
+                      </div>
+                    );
+                  })()}
 
                   {/* Senior Designer Delegation attribution / Assignee information */}
                   {activeTab === 'assigned' ? (
@@ -1352,8 +1486,8 @@ export default function DesignerPopup({
 
               </div>
             );
-          })
-        )}
+          }))}
+        </div>
       </div>
       )}
 

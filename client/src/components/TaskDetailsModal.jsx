@@ -4,6 +4,7 @@ import {
   User, Tag, Share2, History, Play, Pause, X, ChevronRight, Sparkles, Edit3 
 } from 'lucide-react';
 import AnimatedModal from './AnimatedModal';
+import { getTaskDeadlineInfo } from '../utils/timeUtils';
 
 export default function TaskDetailsModal({ 
   task, 
@@ -108,10 +109,8 @@ export default function TaskDetailsModal({
     return dStr;
   };
 
-  const isOverdue = task?.deadline_at && task?.status !== 'completed' && (() => {
-    const d = new Date(task.deadline_at.includes('T') ? task.deadline_at : task.deadline_at.replace(' ', 'T'));
-    return !isNaN(d.getTime()) && Date.now() > d.getTime();
-  })();
+  const dlInfo = getTaskDeadlineInfo(task);
+  const isOverdue = dlInfo ? dlInfo.isOverdue && task?.status !== 'completed' : false;
 
   return (
     <AnimatedModal isOpen={true} onClose={onClose} maxWidth="max-w-2xl" theme={theme}>
@@ -215,26 +214,34 @@ export default function TaskDetailsModal({
           <div class={`p-4 rounded-2xl border space-y-1.5 ${
             isOverdue
               ? 'bg-rose-500/10 border-rose-500/30'
-              : isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+              : dlInfo?.urgency === 'warning' || dlInfo?.urgency === 'critical'
+                ? 'bg-amber-500/10 border-amber-500/30'
+                : isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#161b22] border-[#30363d]'
           }`}>
             <div class="flex items-center justify-between">
               <span class={`text-[10px] font-extrabold uppercase tracking-wider ${
-                isOverdue ? 'text-rose-500 font-extrabold' : 'text-slate-400'
+                isOverdue ? 'text-rose-500 font-extrabold' : (dlInfo?.urgency === 'warning' || dlInfo?.urgency === 'critical') ? 'text-amber-500 font-extrabold' : 'text-slate-400'
               }`}>
                 Work Deadline
               </span>
-              {isOverdue && (
-                <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-500 text-white uppercase tracking-wider flex items-center gap-1 shadow-sm">
-                  <AlertTriangle class="w-2.5 h-2.5" />
-                  <span>Overdue</span>
+              {dlInfo && (
+                <span class={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider flex items-center gap-1 shadow-sm ${
+                  isOverdue
+                    ? 'bg-rose-500 text-white'
+                    : (dlInfo.urgency === 'warning' || dlInfo.urgency === 'critical')
+                      ? 'bg-amber-500 text-slate-950 font-black'
+                      : 'bg-blue-500/20 text-blue-600 dark:text-blue-400 border border-blue-500/30'
+                }`}>
+                  {isOverdue && <AlertTriangle class="w-2.5 h-2.5" />}
+                  <span>{dlInfo.countdownText}</span>
                 </span>
               )}
             </div>
             <div class={`font-extrabold flex items-center space-x-2 font-mono text-sm whitespace-nowrap ${
-              isOverdue ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white'
+              isOverdue ? 'text-rose-600 dark:text-rose-400' : (dlInfo?.urgency === 'warning' || dlInfo?.urgency === 'critical') ? 'text-amber-600 dark:text-amber-400' : 'text-slate-900 dark:text-white'
             }`}>
-              <Clock class={`w-4 h-4 shrink-0 ${isOverdue ? 'text-rose-500' : 'text-blue-500'}`} />
-              <span>{formatDeadline(task?.deadline_at)}</span>
+              <Clock class={`w-4 h-4 shrink-0 ${isOverdue ? 'text-rose-500 animate-pulse' : (dlInfo?.urgency === 'warning' || dlInfo?.urgency === 'critical') ? 'text-amber-500' : 'text-blue-500'}`} />
+              <span>{dlInfo ? dlInfo.formattedDeadline : 'No Deadline Set'}</span>
             </div>
             <p class="text-[11px] text-slate-500 dark:text-slate-400 pt-0.5 border-t border-slate-200/60 dark:border-slate-800">
               Shift Target: <strong class="text-slate-700 dark:text-slate-300 font-mono">{formatDisplayDate(displayDate)}</strong>

@@ -155,3 +155,121 @@ export const getTaskDetailedSessions = (task, targetDateStr = null) => {
       };
     });
 };
+
+// Resolves effective deadline Date object for any task (with smart defaults for daily & mid-day tasks)
+export const getEffectiveDeadline = (task) => {
+  if (!task) return null;
+  if (task.deadline_at) {
+    const raw = String(task.deadline_at).trim();
+    const d = new Date(raw.includes('T') ? raw : raw.replace(' ', 'T'));
+    if (!isNaN(d.getTime())) return d;
+  }
+  // If no deadline_at, derive from task_date or created_at
+  const dateStr = task.task_date || (task.created_at ? task.created_at.split(' ')[0].split('T')[0] : null);
+  if (!dateStr) return null;
+  const parts = String(dateStr).split('-');
+  if (parts.length === 3) {
+    const year = parseInt(parts[0], 10);
+    const month = parseInt(parts[1], 10) - 1;
+    const day = parseInt(parts[2], 10);
+    // Midday tasks default to 1:30 PM (13:30), standard tasks default to 6:00 PM (18:00)
+    const hours = task.is_midday === 1 ? 13 : 18;
+    const minutes = task.is_midday === 1 ? 30 : 0;
+    return new Date(year, month, day, hours, minutes, 0);
+  }
+  return null;
+};
+
+// Formats deadline information with professional countdown notification (e.g. "2 hours left", "1 hour left", "Overdue by 15 mins")
+export const getTaskDeadlineInfo = (task) => {
+  const deadlineDate = getEffectiveDeadline(task);
+  if (!deadlineDate) return null;
+
+  const now = new Date();
+  const diffMs = deadlineDate.getTime() - now.getTime();
+  const isCompleted = task.status === 'completed';
+
+  const isToday = deadlineDate.toDateString() === now.toDateString();
+  const tomorrow = new Date(now);
+  tomorrow.setDate(now.getDate() + 1);
+  const isTomorrow = deadlineDate.toDateString() === tomorrow.toDateString();
+
+  let hours12 = deadlineDate.getHours();
+  const ampm = hours12 >= 12 ? 'PM' : 'AM';
+  hours12 = hours12 % 12 || 12;
+  const minsStr = String(deadlineDate.getMinutes()).padStart(2, '0');
+  const timeFormatted = `${hours12}:${minsStr} ${ampm}`;
+
+  let datePrefix = '';
+  if (isToday) {
+    datePrefix = 'Today';
+  } else if (isTomorrow) {
+    datePrefix = 'Tomorrow';
+  } else {
+    datePrefix = formatIndianReportDate(deadlineDate);
+  }
+  const formattedDeadline = `${datePrefix} at ${timeFormatted}`;
+
+  if (isCompleted) {
+    return {
+      deadlineDate,
+      formattedDeadline,
+      timeFormatted,
+      datePrefix,
+      isCompleted: true,
+      isOverdue: false,
+      countdownText: 'Delivered',
+      urgency: 'completed',
+      diffMs
+    };
+  }
+
+  const isOverdue = diffMs < 0;
+  const absDiffMs = Math.abs(diffMs);
+  const totalMins = Math.floor(absDiffMs / (60 * 1000));
+  const hours = Math.floor(totalMins / 60);
+  const remMins = totalMins % 60;
+  const days = Math.floor(hours / 24);
+
+  let countdownText = '';
+  let urgency = 'normal'; // 'normal' | 'notice' | 'warning' | 'critical' | 'overdue'
+
+  if (isOverdue) {
+    urgency = 'overdue';
+    if (days >= 1) {
+      countdownText = `Overdue by ${days}d ${hours % 24}h`;
+    } else if (hours >= 1) {
+      countdownText = remMins > 0 ? `Overdue by ${hours}h ${remMins}m` : `Overdue by ${hours} hour${hours > 1 ? 's' : ''}`;
+    } else {
+      countdownText = `Overdue by ${Math.max(1, remMins)} min${remMins === 1 ? '' : 's'}`;
+    }
+  } else {
+    if (days >= 1) {
+      urgency = 'normal';
+      countdownText = `${days} day${days > 1 ? 's' : ''} left`;
+    } else if (hours >= 2) {
+      urgency = hours <= 2 ? 'warning' : 'notice';
+      countdownText = remMins > 0 ? `${hours}h ${remMins}m left` : `${hours} hours left`;
+    } else if (hours === 1) {
+      urgency = 'warning';
+      countdownText = remMins > 0 ? `1h ${remMins}m left` : '1 hour left';
+    } else {
+      urgency = 'critical';
+      countdownText = remMins > 0 ? `${remMins} min${remMins > 1 ? 's' : ''} left` : 'Due right now';
+    }
+  }
+
+  return {
+    deadlineDate,
+    formattedDeadline,
+    timeFormatted,
+    datePrefix,
+    isCompleted: false,
+    isOverdue,
+    hoursLeft: Math.floor(diffMs / 3600000),
+    minsLeft: totalMins,
+    countdownText,
+    urgency,
+    diffMs
+  };
+};
