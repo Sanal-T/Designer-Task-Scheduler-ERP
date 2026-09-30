@@ -4598,27 +4598,8 @@ export default function DirectorDashboard({
 
               <div className="flex items-center space-x-3">
                 <button
-                  onClick={() => {
-                    const f = analyticsModalConfig.filter || {};
-                    closeAnalyticsModal();
-                    navigateToMatrix({
-                      status: f.status || 'all',
-                      priority: f.priority || 'all',
-                      manager: f.managerId || 'all',
-                      designer: f.designerId || 'all'
-                    });
-                  }}
-                  className={`px-4 py-2 rounded-xl text-xs font-bold border transition flex items-center space-x-1.5 ${
-                    isLight ? 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300' : 'bg-[#161b22] hover:bg-[#30363d] text-[#c9d1d9] border-[#30363d]'
-                  }`}
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  <span>Open in Full Dispatch Matrix</span>
-                </button>
-
-                <button
                   onClick={closeAnalyticsModal}
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold rounded-xl shadow transition active:scale-95"
+                  className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold rounded-xl shadow transition active:scale-95 cursor-pointer"
                 >
                   Close Window
                 </button>
