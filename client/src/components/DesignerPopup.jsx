@@ -19,8 +19,119 @@ export const isSeniorDesigner = (user) => {
   return false;
 };
 
+// Parse UTC ISO strings safely without local timezone double-offset
+export const parseUtcDate = (dateStr) => {
+  if (!dateStr) return null;
+  if (typeof dateStr === 'string') {
+    let s = dateStr.trim();
+    if (!s.endsWith('Z') && !s.includes('+')) {
+      s = s.replace(' ', 'T') + 'Z';
+    }
+    return new Date(s);
+  }
+  return new Date(dateStr);
+};
+
+// Local calendar date string (YYYY-MM-DD) avoiding UTC offset skew
+export const getLocalDateString = (d = new Date()) => {
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
+// Time Formatting Helpers
+export const formatSeconds = (sec) => {
+  if (!sec || sec <= 0) return '00m 00s';
+  const hrs = Math.floor(sec / 3600);
+  const mins = Math.floor((sec % 3600) / 60);
+  const secs = sec % 60;
+  if (hrs > 0) {
+    return `${String(hrs).padStart(2, '0')}h ${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s`;
+  }
+  return `${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s`;
+};
+
+export const formatClockTime = (isoString) => {
+  if (!isoString) return '--:--';
+  const d = parseUtcDate(isoString);
+  if (!d || isNaN(d.getTime())) return '--:--';
+  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
+};
+
+export const formatDeadline = (deadlineStr) => {
+  if (!deadlineStr) return null;
+  const d = new Date(deadlineStr.includes('T') ? deadlineStr : deadlineStr.replace(' ', 'T'));
+  if (isNaN(d.getTime())) return null;
+  
+  const year = d.getFullYear();
+  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const month = monthNames[d.getMonth()];
+  const date = String(d.getDate()).padStart(2, '0');
+  
+  let hours = d.getHours();
+  const minutes = String(d.getMinutes()).padStart(2, '0');
+  const ampm = hours >= 12 ? 'PM' : 'AM';
+  hours = hours % 12;
+  hours = hours ? hours : 12;
+  
+  const formattedHours = String(hours).padStart(2, '0');
+  return `${date}-${month}-${year} ${formattedHours}:${minutes} ${ampm}`;
+};
+
+export const getDeadlineBadge = (task) => {
+  if (!task || !task.deadline_at) return null;
+  const formatted = formatDeadline(task.deadline_at);
+  if (!formatted) return null;
+  
+  const d = new Date(task.deadline_at.includes('T') ? task.deadline_at : task.deadline_at.replace(' ', 'T'));
+  const isOverdue = task.status !== 'completed' && !isNaN(d.getTime()) && Date.now() > d.getTime();
+
+  return (
+    <span className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold inline-flex items-center space-x-1.5 whitespace-nowrap shrink-0 ${
+      isOverdue
+        ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30'
+        : 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20'
+    }`}>
+      <Clock className="w-3 h-3 shrink-0" />
+      <span>{isOverdue ? `Overdue: ${formatted}` : `Due: ${formatted}`}</span>
+    </span>
+  );
+};
+
+// Calculate current active seconds (including running delta)
+export const getTaskActiveSeconds = (task) => {
+  if (!task) return 0;
+  let total = task.total_active_seconds || 0;
+  if (task.timer_status === 'running' && task.updated_at) {
+    const startD = parseUtcDate(task.updated_at);
+    if (startD && !isNaN(startD.getTime())) {
+      const startMs = startD.getTime();
+      const currentMs = Date.now();
+      const delta = Math.floor((currentMs - startMs) / 1000);
+      if (delta > 0) total += delta;
+    }
+  }
+  return total;
+};
+
+// Helper: Get designer department
+export const getDesignerDepartment = (user) => {
+  if (!user) return 'signage';
+  if (user.department) {
+    const d = user.department.toLowerCase();
+    if (d.includes('interior') || d.includes('exterior')) return 'interior';
+    if (d.includes('signage') || d.includes('graphic')) return 'signage';
+  }
+  const spec = (user.specialization || '').toLowerCase();
+  if (spec.includes('interior') || spec.includes('exterior') || spec.includes('3d') || spec.includes('architect')) {
+    return 'interior';
+  }
+  return 'signage';
+};
+
 export default function DesignerPopup({ 
-  designer, designers = [], tasks, taskTransfers = [], onUpdateTaskStatus, onRequestTransfer, onRespondTransfer, onOpenReportModal, onEditTask, onOpenTaskModal, newMiddayTaskAlert, theme, onUndo, onRedo, canUndo, canRedo, onOpenHistory, historyCount = 0 
+  designer, designers = [], tasks = [], taskTransfers = [], onUpdateTaskStatus, onRequestTransfer, onRespondTransfer, onOpenReportModal, onEditTask, onOpenTaskModal, newMiddayTaskAlert, theme, onUndo, onRedo, canUndo, canRedo, onOpenHistory, historyCount = 0 
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = searchParams.get('tab') || 'today'; // 'today', 'upcoming', 'completed', 'leaderboard', 'transfers'
@@ -42,14 +153,6 @@ export default function DesignerPopup({
   const [isSubmittingTransfer, setIsSubmittingTransfer] = useState(false);
 
   const isLight = theme === 'light';
-
-  // Local calendar date string (YYYY-MM-DD) avoiding UTC offset skew
-  const getLocalDateString = (d = new Date()) => {
-    const year = d.getFullYear();
-    const month = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
-  };
   const todayStr = getLocalDateString();
 
   // Live stopwatch ticker interval (1 sec)
@@ -62,29 +165,49 @@ export default function DesignerPopup({
 
   const isSenior = useMemo(() => isSeniorDesigner(designer), [designer]);
 
-  const designerTasks = tasks.filter(t => t.user_id === designer.id);
+  const safeTasks = Array.isArray(tasks) ? tasks : [];
+  const safeDesigners = Array.isArray(designers) ? designers : [];
+  const safeTransfers = Array.isArray(taskTransfers) ? taskTransfers : [];
+
+  const designerTasks = useMemo(() => {
+    if (!designer || !designer.id) return [];
+    return safeTasks.filter(t => Number(t.user_id) === Number(designer.id));
+  }, [safeTasks, designer]);
 
   // Tasks assigned by this senior designer to other colleagues
   const assignedByMeTasks = useMemo(() => {
-    if (!isSenior || !designer) return [];
-    return (tasks || []).filter(t => Number(t.assigned_by_id) === Number(designer.id) && Number(t.user_id) !== Number(designer.id));
-  }, [tasks, designer, isSenior]);
+    if (!isSenior || !designer || !designer.id) return [];
+    return safeTasks.filter(t => Number(t.assigned_by_id) === Number(designer.id) && Number(t.user_id) !== Number(designer.id));
+  }, [safeTasks, designer, isSenior]);
 
   // Today / Active Workstation: include tasks scheduled for today, completed today, uncompleted tasks carried over, or tasks worked on today
-  const todayTasks = designerTasks.filter(t => {
-    if (t.task_date === todayStr) return true;
-    if (t.status !== 'completed' && t.task_date <= todayStr) return true;
-    if (t.completed_at) {
-      const compD = parseUtcDate(t.completed_at);
-      if (compD && !isNaN(compD.getTime()) && getLocalDateString(compD) === todayStr) return true;
-    }
-    const hasLogsToday = (t.time_logs || []).some(log => {
-      if (!log.start_time) return false;
-      const logD = parseUtcDate(log.start_time);
-      return logD && !isNaN(logD.getTime()) && getLocalDateString(logD) === todayStr;
+  const todayTasks = useMemo(() => {
+    return designerTasks.filter(t => {
+      if (t.task_date === todayStr) return true;
+      if (t.status !== 'completed' && t.task_date <= todayStr) return true;
+      if (t.completed_at) {
+        const compD = parseUtcDate(t.completed_at);
+        if (compD && !isNaN(compD.getTime()) && getLocalDateString(compD) === todayStr) return true;
+      }
+      let logs = [];
+      if (Array.isArray(t.time_logs)) {
+        logs = t.time_logs;
+      } else if (typeof t.time_logs === 'string') {
+        try {
+          logs = JSON.parse(t.time_logs);
+        } catch (e) {
+          logs = [];
+        }
+      }
+      const hasLogsToday = (logs || []).some(log => {
+        if (!log || !log.start_time) return false;
+        const logD = parseUtcDate(log.start_time);
+        return logD && !isNaN(logD.getTime()) && getLocalDateString(logD) === todayStr;
+      });
+      return hasLogsToday;
     });
-    return hasLogsToday;
-  });
+  }, [designerTasks, todayStr]);
+
   const pendingToday = todayTasks.filter(t => t.status !== 'completed');
   const completedToday = todayTasks.filter(t => t.status === 'completed');
 
@@ -102,9 +225,12 @@ export default function DesignerPopup({
         : pastCompleted));
 
   // Filter pending incoming transfer requests targeting this designer
-  const incomingTransfers = taskTransfers.filter(
-    tr => tr.to_user_id === designer.id && tr.status === 'pending'
-  );
+  const incomingTransfers = useMemo(() => {
+    if (!designer || !designer.id) return [];
+    return safeTransfers.filter(
+      tr => Number(tr.to_user_id) === Number(designer.id) && tr.status === 'pending'
+    );
+  }, [safeTransfers, designer]);
 
   const handleSendTransfer = async (e) => {
     e.preventDefault();
@@ -126,144 +252,38 @@ export default function DesignerPopup({
     }
   };
 
-  // Parse UTC ISO strings safely without local timezone double-offset
-  const parseUtcDate = (dateStr) => {
-    if (!dateStr) return null;
-    if (typeof dateStr === 'string') {
-      let s = dateStr.trim();
-      if (!s.endsWith('Z') && !s.includes('+')) {
-        s = s.replace(' ', 'T') + 'Z';
-      }
-      return new Date(s);
-    }
-    return new Date(dateStr);
-  };
-
-  // Time Formatting Helpers
-  const formatSeconds = (sec) => {
-    if (!sec || sec <= 0) return '00m 00s';
-    const hrs = Math.floor(sec / 3600);
-    const mins = Math.floor((sec % 3600) / 60);
-    const secs = sec % 60;
-    if (hrs > 0) {
-      return `${String(hrs).padStart(2, '0')}h ${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s`;
-    }
-    return `${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s`;
-  };
-
-  const formatClockTime = (isoString) => {
-    if (!isoString) return '--:--';
-    const d = parseUtcDate(isoString);
-    if (!d || isNaN(d.getTime())) return '--:--';
-    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
-  };
-
-  const formatDeadline = (deadlineStr) => {
-    if (!deadlineStr) return null;
-    const d = new Date(deadlineStr.includes('T') ? deadlineStr : deadlineStr.replace(' ', 'T'));
-    if (isNaN(d.getTime())) return null;
-    
-    const year = d.getFullYear();
-    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    const month = monthNames[d.getMonth()];
-    const date = String(d.getDate()).padStart(2, '0');
-    
-    let hours = d.getHours();
-    const minutes = String(d.getMinutes()).padStart(2, '0');
-    const ampm = hours >= 12 ? 'PM' : 'AM';
-    hours = hours % 12;
-    hours = hours ? hours : 12;
-    
-    const formattedHours = String(hours).padStart(2, '0');
-    return `${date}-${month}-${year} ${formattedHours}:${minutes} ${ampm}`;
-  };
-
-  const getDeadlineBadge = (task) => {
-    if (!task || !task.deadline_at) return null;
-    const formatted = formatDeadline(task.deadline_at);
-    if (!formatted) return null;
-    
-    const d = new Date(task.deadline_at.includes('T') ? task.deadline_at : task.deadline_at.replace(' ', 'T'));
-    const isOverdue = task.status !== 'completed' && !isNaN(d.getTime()) && Date.now() > d.getTime();
-
-    return (
-      <span class={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold inline-flex items-center space-x-1.5 whitespace-nowrap shrink-0 ${
-        isOverdue
-          ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30'
-          : 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20'
-      }`}>
-        <Clock class="w-3 h-3 shrink-0" />
-        <span>{isOverdue ? `Overdue: ${formatted}` : `Due: ${formatted}`}</span>
-      </span>
-    );
-  };
-
-  // Calculate current active seconds (including running delta)
-  const getTaskActiveSeconds = (task) => {
-    let total = task.total_active_seconds || 0;
-    if (task.timer_status === 'running' && task.updated_at) {
-      const startD = parseUtcDate(task.updated_at);
-      if (startD && !isNaN(startD.getTime())) {
-        const startMs = startD.getTime();
-        const currentMs = Date.now();
-        const delta = Math.floor((currentMs - startMs) / 1000);
-        if (delta > 0) total += delta;
-      }
-    }
-    return total;
-  };
-
-  // Helper: Get designer department
-  const getDesignerDepartment = (user) => {
-    if (!user) return 'signage';
-    if (user.department) {
-      const d = user.department.toLowerCase();
-      if (d.includes('interior') || d.includes('exterior')) return 'interior';
-      if (d.includes('signage') || d.includes('graphic')) return 'signage';
-    }
-    const spec = (user.specialization || '').toLowerCase();
-    if (spec.includes('interior') || spec.includes('exterior') || spec.includes('3d') || spec.includes('architect')) {
-      return 'interior';
-    }
-    return 'signage';
-  };
-
   const myDeptKey = useMemo(() => getDesignerDepartment(designer), [designer]);
   const myDeptLabel = myDeptKey === 'interior' ? 'Interior & Exterior' : 'Signage';
 
   // Current logged in designer's live rank in the team (Overall)
   const myCurrentRank = useMemo(() => {
-    const designerList = (designers && designers.length > 0)
-      ? designers.filter(d => !d.role || d.role.toLowerCase() === 'designer')
-      : [];
+    const designerList = safeDesigners.filter(d => !d.role || d.role.toLowerCase() === 'designer');
     if (designerList.length === 0 || !designer) return 1;
 
     const ranked = designerList.map((d) => {
-      const dTasks = tasks.filter(t => Number(t.user_id) === Number(d.id));
+      const dTasks = safeTasks.filter(t => Number(t.user_id) === Number(d.id));
       const secs = dTasks.reduce((sum, t) => sum + getTaskActiveSeconds(t), 0);
       return { id: d.id, secs };
     }).sort((a, b) => b.secs - a.secs);
 
     const idx = ranked.findIndex(d => Number(d.id) === Number(designer.id));
     return idx !== -1 ? idx + 1 : 1;
-  }, [designers, tasks, designer]);
+  }, [safeDesigners, safeTasks, designer]);
 
   // Current logged in designer's rank within their department
   const myDeptRank = useMemo(() => {
-    const designerList = (designers && designers.length > 0)
-      ? designers.filter(d => (!d.role || d.role.toLowerCase() === 'designer') && getDesignerDepartment(d) === myDeptKey)
-      : [];
+    const designerList = safeDesigners.filter(d => (!d.role || d.role.toLowerCase() === 'designer') && getDesignerDepartment(d) === myDeptKey);
     if (designerList.length === 0 || !designer) return 1;
 
     const ranked = designerList.map((d) => {
-      const dTasks = tasks.filter(t => Number(t.user_id) === Number(d.id));
+      const dTasks = safeTasks.filter(t => Number(t.user_id) === Number(d.id));
       const secs = dTasks.reduce((sum, t) => sum + getTaskActiveSeconds(t), 0);
       return { id: d.id, secs };
     }).sort((a, b) => b.secs - a.secs);
 
     const idx = ranked.findIndex(d => Number(d.id) === Number(designer.id));
     return idx !== -1 ? idx + 1 : 1;
-  }, [designers, tasks, designer, myDeptKey]);
+  }, [safeDesigners, safeTasks, designer, myDeptKey]);
 
   // Handle Timer Actions (Start, Pause, Stop)
   const handleTimerAction = async (taskId, action) => {
@@ -457,7 +477,7 @@ export default function DesignerPopup({
               }`}
               title="Click to view Leaderboard & Team Standings"
             >
-              <div class={`w-11 h-11 rounded-2xl flex items-center justify-center font-heading font-black text-sm shrink-0 shadow-inner ${
+              <div className={`w-11 h-11 rounded-2xl flex items-center justify-center font-heading font-black text-sm shrink-0 shadow-inner ${
                 myDeptRank === 1
                   ? 'bg-gradient-to-br from-amber-400 to-yellow-500 text-amber-950 ring-2 ring-amber-400/50'
                   : myDeptRank === 2
@@ -469,28 +489,28 @@ export default function DesignerPopup({
                   : 'bg-slate-800 text-slate-300 border border-slate-700'
               }`}>
                 {myDeptRank === 1 ? (
-                  <Crown class="w-5 h-5 fill-amber-950 text-amber-950" />
+                  <Crown className="w-5 h-5 fill-amber-950 text-amber-950" />
                 ) : myDeptRank === 2 ? (
-                  <Medal class="w-5 h-5 text-slate-800" />
+                  <Medal className="w-5 h-5 text-slate-800" />
                 ) : myDeptRank === 3 ? (
-                  <Award class="w-5 h-5 text-amber-100" />
+                  <Award className="w-5 h-5 text-amber-100" />
                 ) : (
                   `#${myDeptRank}`
                 )}
               </div>
               <div>
-                <div class={`text-[10px] font-heading font-bold uppercase tracking-wider flex items-center gap-1.5 ${
+                <div className={`text-[10px] font-heading font-bold uppercase tracking-wider flex items-center gap-1.5 ${
                   isLight ? 'text-amber-700' : 'text-amber-400'
                 }`}>
-                  <Trophy class="w-3.5 h-3.5" />
+                  <Trophy className="w-3.5 h-3.5" />
                   <span>{myDeptKey === 'interior' ? 'Int & Ext Standing' : 'Signage Standing'}</span>
                 </div>
-                <div class={`text-lg font-heading font-black tracking-tight ${isLight ? 'text-slate-900' : 'text-white'}`}>
+                <div className={`text-lg font-heading font-black tracking-tight ${isLight ? 'text-slate-900' : 'text-white'}`}>
                   Rank #{myDeptRank} in {myDeptKey === 'interior' ? 'Int & Ext' : 'Signage'}
                 </div>
-                <div class={`text-[11px] font-medium flex items-center gap-1 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                <div className={`text-[11px] font-medium flex items-center gap-1 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
                   <span>#{myCurrentRank} Overall</span>
-                  <span class="group-hover:translate-x-0.5 transition-transform">→</span>
+                  <span className="group-hover:translate-x-0.5 transition-transform">→</span>
                 </div>
               </div>
             </button>
@@ -815,7 +835,7 @@ export default function DesignerPopup({
                   {activeTab === 'assigned' ? (
                     <div class="flex items-center space-x-1.5 px-2.5 py-1 rounded-lg bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/20 text-xs font-bold w-fit">
                       <UserCheck class="w-3.5 h-3.5 text-purple-600 dark:text-purple-400 shrink-0" />
-                      <span>Assigned To: <span class="font-extrabold underline">{designers.find(d => d.id === task.user_id)?.name || task.assigned_to_name || 'Team Colleague'}</span></span>
+                      <span>Assigned To: <span class="font-extrabold underline">{safeDesigners.find(d => Number(d.id) === Number(task.user_id))?.name || task.assigned_to_name || 'Team Colleague'}</span></span>
                     </div>
                   ) : (
                     task.assigned_by_name && (

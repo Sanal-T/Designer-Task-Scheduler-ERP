@@ -61,6 +61,11 @@ class ErrorBoundary extends React.Component {
             <p style={{ fontSize: '13px', color: '#8b949e', marginBottom: '20px', lineHeight: '1.5' }}>
               The application encountered an unexpected issue while loading this view.
             </p>
+            {this.state.error && (
+              <pre style={{ textAlign: 'left', color: '#f87171', fontSize: '11px', background: '#0d1117', border: '1px solid #30363d', padding: '12px', borderRadius: '8px', overflowX: 'auto', marginBottom: '16px', maxHeight: '200px' }}>
+                {String(this.state.error?.stack || this.state.error?.message || this.state.error)}
+              </pre>
+            )}
             <div style={{ display: 'flex', gap: '10px', justifyContent: 'center' }}>
               <button
                 onClick={() => window.location.reload()}
