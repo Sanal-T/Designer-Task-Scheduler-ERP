@@ -939,44 +939,206 @@ export default function DirectorDashboard({
   }, [modalTasks, targetDateForModal]);
 
   const handleExportDailyReportExcel = () => {
+    const scopeName = modalDateScope === 'all'
+      ? 'All_Dates_DateWise'
+      : (modalDateScope === 'today' ? 'Today' : (modalDateScope === 'yesterday' ? 'Yesterday' : (modalSelectedDate || 'Custom_Date')));
+    const reportDateFormatted = activeDateScopeLabel;
+    const nowFormatted = formatIndianTime(new Date(), true);
+
+    // MODE 1: TIMESHEET LEDGER VIEW
     if (modalReportMode === 'timesheet-ledger') {
-      const headers = ['ID', 'Date', 'Designer', 'Client / Project Name', 'Department', 'Activity / Work Type', 'Start Time (IST)', 'End Time (IST)', 'Duration', 'Duration (Sec)', 'Status'];
-      const rows = timesheetLedgerRows.map(r => [
+      const totalLedgerSecs = timesheetLedgerRows.reduce((sum, r) => sum + (r.durationSecs || 0), 0);
+      const designerTag = modalDesignerId !== 'all' ? `_${(designers.find(d => Number(d.id) === Number(modalDesignerId))?.name || 'Designer').replace(/\s+/g, '_')}` : '';
+
+      const summaryBlock = [
+        ['DESIGN TIME TRACKER - TIMESHEET LEDGER AUDIT REPORT'],
+        ['Report Period:', reportDateFormatted, '', 'Generated At (IST):', nowFormatted],
+        ['Total Sessions Logged:', timesheetLedgerRows.length, '', 'Cumulative Total Duration:', `${formatDurationExact(totalLedgerSecs)} (${formatHours(totalLedgerSecs)})`],
+        [] // Blank spacing row
+      ];
+
+      const headers = [
+        '# ID',
+        'Date (IST)',
+        'Designer Name',
+        'Task / Client Name',
+        'Department',
+        'Activity / Work Type',
+        'Start Time (IST)',
+        'End Time (IST)',
+        'Duration',
+        'Status'
+      ];
+
+      const dataRows = timesheetLedgerRows.map(r => [
         r.id,
         r.date,
         r.designerName || '',
         r.clientName || '',
         r.category || '',
         r.activityType || '',
-        r.startTime,
-        r.endTime,
-        r.durationStr,
-        r.durationSecs || 0,
-        r.status
+        r.startTime || 'N/A',
+        r.endTime || 'N/A',
+        r.durationStr || '0h 00m 00s',
+        r.status || 'N/A'
       ]);
 
-      const designerTag = modalDesignerId !== 'all' ? `_${(designers.find(d => Number(d.id) === Number(modalDesignerId))?.name || 'Designer').replace(/\s+/g, '_')}` : '';
-      const filename = `Design_Timesheet_Ledger${designerTag}_${modalSelectedDate || 'Today'}.xlsx`;
-      exportAoaToExcel(filename, 'Timesheet Ledger', [headers, ...rows]);
+      const footerRow = [
+        '',
+        '',
+        '',
+        'CUMULATIVE TOTAL TIME:',
+        '',
+        '',
+        '',
+        '',
+        formatDurationExact(totalLedgerSecs),
+        `${timesheetLedgerRows.length} sessions`
+      ];
+
+      const filename = `Design_Timesheet_Ledger${designerTag}_${scopeName}.xlsx`;
+      exportAoaToExcel(filename, 'Timesheet Ledger', [...summaryBlock, headers, ...dataRows, footerRow]);
       return;
     }
 
-    const headers = [
-      'Date',
-      'Designer Name',
-      'Specialization',
-      'Department',
-      'Task Title',
-      'Client / Notes',
-      'Priority',
-      'Start Time (IST)',
-      'End Time / Pause (IST)',
-      'Duration Formatted',
-      'Duration Seconds',
-      'Status',
-      'Lunch / Break Logged',
-      'Work Sessions Breakdown'
+    // MODE 2: MATRIX TABLE VIEW
+    if (modalReportMode === 'table') {
+      const summaryBlock = [
+        ['DESIGN TIME TRACKER - MATRIX DISPATCH OVERVIEW'],
+        ['Report Period:', reportDateFormatted, '', 'Generated At (IST):', nowFormatted],
+        ['Total Dispatches Displayed:', modalTasks.length, '', 'Cumulative Work Duration:', `${formatDurationExact(reportTotalSeconds)} (${formatHours(reportTotalSeconds)})`],
+        []
+      ];
+
+      const headers = [
+        '# ID',
+        'Task Title',
+        'Designer Name',
+        'Specialization',
+        'Department',
+        'Priority',
+        'Scheduled Date',
+        'Start Time (IST)',
+        'End Time (IST)',
+        'Duration',
+        'Status',
+        'Description / Notes'
+      ];
+
+      const dataRows = modalTasks.map((t, idx) => {
+        const designerObj = designers.find(d => String(d.id) === String(t.user_id));
+        const dept = getDesignerDepartment(designerObj || { specialization: t.user_specialization });
+        const deptLabel = dept === 'interior' ? 'Interior & Exterior' : 'Signage';
+        const activeSecs = targetDateForModal ? getTaskActiveSecondsForDate(t, targetDateForModal) : getTaskActiveSeconds(t);
+        const sessions = getTaskSessionsForDate(t, targetDateForModal);
+        
+        let startTime = 'N/A';
+        let endTime = 'N/A';
+        let statusStr = 'Queued';
+
+        if (sessions.length > 0) {
+          startTime = formatTime12h(sessions[0].start_time);
+          const lastSession = sessions[sessions.length - 1];
+          if (!lastSession.end_time && t.timer_status === 'running') {
+            endTime = 'Live Working';
+            statusStr = 'Live Working';
+          } else if (lastSession.end_time) {
+            endTime = formatTime12h(lastSession.end_time);
+            statusStr = t.status === 'completed' ? 'Delivered' : (t.timer_status === 'paused' ? 'Paused' : 'Paused');
+          } else {
+            endTime = 'Paused';
+            statusStr = 'Paused';
+          }
+        } else {
+          if (t.first_started_at) startTime = formatTime12h(t.first_started_at);
+          if (t.status === 'completed' && t.completed_at) {
+            endTime = formatTime12h(t.completed_at);
+            statusStr = 'Delivered';
+          } else if (t.timer_status === 'running') {
+            endTime = 'Live Working';
+            statusStr = 'Live Working';
+          } else if (t.timer_status === 'paused') {
+            endTime = 'Paused';
+            statusStr = 'Paused';
+          } else if (t.status === 'incomplete') {
+            endTime = 'Incomplete';
+            statusStr = `Incomplete${t.reason ? ' (' + t.reason + ')' : ''}`;
+          } else if (t.status === 'completed') {
+            endTime = 'Completed';
+            statusStr = 'Delivered';
+          } else {
+            endTime = 'Queued';
+            statusStr = 'Queued';
+          }
+        }
+
+        if (t.status === 'completed') statusStr = 'Delivered';
+        else if (t.status === 'incomplete') statusStr = `Incomplete${t.reason ? ' (' + t.reason + ')' : ''}`;
+
+        return [
+          t.id || (idx + 1),
+          t.title || '',
+          t.user_name || 'Unassigned',
+          t.user_specialization || 'Graphic Designer',
+          deptLabel,
+          (t.priority || 'medium').toUpperCase(),
+          t.task_date || '',
+          startTime,
+          endTime,
+          activeSecs > 0 ? formatDurationExact(activeSecs) : '0h 00m 00s',
+          statusStr,
+          (t.description || '').replace(/\r?\n/g, ' ')
+        ];
+      });
+
+      const footerRow = [
+        '',
+        'TOTAL CUMULATIVE TIME:',
+        '',
+        '',
+        '',
+        '',
+        '',
+        '',
+        '',
+        formatDurationExact(reportTotalSeconds),
+        `${modalTasks.length} tasks`,
+        ''
+      ];
+
+      const filename = `Design_Time_Tracker_Matrix_${scopeName}.xlsx`;
+      exportAoaToExcel(filename, 'Matrix Overview', [...summaryBlock, headers, ...dataRows, footerRow]);
+      return;
+    }
+
+    // MODE 3: DAILY REPORT VIEW (Default & Matches User Screenshot Table)
+    const summaryBlock = [
+      ['DESIGN TIME TRACKER DAILY REPORT'],
+      ['Report Period:', reportDateFormatted, '', 'Generated At (IST):', nowFormatted],
+      [
+        'Workers Logged:', reportWorkersLogged,
+        'Tasks Completed:', reportTasksCompleted,
+        'Tasks Pending:', reportTasksPending,
+        'Total Time Logged:', `${formatDurationExact(reportTotalSeconds)} (${formatHours(reportTotalSeconds)})`
+      ],
+      [] // Blank spacing row
     ];
+
+    const headers = [
+      '#',
+      'Date (IST)',
+      'Designer Name',
+      'Specialization / Department',
+      'Task / Client Name',
+      'Description / Scope',
+      'Priority & Tags',
+      'Status',
+      'Start Time (IST)',
+      'End Time (IST)',
+      'Duration',
+      'Start & Pause Timestamps (Detailed Work & Break Sessions)'
+    ];
+
     const rows = [];
     const dateGroupsToExport = modalDateScope === 'all'
       ? dateWiseGroups
@@ -985,6 +1147,7 @@ export default function DirectorDashboard({
           groupedDesigners
         }];
 
+    let rowNumber = 1;
     dateGroupsToExport.forEach(dGroup => {
       dGroup.groupedDesigners.forEach(group => {
         const dObj = designers.find(d => String(d.id) === String(group.designerId));
@@ -994,76 +1157,116 @@ export default function DirectorDashboard({
         group.tasks.forEach(t => {
           const sessionsForDate = getTaskSessionsForDate(t, dGroup.date);
           const activeSecs = dGroup.date ? getTaskActiveSecondsForDate(t, dGroup.date) : getTaskActiveSeconds(t);
+          const carriedOver = isTaskCarriedOver(t, dGroup.date);
+
           let startTime = 'N/A';
           let endTime = 'N/A';
+          let statusDisplay = 'Queued';
 
           if (sessionsForDate.length > 0) {
             startTime = formatTime12h(sessionsForDate[0].start_time);
             const lastSession = sessionsForDate[sessionsForDate.length - 1];
             if (!lastSession.end_time && t.timer_status === 'running') {
               endTime = 'Live Working';
+              statusDisplay = 'Live Working';
             } else if (lastSession.end_time) {
-              endTime = `Paused at ${formatTime12h(lastSession.end_time)}`;
+              endTime = formatTime12h(lastSession.end_time);
+              statusDisplay = t.status === 'completed' ? 'Delivered' : (t.timer_status === 'paused' ? 'Paused' : 'Paused');
             } else {
               endTime = 'Paused';
+              statusDisplay = 'Paused';
             }
           } else {
-            if (t.first_started_at) startTime = formatTime12h(t.first_started_at);
+            if (t.first_started_at && !carriedOver) {
+              startTime = formatTime12h(t.first_started_at);
+            }
             if (t.status === 'completed' && t.completed_at) {
               endTime = formatTime12h(t.completed_at);
+              statusDisplay = 'Delivered';
             } else if (t.timer_status === 'running') {
               endTime = 'Live Working';
+              statusDisplay = 'Live Working';
             } else if (t.timer_status === 'paused') {
               endTime = 'Paused';
+              statusDisplay = 'Paused';
+            } else if (t.status === 'incomplete') {
+              endTime = 'Incomplete';
+              statusDisplay = `Incomplete${t.reason ? ' (' + t.reason + ')' : ''}`;
             } else if (t.status === 'completed') {
               endTime = 'Completed';
+              statusDisplay = 'Delivered';
+            } else if (carriedOver) {
+              endTime = 'Carried Over';
+              statusDisplay = `Carried Over (${formatReportDate(t.task_date)})`;
+            } else {
+              endTime = 'Queued';
+              statusDisplay = 'Queued';
             }
           }
 
-          const durationStr = activeSecs > 0 ? formatDurationExact(activeSecs) : '0m 00s';
-          
-          // Check for lunch / tea / meeting sessions
-          const lunchSessions = sessionsForDate.filter(s => (s.activity_type || '').toLowerCase().includes('lunch'));
-          const breakSessions = sessionsForDate.filter(s => (s.activity_type || '').toLowerCase().includes('break') || (s.activity_type || '').toLowerCase().includes('meeting'));
-          
-          let breakSummary = 'None';
-          if (lunchSessions.length > 0) {
-            breakSummary = lunchSessions.map(s => `Lunch (${formatTime12h(s.start_time)} - ${s.end_time ? formatTime12h(s.end_time) : 'Active'} [${formatDurationExact(s.duration_seconds || 0)}])`).join('; ');
-          } else if (breakSessions.length > 0) {
-            breakSummary = breakSessions.map(s => `${s.activity_type} (${formatTime12h(s.start_time)} - ${s.end_time ? formatTime12h(s.end_time) : 'Active'})`).join('; ');
+          if (t.status === 'completed') {
+            statusDisplay = 'Delivered';
+          } else if (t.status === 'incomplete') {
+            statusDisplay = `Incomplete${t.reason ? ' (' + t.reason + ')' : ''}`;
           }
 
-          const sessionBreakdownStr = sessionsForDate.map((s, idx) => {
-            const isLive = !s.end_time && t.timer_status === 'running';
-            const sDur = s.duration_seconds || (isLive ? Math.max(0, Math.floor((Date.now() - new Date(s.start_time).getTime()) / 1000)) : 0);
-            const pauseTime = isLive ? 'Live Working' : (s.end_time ? `Paused ${formatTime12h(s.end_time)}` : 'Paused');
-            const actLabel = s.activity_type ? ` [${s.activity_type}]` : '';
-            return `Session ${idx + 1}${actLabel}: ${formatTime12h(s.start_time)} -> ${pauseTime} (${formatDurationExact(sDur)})`;
-          }).join('; ');
+          const durationStr = activeSecs > 0 ? formatDurationExact(activeSecs) : '0h 00m 00s';
+
+          // Tags matching card on screen
+          const tagsList = [];
+          if (t.priority) tagsList.push(`${t.priority.toUpperCase()} PRIORITY`);
+          if (t.is_midday === 1) tagsList.push('Urgent Mid-day');
+          if (carriedOver) tagsList.push(`Carried Over (${formatReportDate(t.task_date)})`);
+          const tagsStr = tagsList.join(' • ');
+
+          // Granular session breakdown matching on-screen timestamp badges
+          const sessionBreakdownStr = sessionsForDate.length > 0
+            ? sessionsForDate.map((s, idx) => {
+                const isLive = !s.end_time && t.timer_status === 'running';
+                const sDur = s.duration_seconds || (isLive ? Math.max(0, Math.floor((Date.now() - new Date(s.start_time).getTime()) / 1000)) : 0);
+                const pauseTime = isLive ? 'Live Working' : (s.end_time ? `Paused at ${formatTime12h(s.end_time)}` : 'Paused');
+                const actLabel = s.activity_type ? ` [${s.activity_type}]` : '';
+                return `#${idx + 1}${actLabel}: ${formatTime12h(s.start_time)} -> ${pauseTime} (${formatDurationExact(sDur)})`;
+              }).join(' | ')
+            : 'No granular sessions logged';
+
+          const recordDate = dGroup.date ? formatReportDate(dGroup.date) : (t.task_date ? formatReportDate(t.task_date) : 'N/A');
 
           rows.push([
-            dGroup.date || t.task_date || '',
+            rowNumber++,
+            recordDate,
             group.designerName || '',
-            group.specialization || '',
-            deptLabel,
+            `${group.specialization || 'Graphic Designer'} (${deptLabel})`,
             t.title || '',
-            (t.description || '').replace(/\n/g, ' '),
-            (t.priority || 'medium').toUpperCase(),
+            (t.description || '').replace(/\r?\n/g, ' '),
+            tagsStr,
+            statusDisplay,
             startTime,
             endTime,
             durationStr,
-            activeSecs,
-            t.status || 'pending',
-            breakSummary,
-            sessionBreakdownStr || 'No granular sessions'
+            sessionBreakdownStr
           ]);
         });
       });
     });
 
-    const scopeName = modalDateScope === 'all' ? 'All_Dates_DateWise' : (modalDateScope === 'today' ? 'Today' : modalSelectedDate);
-    const filename = `Design_Time_Tracker_Report_${scopeName}.xlsx`;
-    exportAoaToExcel(filename, 'Daily Report', [headers, ...rows]);
+    const footerRow = [
+      '',
+      '',
+      'TOTAL TIME LOGGED:',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      formatDurationExact(reportTotalSeconds),
+      `${reportTasksCompleted} Completed • ${reportTasksPending} Pending • ${reportWorkersLogged} Active Designers Logged`
+    ];
+
+    const filename = `Design_Time_Tracker_Daily_Report_${scopeName}.xlsx`;
+    exportAoaToExcel(filename, 'Daily Report', [...summaryBlock, headers, ...rows, footerRow]);
   };
 
   const handlePrintDailyReport = () => {

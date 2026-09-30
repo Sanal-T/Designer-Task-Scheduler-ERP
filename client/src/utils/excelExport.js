@@ -15,8 +15,10 @@ export function exportAoaToExcel(filename, sheetName, data) {
   // Auto-calculate column widths with minimum and maximum bounds
   const colWidths = data.reduce((widths, row) => {
     row.forEach((val, i) => {
-      const len = String(val ?? '').length;
-      widths[i] = Math.max(widths[i] || 12, Math.min(len + 4, 60));
+      // Handle multi-line strings by considering the longest single line
+      const strVal = String(val ?? '');
+      const maxLineLen = strVal.split('\n').reduce((m, line) => Math.max(m, line.trim().length), 0);
+      widths[i] = Math.max(widths[i] || 12, Math.min(maxLineLen + 4, 65));
     });
     return widths;
   }, []);
@@ -27,8 +29,11 @@ export function exportAoaToExcel(filename, sheetName, data) {
   const safeSheetName = (sheetName || 'Report').substring(0, 31).replace(/[\\/?*[\]]/g, '');
   XLSX.utils.book_append_sheet(wb, ws, safeSheetName);
 
-  const cleanFilename = (filename || 'Report').endsWith('.xlsx') ? filename : `${filename}.xlsx`;
-  XLSX.writeFile(wb, cleanFilename);
+  let cleanFilename = filename || 'Report.xlsx';
+  if (!cleanFilename.toLowerCase().endsWith('.xlsx')) {
+    cleanFilename = cleanFilename.replace(/\.[a-zA-Z0-9]+$/, '') + '.xlsx';
+  }
+  XLSX.writeFile(wb, cleanFilename, { bookType: 'xlsx', compression: true });
 }
 
 /**
