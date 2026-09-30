@@ -3,12 +3,13 @@ import { useSearchParams } from 'react-router-dom';
 import { 
   Users, Plus, Calendar, CheckCircle2, Clock, AlertTriangle, 
   Trash2, UserPlus, Flame, Search, Layers, TrendingUp,
-  LayoutGrid, Kanban, ShieldCheck, Edit3, Settings, Mail, Coffee, Play, Pause, Square, History, FileText, Download, Share2, Eye, Palette, Ruler, XCircle, Briefcase, FileSpreadsheet
+  LayoutGrid, Kanban, ShieldCheck, Edit3, Settings, Mail, Coffee, Play, Pause, Square, History, FileText, Download, Share2, Eye, Palette, Ruler, XCircle, Briefcase, FileSpreadsheet, ChevronDown, ChevronUp, Bell
 } from 'lucide-react';
 import AnimatedModal from './AnimatedModal';
 import TaskDetailsModal from './TaskDetailsModal';
 import StaffTimeAnalytics from './StaffTimeAnalytics';
 import WorkTransferDetailsModal from './WorkTransferDetailsModal';
+import { getTaskDeadlineInfo, getEffectiveDeadline } from '../utils/timeUtils';
 
 export default function ManagerDashboard({ 
   currentUser = null,
@@ -49,6 +50,8 @@ export default function ManagerDashboard({
   const [selectedDesignerFilter, setSelectedDesignerFilter] = useState('all');
   const [selectedManagerFilter, setSelectedManagerFilter] = useState('all');
   const [selectedStatusFilter, setSelectedStatusFilter] = useState('all');
+  const [selectedDeadlineFilter, setSelectedDeadlineFilter] = useState('all'); // 'all' | 'urgent' | 'overdue' | 'approaching'
+  const [isAlertBannerCollapsed, setIsAlertBannerCollapsed] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [rosterSearch, setRosterSearch] = useState('');
   const [, setTick] = useState(0);
@@ -208,6 +211,14 @@ export default function ManagerDashboard({
     if (selectedDesignerFilter !== 'all' && t.user_id !== Number(selectedDesignerFilter)) return false;
     if (selectedManagerFilter !== 'all' && String(t.assigned_by_id) !== String(selectedManagerFilter)) return false;
     if (selectedStatusFilter !== 'all' && t.status !== selectedStatusFilter) return false;
+    if (selectedDeadlineFilter !== 'all') {
+      const dlInfo = getTaskDeadlineInfo(t);
+      if (!dlInfo) return false;
+      if (t.status === 'completed') return false;
+      if (selectedDeadlineFilter === 'overdue' && !dlInfo.isOverdue) return false;
+      if (selectedDeadlineFilter === 'approaching' && !(dlInfo.diffMs > 0 && dlInfo.diffMs <= 2.5 * 3600 * 1000)) return false;
+      if (selectedDeadlineFilter === 'urgent' && !(dlInfo.isOverdue || (dlInfo.diffMs > 0 && dlInfo.diffMs <= 2.5 * 3600 * 1000))) return false;
+    }
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       const matchTitle = (t.title || '').toLowerCase().includes(q);
@@ -228,48 +239,63 @@ export default function ManagerDashboard({
 
   const completionPct = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
 
+  // Manager Operational Deadline & Overdue Monitoring
+  const allActiveTasksWithDeadlines = (tasks || [])
+    .filter(t => t && t.status !== 'completed')
+    .map(t => ({ task: t, info: getTaskDeadlineInfo(t) }))
+    .filter(item => item.info);
+
+  const overdueTasks = allActiveTasksWithDeadlines
+    .filter(item => item.info.isOverdue)
+    .sort((a, b) => a.info.diffMs - b.info.diffMs);
+
+  const approachingTasks = allActiveTasksWithDeadlines
+    .filter(item => !item.info.isOverdue && item.info.diffMs > 0 && item.info.diffMs <= 2.5 * 3600 * 1000)
+    .sort((a, b) => a.info.diffMs - b.info.diffMs);
+
+  const urgentTasks = [...overdueTasks, ...approachingTasks];
+
   // Kanban Lists
   const pendingTasksList = filteredTasks.filter(t => t.status === 'pending');
   const completedTasksList = filteredTasks.filter(t => t.status === 'completed');
   const incompleteTasksList = filteredTasks.filter(t => t.status === 'incomplete');
 
-  // Deadline Formatting & Badge Helpers
-  const formatDeadline = (deadlineStr) => {
-    if (!deadlineStr) return null;
-    const d = new Date(deadlineStr.includes('T') ? deadlineStr : deadlineStr.replace(' ', 'T'));
-    if (isNaN(d.getTime())) return null;
-    
-    const year = d.getFullYear();
-    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    const month = monthNames[d.getMonth()];
-    const date = String(d.getDate()).padStart(2, '0');
-    
-    let hours = d.getHours();
-    const minutes = String(d.getMinutes()).padStart(2, '0');
-    const ampm = hours >= 12 ? 'PM' : 'AM';
-    hours = hours % 12;
-    hours = hours ? hours : 12;
-    
-    const formattedHours = String(hours).padStart(2, '0');
-    return `${date}-${month}-${year} ${formattedHours}:${minutes} ${ampm}`;
-  };
-
+  // Upgraded Deadline Badge with Real-Time Countdown & Urgency Indicators
   const getDeadlineBadge = (task) => {
-    if (!task || !task.deadline_at) return null;
-    const formatted = formatDeadline(task.deadline_at);
-    if (!formatted) return null;
+    if (!task) return null;
+    const dlInfo = getTaskDeadlineInfo(task);
+    if (!dlInfo) return null;
     
-    const d = new Date(task.deadline_at.includes('T') ? task.deadline_at : task.deadline_at.replace(' ', 'T'));
-    const isOverdue = task.status !== 'completed' && !isNaN(d.getTime()) && Date.now() > d.getTime();
+    const { formattedDeadline, countdownText, urgency, isOverdue, isCompleted } = dlInfo;
+    if (isCompleted || task.status === 'completed') {
+      return (
+        <span class="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold inline-flex items-center space-x-1 whitespace-nowrap shrink-0 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+          <CheckCircle2 class="w-3 h-3 text-emerald-500 shrink-0" />
+          <span>Delivered</span>
+        </span>
+      );
+    }
+
+    const urgencyStyles = {
+      overdue: 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/40 ring-1 ring-rose-500/20 font-black',
+      critical: 'bg-orange-500/15 text-orange-700 dark:text-orange-400 border-orange-500/40 font-black',
+      warning: 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/40 font-bold',
+      notice: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/25 font-bold',
+      normal: isLight ? 'bg-slate-100 text-slate-700 border-slate-200 font-bold' : 'bg-slate-800 text-slate-300 border-slate-700 font-bold'
+    };
 
     return (
-      <span class={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold inline-flex items-center space-x-1.5 whitespace-nowrap shrink-0 ${
-        isOverdue
-          ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30'
-          : 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20'
-      }`}>
-        <Clock class="w-3 h-3 shrink-0" />
-        <span>{isOverdue ? `Overdue: ${formatted}` : `Due: ${formatted}`}</span>
+      <span 
+        class={`px-2 py-0.5 rounded-md text-[10px] font-mono inline-flex items-center space-x-1.5 whitespace-nowrap shrink-0 border ${urgencyStyles[urgency] || urgencyStyles.normal}`}
+        title={`Target Deadline: ${formattedDeadline} (${countdownText})`}
+      >
+        {isOverdue ? (
+          <AlertTriangle class="w-3 h-3 text-rose-500 shrink-0 animate-pulse" />
+        ) : (
+          <Clock class={`w-3 h-3 shrink-0 ${urgency === 'warning' || urgency === 'critical' ? 'text-amber-500 animate-pulse' : 'text-blue-500'}`} />
+        )}
+        <span>{countdownText}</span>
+        <span class="opacity-75 text-[9px] hidden sm:inline">• {formattedDeadline}</span>
       </span>
     );
   };
@@ -454,10 +480,10 @@ export default function ManagerDashboard({
 
       {/* Metrics Cards Grid */}
       {/* Summary KPI Cards */}
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         {/* Total Scheduled Card */}
         <div 
-          onClick={() => setViewMode('roster')}
+          onClick={() => { setViewMode('roster'); setSelectedDeadlineFilter('all'); }}
           class={`group p-5 rounded-2xl border transition-all cursor-pointer glass-card stat-card-gradient hover:border-blue-400 hover:shadow-xl ${
             isLight ? 'bg-white/90 border-slate-200/90 shadow-sm' : 'bg-[#161b22]/90 border-[#30363d]/90 shadow-md'
           }`}
@@ -473,7 +499,7 @@ export default function ManagerDashboard({
             <div class={`text-3xl font-heading font-black tracking-tight ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>{totalCount}</div>
             <span class="text-xs font-bold text-blue-600 dark:text-blue-400 bg-blue-500/10 border border-blue-500/20 px-2 py-0.5 rounded-full">{completionPct}% Done</span>
           </div>
-          <div class={`w-full h-2.5 rounded-full mt-3 overflow-hidden transition-colors ${
+          <div class={`w-full h-2 rounded-full mt-3 overflow-hidden transition-colors ${
             isLight ? 'bg-slate-200/80 border border-slate-300/40' : 'bg-[#21262d] border border-[#30363d]/70'
           }`}>
             <div class="bg-gradient-to-r from-blue-600 to-indigo-500 h-full rounded-full transition-all duration-500" style={{ width: `${completionPct}%` }}></div>
@@ -482,7 +508,7 @@ export default function ManagerDashboard({
 
         {/* Completed Tasks Card */}
         <div 
-          onClick={() => setViewMode('pipeline')}
+          onClick={() => { setViewMode('pipeline'); setSelectedDeadlineFilter('all'); }}
           class={`group p-5 rounded-2xl border transition-all cursor-pointer glass-card stat-card-gradient stat-card-emerald hover:border-emerald-400 hover:shadow-xl ${
             isLight ? 'bg-white/90 border-slate-200/90 shadow-sm' : 'bg-[#161b22]/90 border-[#30363d]/90 shadow-md'
           }`}
@@ -496,14 +522,14 @@ export default function ManagerDashboard({
           </div>
           <div class="mt-2 flex items-baseline justify-between">
             <div class={`text-3xl font-heading font-black tracking-tight ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>{completedCount}</div>
-            <span class="text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full">Finished Today</span>
+            <span class="text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full">Finished</span>
           </div>
-          <p class="text-[11px] text-slate-400 mt-2 font-medium">Checked off by designers</p>
+          <p class="text-[11px] text-slate-400 mt-2 font-medium">Delivered on shift</p>
         </div>
 
         {/* Pending Tasks Card */}
         <div 
-          onClick={() => setViewMode('pipeline')}
+          onClick={() => { setViewMode('pipeline'); setSelectedDeadlineFilter('all'); }}
           class={`group p-5 rounded-2xl border transition-all cursor-pointer glass-card stat-card-gradient stat-card-amber hover:border-amber-400 hover:shadow-xl ${
             isLight ? 'bg-white/90 border-slate-200/90 shadow-sm' : 'bg-[#161b22]/90 border-[#30363d]/90 shadow-md'
           }`}
@@ -519,28 +545,88 @@ export default function ManagerDashboard({
             <div class={`text-3xl font-heading font-black tracking-tight ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>{pendingCount}</div>
             <span class="text-xs font-bold text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-full">In Progress</span>
           </div>
-          <p class="text-[11px] text-slate-400 mt-2 font-medium">Awaiting designer completion</p>
+          <p class="text-[11px] text-slate-400 mt-2 font-medium">Awaiting completion</p>
         </div>
 
         {/* Incomplete / Blocked Card */}
         <div 
-          onClick={() => setViewMode('pipeline')}
+          onClick={() => { setViewMode('pipeline'); setSelectedDeadlineFilter('all'); }}
           class={`group p-5 rounded-2xl border transition-all cursor-pointer glass-card stat-card-gradient stat-card-rose hover:border-rose-400 hover:shadow-xl ${
             isLight ? 'bg-rose-50/70 border-rose-200/90 shadow-sm' : 'bg-[#231517]/90 border-rose-800/40 shadow-md'
           }`}
           title="Click to view Task Pipeline"
         >
           <div class="flex items-center justify-between mb-2">
-            <span class="text-xs font-bold text-rose-600 dark:text-rose-400 uppercase tracking-wider">Incomplete / Blocked</span>
+            <span class="text-xs font-bold text-rose-600 dark:text-rose-400 uppercase tracking-wider">Incomplete</span>
             <div class="w-9 h-9 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 flex items-center justify-center transition-transform group-hover:scale-110">
               <AlertTriangle class="w-4 h-4" />
             </div>
           </div>
           <div class="mt-2 flex items-baseline justify-between">
             <div class="text-3xl font-heading font-black tracking-tight text-rose-600 dark:text-rose-400">{incompleteCount}</div>
-            <span class="text-xs font-bold text-rose-600 dark:text-rose-400 bg-rose-500/10 border border-rose-500/20 px-2 py-0.5 rounded-full">Needs Attention</span>
+            <span class="text-xs font-bold text-rose-600 dark:text-rose-400 bg-rose-500/10 border border-rose-500/20 px-2 py-0.5 rounded-full">Needs Review</span>
           </div>
-          <p class="text-[11px] text-rose-500/80 mt-2 font-medium">{incompleteCount} issues reported by team</p>
+          <p class="text-[11px] text-rose-500/80 mt-2 font-medium">{incompleteCount} reported issues</p>
+        </div>
+
+        {/* Manager Critical Deadline Alerts Card */}
+        <div 
+          onClick={() => {
+            setSelectedDeadlineFilter(prev => prev === 'urgent' ? 'all' : 'urgent');
+            if (viewMode === 'time-report' || viewMode === 'transfers') {
+              setViewMode('roster');
+            }
+          }}
+          class={`group p-5 rounded-2xl border transition-all cursor-pointer glass-card stat-card-gradient hover:shadow-xl ${
+            overdueTasks.length > 0
+              ? (isLight ? 'bg-rose-50/80 border-rose-300 hover:border-rose-400 shadow-rose-500/10 ring-1 ring-rose-300/40' : 'bg-rose-950/30 border-rose-800/60 hover:border-rose-600 shadow-rose-900/20')
+              : approachingTasks.length > 0
+              ? (isLight ? 'bg-amber-50/80 border-amber-300 hover:border-amber-400 shadow-amber-500/10 ring-1 ring-amber-300/40' : 'bg-amber-950/30 border-amber-800/60 hover:border-amber-600 shadow-amber-900/20')
+              : (isLight ? 'bg-white/90 border-slate-200/90 shadow-sm hover:border-blue-400' : 'bg-[#161b22]/90 border-[#30363d]/90 shadow-md hover:border-blue-500')
+          }`}
+          title="Click to toggle filter for urgent and overdue deadlines"
+        >
+          <div class="flex items-center justify-between mb-2">
+            <span class={`text-xs font-bold uppercase tracking-wider ${
+              overdueTasks.length > 0 ? 'text-rose-600 dark:text-rose-400' : approachingTasks.length > 0 ? 'text-amber-600 dark:text-amber-400' : isLight ? 'text-slate-500' : 'text-[#8b949e]'
+            }`}>
+              Deadline Watch
+            </span>
+            <div className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-transform group-hover:scale-110 ${
+              overdueTasks.length > 0
+                ? 'bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-400 animate-pulse'
+                : approachingTasks.length > 0
+                ? 'bg-amber-500/10 border-amber-500/30 text-amber-600 dark:text-amber-400'
+                : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-600 dark:text-emerald-400'
+            }`}>
+              {overdueTasks.length > 0 ? <AlertTriangle class="w-4 h-4" /> : <Clock class="w-4 h-4" />}
+            </div>
+          </div>
+          <div class="mt-2 flex items-baseline justify-between">
+            <div className={`text-2xl lg:text-3xl font-heading font-black tracking-tight ${
+              overdueTasks.length > 0 ? 'text-rose-600 dark:text-rose-400' : approachingTasks.length > 0 ? 'text-amber-600 dark:text-amber-400' : isLight ? 'text-slate-900' : 'text-[#e6edf3]'
+            }`}>
+              {overdueTasks.length > 0 ? `${overdueTasks.length} Overdue` : approachingTasks.length > 0 ? `${approachingTasks.length} Due Soon` : 'All On Track'}
+            </div>
+            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+              overdueTasks.length > 0
+                ? 'bg-rose-500 text-white font-black'
+                : approachingTasks.length > 0
+                ? 'bg-amber-400 text-slate-950 font-black'
+                : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
+            }`}>
+              {selectedDeadlineFilter === 'urgent' ? 'Filter Active' : overdueTasks.length > 0 ? 'Action Req' : approachingTasks.length > 0 ? '< 2.5h Left' : 'Clear'}
+            </span>
+          </div>
+          <p className={`text-[11px] mt-2 font-medium ${
+            overdueTasks.length > 0 ? 'text-rose-500' : approachingTasks.length > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400'
+          }`}>
+            {overdueTasks.length > 0 
+              ? `${overdueTasks.length} task${overdueTasks.length > 1 ? 's' : ''} past deadline` 
+              : approachingTasks.length > 0 
+              ? `${approachingTasks.length} deliverable${approachingTasks.length > 1 ? 's' : ''} due shortly` 
+              : 'Zero delayed dispatches'}
+          </p>
         </div>
       </div>
 
@@ -667,6 +753,154 @@ export default function ManagerDashboard({
           )}
         </div>
       </div>
+
+      {/* OPERATIONAL DEADLINE & OVERDUE ALERT CENTER */}
+      {urgentTasks.length > 0 && (
+        <div class={`rounded-2xl border transition-all duration-300 overflow-hidden shadow-lg ${
+          overdueTasks.length > 0
+            ? isLight 
+              ? 'bg-gradient-to-r from-rose-50 via-amber-50/40 to-white border-rose-300/80 shadow-rose-100'
+              : 'bg-gradient-to-r from-rose-950/40 via-amber-950/20 to-[#161b22] border-rose-700/50 shadow-black/40'
+            : isLight
+              ? 'bg-gradient-to-r from-amber-50 via-orange-50/30 to-white border-amber-300/80 shadow-amber-100'
+              : 'bg-gradient-to-r from-amber-950/40 via-orange-950/20 to-[#161b22] border-amber-700/50 shadow-black/40'
+        }`}>
+          {/* Header Bar */}
+          <div class="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 border-b border-rose-200/50 dark:border-rose-900/30">
+            <div class="flex items-center space-x-3">
+              <div class={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-sm ${
+                overdueTasks.length > 0
+                  ? 'bg-rose-500 text-white animate-pulse shadow-rose-500/30'
+                  : 'bg-amber-500 text-white shadow-amber-500/30'
+              }`}>
+                {overdueTasks.length > 0 ? <AlertTriangle class="w-5 h-5" /> : <Clock class="w-5 h-5" />}
+              </div>
+              <div>
+                <div class="flex items-center space-x-2">
+                  <span class="text-xs font-black tracking-wider uppercase font-heading text-rose-700 dark:text-rose-400">
+                    OPERATIONAL DEADLINE & OVERDUE ALERT CENTER
+                  </span>
+                  <span class={`px-2 py-0.5 rounded-full text-[10px] font-black font-mono shadow-sm ${
+                    overdueTasks.length > 0 ? 'bg-rose-500 text-white' : 'bg-amber-500 text-white'
+                  }`}>
+                    {urgentTasks.length} {urgentTasks.length === 1 ? 'Action Required' : 'Actions Required'}
+                  </span>
+                </div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+                  {overdueTasks.length > 0 && (
+                    <span class="font-extrabold text-rose-600 dark:text-rose-400 flex items-center gap-1">
+                      ⚠️ <strong>{overdueTasks.length}</strong> Overdue Deliverable{overdueTasks.length > 1 ? 's' : ''}
+                    </span>
+                  )}
+                  {approachingTasks.length > 0 && (
+                    <span class="font-extrabold text-amber-600 dark:text-amber-400 flex items-center gap-1">
+                      ⏳ <strong>{approachingTasks.length}</strong> Approaching Deadline{approachingTasks.length > 1 ? 's' : ''} (&lt; 2.5h)
+                    </span>
+                  )}
+                  <span class="hidden md:inline text-slate-400">• Real-time notifications for active dispatches</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center space-x-2">
+              <button
+                onClick={() => setSelectedDeadlineFilter(selectedDeadlineFilter === 'urgent' ? 'all' : 'urgent')}
+                class={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 border shadow-sm cursor-pointer ${
+                  selectedDeadlineFilter === 'urgent'
+                    ? 'bg-rose-600 text-white border-rose-600 shadow-rose-500/20'
+                    : isLight
+                      ? 'bg-white hover:bg-rose-50 text-rose-700 border-rose-300'
+                      : 'bg-[#21262d] hover:bg-rose-950/30 text-rose-300 border-rose-800/40'
+                }`}
+              >
+                <span>{selectedDeadlineFilter === 'urgent' ? '✓ Showing Urgent Tasks' : 'Filter Board to Urgent'}</span>
+              </button>
+              <button
+                onClick={() => setIsAlertBannerCollapsed(!isAlertBannerCollapsed)}
+                class="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-white rounded-lg transition cursor-pointer"
+                title={isAlertBannerCollapsed ? 'Expand Alert Center' : 'Collapse Alert Center'}
+              >
+                {isAlertBannerCollapsed ? <ChevronDown class="w-4 h-4" /> : <ChevronUp class="w-4 h-4" />}
+              </button>
+            </div>
+          </div>
+
+          {/* Cards Grid when expanded */}
+          {!isAlertBannerCollapsed && (
+            <div class="p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 max-h-[420px] overflow-y-auto">
+              {urgentTasks.map(({ task, info }) => {
+                const isTimerRunning = task.timer_status === 'running';
+                const isTimerPaused = task.timer_status === 'paused';
+                return (
+                  <div
+                    key={task.id}
+                    class={`p-3.5 rounded-xl border flex flex-col justify-between space-y-2.5 transition relative overflow-hidden group shadow-sm ${
+                      info.isOverdue
+                        ? isLight
+                          ? 'bg-white/95 border-rose-300 hover:border-rose-400 hover:shadow-md'
+                          : 'bg-[#1c1417] border-rose-800/60 hover:border-rose-700'
+                        : isLight
+                          ? 'bg-white/95 border-amber-300 hover:border-amber-400 hover:shadow-md'
+                          : 'bg-[#1e1b14] border-amber-800/60 hover:border-amber-700'
+                    }`}
+                  >
+                    <div class="space-y-1.5">
+                      <div class="flex items-start justify-between gap-1.5">
+                        <div class="min-w-0 flex-1">
+                          <span class={`font-extrabold text-xs block truncate ${isLight ? 'text-slate-900' : 'text-slate-100'}`} title={task.title}>
+                            {task.title}
+                          </span>
+                          <span class="text-[10px] text-slate-500 dark:text-slate-400 block truncate">
+                            Assigned to: <strong class="text-blue-600 dark:text-blue-400 font-bold">{task.user_name || 'Unassigned'}</strong>
+                          </span>
+                        </div>
+                        {getDeadlineBadge(task)}
+                      </div>
+
+                      {task.description && (
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1">
+                          {task.description}
+                        </p>
+                      )}
+                    </div>
+
+                    <div class="pt-2 border-t border-slate-200/60 dark:border-slate-800 flex items-center justify-between text-[11px]">
+                      {/* Designer Live State */}
+                      <div class="flex items-center space-x-1.5">
+                        {isTimerRunning ? (
+                          <span class="inline-flex items-center space-x-1 text-emerald-600 dark:text-emerald-400 font-extrabold">
+                            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
+                            <span>Working ({formatSeconds(getTaskActiveSeconds(task))})</span>
+                          </span>
+                        ) : isTimerPaused ? (
+                          <span class="inline-flex items-center space-x-1 text-amber-600 dark:text-amber-400 font-bold">
+                            <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+                            <span>Paused</span>
+                          </span>
+                        ) : (
+                          <span class="inline-flex items-center space-x-1 text-slate-400 font-medium">
+                            <span class="w-2 h-2 rounded-full bg-slate-400"></span>
+                            <span>Queued</span>
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Inspect Action */}
+                      <button
+                        onClick={() => setSelectedDetailsTask(task)}
+                        class="px-2.5 py-1 rounded-lg text-[10px] font-extrabold border transition flex items-center space-x-1 text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-900/50 hover:bg-blue-50 dark:hover:bg-blue-950/40 cursor-pointer"
+                      >
+                        <Eye class="w-3 h-3" />
+                        <span>Inspect</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* 1. ROSTER VIEW */}
       {viewMode === 'roster' && (() => {
@@ -828,7 +1062,7 @@ export default function ManagerDashboard({
                             <span class={`font-bold block truncate ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
                               {t.title}
                             </span>
-                            {t.deadline_at && (
+                            {getDeadlineBadge(t) && (
                               <div>
                                 {getDeadlineBadge(t)}
                               </div>
@@ -1569,6 +1803,22 @@ export default function ManagerDashboard({
                 <option value="completed">Completed</option>
                 <option value="incomplete">Incomplete / Blocked</option>
               </select>
+
+              {/* Deadline Urgency Filter */}
+              <select
+                value={selectedDeadlineFilter}
+                onChange={(e) => setSelectedDeadlineFilter(e.target.value)}
+                class={`border rounded-xl px-3 py-1.5 text-xs font-semibold focus:outline-none transition ${
+                  selectedDeadlineFilter !== 'all'
+                    ? 'border-rose-400 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 font-bold ring-1 ring-rose-400/40'
+                    : isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3]'
+                }`}
+              >
+                <option value="all">All Deadlines</option>
+                <option value="urgent">🚨 All Urgent ({urgentTasks.length})</option>
+                <option value="overdue">⚠️ Overdue Only ({overdueTasks.length})</option>
+                <option value="approaching">⏳ Due &lt; 2.5h ({approachingTasks.length})</option>
+              </select>
             </div>
 
             {/* Search Box */}
@@ -1817,6 +2067,22 @@ export default function ManagerDashboard({
                 {managers.map(m => (
                   <option key={m.id} value={m.id}>{m.name} ({m.specialization || m.role})</option>
                 ))}
+              </select>
+
+              {/* Deadline Urgency Filter */}
+              <select
+                value={selectedDeadlineFilter}
+                onChange={(e) => setSelectedDeadlineFilter(e.target.value)}
+                class={`border rounded-xl px-3 py-1.5 text-xs font-semibold focus:outline-none transition ${
+                  selectedDeadlineFilter !== 'all'
+                    ? 'border-rose-400 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 font-bold ring-1 ring-rose-400/40'
+                    : isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3]'
+                }`}
+              >
+                <option value="all">All Deadlines</option>
+                <option value="urgent">🚨 All Urgent ({urgentTasks.length})</option>
+                <option value="overdue">⚠️ Overdue Only ({overdueTasks.length})</option>
+                <option value="approaching">⏳ Due &lt; 2.5h ({approachingTasks.length})</option>
               </select>
             </div>
 

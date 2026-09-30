@@ -12,7 +12,7 @@ import TaskDetailsModal from './TaskDetailsModal';
 import WorkTransferDetailsModal from './WorkTransferDetailsModal';
 import { useScrollLock } from '../utils/scrollLock';
 import { useEscapeKey } from '../utils/escapeStack';
-import { formatIndianTime, formatIndianReportDate, formatDurationBrief } from '../utils/timeUtils';
+import { formatIndianTime, formatIndianReportDate, formatDurationBrief, getTaskDeadlineInfo } from '../utils/timeUtils';
 import { exportAoaToExcel } from '../utils/excelExport';
 
 const getDesignerDepartment = (user) => {
@@ -200,7 +200,9 @@ function formatDeadlineDisplay(isoStr) {
 }
 
 function renderPracticalDeadlineBadge(task, isLight) {
-  if (!task || !task.deadline_at) {
+  if (!task) return null;
+  const dlInfo = getTaskDeadlineInfo(task);
+  if (!dlInfo) {
     return (
       <span className="text-slate-400 font-medium text-xs flex items-center">
         <Clock className="w-3 h-3 mr-1 opacity-40 shrink-0" />
@@ -209,19 +211,9 @@ function renderPracticalDeadlineBadge(task, isLight) {
     );
   }
 
-  const d = new Date(task.deadline_at.includes('T') ? task.deadline_at : task.deadline_at.replace(' ', 'T'));
-  if (isNaN(d.getTime())) {
-    return (
-      <span className="text-slate-400 font-medium text-xs">
-        {task.deadline_at}
-      </span>
-    );
-  }
+  const { formattedDeadline, countdownText, urgency, isOverdue, isCompleted } = dlInfo;
 
-  const now = new Date();
-  const formattedFull = formatDeadlineDisplay(task.deadline_at);
-
-  if (task.status === 'completed') {
+  if (isCompleted || task.status === 'completed') {
     return (
       <span
         className={`inline-flex items-center px-2 py-0.5 rounded-lg text-[11px] font-bold border ${
@@ -229,7 +221,7 @@ function renderPracticalDeadlineBadge(task, isLight) {
             ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
             : 'bg-emerald-950/40 text-emerald-300 border-emerald-800/40'
         }`}
-        title={`Delivered task. Target was: ${formattedFull}`}
+        title={`Delivered task. Target was: ${formattedDeadline}`}
       >
         <CheckCircle2 className="w-3 h-3 mr-1 text-emerald-500 shrink-0" />
         <span>Delivered</span>
@@ -237,21 +229,7 @@ function renderPracticalDeadlineBadge(task, isLight) {
     );
   }
 
-  const isOverdue = now.getTime() > d.getTime();
   if (isOverdue) {
-    const diffMs = now.getTime() - d.getTime();
-    const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
-    const diffDays = Math.floor(diffHours / 24);
-    let lateStr = '';
-    if (diffDays >= 1) {
-      lateStr = `${diffDays}d ${diffHours % 24}h late`;
-    } else if (diffHours >= 1) {
-      lateStr = `${diffHours}h late`;
-    } else {
-      const diffMins = Math.max(1, Math.floor(diffMs / (1000 * 60)));
-      lateStr = `${diffMins}m late`;
-    }
-
     return (
       <span
         className={`inline-flex items-center px-2 py-0.5 rounded-lg text-[11px] font-bold border animate-pulse ${
@@ -259,76 +237,30 @@ function renderPracticalDeadlineBadge(task, isLight) {
             ? 'bg-rose-50 text-rose-700 border-rose-300'
             : 'bg-rose-950/50 text-rose-300 border-rose-800/50'
         }`}
-        title={`Overdue! Target deadline was: ${formattedFull}`}
+        title={`Overdue! Target deadline was: ${formattedDeadline}`}
       >
         <AlertTriangle className="w-3 h-3 mr-1 text-rose-500 shrink-0" />
-        <span>Overdue ({lateStr})</span>
+        <span>{countdownText}</span>
       </span>
     );
   }
 
-  // Today
-  const isToday = d.toDateString() === now.toDateString();
-  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-  const isTomorrow = d.toDateString() === tomorrow.toDateString();
-
-  let hours = d.getHours();
-  const mins = String(d.getMinutes()).padStart(2, '0');
-  const ampm = hours >= 12 ? 'PM' : 'AM';
-  hours = hours % 12 || 12;
-  const timeStr = `${hours}:${mins} ${ampm}`;
-
-  if (isToday) {
-    const remainMs = d.getTime() - now.getTime();
-    const remainHours = Math.floor(remainMs / (1000 * 60 * 60));
-    const remainMins = Math.floor((remainMs % (1000 * 60 * 60)) / (1000 * 60));
-    const remainText = remainHours > 0 ? `${remainHours}h ${remainMins}m left` : `${Math.max(1, remainMins)}m left`;
-
-    return (
-      <span
-        className={`inline-flex items-center px-2 py-0.5 rounded-lg text-[11px] font-bold border ${
-          isLight
-            ? 'bg-amber-50 text-amber-800 border-amber-300'
-            : 'bg-amber-950/40 text-amber-300 border-amber-800/40'
-        }`}
-        title={`Due today at ${timeStr} (${remainText})`}
-      >
-        <Zap className="w-3 h-3 mr-1 text-amber-500 shrink-0" />
-        <span>Today {timeStr} ({remainText})</span>
-      </span>
-    );
-  }
-
-  if (isTomorrow) {
-    return (
-      <span
-        className={`inline-flex items-center px-2 py-0.5 rounded-lg text-[11px] font-bold border ${
-          isLight
-            ? 'bg-blue-50 text-blue-700 border-blue-200'
-            : 'bg-blue-950/40 text-blue-300 border-blue-800/40'
-        }`}
-        title={`Due tomorrow at ${timeStr}`}
-      >
-        <Clock className="w-3 h-3 mr-1 text-blue-500 shrink-0" />
-        <span>Tomorrow {timeStr}</span>
-      </span>
-    );
-  }
-
-  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const dateFormatted = `${String(d.getDate()).padStart(2, '0')} ${monthNames[d.getMonth()]}`;
+  const urgencyStyles = {
+    critical: isLight ? 'bg-orange-50 text-orange-800 border-orange-300' : 'bg-orange-950/40 text-orange-300 border-orange-800/40',
+    warning: isLight ? 'bg-amber-50 text-amber-800 border-amber-300' : 'bg-amber-950/40 text-amber-300 border-amber-800/40',
+    notice: isLight ? 'bg-blue-50 text-blue-800 border-blue-200' : 'bg-blue-950/40 text-blue-300 border-blue-800/40',
+    normal: isLight ? 'bg-slate-100 text-slate-700 border-slate-200' : 'bg-[#21262d] text-slate-300 border-[#30363d]'
+  };
 
   return (
     <span
       className={`inline-flex items-center px-2 py-0.5 rounded-lg text-[11px] font-bold border ${
-        isLight
-          ? 'bg-slate-100 text-slate-700 border-slate-200'
-          : 'bg-[#21262d] text-slate-300 border-[#30363d]'
+        urgencyStyles[urgency] || urgencyStyles.normal
       }`}
-      title={`Target deadline: ${formattedFull}`}
+      title={`Target deadline: ${formattedDeadline}`}
     >
-      <Calendar className="w-3 h-3 mr-1 text-slate-400 shrink-0" />
-      <span>{dateFormatted}, {timeStr}</span>
+      <Clock className={`w-3 h-3 mr-1 shrink-0 ${urgency === 'warning' || urgency === 'critical' ? 'text-amber-500 animate-pulse' : 'text-blue-500'}`} />
+      <span>{countdownText}</span>
     </span>
   );
 }
