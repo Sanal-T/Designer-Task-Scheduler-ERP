@@ -1281,14 +1281,7 @@ export default function ManagerDashboard({
                             }}
                             class="text-purple-600 dark:text-purple-400 hover:underline font-bold flex items-center space-x-1"
                           >
-                            <span>Filter In Grid</span>
-                          </button>
-                          <button
-                            onClick={() => onOpenTaskModal && onOpenTaskModal(null, null, mgr.id)}
-                            class="text-blue-600 dark:text-blue-400 hover:underline font-bold flex items-center space-x-1"
-                          >
-                            <Plus class="w-3.5 h-3.5" />
-                            <span>Assign Task</span>
+                            <span>Filter In Grid &rarr;</span>
                           </button>
                         </div>
                       </div>
@@ -1590,12 +1583,6 @@ export default function ManagerDashboard({
                       class="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline flex items-center space-x-1"
                     >
                       <span>Filter Dispatches in Grid &rarr;</span>
-                    </button>
-                    <button
-                      onClick={() => onOpenTaskModal && onOpenTaskModal(null, null, fom.id)}
-                      class="px-2.5 py-1 text-xs font-bold rounded-lg bg-purple-500/10 text-purple-600 dark:text-purple-400 hover:bg-purple-500/20 transition"
-                    >
-                      Assign Task
                     </button>
                   </div>
                 </div>
