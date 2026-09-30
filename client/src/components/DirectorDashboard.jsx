@@ -3611,38 +3611,44 @@ export default function DirectorDashboard({
           >
             {/* Modal Executive Header Banner */}
             <div className={`px-6 py-4 md:py-5 border-b flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shrink-0 shadow-sm ${
-              modalReportMode === 'daily-report'
-                ? isLight
-                  ? 'bg-gradient-to-r from-[#1e3a8a] via-[#1d4ed8] to-[#1e40af] text-white'
-                  : 'bg-gradient-to-r from-[#0c1427] via-[#162a52] to-[#101b33] border-[#30363d] text-white'
-                : isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3]'
+              isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3]'
             }`}>
               <div className="flex items-center space-x-3.5">
                 <div className={`h-11 w-11 rounded-2xl flex items-center justify-center font-extrabold text-sm border shrink-0 ${
-                  modalReportMode === 'daily-report'
-                    ? 'bg-white/10 border-white/20 text-amber-300 shadow-inner'
+                  modalReportMode === 'timesheet-ledger'
+                    ? 'bg-amber-500/10 text-amber-500 border-amber-500/20'
+                    : modalReportMode === 'daily-report'
+                    ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20'
                     : analyticsModalConfig.badgeColor === 'emerald'
                     ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20'
                     : analyticsModalConfig.badgeColor === 'purple'
                     ? 'bg-purple-500/10 text-purple-500 border-purple-500/20'
                     : analyticsModalConfig.badgeColor === 'rose'
                     ? 'bg-rose-500/10 text-rose-500 border-rose-500/20'
-                    : analyticsModalConfig.badgeColor === 'amber'
-                    ? 'bg-amber-500/10 text-amber-500 border-amber-500/20'
                     : 'bg-blue-500/10 text-blue-500 border-blue-500/20'
                 }`}>
-                  {modalReportMode === 'daily-report' ? <Clock className="w-5 h-5 text-amber-300" /> : <BarChart3 className="w-5 h-5" />}
+                  {modalReportMode === 'daily-report' ? (
+                    <Clock className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+                  ) : modalReportMode === 'timesheet-ledger' ? (
+                    <Table className="w-5 h-5 text-amber-500" />
+                  ) : (
+                    <BarChart3 className="w-5 h-5" />
+                  )}
                 </div>
                 <div>
                   <div className="flex items-center space-x-2.5 flex-wrap gap-y-1">
                     <h3 className={`font-heading font-black text-lg md:text-xl tracking-tight ${
-                      modalReportMode === 'daily-report' ? 'text-white' : ''
+                      isLight ? 'text-slate-900' : 'text-[#e6edf3]'
                     }`}>
-                      {modalReportMode === 'daily-report' ? 'Design Time Tracker Daily Report' : analyticsModalConfig.title}
+                      {modalReportMode === 'daily-report' 
+                        ? 'Design Time Tracker Daily Report' 
+                        : modalReportMode === 'timesheet-ledger'
+                        ? 'Design Time Tracker - Timesheet Ledger'
+                        : analyticsModalConfig.title}
                     </h3>
                     <span className={`px-2.5 py-0.5 rounded-full text-xs font-mono font-bold border ${
-                      modalReportMode === 'daily-report'
-                        ? 'bg-amber-400/20 text-amber-300 border-amber-400/30'
+                      modalReportMode === 'timesheet-ledger'
+                        ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
                         : analyticsModalConfig.badgeColor === 'emerald'
                         ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20'
                         : analyticsModalConfig.badgeColor === 'purple'
@@ -3653,7 +3659,9 @@ export default function DirectorDashboard({
                         ? 'bg-amber-500/10 text-amber-600 border-amber-500/20'
                         : 'bg-blue-500/10 text-blue-600 border-blue-500/20'
                     }`}>
-                      {modalTasks.length} {analyticsModalConfig.filter?.hasLoggedHours ? 'Active Tasks' : 'Dispatches'}
+                      {modalReportMode === 'timesheet-ledger'
+                        ? `${timesheetLedgerRows.length} Sessions Logged`
+                        : `${modalTasks.length} ${analyticsModalConfig.filter?.hasLoggedHours ? 'Active Tasks' : 'Dispatches'}`}
                     </span>
                     {analyticsModalConfig.badgeColor === 'amber' && modalReportMode === 'table' && (() => {
                       const modalTotalSeconds = modalTasks.reduce((sum, t) => sum + getTaskActiveSeconds(t), 0);
@@ -3665,11 +3673,9 @@ export default function DirectorDashboard({
                       );
                     })()}
                   </div>
-                  <p className={`text-xs mt-0.5 font-normal flex items-center space-x-2 ${
-                    modalReportMode === 'daily-report' ? 'text-blue-100/90' : 'text-slate-400'
-                  }`}>
-                    <Calendar className={`w-3.5 h-3.5 ${modalReportMode === 'daily-report' ? 'text-blue-200' : 'text-slate-400'}`} />
-                    <span>Report Period: <strong className={modalReportMode === 'daily-report' ? 'text-white underline decoration-amber-400/60 decoration-2 underline-offset-2' : 'text-slate-700 dark:text-slate-200'}>{activeDateScopeLabel}</strong></span>
+                  <p className="text-xs mt-0.5 font-normal flex items-center space-x-2 text-slate-500 dark:text-[#8b949e]">
+                    <Calendar className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
+                    <span>Report Period: <strong className="text-slate-800 dark:text-slate-200 underline decoration-amber-400/60 decoration-2 underline-offset-2">{activeDateScopeLabel}</strong></span>
                   </p>
                 </div>
               </div>
@@ -3677,18 +3683,18 @@ export default function DirectorDashboard({
               {/* Header Right Actions */}
               <div className="flex items-center space-x-2 w-full md:w-auto justify-end flex-wrap gap-y-2 no-print">
                 {/* Mode Switcher */}
-                <div className={`flex items-center p-1 rounded-xl border ${
-                  modalReportMode === 'daily-report'
-                    ? 'bg-black/30 border-white/20 backdrop-blur-sm'
-                    : isLight ? 'bg-slate-200/80 border-slate-300' : 'bg-[#161b22] border-[#30363d]'
+                <div className={`flex items-center p-1 rounded-xl border shadow-inner ${
+                  isLight ? 'bg-slate-200/90 border-slate-300' : 'bg-[#0d1117] border-[#30363d]'
                 }`}>
                   <button
                     type="button"
                     onClick={() => setModalReportMode('daily-report')}
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer ${
                       modalReportMode === 'daily-report'
-                        ? 'bg-white text-blue-900 font-extrabold shadow-md'
-                        : 'text-blue-100 hover:text-white hover:bg-white/10'
+                        ? 'bg-blue-600 text-white font-extrabold shadow-sm'
+                        : isLight 
+                        ? 'text-slate-700 hover:text-slate-950 hover:bg-white/60' 
+                        : 'text-slate-300 hover:text-white hover:bg-white/10'
                     }`}
                   >
                     <LayoutList className="w-3.5 h-3.5" />
@@ -3699,10 +3705,10 @@ export default function DirectorDashboard({
                     onClick={() => setModalReportMode('timesheet-ledger')}
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer ${
                       modalReportMode === 'timesheet-ledger'
-                        ? 'bg-amber-400 text-slate-950 font-black shadow-md'
-                        : modalReportMode === 'daily-report'
-                        ? 'text-blue-100 hover:text-white hover:bg-white/10'
-                        : isLight ? 'text-slate-700 hover:text-slate-950' : 'text-slate-300 hover:text-white'
+                        ? 'bg-amber-400 text-slate-950 font-black shadow-sm'
+                        : isLight 
+                        ? 'text-slate-700 hover:text-slate-950 hover:bg-white/60' 
+                        : 'text-slate-300 hover:text-white hover:bg-white/10'
                     }`}
                   >
                     <Table className="w-3.5 h-3.5" />
@@ -3713,10 +3719,12 @@ export default function DirectorDashboard({
                     onClick={() => setModalReportMode('table')}
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer ${
                       modalReportMode === 'table'
-                        ? isLight ? 'bg-white text-slate-900 font-extrabold shadow-md' : 'bg-blue-600 text-white font-extrabold shadow-md'
-                        : modalReportMode === 'daily-report'
-                        ? 'text-blue-100 hover:text-white hover:bg-white/10'
-                        : isLight ? 'text-slate-700 hover:text-slate-950' : 'text-slate-300 hover:text-white'
+                        ? isLight 
+                        ? 'bg-slate-900 text-white font-extrabold shadow-sm' 
+                        : 'bg-purple-600 text-white font-extrabold shadow-md'
+                        : isLight 
+                        ? 'text-slate-700 hover:text-slate-950 hover:bg-white/60' 
+                        : 'text-slate-300 hover:text-white hover:bg-white/10'
                     }`}
                   >
                     <Layers className="w-3.5 h-3.5" />
@@ -3729,13 +3737,13 @@ export default function DirectorDashboard({
                   type="button"
                   onClick={handleExportDailyReportCsv}
                   className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 active:scale-95 shadow-sm border ${
-                    modalReportMode === 'daily-report'
-                      ? 'bg-white/10 hover:bg-white/20 border-white/20 text-white'
-                      : isLight ? 'bg-white hover:bg-slate-100 border-slate-300 text-slate-700' : 'bg-[#161b22] hover:bg-[#30363d] border-[#30363d] text-slate-300'
+                    isLight 
+                      ? 'bg-white hover:bg-slate-100 border-slate-300 text-slate-700' 
+                      : 'bg-[#161b22] hover:bg-[#30363d] border-[#30363d] text-slate-200'
                   }`}
-                  title="Export Daily Report Data as CSV"
+                  title="Export Report Data as CSV"
                 >
-                  <Download className="w-3.5 h-3.5 text-amber-400" />
+                  <Download className="w-3.5 h-3.5 text-amber-500" />
                   <span className="hidden sm:inline">Export CSV</span>
                 </button>
 
@@ -3744,13 +3752,13 @@ export default function DirectorDashboard({
                   type="button"
                   onClick={handlePrintDailyReport}
                   className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 active:scale-95 shadow-sm border ${
-                    modalReportMode === 'daily-report'
-                      ? 'bg-white/10 hover:bg-white/20 border-white/20 text-white'
-                      : isLight ? 'bg-white hover:bg-slate-100 border-slate-300 text-slate-700' : 'bg-[#161b22] hover:bg-[#30363d] border-[#30363d] text-slate-300'
+                    isLight 
+                      ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 border-amber-500 shadow-amber-500/10' 
+                      : 'bg-amber-500 hover:bg-amber-400 text-slate-950 border-amber-400 shadow-amber-500/20'
                   }`}
-                  title="Print Daily Report"
+                  title="Print Report or Save as PDF"
                 >
-                  <Printer className="w-3.5 h-3.5 text-amber-400" />
+                  <Printer className="w-3.5 h-3.5 text-slate-950" />
                   <span className="hidden sm:inline">Print</span>
                 </button>
 
@@ -3758,9 +3766,9 @@ export default function DirectorDashboard({
                 <button
                   onClick={closeAnalyticsModal}
                   className={`p-2 rounded-xl border transition active:scale-95 ${
-                    modalReportMode === 'daily-report'
-                      ? 'bg-white/10 hover:bg-white/20 border-white/20 text-white'
-                      : isLight ? 'bg-white hover:bg-slate-100 text-slate-500 border-slate-200' : 'bg-[#161b22] hover:bg-[#30363d] text-[#8b949e] border-[#30363d]'
+                    isLight 
+                      ? 'bg-white hover:bg-slate-100 text-slate-600 border-slate-200 hover:text-slate-900' 
+                      : 'bg-[#161b22] hover:bg-[#30363d] text-[#8b949e] border-[#30363d] hover:text-white'
                   }`}
                   title="Close Window (Esc)"
                 >
