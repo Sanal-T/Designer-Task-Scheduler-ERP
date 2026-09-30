@@ -61,14 +61,11 @@ function formatHours(seconds) {
 }
 
 function formatDurationExact(seconds) {
-  if (!seconds || seconds <= 0) return '0m 00s';
-  const hrs = Math.floor(seconds / 3600);
-  const mins = Math.floor((seconds % 3600) / 60);
-  const secs = Math.floor(seconds % 60);
-  if (hrs > 0) {
-    return `${hrs}h ${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s`;
-  }
-  return `${mins}m ${String(secs).padStart(2, '0')}s`;
+  const safeSec = Math.max(0, Math.floor(seconds || 0));
+  const hrs = Math.floor(safeSec / 3600);
+  const mins = Math.floor((safeSec % 3600) / 60);
+  const secs = safeSec % 60;
+  return `${hrs}h ${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s`;
 }
 
 function formatTime12h(dateStr) {
@@ -771,7 +768,7 @@ export default function DirectorDashboard({
             activityType: s.activity_type || (t.title.toLowerCase().includes('meeting') ? 'Boss Meeting' : t.title.toLowerCase().includes('lunch') ? 'Lunch Break' : '2D Drawing'),
             startTime: formatTime12h(s.start_time),
             endTime: isLive ? 'Live Working' : (s.end_time ? formatTime12h(s.end_time) : 'Paused'),
-            durationStr: formatDurationBrief(sDur),
+            durationStr: formatDurationExact(sDur),
             durationSecs: sDur,
             status: isLive ? 'Live Working' : (s.end_time ? (t.status === 'completed' ? 'Delivered' : 'Paused') : 'Paused')
           });
@@ -790,7 +787,7 @@ export default function DirectorDashboard({
           activityType: t.title.toLowerCase().includes('meeting') ? 'Boss Meeting' : t.title.toLowerCase().includes('lunch') ? 'Lunch Break' : '2D Drawing',
           startTime: t.first_started_at ? formatTime12h(t.first_started_at) : 'N/A',
           endTime: t.completed_at ? formatTime12h(t.completed_at) : (isLive ? 'Live Working' : (t.timer_status === 'paused' ? 'Paused' : 'Queued')),
-          durationStr: activeSecs > 0 ? formatDurationBrief(activeSecs) : '0:00',
+          durationStr: formatDurationExact(activeSecs),
           durationSecs: activeSecs,
           status: t.status === 'completed' ? 'Delivered' : (isLive ? 'Live Working' : (t.timer_status === 'paused' ? 'Paused' : 'Queued'))
         });
@@ -1126,7 +1123,7 @@ export default function DirectorDashboard({
           <tfoot>
             <tr style="background: #f8fafc; font-weight: bold;">
               <td colspan="8" style="text-align: right; padding: 8px 12px; font-size: 12px;">Total Work Duration:</td>
-              <td style="text-align: right; padding: 8px 12px; font-family: monospace; font-size: 13px; color: #1e40af;">${formatDurationBrief(totalLedgerSecs)}</td>
+              <td style="text-align: right; padding: 8px 12px; font-family: monospace; font-size: 13px; color: #1e40af; white-space: nowrap;">${formatDurationExact(totalLedgerSecs)} (${formatHours(totalLedgerSecs)})</td>
               <td></td>
             </tr>
           </tfoot>
@@ -4259,7 +4256,7 @@ export default function DirectorDashboard({
                       {formatDurationExact(timesheetLedgerRows.reduce((sum, r) => sum + (r.durationSecs || 0), 0))}
                     </div>
                     <div className="text-[11px] font-bold text-purple-600/80 dark:text-purple-400/80 mt-1 font-mono">
-                      {formatDurationBrief(timesheetLedgerRows.reduce((sum, r) => sum + (r.durationSecs || 0), 0))} total hours
+                      {formatHours(timesheetLedgerRows.reduce((sum, r) => sum + (r.durationSecs || 0), 0))} total hours
                     </div>
                   </div>
                 </div>
@@ -4408,11 +4405,11 @@ export default function DirectorDashboard({
                             <td colSpan={8} className="py-3.5 px-4 text-right tracking-wider">
                               Cumulative Total Time:
                             </td>
-                            <td className="py-3.5 px-3 font-mono font-black text-sm text-amber-500">
-                              {formatDurationBrief(timesheetLedgerRows.reduce((sum, r) => sum + (r.durationSecs || 0), 0))}
+                            <td className="py-3.5 px-3 font-mono font-black text-sm text-amber-500 whitespace-nowrap">
+                              {formatDurationExact(timesheetLedgerRows.reduce((sum, r) => sum + (r.durationSecs || 0), 0))}
                             </td>
                             <td colSpan={2} className="py-3.5 px-3 text-slate-400 font-mono text-[11px] normal-case">
-                              ({formatDurationExact(timesheetLedgerRows.reduce((sum, r) => sum + (r.durationSecs || 0), 0))})
+                              ({formatHours(timesheetLedgerRows.reduce((sum, r) => sum + (r.durationSecs || 0), 0))})
                             </td>
                           </tr>
                         </tfoot>

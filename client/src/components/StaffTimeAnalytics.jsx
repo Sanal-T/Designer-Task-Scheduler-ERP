@@ -336,7 +336,7 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme }
       const deptStr = stat.category === 'interior' ? 'Interior' : 'Signage';
       const startStr = s.startTime ? formatIndianTime(s.startTime) : 'N/A';
       const endStr = s.isLive ? 'Live Working' : (s.endTime ? (s.endTime === 'Paused' ? 'Paused' : formatIndianTime(s.endTime)) : 'Paused');
-      const durStr = formatDurationBrief(s.durationSeconds);
+      const durStr = formatDurationExact(s.durationSeconds);
       const statusStr = s.isLive ? 'Live Working' : (s.endTime && s.endTime !== 'Paused' ? 'Completed' : 'Paused');
       return [
         idx + 1,
@@ -635,7 +635,7 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme }
                                       const startTimeStr = s.startTime ? formatIndianTime(s.startTime) : 'N/A';
                                       const endTimeStr = isLive ? 'Live Working' : (s.endTime ? (s.endTime === 'Paused' ? 'Paused' : formatIndianTime(s.endTime)) : 'Paused');
                                       const dateStr = s.startTime ? formatIndianReportDate(s.startTime) : 'N/A';
-                                      const durStr = formatDurationBrief(s.durationSeconds || 0);
+                                      const durStr = formatDurationExact(s.durationSeconds || 0);
 
                                       return (
                                         <tr key={`${s.id || sIdx}-${sIdx}`} class={`transition ${
@@ -670,7 +670,7 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme }
                                             )}
                                           </td>
                                           <td class="py-2 px-3 whitespace-nowrap font-mono font-black text-xs text-amber-600 dark:text-amber-400">
-                                            {durStr} <span class="text-[10px] font-normal text-slate-400">({formatDurationExact(s.durationSeconds || 0)})</span>
+                                            {durStr}
                                           </td>
                                           <td class="py-2 px-3 text-center whitespace-nowrap">
                                             <span class={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border ${
@@ -696,8 +696,8 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme }
                                       <td colSpan={6} class="py-2.5 px-3 text-right">
                                         Cumulative Time:
                                       </td>
-                                      <td class="py-2.5 px-3 font-mono font-black text-xs text-amber-500">
-                                        {formatDurationBrief(totalSessionSecs)} <span class="text-[10px] font-normal text-slate-400">({formatDurationExact(totalSessionSecs)})</span>
+                                      <td class="py-2.5 px-3 font-mono font-black text-xs text-amber-500 whitespace-nowrap">
+                                        {formatDurationExact(totalSessionSecs)}
                                       </td>
                                       <td></td>
                                     </tr>

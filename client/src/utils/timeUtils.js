@@ -95,24 +95,18 @@ export const formatIndianReportDate = (dateStr) => {
   }
 };
 
-// Formats duration into hours, minutes, seconds (e.g. "1h 12m 30s" or "58m 1s")
+// Formats duration into hours, minutes, seconds (e.g. "0h 00m 08s", "0h 12m 30s", "1h 12m 30s")
 export const formatDurationExact = (sec = 0) => {
-  if (!sec || sec <= 0) return '00m 00s';
-  const hrs = Math.floor(sec / 3600);
-  const mins = Math.floor((sec % 3600) / 60);
-  const secs = Math.floor(sec % 60);
-  if (hrs > 0) {
-    return `${hrs}h ${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s`;
-  }
-  return `${mins}m ${String(secs).padStart(2, '0')}s`;
+  const safeSec = Math.max(0, Math.floor(sec || 0));
+  const hrs = Math.floor(safeSec / 3600);
+  const mins = Math.floor((safeSec % 3600) / 60);
+  const secs = safeSec % 60;
+  return `${hrs}h ${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s`;
 };
 
-// Formats duration into spreadsheet brief format (e.g. "1:12", "0:30", "2:15" matching Image 2)
+// Formats duration into hours, minutes, and seconds format
 export const formatDurationBrief = (sec = 0) => {
-  if (!sec || sec <= 0) return '0:00';
-  const hrs = Math.floor(sec / 3600);
-  const mins = Math.floor((sec % 3600) / 60);
-  return `${hrs}:${String(mins).padStart(2, '0')}`;
+  return formatDurationExact(sec);
 };
 
 // Formats hours in decimal (e.g. "2.5h")
