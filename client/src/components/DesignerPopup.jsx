@@ -909,68 +909,76 @@ export default function DesignerPopup({
                       </p>
                     )}
                   </div>
+                </div>
 
-                  {/* Live Work Time Tracker & Timestamp Section */}
-                  {(() => {
-                    const logs = task.time_logs || [];
-                    let startDisplay = formatClockTime(task.first_started_at);
-                    let endDisplay = 'N/A';
-                    if (logs.length > 0) {
-                      startDisplay = formatClockTime(logs[0].start_time);
-                      const lastSession = logs[logs.length - 1];
-                      if (!lastSession.end_time && isRunning) {
-                        endDisplay = 'Live Working';
-                      } else if (lastSession.end_time) {
-                        endDisplay = `Paused at ${formatClockTime(lastSession.end_time)}`;
-                      } else {
-                        endDisplay = 'Paused';
-                      }
+                {/* Live Work Time Tracker & Timestamp Section */}
+                {(() => {
+                  const logs = task.time_logs || [];
+                  let startDisplay = formatClockTime(task.first_started_at);
+                  let endDisplay = 'N/A';
+                  if (logs.length > 0) {
+                    startDisplay = formatClockTime(logs[0].start_time);
+                    const lastSession = logs[logs.length - 1];
+                    if (!lastSession.end_time && isRunning) {
+                      endDisplay = 'Live Working';
+                    } else if (lastSession.end_time) {
+                      endDisplay = `Paused at ${formatClockTime(lastSession.end_time)}`;
                     } else {
-                      if (task.completed_at) {
-                        endDisplay = formatClockTime(task.completed_at);
-                      } else if (isRunning) {
-                        endDisplay = 'Live Working';
-                      } else if (isPaused) {
-                        endDisplay = 'Paused';
-                      }
+                      endDisplay = 'Paused';
                     }
+                  } else {
+                    if (task.completed_at) {
+                      endDisplay = formatClockTime(task.completed_at);
+                    } else if (isRunning) {
+                      endDisplay = 'Live Working';
+                    } else if (isPaused) {
+                      endDisplay = 'Paused';
+                    }
+                  }
 
-                    return (
-                      <div class={`p-3.5 rounded-xl border space-y-2 text-xs font-mono font-semibold ${
+                  return (
+                    <div 
+                      onClick={(e) => e.stopPropagation()}
+                      class={`p-3.5 rounded-xl border space-y-2 text-xs font-mono font-semibold cursor-default select-text ${
                         isRunning 
                           ? (isLight ? 'bg-slate-50 border-slate-200 text-slate-800' : 'bg-emerald-950/60 border-emerald-700 text-emerald-200')
                           : (isLight ? 'bg-slate-50 border-slate-200 text-slate-800' : 'bg-slate-950 border-slate-800 text-slate-200')
-                      }`}>
-                        <div class="flex items-center justify-between text-[11px] font-sans font-bold opacity-80 border-b pb-1.5 border-slate-200 dark:border-slate-800">
-                          <span class="flex items-center space-x-1">
-                            <Clock class="w-3.5 h-3.5 text-blue-500" />
-                            <span>Start: {startDisplay}</span>
-                          </span>
-                          <span class="flex items-center space-x-1">
-                            <CheckCircle2 class="w-3.5 h-3.5 text-emerald-500" />
-                            <span>{isCompleted ? 'Delivered:' : 'End / Pause:'} {endDisplay}</span>
-                          </span>
-                        </div>
+                      }`}
+                    >
+                      <div class="flex items-center justify-between text-[11px] font-sans font-bold opacity-80 border-b pb-1.5 border-slate-200 dark:border-slate-800">
+                        <span class="flex items-center space-x-1">
+                          <Clock class="w-3.5 h-3.5 text-blue-500" />
+                          <span>Start: {startDisplay}</span>
+                        </span>
+                        <span class="flex items-center space-x-1">
+                          <CheckCircle2 class="w-3.5 h-3.5 text-emerald-500" />
+                          <span>{isCompleted ? 'Delivered:' : 'End / Pause:'} {endDisplay}</span>
+                        </span>
+                      </div>
 
-                        <div class="flex items-center justify-between pt-0.5">
-                          <span class="text-[11px] font-sans uppercase font-bold text-slate-400">Total Work Duration:</span>
-                          <span class="text-sm font-extrabold text-blue-600 dark:text-blue-400">
-                            {formatSeconds(activeSec)}
-                          </span>
-                        </div>
+                      <div class="flex items-center justify-between pt-0.5">
+                        <span class="text-[11px] font-sans uppercase font-bold text-slate-400">Total Work Duration:</span>
+                        <span class="text-sm font-extrabold text-blue-600 dark:text-blue-400">
+                          {formatSeconds(activeSec)}
+                        </span>
+                      </div>
 
-                        {logs.length > 0 && (
-                          <div class="pt-1.5 border-t border-slate-200/60 dark:border-slate-800/60 space-y-2">
-                            <div class="flex items-center justify-between text-[10px] font-sans text-slate-500">
-                              <span>Logged Sessions: <strong class="font-mono text-purple-600 dark:text-purple-400">{logs.length} {logs.length === 1 ? 'interval' : 'intervals'}</strong></span>
-                              <button
-                                type="button"
-                                onClick={() => setExpandedTaskSessions(prev => ({ ...prev, [task.id]: !prev[task.id] }))}
-                                class="text-[10px] text-blue-500 font-bold hover:underline cursor-pointer flex items-center space-x-1"
-                              >
-                                <span>{expandedTaskSessions[task.id] ? 'Hide Intervals ▲' : 'View All Pauses & Intervals ▼'}</span>
-                              </button>
-                            </div>
+                      {logs.length > 0 && (
+                        <div class="pt-1.5 border-t border-slate-200/60 dark:border-slate-800/60 space-y-2">
+                          <div class="flex items-center justify-between text-[10px] font-sans text-slate-500">
+                            <span>Logged Sessions: <strong class="font-mono text-purple-600 dark:text-purple-400">{logs.length} {logs.length === 1 ? 'interval' : 'intervals'}</strong></span>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                setExpandedTaskSessions(prev => ({ ...prev, [task.id]: !prev[task.id] }));
+                              }}
+                              class="text-[10px] text-blue-500 font-bold hover:underline cursor-pointer flex items-center space-x-1"
+                            >
+                              <span>{expandedTaskSessions[task.id] ? 'Hide Intervals ▲' : 'View All Pauses & Intervals ▼'}</span>
+                            </button>
+                          </div>
 
                             {expandedTaskSessions[task.id] && (
                               <div class="rounded-lg border overflow-hidden mt-1 text-[11px] font-sans">
@@ -1028,11 +1036,14 @@ export default function DesignerPopup({
 
                   {/* Non-Completion Reason Box */}
                   {isIncomplete && task.reason && (
-                    <div class={`border rounded-xl p-3 text-xs space-y-1 ${
-                      isLight 
-                        ? 'bg-rose-50 border-rose-200 text-rose-900' 
-                        : 'bg-rose-950/40 border-rose-800/60 text-rose-300'
-                    }`}>
+                    <div 
+                      onClick={(e) => e.stopPropagation()}
+                      class={`border rounded-xl p-3 text-xs space-y-1 ${
+                        isLight 
+                          ? 'bg-rose-50 border-rose-200 text-rose-900' 
+                          : 'bg-rose-950/40 border-rose-800/60 text-rose-300'
+                      }`}
+                    >
                       <div class="font-bold flex items-center space-x-1 text-rose-700 dark:text-rose-400">
                         <AlertTriangle class="w-4 h-4" />
                         <span>Reported Issue / Reason:</span>
@@ -1042,8 +1053,6 @@ export default function DesignerPopup({
                       </p>
                     </div>
                   )}
-
-                </div>
 
                 {/* Live Timer Controls & Action Buttons */}
                 <div class="mt-4 pt-3.5 border-t border-slate-200 dark:border-slate-800 space-y-2">
