@@ -6,13 +6,14 @@ import {
   Search, Filter, Plus, UserPlus, RefreshCw, Eye, ArrowRightLeft, 
   BarChart3, Layers, FileText, ChevronRight, Sparkles, TrendingUp, Mail, Edit3, Edit,
   X, ExternalLink, Zap, Calendar, XCircle, Briefcase, Printer, Download, Table, LayoutList,
-  Palette, Ruler, Coffee
+  Palette, Ruler, Coffee, FileSpreadsheet
 } from 'lucide-react';
 import TaskDetailsModal from './TaskDetailsModal';
 import WorkTransferDetailsModal from './WorkTransferDetailsModal';
 import { useScrollLock } from '../utils/scrollLock';
 import { useEscapeKey } from '../utils/escapeStack';
 import { formatIndianTime, formatIndianReportDate, formatDurationBrief } from '../utils/timeUtils';
+import { exportAoaToExcel } from '../utils/excelExport';
 
 const getDesignerDepartment = (user) => {
   if (!user) return 'signage';
@@ -938,34 +939,26 @@ export default function DirectorDashboard({
     }, 0);
   }, [modalTasks, targetDateForModal]);
 
-  const handleExportDailyReportCsv = () => {
+  const handleExportDailyReportExcel = () => {
     if (modalReportMode === 'timesheet-ledger') {
       const headers = ['ID', 'Date', 'Designer', 'Client / Project Name', 'Department', 'Activity / Work Type', 'Start Time (IST)', 'End Time (IST)', 'Duration', 'Duration (Sec)', 'Status'];
       const rows = timesheetLedgerRows.map(r => [
-        `"${r.id}"`,
-        `"${r.date}"`,
-        `"${(r.designerName || '').replace(/"/g, '""')}"`,
-        `"${(r.clientName || '').replace(/"/g, '""')}"`,
-        `"${(r.category || '').replace(/"/g, '""')}"`,
-        `"${(r.activityType || '').replace(/"/g, '""')}"`,
-        `"${r.startTime}"`,
-        `"${r.endTime}"`,
-        `"${r.durationStr}"`,
+        r.id,
+        r.date,
+        r.designerName || '',
+        r.clientName || '',
+        r.category || '',
+        r.activityType || '',
+        r.startTime,
+        r.endTime,
+        r.durationStr,
         r.durationSecs || 0,
-        `"${r.status}"`
+        r.status
       ]);
 
-      const csvContent = '\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\r\n');
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.setAttribute('href', url);
       const designerTag = modalDesignerId !== 'all' ? `_${(designers.find(d => Number(d.id) === Number(modalDesignerId))?.name || 'Designer').replace(/\s+/g, '_')}` : '';
-      link.setAttribute('download', `Design_Timesheet_Ledger${designerTag}_${modalSelectedDate || 'Today'}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
+      const filename = `Design_Timesheet_Ledger${designerTag}_${modalSelectedDate || 'Today'}.xlsx`;
+      exportAoaToExcel(filename, 'Timesheet Ledger', [headers, ...rows]);
       return;
     }
 
@@ -1050,36 +1043,28 @@ export default function DirectorDashboard({
           }).join('; ');
 
           rows.push([
-            `"${dGroup.date || t.task_date || ''}"`,
-            `"${(group.designerName || '').replace(/"/g, '""')}"`,
-            `"${(group.specialization || '').replace(/"/g, '""')}"`,
-            `"${deptLabel}"`,
-            `"${(t.title || '').replace(/"/g, '""')}"`,
-            `"${(t.description || '').replace(/"/g, '""').replace(/\n/g, ' ')}"`,
-            `"${(t.priority || 'medium').toUpperCase()}"`,
-            `"${startTime}"`,
-            `"${endTime}"`,
-            `"${durationStr}"`,
+            dGroup.date || t.task_date || '',
+            group.designerName || '',
+            group.specialization || '',
+            deptLabel,
+            t.title || '',
+            (t.description || '').replace(/\n/g, ' '),
+            (t.priority || 'medium').toUpperCase(),
+            startTime,
+            endTime,
+            durationStr,
             activeSecs,
-            `"${t.status || 'pending'}"`,
-            `"${breakSummary.replace(/"/g, '""')}"`,
-            `"${(sessionBreakdownStr || 'No granular sessions').replace(/"/g, '""')}"`
+            t.status || 'pending',
+            breakSummary,
+            sessionBreakdownStr || 'No granular sessions'
           ]);
         });
       });
     });
 
-    const csvContent = '\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\r\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.setAttribute('href', url);
     const scopeName = modalDateScope === 'all' ? 'All_Dates_DateWise' : (modalDateScope === 'today' ? 'Today' : modalSelectedDate);
-    link.setAttribute('download', `Design_Time_Tracker_Report_${scopeName}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    const filename = `Design_Time_Tracker_Report_${scopeName}.xlsx`;
+    exportAoaToExcel(filename, 'Daily Report', [headers, ...rows]);
   };
 
   const handlePrintDailyReport = () => {
@@ -3732,19 +3717,19 @@ export default function DirectorDashboard({
                   </button>
                 </div>
 
-                {/* Export CSV Button */}
+                {/* Export Excel Button */}
                 <button
                   type="button"
-                  onClick={handleExportDailyReportCsv}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 active:scale-95 shadow-sm border ${
+                  onClick={handleExportDailyReportExcel}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 active:scale-95 shadow-sm border cursor-pointer ${
                     isLight 
-                      ? 'bg-white hover:bg-slate-100 border-slate-300 text-slate-700' 
-                      : 'bg-[#161b22] hover:bg-[#30363d] border-[#30363d] text-slate-200'
+                      ? 'bg-white hover:bg-slate-100 border-slate-300 text-slate-700 hover:text-slate-950' 
+                      : 'bg-[#161b22] hover:bg-[#30363d] border-[#30363d] text-slate-200 hover:text-white'
                   }`}
-                  title="Export Report Data as CSV"
+                  title="Export Report Data as Excel (.xlsx)"
                 >
-                  <Download className="w-3.5 h-3.5 text-amber-500" />
-                  <span className="hidden sm:inline">Export CSV</span>
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <span className="hidden sm:inline font-extrabold">Export Excel</span>
                 </button>
 
                 {/* Print Button */}

@@ -295,10 +295,10 @@ export default function App() {
     showToast('Undo & redo history cleared.');
   };
 
-  // Production CSV Export Handler
+  // Production Excel (.xlsx) Export Handler
   const handleExportCsv = () => {
-    exportTasksToCsv(tasks, `Production_Schedule_${selectedDate}.csv`);
-    showToast('Production schedule exported to CSV!');
+    exportTasksToCsv(tasks, `Production_Schedule_${selectedDate}.xlsx`);
+    showToast('Production schedule exported to Excel (.xlsx)!');
   };
 
   // Global Keyboard Listener for Power-User Shortcuts

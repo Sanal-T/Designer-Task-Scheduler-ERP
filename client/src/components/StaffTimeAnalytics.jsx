@@ -10,6 +10,7 @@ import {
   formatDurationExact,
   getTaskDetailedSessions
 } from '../utils/timeUtils';
+import { exportAoaToExcel } from '../utils/excelExport';
 
 export default function StaffTimeAnalytics({ designers = [], tasks = [], theme }) {
   const isLight = theme === 'light';
@@ -271,16 +272,25 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme }
   const topInteriorWorker = interiorStaffStats.length > 0 && interiorStaffStats[0].totalSeconds > 0 ? interiorStaffStats[0] : null;
   const topManagementWorker = managementStaffStats.length > 0 && managementStaffStats[0].totalSeconds > 0 ? managementStaffStats[0] : null;
 
-  // CSV Export Function
-  const exportCsvReport = () => {
-    const headers = ['Rank,Category,Employee Name,Specialization,Total Active Hours,Total Seconds,Completed Tasks,Pending Tasks,Total Tasks,Completion Rate %'];
+  // Excel Export Function
+  const exportExcelReport = () => {
+    const headers = ['Rank', 'Category', 'Employee Name', 'Specialization', 'Total Active Hours', 'Total Seconds', 'Completed Tasks', 'Pending Tasks', 'Total Tasks', 'Completion Rate %'];
     
     const generateRows = (statsList, catName) => {
       return statsList.map((s, idx) => {
-        const name = `"${s.user.name.replace(/"/g, '""')}"`;
-        const spec = `"${s.categoryLabel.replace(/"/g, '""')}"`;
-        const hours = (s.totalSeconds / 3600).toFixed(2);
-        return `${idx + 1},"${catName}",${name},${spec},${hours},${s.totalSeconds},${s.completedCount},${s.pendingCount},${s.totalTasksCount},${s.completionRate}%`;
+        const hours = Number((s.totalSeconds / 3600).toFixed(2));
+        return [
+          idx + 1,
+          catName,
+          s.user.name,
+          s.categoryLabel,
+          hours,
+          s.totalSeconds,
+          s.completedCount,
+          s.pendingCount,
+          s.totalTasksCount,
+          `${s.completionRate}%`
+        ];
       });
     };
 
@@ -288,22 +298,17 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme }
     const interiorRows = generateRows(interiorStaffStats, 'Interior & Exterior Designers');
     const managementRows = generateRows(managementStaffStats, 'Management');
 
-    const csvContent = '\uFEFF' + [headers, ...signageRows, ...interiorRows, ...managementRows].join('\r\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.setAttribute('href', url);
-    link.setAttribute('download', `Staff_Working_Hours_${period}_Categorized_${todayStr}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    const aoaData = [headers, ...signageRows, ...interiorRows, ...managementRows];
+    exportAoaToExcel(`Staff_Working_Hours_${period}_Categorized_${todayStr}.xlsx`, 'Staff Hours', aoaData);
   };
 
-  // Single Designer Timesheet CSV Export (Matching Image 2 Spreadsheet Ledger)
-  const exportDesignerTimesheetCsv = (stat) => {
+  // Backward compatible alias
+  const exportCsvReport = exportExcelReport;
+
+  // Single Designer Timesheet Excel Export (.xlsx)
+  const exportDesignerTimesheetExcel = (stat) => {
     if (!stat || !stat.user) return;
-    const headers = ['# ID,Date (IST),Designer,Task / Client Name,Department,Activity / Work Type,Start Time (IST),End Time (IST),Duration,Status'];
+    const headers = ['# ID', 'Date (IST)', 'Designer', 'Task / Client Name', 'Department', 'Activity / Work Type', 'Start Time (IST)', 'End Time (IST)', 'Duration', 'Duration Seconds', 'Status'];
     const sessions = stat.userTasks.flatMap(t => {
       const taskSessions = getTaskDetailedSessions(t);
       if (taskSessions.length > 0) return taskSessions;
@@ -328,28 +333,31 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme }
 
     const rows = sessions.map((s, idx) => {
       const dateStr = s.startTime ? formatIndianReportDate(s.startTime) : 'N/A';
-      const designerStr = `"${stat.user.name.replace(/"/g, '""')}"`;
-      const titleStr = `"${(s.taskTitle || '').replace(/"/g, '""')}"`;
       const deptStr = stat.category === 'interior' ? 'Interior' : 'Signage';
-      const actStr = `"${(s.activityType || 'Design Work').replace(/"/g, '""')}"`;
       const startStr = s.startTime ? formatIndianTime(s.startTime) : 'N/A';
       const endStr = s.isLive ? 'Live Working' : (s.endTime ? (s.endTime === 'Paused' ? 'Paused' : formatIndianTime(s.endTime)) : 'Paused');
       const durStr = formatDurationBrief(s.durationSeconds);
       const statusStr = s.isLive ? 'Live Working' : (s.endTime && s.endTime !== 'Paused' ? 'Completed' : 'Paused');
-      return `${idx + 1},${dateStr},${designerStr},${titleStr},${deptStr},${actStr},${startStr},${endStr},${durStr},${statusStr}`;
+      return [
+        idx + 1,
+        dateStr,
+        stat.user.name,
+        s.taskTitle || '',
+        deptStr,
+        s.activityType || 'Design Work',
+        startStr,
+        endStr,
+        durStr,
+        s.durationSeconds || 0,
+        statusStr
+      ];
     });
 
-    const csvContent = '\uFEFF' + [headers, ...rows].join('\r\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.setAttribute('href', url);
-    link.setAttribute('download', `Timesheet_Ledger_${stat.user.name.replace(/\s+/g, '_')}_${todayStr}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    exportAoaToExcel(`Timesheet_Ledger_${stat.user.name.replace(/\s+/g, '_')}_${todayStr}.xlsx`, 'Timesheet Ledger', [headers, ...rows]);
   };
+
+  // Backward compatible alias
+  const exportDesignerTimesheetCsv = exportDesignerTimesheetExcel;
 
   // Render Employee Section Component
   const renderEmployeeSection = (sectionTitle, sectionSubtitle, icon, statsList, sectionTotalSeconds, topWorker, badgeColorClass) => {
@@ -579,16 +587,16 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme }
                             </span>
                             <button
                               type="button"
-                              onClick={() => exportDesignerTimesheetCsv(stat)}
-                              class={`px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 active:scale-95 border ${
+                              onClick={() => exportDesignerTimesheetExcel(stat)}
+                              class={`px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 active:scale-95 border cursor-pointer ${
                                 isLight 
                                   ? 'bg-white hover:bg-slate-100 border-slate-300 text-slate-700' 
                                   : 'bg-[#161b22] hover:bg-[#30363d] border-[#30363d] text-slate-200'
                               }`}
-                              title="Export this designer's Timesheet Ledger as CSV"
+                              title="Export this designer's Timesheet Ledger as Excel (.xlsx)"
                             >
-                              <Download class="w-3.5 h-3.5 text-amber-500" />
-                              <span>Export Ledger (CSV)</span>
+                              <FileSpreadsheet class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                              <span>Export Excel</span>
                             </button>
                           </div>
                         </div>
@@ -1047,14 +1055,14 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme }
             </button>
           </div>
 
-          {/* Export CSV Button */}
+          {/* Export Excel Button */}
           <button
-            onClick={exportCsvReport}
-            class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs rounded-xl shadow-sm flex items-center space-x-1.5 transition active:scale-95"
-            title="Export Categorized CSV Report"
+            onClick={exportExcelReport}
+            class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs rounded-xl shadow-sm flex items-center space-x-1.5 transition active:scale-95 cursor-pointer"
+            title="Export Categorized Excel (.xlsx) Report"
           >
-            <Download class="w-3.5 h-3.5" />
-            <span>Export CSV</span>
+            <FileSpreadsheet class="w-3.5 h-3.5" />
+            <span>Export Excel</span>
           </button>
         </div>
 

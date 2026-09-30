@@ -1,9 +1,14 @@
-// Production Standard Task CSV Export Utility
-export function exportTasksToCsv(tasks, filename = `Task_Production_Report_${new Date().toISOString().split('T')[0]}.csv`) {
+import * as XLSX from 'xlsx';
+
+// Production Standard Task Excel (.xlsx) Export Utility
+export function exportTasksToExcel(tasks, filename) {
   if (!tasks || tasks.length === 0) {
     alert('No task records available to export.');
     return;
   }
+
+  const defaultFilename = filename || `Production_Schedule_${new Date().toISOString().split('T')[0]}.xlsx`;
+  const cleanFilename = defaultFilename.endsWith('.xlsx') ? defaultFilename : defaultFilename.replace(/\.csv$/, '.xlsx');
 
   const headers = [
     'Task ID',
@@ -30,32 +35,37 @@ export function exportTasksToCsv(tasks, filename = `Task_Production_Report_${new
 
   const rows = tasks.map(t => [
     t.id,
-    `"${(t.title || '').replace(/"/g, '""')}"`,
-    `"${(t.user_name || '').replace(/"/g, '""')}"`,
-    `"${(t.user_specialization || '').replace(/"/g, '""')}"`,
-    t.priority || 'medium',
+    t.title || '',
+    t.user_name || '',
+    t.user_specialization || '',
+    (t.priority || 'medium').toUpperCase(),
     t.status || 'pending',
     t.task_date || '',
     t.deadline_at || '',
     t.total_active_seconds || 0,
-    `"${formatSeconds(t.total_active_seconds || 0)}"`,
+    formatSeconds(t.total_active_seconds || 0),
     t.timer_status || 'idle',
-    `"${(t.assigned_by_name || '').replace(/"/g, '""')}"`,
-    `"${(t.description || '').replace(/"/g, '""').replace(/\n/g, ' ')}"`
+    t.assigned_by_name || '',
+    (t.description || '').replace(/\n/g, ' ')
   ]);
 
-  const csvContent = [
-    headers.join(','),
-    ...rows.map(row => row.join(','))
-  ].join('\r\n');
+  const aoaData = [headers, ...rows];
+  const ws = XLSX.utils.aoa_to_sheet(aoaData);
 
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.setAttribute('href', url);
-  link.setAttribute('download', filename);
-  link.style.visibility = 'hidden';
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
+  // Auto-calculate column widths
+  const colWidths = aoaData.reduce((widths, row) => {
+    row.forEach((val, i) => {
+      const len = String(val ?? '').length;
+      widths[i] = Math.max(widths[i] || 12, Math.min(len + 4, 60));
+    });
+    return widths;
+  }, []);
+  ws['!cols'] = colWidths.map(w => ({ wch: w }));
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Production Schedule');
+  XLSX.writeFile(wb, cleanFilename);
 }
+
+// Backward-compatible alias
+export const exportTasksToCsv = exportTasksToExcel;

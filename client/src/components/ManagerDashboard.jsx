@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { 
   Users, Plus, Calendar, CheckCircle2, Clock, AlertTriangle, 
   Trash2, UserPlus, Flame, Search, Layers, TrendingUp,
-  LayoutGrid, Kanban, ShieldCheck, Edit3, Settings, Mail, Coffee, Play, Pause, Square, History, FileText, Download, Share2, Eye, Palette, Ruler, XCircle, Briefcase
+  LayoutGrid, Kanban, ShieldCheck, Edit3, Settings, Mail, Coffee, Play, Pause, Square, History, FileText, Download, Share2, Eye, Palette, Ruler, XCircle, Briefcase, FileSpreadsheet
 } from 'lucide-react';
 import AnimatedModal from './AnimatedModal';
 import TaskDetailsModal from './TaskDetailsModal';
@@ -650,19 +650,19 @@ export default function ManagerDashboard({
         <div class="flex items-center space-x-2">
 
 
-          {/* Export CSV Production Schedule */}
+          {/* Export Excel Production Schedule */}
           {onExportCsv && (
             <button
               onClick={onExportCsv}
-              class={`px-3 py-1.5 rounded-xl border text-xs font-bold transition flex items-center space-x-1.5 shadow-sm active:scale-95 ${
+              class={`px-3 py-1.5 rounded-xl border text-xs font-bold transition flex items-center space-x-1.5 shadow-sm active:scale-95 cursor-pointer ${
                 isLight
                   ? 'bg-white hover:bg-slate-50 border-slate-200 text-slate-700 hover:text-slate-900'
                   : 'bg-[#21262d] hover:bg-[#30363d] border-[#30363d] text-[#c9d1d9] hover:text-white'
               }`}
-              title="Download Current Production Schedule as CSV"
+              title="Download Current Production Schedule as Excel (.xlsx)"
             >
-              <Download class="w-3.5 h-3.5 text-blue-500" />
-              <span class="hidden sm:inline">Export CSV</span>
+              <FileSpreadsheet class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <span class="hidden sm:inline font-extrabold">Export Excel</span>
             </button>
           )}
         </div>
