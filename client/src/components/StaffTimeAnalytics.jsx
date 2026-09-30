@@ -287,14 +287,16 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme }
     const interiorRows = generateRows(interiorStaffStats, 'Interior & Exterior Designers');
     const managementRows = generateRows(managementStaffStats, 'Management');
 
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers, ...signageRows, ...interiorRows, ...managementRows].join('\n');
-    const encodedUri = encodeURI(csvContent);
+    const csvContent = '\uFEFF' + [headers, ...signageRows, ...interiorRows, ...managementRows].join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
+    link.setAttribute('href', url);
     link.setAttribute('download', `Staff_Working_Hours_${period}_Categorized_${todayStr}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   // Single Designer Timesheet CSV Export (Matching Image 2 Spreadsheet Ledger)
@@ -336,14 +338,16 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme }
       return `${idx + 1},${dateStr},${designerStr},${titleStr},${deptStr},${actStr},${startStr},${endStr},${durStr},${statusStr}`;
     });
 
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers, ...rows].join('\n');
-    const encodedUri = encodeURI(csvContent);
+    const csvContent = '\uFEFF' + [headers, ...rows].join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
+    link.setAttribute('href', url);
     link.setAttribute('download', `Timesheet_Ledger_${stat.user.name.replace(/\s+/g, '_')}_${todayStr}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   // Render Employee Section Component

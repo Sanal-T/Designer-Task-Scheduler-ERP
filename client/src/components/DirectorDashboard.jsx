@@ -951,19 +951,21 @@ export default function DirectorDashboard({
         `"${r.startTime}"`,
         `"${r.endTime}"`,
         `"${r.durationStr}"`,
-        r.durationSecs,
+        r.durationSecs || 0,
         `"${r.status}"`
       ]);
 
-      const csvContent = 'data:text/csv;charset=utf-8,\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
-      const encodedUri = encodeURI(csvContent);
+      const csvContent = '\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\r\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
-      link.setAttribute('href', encodedUri);
+      link.setAttribute('href', url);
       const designerTag = modalDesignerId !== 'all' ? `_${(designers.find(d => Number(d.id) === Number(modalDesignerId))?.name || 'Designer').replace(/\s+/g, '_')}` : '';
       link.setAttribute('download', `Design_Timesheet_Ledger${designerTag}_${modalSelectedDate || 'Today'}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
+      URL.revokeObjectURL(url);
       return;
     }
 
@@ -971,14 +973,16 @@ export default function DirectorDashboard({
       'Date',
       'Designer Name',
       'Specialization',
+      'Department',
       'Task Title',
       'Client / Notes',
       'Priority',
-      'Start Time',
-      'End Time / Pause',
+      'Start Time (IST)',
+      'End Time / Pause (IST)',
       'Duration Formatted',
       'Duration Seconds',
       'Status',
+      'Lunch / Break Logged',
       'Work Sessions Breakdown'
     ];
     const rows = [];
@@ -991,6 +995,10 @@ export default function DirectorDashboard({
 
     dateGroupsToExport.forEach(dGroup => {
       dGroup.groupedDesigners.forEach(group => {
+        const dObj = designers.find(d => String(d.id) === String(group.designerId));
+        const dept = getDesignerDepartment(dObj || { specialization: group.specialization });
+        const deptLabel = dept === 'interior' ? 'Interior & Exterior' : 'Signage';
+
         group.tasks.forEach(t => {
           const sessionsForDate = getTaskSessionsForDate(t, dGroup.date);
           const activeSecs = dGroup.date ? getTaskActiveSecondsForDate(t, dGroup.date) : getTaskActiveSeconds(t);
@@ -1021,40 +1029,57 @@ export default function DirectorDashboard({
           }
 
           const durationStr = activeSecs > 0 ? formatDurationExact(activeSecs) : '0m 00s';
+          
+          // Check for lunch / tea / meeting sessions
+          const lunchSessions = sessionsForDate.filter(s => (s.activity_type || '').toLowerCase().includes('lunch'));
+          const breakSessions = sessionsForDate.filter(s => (s.activity_type || '').toLowerCase().includes('break') || (s.activity_type || '').toLowerCase().includes('meeting'));
+          
+          let breakSummary = 'None';
+          if (lunchSessions.length > 0) {
+            breakSummary = lunchSessions.map(s => `Lunch (${formatTime12h(s.start_time)} - ${s.end_time ? formatTime12h(s.end_time) : 'Active'} [${formatDurationExact(s.duration_seconds || 0)}])`).join('; ');
+          } else if (breakSessions.length > 0) {
+            breakSummary = breakSessions.map(s => `${s.activity_type} (${formatTime12h(s.start_time)} - ${s.end_time ? formatTime12h(s.end_time) : 'Active'})`).join('; ');
+          }
+
           const sessionBreakdownStr = sessionsForDate.map((s, idx) => {
             const isLive = !s.end_time && t.timer_status === 'running';
             const sDur = s.duration_seconds || (isLive ? Math.max(0, Math.floor((Date.now() - new Date(s.start_time).getTime()) / 1000)) : 0);
             const pauseTime = isLive ? 'Live Working' : (s.end_time ? `Paused ${formatTime12h(s.end_time)}` : 'Paused');
-            return `[#${idx + 1}: ${formatTime12h(s.start_time)} -> ${pauseTime} (${formatDurationExact(sDur)})]`;
+            const actLabel = s.activity_type ? ` [${s.activity_type}]` : '';
+            return `Session ${idx + 1}${actLabel}: ${formatTime12h(s.start_time)} -> ${pauseTime} (${formatDurationExact(sDur)})`;
           }).join('; ');
 
           rows.push([
             `"${dGroup.date || t.task_date || ''}"`,
             `"${(group.designerName || '').replace(/"/g, '""')}"`,
             `"${(group.specialization || '').replace(/"/g, '""')}"`,
+            `"${deptLabel}"`,
             `"${(t.title || '').replace(/"/g, '""')}"`,
-            `"${(t.description || '').replace(/"/g, '""')}"`,
+            `"${(t.description || '').replace(/"/g, '""').replace(/\n/g, ' ')}"`,
             `"${(t.priority || 'medium').toUpperCase()}"`,
             `"${startTime}"`,
             `"${endTime}"`,
             `"${durationStr}"`,
             activeSecs,
             `"${t.status || 'pending'}"`,
+            `"${breakSummary.replace(/"/g, '""')}"`,
             `"${(sessionBreakdownStr || 'No granular sessions').replace(/"/g, '""')}"`
           ]);
         });
       });
     });
 
-    const csvContent = 'data:text/csv;charset=utf-8,\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
+    const csvContent = '\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
+    link.setAttribute('href', url);
     const scopeName = modalDateScope === 'all' ? 'All_Dates_DateWise' : (modalDateScope === 'today' ? 'Today' : modalSelectedDate);
     link.setAttribute('download', `Design_Time_Tracker_Report_${scopeName}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   const handlePrintDailyReport = () => {
@@ -1971,33 +1996,65 @@ export default function DirectorDashboard({
                 )}
               </div>
 
-              {/* Every Start Time & Pause Time Breakdown */}
+              {/* Every Start Time & Pause Time Breakdown with Activity Badges */}
               {sessionsForDate.length > 0 && (
-                <div className="mt-2.5 pt-2 border-t border-slate-200/80 dark:border-slate-800/80 space-y-1">
-                  <div className="flex items-center space-x-1.5 text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                    <Clock className="w-3 h-3 text-blue-500 shrink-0" />
-                    <span>Start & Pause Timestamps ({sessionsForDate.length} sessions):</span>
+                <div className="mt-2.5 pt-2 border-t border-slate-200/80 dark:border-slate-800/80 space-y-1.5">
+                  <div className="flex items-center justify-between space-x-2 flex-wrap gap-y-1">
+                    <div className="flex items-center space-x-1.5 text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                      <Clock className="w-3 h-3 text-blue-500 shrink-0" />
+                      <span>Start & Pause Timestamps ({sessionsForDate.length} sessions):</span>
+                    </div>
+
+                    {/* Prominent Lunch Break Highlight if logged on this task */}
+                    {sessionsForDate.some(s => (s.activity_type || '').toLowerCase().includes('lunch')) && (
+                      <div className="inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[10px] font-extrabold bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/30">
+                        <span>🍱 Lunch Break:</span>
+                        <span className="font-mono">
+                          {sessionsForDate.filter(s => (s.activity_type || '').toLowerCase().includes('lunch')).map(s => `${formatTime12h(s.start_time)}${s.end_time ? ' - ' + formatTime12h(s.end_time) : ''} (${formatDurationExact(s.duration_seconds || 0)})`).join(', ')}
+                        </span>
+                      </div>
+                    )}
                   </div>
+
                   <div className="flex flex-wrap gap-1.5 pt-0.5">
                     {sessionsForDate.map((s, sIdx) => {
                       const isLive = !s.end_time && task.timer_status === 'running';
                       const sessionSecs = s.duration_seconds || (isLive ? Math.max(0, Math.floor((Date.now() - new Date(s.start_time).getTime()) / 1000)) : 0);
+                      const isLunch = (s.activity_type || '').toLowerCase().includes('lunch');
+                      const isTea = (s.activity_type || '').toLowerCase().includes('tea');
+                      const isMeeting = (s.activity_type || '').toLowerCase().includes('meeting');
+
                       return (
                         <div 
                           key={s.id || sIdx}
-                          className={`inline-flex items-center space-x-1.5 px-2 py-0.5 rounded-lg text-[10px] font-mono border transition ${
+                          className={`inline-flex items-center space-x-1.5 px-2 py-1 rounded-lg text-[10px] font-mono border transition ${
                             isLive
-                              ? 'bg-emerald-50 text-emerald-800 border-emerald-300 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-700 animate-pulse'
+                              ? 'bg-emerald-50 text-emerald-900 border-emerald-400 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-600 animate-pulse'
+                              : isLunch
+                              ? 'bg-amber-50 text-amber-900 border-amber-300 dark:bg-amber-950/50 dark:text-amber-200 dark:border-amber-700'
                               : isLight
-                              ? 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                              : 'bg-[#21262d] text-[#c9d1d9] border-[#30363d] hover:bg-[#30363d]'
+                              ? 'bg-white text-slate-800 border-slate-300 hover:bg-slate-50 shadow-2xs'
+                              : 'bg-[#21262d] text-[#e6edf3] border-[#30363d] hover:bg-[#30363d]'
                           }`}
-                          title={`Session #${sIdx + 1}: Started at ${formatTime12h(s.start_time)}${s.end_time ? `, Paused at ${formatTime12h(s.end_time)}` : ' (Currently Active)'}`}
+                          title={`Session #${sIdx + 1}${s.activity_type ? ` [${s.activity_type}]` : ''}: Started at ${formatTime12h(s.start_time)}${s.end_time ? `, Paused at ${formatTime12h(s.end_time)}` : ' (Currently Active)'}`}
                         >
                           <span className="font-sans font-bold text-slate-400">#{sIdx + 1}:</span>
+                          {s.activity_type && (
+                            <span className={`px-1.5 py-0.2 rounded text-[9px] font-bold font-sans ${
+                              isLunch
+                                ? 'bg-amber-500/20 text-amber-800 dark:text-amber-200 border border-amber-500/30'
+                                : isTea
+                                ? 'bg-amber-600/20 text-amber-900 dark:text-amber-200 border border-amber-600/30'
+                                : isMeeting
+                                ? 'bg-purple-500/20 text-purple-800 dark:text-purple-200 border border-purple-500/30'
+                                : 'bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-500/20'
+                            }`}>
+                              {isLunch ? '🍱 Lunch' : isTea ? '☕ Tea' : isMeeting ? '👥 Meeting' : s.activity_type}
+                            </span>
+                          )}
                           <span className="font-bold text-blue-600 dark:text-blue-400">{formatTime12h(s.start_time)}</span>
                           <span className="text-slate-400 font-bold">&rarr;</span>
-                          <span className={`font-bold ${isLive ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
+                          <span className={`font-bold ${isLive ? 'text-emerald-600 dark:text-emerald-400' : isLunch ? 'text-amber-700 dark:text-amber-400' : 'text-slate-700 dark:text-slate-300'}`}>
                             {isLive ? 'Live Working' : (s.end_time ? `Paused ${formatTime12h(s.end_time)}` : 'Paused')}
                           </span>
                           <span className="text-slate-500 dark:text-slate-400 font-bold font-mono">
@@ -3622,16 +3679,16 @@ export default function DirectorDashboard({
                 {/* Mode Switcher */}
                 <div className={`flex items-center p-1 rounded-xl border ${
                   modalReportMode === 'daily-report'
-                    ? 'bg-black/20 border-white/10 backdrop-blur-sm'
+                    ? 'bg-black/30 border-white/20 backdrop-blur-sm'
                     : isLight ? 'bg-slate-200/80 border-slate-300' : 'bg-[#161b22] border-[#30363d]'
                 }`}>
                   <button
                     type="button"
                     onClick={() => setModalReportMode('daily-report')}
-                    className={`px-3 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 ${
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer ${
                       modalReportMode === 'daily-report'
-                        ? 'bg-white text-blue-900 font-extrabold shadow-sm'
-                        : isLight ? 'text-slate-600 hover:text-slate-900' : 'text-slate-400 hover:text-white'
+                        ? 'bg-white text-blue-900 font-extrabold shadow-md'
+                        : 'text-blue-100 hover:text-white hover:bg-white/10'
                     }`}
                   >
                     <LayoutList className="w-3.5 h-3.5" />
@@ -3640,10 +3697,12 @@ export default function DirectorDashboard({
                   <button
                     type="button"
                     onClick={() => setModalReportMode('timesheet-ledger')}
-                    className={`px-3 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 ${
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer ${
                       modalReportMode === 'timesheet-ledger'
-                        ? 'bg-amber-400 text-slate-950 font-black shadow-sm'
-                        : isLight ? 'text-slate-600 hover:text-slate-900' : 'text-slate-400 hover:text-white'
+                        ? 'bg-amber-400 text-slate-950 font-black shadow-md'
+                        : modalReportMode === 'daily-report'
+                        ? 'text-blue-100 hover:text-white hover:bg-white/10'
+                        : isLight ? 'text-slate-700 hover:text-slate-950' : 'text-slate-300 hover:text-white'
                     }`}
                   >
                     <Table className="w-3.5 h-3.5" />
@@ -3652,10 +3711,12 @@ export default function DirectorDashboard({
                   <button
                     type="button"
                     onClick={() => setModalReportMode('table')}
-                    className={`px-3 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 ${
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer ${
                       modalReportMode === 'table'
-                        ? isLight ? 'bg-white text-slate-900 font-extrabold shadow-sm' : 'bg-blue-600 text-white font-extrabold shadow-sm'
-                        : isLight ? 'text-slate-600 hover:text-slate-900' : 'text-slate-400 hover:text-white'
+                        ? isLight ? 'bg-white text-slate-900 font-extrabold shadow-md' : 'bg-blue-600 text-white font-extrabold shadow-md'
+                        : modalReportMode === 'daily-report'
+                        ? 'text-blue-100 hover:text-white hover:bg-white/10'
+                        : isLight ? 'text-slate-700 hover:text-slate-950' : 'text-slate-300 hover:text-white'
                     }`}
                   >
                     <Layers className="w-3.5 h-3.5" />
@@ -4169,18 +4230,31 @@ export default function DirectorDashboard({
                     </div>
                   </div>
 
-                  <div className={`p-4 rounded-2xl border border-t-4 border-t-emerald-500 shadow-sm transition ${
-                    isLight ? 'bg-white border-slate-200' : 'bg-[#21262d] border-[#30363d]'
-                  }`}>
-                    <div className="text-[11px] font-extrabold uppercase tracking-widest text-slate-500 dark:text-[#8b949e] mb-1">
-                      Time Standard
-                    </div>
-                    <div className="text-2xl md:text-3xl font-heading font-black text-emerald-600 dark:text-emerald-400 tracking-tight flex items-center gap-1.5">
-                      <Clock className="w-6 h-6 text-emerald-500 inline" />
-                      <span>IST (12H)</span>
-                    </div>
-                    <div className="text-[11px] font-medium text-slate-400 mt-1">Indian Standard Time (Asia/Kolkata)</div>
-                  </div>
+                  {(() => {
+                    const breakRows = timesheetLedgerRows.filter(r => 
+                      (r.activityType || '').toLowerCase().includes('break') || 
+                      (r.activityType || '').toLowerCase().includes('lunch') || 
+                      (r.activityType || '').toLowerCase().includes('tea') || 
+                      (r.activityType || '').toLowerCase().includes('meeting')
+                    );
+                    const totalBreakSecs = breakRows.reduce((sum, r) => sum + (r.durationSecs || 0), 0);
+                    return (
+                      <div className={`p-4 rounded-2xl border border-t-4 border-t-emerald-500 shadow-sm transition ${
+                        isLight ? 'bg-white border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+                      }`}>
+                        <div className="text-[11px] font-extrabold uppercase tracking-widest text-slate-500 dark:text-[#8b949e] mb-1">
+                          Breaks & Meetings
+                        </div>
+                        <div className="text-2xl md:text-3xl font-heading font-black text-emerald-600 dark:text-emerald-400 tracking-tight flex items-center gap-1.5">
+                          <Coffee className="w-6 h-6 text-emerald-500 inline" />
+                          <span>{breakRows.length > 0 ? formatDurationExact(totalBreakSecs) : '0m 00s'}</span>
+                        </div>
+                        <div className="text-[11px] font-medium text-slate-400 mt-1">
+                          {breakRows.length} break & meeting sessions logged
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                   <div className={`p-4 rounded-2xl border border-t-4 border-t-purple-500 shadow-sm transition ${
                     isLight ? 'bg-white border-slate-200' : 'bg-[#21262d] border-[#30363d]'
@@ -4510,8 +4584,8 @@ export default function DirectorDashboard({
             <div className={`p-4 border-t flex items-center justify-between gap-4 no-print ${
               isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
             }`}>
-              <div className="text-xs text-slate-400 font-medium">
-                Showing <strong>{modalTasks.length}</strong> matching task records across <strong>{groupedDesigners.length}</strong> active designers.
+              <div className="text-xs text-slate-600 dark:text-slate-300 font-medium">
+                Showing <strong className="text-slate-900 dark:text-white font-bold">{modalTasks.length}</strong> matching task records across <strong className="text-slate-900 dark:text-white font-bold">{groupedDesigners.length}</strong> active designers.
               </div>
 
               <div className="flex items-center space-x-3">
