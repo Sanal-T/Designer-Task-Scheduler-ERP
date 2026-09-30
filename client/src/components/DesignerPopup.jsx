@@ -158,8 +158,15 @@ export default function DesignerPopup({
   const [transferError, setTransferError] = useState('');
   const [isSubmittingTransfer, setIsSubmittingTransfer] = useState(false);
   const [expandedTaskSessions, setExpandedTaskSessions] = useState({});
-  const [selectedActivity, setSelectedActivity] = useState({});
   const [editingLogId, setEditingLogId] = useState(null);
+  const [activeBreak, setActiveBreak] = useState(() => {
+    try {
+      const saved = localStorage.getItem(`designer_break_${designer?.id}`);
+      return saved ? JSON.parse(saved) : null;
+    } catch (e) {
+      return null;
+    }
+  });
 
   const isLight = theme === 'light';
   const todayStr = getLocalDateString();
@@ -304,6 +311,30 @@ export default function DesignerPopup({
       });
     } catch (err) {
       console.error(`Error updating task timer action [${action}]:`, err);
+    }
+  };
+
+  // Handle Shift Breaks (Lunch, Tea, Boss Meeting) - operates at designer shift level, not task level
+  const handleStartBreak = (breakType) => {
+    // If any task is currently running, safely pause it first so work is not billed during personal breaks
+    const runningTask = designerTasks.find(t => t.timer_status === 'running');
+    if (runningTask) {
+      handleTimerAction(runningTask.id, 'pause');
+    }
+    const newBreak = {
+      type: breakType, // 'Lunch Break', 'Tea Break', 'Boss Meeting'
+      startTime: Date.now()
+    };
+    setActiveBreak(newBreak);
+    if (designer?.id) {
+      localStorage.setItem(`designer_break_${designer.id}`, JSON.stringify(newBreak));
+    }
+  };
+
+  const handleEndBreak = () => {
+    setActiveBreak(null);
+    if (designer?.id) {
+      localStorage.removeItem(`designer_break_${designer.id}`);
     }
   };
 
@@ -555,11 +586,53 @@ export default function DesignerPopup({
         </div>
       </div>
 
-      {/* High-Impact Live Working Task HUD Banner */}
+      {/* High-Impact Live Working Task / Shift Break HUD Banner */}
       {(() => {
+        // 1. If currently on a Shift Break (Lunch, Tea, Meeting)
+        if (activeBreak) {
+          const breakSec = Math.max(0, Math.floor((Date.now() - activeBreak.startTime) / 1000));
+          return (
+            <div class={`p-5 md:p-6 rounded-3xl border transition-all flex flex-col sm:flex-row items-center justify-between gap-4 shadow-lg ${
+              isLight 
+                ? 'bg-amber-50/90 border-amber-300 text-amber-950 shadow-amber-500/10' 
+                : 'bg-gradient-to-r from-amber-950/80 via-[#161b22] to-amber-950/60 border-amber-500/50 text-white shadow-2xl'
+            }`}>
+              <div class="flex items-center space-x-4">
+                <div class="w-14 h-14 rounded-2xl bg-amber-500/20 border border-amber-500/40 text-amber-600 dark:text-amber-400 flex items-center justify-center text-3xl shrink-0 animate-pulse">
+                  {activeBreak.type === 'Lunch Break' ? '🍱' : activeBreak.type === 'Tea Break' ? '☕' : '👥'}
+                </div>
+                <div>
+                  <div class="flex items-center space-x-2">
+                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-500 text-slate-950 animate-pulse">
+                      ON {activeBreak.type.toUpperCase()}
+                    </span>
+                    <span class="text-xs text-amber-600 dark:text-amber-400 font-bold font-mono">
+                      ● Active Break Timer
+                    </span>
+                  </div>
+                  <div class="text-2xl sm:text-3xl font-black font-mono tracking-wider mt-1 text-slate-900 dark:text-white">
+                    {formatSeconds(breakSec)}
+                  </div>
+                  <div class="text-xs text-slate-500 dark:text-slate-400">
+                    All task timers are safely paused while you take your break.
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleEndBreak}
+                class="px-6 py-3 bg-emerald-600 hover:bg-emerald-500 text-white rounded-2xl text-sm font-extrabold shadow-lg active:scale-95 cursor-pointer flex items-center space-x-2 shrink-0 transition"
+              >
+                <Play class="w-4 h-4 fill-white" />
+                <span>End Break & Resume Work</span>
+              </button>
+            </div>
+          );
+        }
+
         const runningTask = designerTasks.find(t => t.timer_status === 'running');
         if (!runningTask) {
-          const defaultTask = todayTasks.find(t => t.status !== 'completed') || designerTasks.find(t => t.status !== 'completed') || designerTasks[0];
           return (
             <div class={`p-4 md:p-5 rounded-3xl border transition-all flex flex-col sm:flex-row items-center justify-between gap-4 shadow-sm ${
               isLight ? 'bg-amber-50/50 border-amber-200/80 text-slate-900' : 'bg-[#161b22]/90 border-[#30363d] text-white'
@@ -587,9 +660,7 @@ export default function DesignerPopup({
               <div class="flex items-center space-x-2 flex-wrap gap-y-1.5 justify-end">
                 <button
                   type="button"
-                  onClick={() => {
-                    if (defaultTask) handleTimerAction(defaultTask.id, 'start', { activity_type: 'Lunch Break' });
-                  }}
+                  onClick={() => handleStartBreak('Lunch Break')}
                   class="px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 shadow-sm active:scale-95 bg-amber-500 hover:bg-amber-600 text-slate-950 border border-amber-600/30 cursor-pointer"
                   title="Start Lunch Break timer"
                 >
@@ -597,9 +668,7 @@ export default function DesignerPopup({
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    if (defaultTask) handleTimerAction(defaultTask.id, 'start', { activity_type: 'Tea Break' });
-                  }}
+                  onClick={() => handleStartBreak('Tea Break')}
                   class="px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 shadow-sm active:scale-95 bg-amber-600 hover:bg-amber-700 text-white border border-amber-700/30 cursor-pointer"
                   title="Start Tea Break timer"
                 >
@@ -607,9 +676,7 @@ export default function DesignerPopup({
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    if (defaultTask) handleTimerAction(defaultTask.id, 'start', { activity_type: 'Boss Meeting' });
-                  }}
+                  onClick={() => handleStartBreak('Boss Meeting')}
                   class="px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 shadow-sm active:scale-95 bg-purple-600 hover:bg-purple-700 text-white border border-purple-700/30 cursor-pointer"
                   title="Start Boss Meeting session"
                 >
@@ -691,25 +758,25 @@ export default function DesignerPopup({
                   <span class="text-[10px] text-slate-400 font-bold">Quick Break:</span>
                   <button
                     type="button"
-                    onClick={() => handleTimerAction(runningTask.id, 'pause', { activity_type: 'Lunch Break' })}
+                    onClick={() => handleStartBreak('Lunch Break')}
                     class="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/20 transition cursor-pointer"
-                    title="Pause for Lunch Break"
+                    title="Pause work and start Lunch Break"
                   >
                     🍱 Lunch Break
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleTimerAction(runningTask.id, 'pause', { activity_type: 'Tea Break' })}
+                    onClick={() => handleStartBreak('Tea Break')}
                     class="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/20 transition cursor-pointer"
-                    title="Pause for Tea Break"
+                    title="Pause work and start Tea Break"
                   >
                     ☕ Tea Break
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleTimerAction(runningTask.id, 'pause', { activity_type: 'Boss Meeting' })}
+                    onClick={() => handleStartBreak('Boss Meeting')}
                     class="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-purple-500/10 hover:bg-purple-500/20 text-purple-600 dark:text-purple-400 border border-purple-500/20 transition cursor-pointer"
-                    title="Pause for Boss Meeting"
+                    title="Pause work and start Boss Meeting"
                   >
                     👥 Boss Meeting
                   </button>
@@ -1092,10 +1159,12 @@ export default function DesignerPopup({
                                                 <option value="2D Drawing">📐 2D Drawing</option>
                                                 <option value="3D Elevation">🏢 3D Elevation</option>
                                                 <option value="CNC Drawing">⚙️ CNC Drawing</option>
-                                                <option value="Boss Meeting">👥 Boss Meeting</option>
-                                                <option value="Lunch Break">🍱 Lunch Break</option>
-                                                <option value="Tea Break">☕ Tea Break</option>
+                                                <option value="Client Discussion">👥 Client / Team Discussion</option>
                                                 <option value="Site Visit">🚗 Site Visit</option>
+                                                <option value="Revision Work">🔄 Revision / Corrections</option>
+                                                {s.activity_type === 'Lunch Break' && <option value="Lunch Break">🍱 Lunch Break</option>}
+                                                {s.activity_type === 'Tea Break' && <option value="Tea Break">☕ Tea Break</option>}
+                                                {s.activity_type === 'Boss Meeting' && <option value="Boss Meeting">👥 Boss Meeting</option>}
                                               </select>
                                             ) : (
                                               <button
@@ -1223,7 +1292,7 @@ export default function DesignerPopup({
                           </button>
                         ) : (
                           <button
-                            onClick={() => handleTimerAction(task.id, 'start', { activity_type: selectedActivity[task.id] || 'Design Work' })}
+                            onClick={() => handleTimerAction(task.id, 'start')}
                             class="flex-1 py-2.5 px-3 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1.5 shadow-sm active:scale-95 cursor-pointer"
                             title="Start or resume working on this task"
                           >
@@ -1240,60 +1309,6 @@ export default function DesignerPopup({
                           <CheckCircle2 class="w-4 h-4" />
                           <span>Complete Work</span>
                         </button>
-                      </div>
-
-                      {/* Always-visible Quick Break & Activity Row (Available whether running or paused) */}
-                      <div class={`flex items-center justify-between gap-1.5 pt-2 pb-0.5 border-t flex-wrap ${
-                        isLight ? 'border-slate-200/80' : 'border-slate-800/80'
-                      }`}>
-                        <span class="text-[10px] text-slate-400 font-bold uppercase tracking-wider shrink-0">
-                          {isRunning ? 'Pause for:' : 'Break / Activity:'}
-                        </span>
-                        <div class="flex items-center space-x-1 flex-wrap gap-y-1 justify-end">
-                          <button
-                            type="button"
-                            onClick={() => handleTimerAction(task.id, isRunning ? 'pause' : 'start', { activity_type: 'Lunch Break' })}
-                            class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/20 transition cursor-pointer active:scale-95"
-                            title={isRunning ? "Pause work for Lunch Break" : "Start Lunch Break session on this task"}
-                          >
-                            🍱 Lunch
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleTimerAction(task.id, isRunning ? 'pause' : 'start', { activity_type: 'Tea Break' })}
-                            class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/20 transition cursor-pointer active:scale-95"
-                            title={isRunning ? "Pause work for Tea Break" : "Start Tea Break session on this task"}
-                          >
-                            ☕ Tea
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleTimerAction(task.id, isRunning ? 'pause' : 'start', { activity_type: 'Boss Meeting' })}
-                            class="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-500/10 hover:bg-purple-500/20 text-purple-600 dark:text-purple-400 border border-purple-500/20 transition cursor-pointer active:scale-95"
-                            title={isRunning ? "Pause work for Boss Meeting" : "Start Boss Meeting session on this task"}
-                          >
-                            👥 Meeting
-                          </button>
-                          <select
-                            value={selectedActivity[task.id] || 'Design Work'}
-                            onChange={(e) => setSelectedActivity(prev => ({ ...prev, [task.id]: e.target.value }))}
-                            class={`text-[10px] font-semibold py-0.5 px-1.5 rounded border cursor-pointer focus:outline-none ${
-                              isLight 
-                                ? 'bg-slate-50 border-slate-300 text-slate-700' 
-                                : 'bg-[#161b22] border-slate-700 text-slate-300'
-                            }`}
-                            title="Select activity type for this session"
-                          >
-                            <option value="Design Work">✏️ Design</option>
-                            <option value="2D Drawing">📐 2D Drawing</option>
-                            <option value="3D Elevation">🏢 3D Elevation</option>
-                            <option value="CNC Drawing">⚙️ CNC</option>
-                            <option value="Boss Meeting">👥 Meeting</option>
-                            <option value="Lunch Break">🍱 Lunch</option>
-                            <option value="Tea Break">☕ Tea</option>
-                            <option value="Site Visit">🚗 Site Visit</option>
-                          </select>
-                        </div>
                       </div>
 
                       <div class="flex items-center gap-2">
