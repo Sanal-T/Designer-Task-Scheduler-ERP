@@ -1983,21 +1983,9 @@ export default function DirectorDashboard({
               {/* Every Start Time & Pause Time Breakdown with Activity Badges */}
               {sessionsForDate.length > 0 && (
                 <div className="mt-2.5 pt-2 border-t border-slate-200/80 dark:border-slate-800/80 space-y-1.5">
-                  <div className="flex items-center justify-between space-x-2 flex-wrap gap-y-1">
-                    <div className="flex items-center space-x-1.5 text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                      <Clock className="w-3 h-3 text-blue-500 shrink-0" />
-                      <span>Start & Pause Timestamps ({sessionsForDate.length} sessions):</span>
-                    </div>
-
-                    {/* Prominent Lunch Break Highlight if logged on this task */}
-                    {sessionsForDate.some(s => (s.activity_type || '').toLowerCase().includes('lunch')) && (
-                      <div className="inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[10px] font-extrabold bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/30">
-                        <span>🍱 Lunch Break:</span>
-                        <span className="font-mono">
-                          {sessionsForDate.filter(s => (s.activity_type || '').toLowerCase().includes('lunch')).map(s => `${formatTime12h(s.start_time)}${s.end_time ? ' - ' + formatTime12h(s.end_time) : ''} (${formatDurationExact(s.duration_seconds || 0)})`).join(', ')}
-                        </span>
-                      </div>
-                    )}
+                  <div className="flex items-center space-x-1.5 text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                    <Clock className="w-3 h-3 text-blue-500 shrink-0" />
+                    <span>Start & Pause Timestamps ({sessionsForDate.length} sessions):</span>
                   </div>
 
                   <div className="flex flex-wrap gap-1.5 pt-0.5">
