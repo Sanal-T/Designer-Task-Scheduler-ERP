@@ -9,6 +9,12 @@ function getLocalDateString(d = new Date()) {
   return `${year}-${month}-${day}`;
 }
 
+function getTomorrowDateString() {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  return getLocalDateString(d);
+}
+
 function getDesignerDepartment(user) {
   if (!user) return 'signage';
   if (user.department) {

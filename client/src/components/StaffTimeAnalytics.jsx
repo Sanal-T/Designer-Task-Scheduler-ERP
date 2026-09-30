@@ -12,6 +12,7 @@ import {
 } from '../utils/timeUtils';
 
 export default function StaffTimeAnalytics({ designers = [], tasks = [], theme }) {
+  const isLight = theme === 'light';
   const getLocalDateString = (d = new Date()) => {
     const year = d.getFullYear();
     const month = String(d.getMonth() + 1).padStart(2, '0');
