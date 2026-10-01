@@ -559,6 +559,28 @@ export default function App() {
       }
     });
 
+    socket.on('force_logout', ({ targetUserId, targetUserName, reason }) => {
+      if (currentUser && (Number(currentUser.id) === Number(targetUserId) || currentUser.name === targetUserName)) {
+        clearPersistedUserSession();
+        setCurrentUser(null);
+        navigate('/login', { replace: true });
+        showToast(reason || 'Your session was remotely terminated by Developer M S Arjun.');
+      }
+    });
+
+    socket.on('force_logout_all', ({ exceptUserId, reason }) => {
+      if (currentUser && Number(currentUser.id) !== Number(exceptUserId) && currentUser.name !== 'M S Arjun') {
+        clearPersistedUserSession();
+        setCurrentUser(null);
+        navigate('/login', { replace: true });
+        showToast(reason || 'All active sessions were terminated by Developer.');
+      }
+    });
+
+    socket.on('active_users_updated', () => {
+      fetchUsers();
+    });
+
     return () => {
       socket.disconnect();
     };
@@ -570,11 +592,22 @@ export default function App() {
 
     const pingSession = async () => {
       const lanIp = await getWorkstationIp();
-      fetch('/api/auth/session-ping', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: currentUser.id, name: currentUser.name, clientIp: lanIp })
-      }).catch(() => {});
+      try {
+        const res = await fetch('/api/auth/session-ping', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ userId: currentUser.id, name: currentUser.name, clientIp: lanIp })
+        });
+        if (res.status === 401) {
+          const data = await res.json();
+          if (data.forceLogout) {
+            clearPersistedUserSession();
+            setCurrentUser(null);
+            navigate('/login', { replace: true });
+            showToast(data.error || 'Session terminated by Developer.');
+          }
+        }
+      } catch (e) {}
     };
 
     pingSession();

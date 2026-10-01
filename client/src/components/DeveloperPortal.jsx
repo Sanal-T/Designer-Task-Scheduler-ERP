@@ -4,7 +4,7 @@ import {
   Code, Terminal, Database, Users, ShieldCheck, Activity, Cpu, 
   Trash2, RefreshCw, Edit3, Plus, Key, Server, CheckCircle2, Mail, Send, AlertCircle, Eye, EyeOff, Lock, Clock, Coffee, FileText, History,
   ShieldAlert, Globe, Laptop, Download, Copy, Check, AlertTriangle, Monitor, Search, Network,
-  Calendar, ChevronDown, ChevronRight
+  Calendar, ChevronDown, ChevronRight, LogOut
 } from 'lucide-react';
 import AnimatedModal from './AnimatedModal';
 import StaffTimeAnalytics from './StaffTimeAnalytics';
@@ -52,6 +52,60 @@ export default function DeveloperPortal({
   const [collapsedDates, setCollapsedDates] = useState({});
   const [copiedIp, setCopiedIp] = useState(null);
   const [confirmClearLogs, setConfirmClearLogs] = useState(false);
+  const [loggingOutUserId, setLoggingOutUserId] = useState(null);
+  const [loggingOutAll, setLoggingOutAll] = useState(false);
+  const [logoutFeedback, setLogoutFeedback] = useState(null);
+
+  // Force Log Out a Workstation Session
+  const handleForceLogout = async (userId, targetName, ipAddress) => {
+    try {
+      setLoggingOutUserId(userId);
+      const res = await fetch('/api/auth/force-logout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId, targetName, ipAddress })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setLogoutFeedback(`Logged out workstation "${targetName}" successfully.`);
+        setTimeout(() => setLogoutFeedback(null), 4000);
+        fetchSecurityLogs();
+      } else {
+        alert(data.error || 'Failed to terminate workstation session.');
+      }
+    } catch (e) {
+      console.error('Error logging out workstation:', e);
+    } finally {
+      setLoggingOutUserId(null);
+    }
+  };
+
+  // Force Log Out All Other Workstations
+  const handleForceLogoutAll = async () => {
+    if (!window.confirm('Are you sure you want to terminate ALL other active workstation sessions? Users will be forced to log in again.')) {
+      return;
+    }
+    try {
+      setLoggingOutAll(true);
+      const res = await fetch('/api/auth/force-logout-all', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ currentUserId: developer?.id })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setLogoutFeedback(data.message || 'All other workstation sessions terminated.');
+        setTimeout(() => setLogoutFeedback(null), 4000);
+        fetchSecurityLogs();
+      } else {
+        alert(data.error || 'Failed to terminate sessions.');
+      }
+    } catch (e) {
+      console.error('Error logging out all workstations:', e);
+    } finally {
+      setLoggingOutAll(false);
+    }
+  };
 
   // PC Hardware & Network Settings State (Fetched directly from Windows OS Settings)
   const [pcNetwork, setPcNetwork] = useState(null);
@@ -909,44 +963,90 @@ export default function DeveloperPortal({
             <div class={`p-4 rounded-2xl border space-y-3 ${
               isLight ? 'bg-purple-50/50 border-purple-200' : 'bg-[#1f6feb]/10 border-purple-800/30'
             }`}>
-              <div class="flex items-center justify-between">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <h4 class={`text-xs font-extrabold uppercase tracking-wider flex items-center space-x-1.5 ${isLight ? 'text-purple-900' : 'text-purple-300'}`}>
                   <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
                   <span>Currently Active Online Workstations ({activeWorkstations.length})</span>
                 </h4>
+
+                <div class="flex items-center space-x-2">
+                  {logoutFeedback && (
+                    <span class="text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded-lg border border-emerald-500/20">
+                      {logoutFeedback}
+                    </span>
+                  )}
+                  {activeWorkstations.some(u => u.name !== 'M S Arjun' && u.id !== developer?.id) && (
+                    <button
+                      onClick={handleForceLogoutAll}
+                      disabled={loggingOutAll}
+                      class="px-2.5 py-1 rounded-xl text-[11px] font-bold text-rose-600 dark:text-rose-400 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 transition flex items-center space-x-1 active:scale-95 disabled:opacity-50"
+                      title="Terminate all other active workstation sessions at once"
+                    >
+                      <LogOut class="w-3 h-3" />
+                      <span>{loggingOutAll ? 'Logging Out...' : 'Log Out All Others'}</span>
+                    </button>
+                  )}
+                </div>
               </div>
 
               <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                {activeWorkstations.map(user => (
-                  <div key={user.id} class={`p-3 rounded-xl border flex items-center justify-between text-xs ${
-                    isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
-                  }`}>
-                    <div>
-                      <div class="font-bold flex items-center space-x-1.5">
-                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                        <span>{user.name}</span>
-                        <span class="text-[10px] text-slate-400">({user.role})</span>
+                {activeWorkstations.map(user => {
+                  const isSelf = user.name === 'M S Arjun' || user.id === developer?.id;
+                  const isLoggingOut = loggingOutUserId === user.id;
+
+                  return (
+                    <div key={user.id} class={`p-3 rounded-xl border flex items-center justify-between text-xs transition ${
+                      isLight ? 'bg-white border-slate-200 hover:border-purple-300' : 'bg-[#161b22] border-[#30363d] hover:border-purple-700/60'
+                    }`}>
+                      <div class="overflow-hidden pr-2">
+                        <div class="font-bold flex items-center space-x-1.5 truncate">
+                          <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
+                          <span class="truncate">{user.name}</span>
+                          <span class="text-[10px] text-slate-400 font-semibold uppercase">({user.role})</span>
+                          {isSelf && (
+                            <span class="px-1.5 py-0.2 rounded text-[9px] font-black bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/30">
+                              YOU
+                            </span>
+                          )}
+                        </div>
+                        <div class="text-[11px] font-mono text-purple-600 dark:text-purple-400 mt-1 flex items-center space-x-1">
+                          <span>IP: {user.last_login_ip || '192.168.1.88'}</span>
+                        </div>
+                        <div class="text-[10px] text-slate-400 truncate max-w-[200px] mt-0.5">
+                          {user.last_device || 'Workstation'}
+                        </div>
                       </div>
-                      <div class="text-[11px] font-mono text-purple-600 dark:text-purple-400 mt-1 flex items-center space-x-1">
-                        <span>IP: {user.last_login_ip || '192.168.1.88'}</span>
-                      </div>
-                      <div class="text-[10px] text-slate-400 truncate max-w-[200px]">
-                        {user.last_device || 'Workstation'}
+
+                      <div class="flex items-center space-x-1.5 shrink-0">
+                        <button
+                          onClick={() => {
+                            navigator.clipboard.writeText(user.last_login_ip || '192.168.1.88');
+                            setCopiedIp(user.last_login_ip || '192.168.1.88');
+                            setTimeout(() => setCopiedIp(null), 2000);
+                          }}
+                          class="p-1.5 rounded-lg border hover:bg-slate-100 dark:hover:bg-[#21262d] transition"
+                          title="Copy IP Address"
+                        >
+                          {copiedIp === (user.last_login_ip || '192.168.1.88') ? <Check class="w-3.5 h-3.5 text-emerald-500" /> : <Copy class="w-3.5 h-3.5 text-slate-400" />}
+                        </button>
+
+                        <button
+                          onClick={() => handleForceLogout(user.id, user.name, user.last_login_ip)}
+                          disabled={isLoggingOut}
+                          class={`px-2 py-1.5 rounded-lg text-[11px] font-extrabold border transition flex items-center space-x-1 ${
+                            isSelf
+                              ? 'text-slate-400 border-slate-200 dark:border-[#30363d] hover:bg-slate-100 dark:hover:bg-[#21262d]'
+                              : 'text-rose-600 dark:text-rose-400 bg-rose-500/10 hover:bg-rose-500/20 border-rose-500/30 hover:border-rose-500/50 active:scale-95'
+                          } disabled:opacity-50`}
+                          title={isSelf ? 'Log out your session' : `Remotely log out ${user.name}'s workstation immediately`}
+                        >
+                          <LogOut class="w-3 h-3" />
+                          <span>{isLoggingOut ? 'Logging Out...' : 'Log Out'}</span>
+                        </button>
                       </div>
                     </div>
-                    <button
-                      onClick={() => {
-                        navigator.clipboard.writeText(user.last_login_ip || '192.168.1.88');
-                        setCopiedIp(user.last_login_ip || '192.168.1.88');
-                        setTimeout(() => setCopiedIp(null), 2000);
-                      }}
-                      class="p-1.5 rounded-lg border hover:bg-slate-100 dark:hover:bg-[#21262d] transition"
-                      title="Copy IP Address"
-                    >
-                      {copiedIp === (user.last_login_ip || '192.168.1.88') ? <Check class="w-3.5 h-3.5 text-emerald-500" /> : <Copy class="w-3.5 h-3.5 text-slate-400" />}
-                    </button>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
@@ -1226,9 +1326,28 @@ export default function DeveloperPortal({
                                       {log.failure_reason || 'Unauthorized Access Attempt'}
                                     </span>
                                   ) : (
-                                    <span class="text-xs text-slate-400">
-                                      Session Authenticated
-                                    </span>
+                                    <div class="flex items-center space-x-2">
+                                      <span class="text-xs text-slate-400">
+                                        Session Authenticated
+                                      </span>
+                                      {(() => {
+                                        const onlineUser = activeWorkstations.find(u => u.name === log.user_name || u.id === log.user_id);
+                                        if (onlineUser && onlineUser.name !== 'M S Arjun' && onlineUser.id !== developer?.id) {
+                                          return (
+                                            <button
+                                              onClick={() => handleForceLogout(onlineUser.id, onlineUser.name, onlineUser.last_login_ip || log.ip_address)}
+                                              disabled={loggingOutUserId === onlineUser.id}
+                                              class="px-2 py-0.5 rounded text-[10px] font-bold text-rose-600 dark:text-rose-400 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 transition flex items-center space-x-1 active:scale-95 disabled:opacity-50"
+                                              title={`Remotely terminate ${onlineUser.name}'s active workstation`}
+                                            >
+                                              <LogOut class="w-2.5 h-2.5" />
+                                              <span>{loggingOutUserId === onlineUser.id ? '...' : 'Log Out'}</span>
+                                            </button>
+                                          );
+                                        }
+                                        return null;
+                                      })()}
+                                    </div>
                                   )}
                                 </td>
                               </tr>

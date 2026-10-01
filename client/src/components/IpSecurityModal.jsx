@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { 
   ShieldAlert, ShieldCheck, Globe, Laptop, RefreshCw, Download, 
-  Search, Copy, Check, AlertTriangle, Monitor, Clock, Users, Trash2, Calendar, ChevronDown, ChevronRight
+  Search, Copy, Check, AlertTriangle, Monitor, Clock, Users, Trash2, Calendar, ChevronDown, ChevronRight, LogOut
 } from 'lucide-react';
 import AnimatedModal from './AnimatedModal';
 import { exportAoaToExcel } from '../utils/excelExport';
@@ -21,6 +21,65 @@ export default function IpSecurityModal({ onClose, theme = 'dark', currentUser, 
   const [copiedIp, setCopiedIp] = useState(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const [lastRefreshed, setLastRefreshed] = useState(new Date());
+  const [loggingOutUserId, setLoggingOutUserId] = useState(null);
+  const [loggingOutAll, setLoggingOutAll] = useState(false);
+  const [logoutFeedback, setLogoutFeedback] = useState('');
+
+  // Force remote logout of a user session
+  const handleForceLogout = async (userId, targetName, ipAddress) => {
+    if (!window.confirm(`Are you sure you want to remotely terminate and log out ${targetName}'s active workstation session?`)) {
+      return;
+    }
+    try {
+      setLoggingOutUserId(userId);
+      const res = await fetch('/api/auth/force-logout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId, targetName, ipAddress })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setLogoutFeedback(`Logged out ${targetName}`);
+        setTimeout(() => setLogoutFeedback(''), 4000);
+        fetchLogs();
+      } else {
+        alert(data.error || 'Failed to force log out user');
+      }
+    } catch (e) {
+      console.error('Error logging out user:', e);
+      alert('Network error while forcing logout');
+    } finally {
+      setLoggingOutUserId(null);
+    }
+  };
+
+  // Force log out all other active sessions at once
+  const handleForceLogoutAll = async () => {
+    if (!window.confirm('Are you sure you want to remotely log out ALL other active workstations? All other users will be immediately logged out.')) {
+      return;
+    }
+    try {
+      setLoggingOutAll(true);
+      const res = await fetch('/api/auth/force-logout-all', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ excludeUserId: currentUser?.id, excludeUserName: currentUser?.name || 'M S Arjun' })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setLogoutFeedback(`Logged out ${data.terminatedCount || 'all'} other active workstation(s)`);
+        setTimeout(() => setLogoutFeedback(''), 4000);
+        fetchLogs();
+      } else {
+        alert(data.error || 'Failed to log out all workstations');
+      }
+    } catch (e) {
+      console.error('Error logging out all workstations:', e);
+      alert('Network error while forcing logout all');
+    } finally {
+      setLoggingOutAll(false);
+    }
+  };
 
   // Fetch security audit logs
   const fetchLogs = async (overrideDate) => {
@@ -320,6 +379,95 @@ export default function IpSecurityModal({ onClose, theme = 'dark', currentUser, 
             </div>
           </div>
 
+          {/* Active Workstations Strip */}
+          {activeUsers && activeUsers.length > 0 && (
+            <div class={`p-3.5 rounded-2xl border space-y-2.5 transition ${
+              isLight ? 'bg-purple-50/60 border-purple-200' : 'bg-[#1e172e]/50 border-purple-900/40'
+            }`}>
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <h4 class={`text-xs font-extrabold uppercase tracking-wider flex items-center space-x-1.5 ${isLight ? 'text-purple-900' : 'text-purple-300'}`}>
+                  <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
+                  <span>Currently Active Online Workstations ({activeUsers.length})</span>
+                </h4>
+
+                <div class="flex items-center space-x-2">
+                  {logoutFeedback && (
+                    <span class="text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded-lg border border-emerald-500/20">
+                      {logoutFeedback}
+                    </span>
+                  )}
+                  {activeUsers.some(u => u.name !== 'M S Arjun' && u.id !== currentUser?.id) && (
+                    <button
+                      onClick={handleForceLogoutAll}
+                      disabled={loggingOutAll}
+                      class="px-2.5 py-1 rounded-xl text-[11px] font-bold text-rose-600 dark:text-rose-400 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 transition flex items-center space-x-1 active:scale-95 disabled:opacity-50"
+                      title="Terminate all other active workstation sessions at once"
+                    >
+                      <LogOut class="w-3 h-3" />
+                      <span>{loggingOutAll ? 'Logging Out...' : 'Log Out All Others'}</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {activeUsers.map(user => {
+                  const isSelf = user.name === 'M S Arjun' || user.id === currentUser?.id;
+                  const isLoggingOut = loggingOutUserId === user.id;
+
+                  return (
+                    <div key={user.id} class={`p-2.5 rounded-xl border flex items-center justify-between text-xs transition ${
+                      isLight ? 'bg-white border-slate-200 hover:border-purple-300' : 'bg-[#161b22] border-[#30363d] hover:border-purple-700/60'
+                    }`}>
+                      <div class="overflow-hidden pr-2">
+                        <div class="font-bold flex items-center space-x-1.5 truncate">
+                          <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
+                          <span class="truncate">{user.name}</span>
+                          <span class="text-[10px] text-slate-400 font-semibold uppercase">({user.role})</span>
+                          {isSelf && (
+                            <span class="px-1.5 py-0.2 rounded text-[9px] font-black bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/30">
+                              YOU
+                            </span>
+                          )}
+                        </div>
+                        <div class="text-[11px] font-mono text-purple-600 dark:text-purple-400 mt-0.5 flex items-center space-x-1">
+                          <span>IP: {user.last_login_ip || '192.168.1.88'}</span>
+                        </div>
+                        <div class="text-[10px] text-slate-400 truncate max-w-[200px]">
+                          {user.last_device || 'Workstation'}
+                        </div>
+                      </div>
+
+                      <div class="flex items-center space-x-1.5 shrink-0">
+                        <button
+                          onClick={() => handleCopyIp(user.last_login_ip || '192.168.1.88')}
+                          class="p-1.5 rounded-lg border hover:bg-slate-100 dark:hover:bg-[#21262d] transition"
+                          title="Copy IP Address"
+                        >
+                          {copiedIp === (user.last_login_ip || '192.168.1.88') ? <Check class="w-3.5 h-3.5 text-emerald-500" /> : <Copy class="w-3.5 h-3.5 text-slate-400" />}
+                        </button>
+
+                        <button
+                          onClick={() => handleForceLogout(user.id, user.name, user.last_login_ip)}
+                          disabled={isLoggingOut}
+                          class={`px-2 py-1 rounded-lg text-[11px] font-extrabold border transition flex items-center space-x-1 ${
+                            isSelf
+                              ? 'text-slate-400 border-slate-200 dark:border-[#30363d] hover:bg-slate-100 dark:hover:bg-[#21262d]'
+                              : 'text-rose-600 dark:text-rose-400 bg-rose-500/10 hover:bg-rose-500/20 border-rose-500/30 hover:border-rose-500/50 active:scale-95'
+                          } disabled:opacity-50`}
+                          title={isSelf ? 'Log out your session' : `Remotely log out ${user.name}'s workstation immediately`}
+                        >
+                          <LogOut class="w-3 h-3" />
+                          <span>{isLoggingOut ? 'Logging Out...' : 'Log Out'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Search, Date & Status Filter Toolbar */}
           <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             {/* Left: Status Filter & Date Filter */}
@@ -591,9 +739,28 @@ export default function IpSecurityModal({ onClose, theme = 'dark', currentUser, 
                                       {log.failure_reason || 'Unauthorized Access Attempt'}
                                     </span>
                                   ) : (
-                                    <span class="text-xs text-slate-400 font-medium">
-                                      Session Authenticated
-                                    </span>
+                                    <div class="flex items-center space-x-2">
+                                      <span class="text-xs text-slate-400 font-medium">
+                                        Session Authenticated
+                                      </span>
+                                      {(() => {
+                                        const onlineUser = activeUsers.find(u => u.name === log.user_name || u.id === log.user_id);
+                                        if (onlineUser && onlineUser.name !== 'M S Arjun' && onlineUser.id !== currentUser?.id) {
+                                          return (
+                                            <button
+                                              onClick={() => handleForceLogout(onlineUser.id, onlineUser.name, onlineUser.last_login_ip || log.ip_address)}
+                                              disabled={loggingOutUserId === onlineUser.id}
+                                              class="px-2 py-0.5 rounded text-[10px] font-bold text-rose-600 dark:text-rose-400 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 transition flex items-center space-x-1 active:scale-95 disabled:opacity-50"
+                                              title={`Remotely terminate ${onlineUser.name}'s active workstation`}
+                                            >
+                                              <LogOut class="w-2.5 h-2.5" />
+                                              <span>{loggingOutUserId === onlineUser.id ? '...' : 'Log Out'}</span>
+                                            </button>
+                                          );
+                                        }
+                                        return null;
+                                      })()}
+                                    </div>
                                   )}
                                 </td>
                               </tr>

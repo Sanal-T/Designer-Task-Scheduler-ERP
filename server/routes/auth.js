@@ -11,6 +11,9 @@ const db = require('../database');
 // In-memory store for 6-digit Security OTPs
 const otpStore = new Map();
 
+// In-memory store for force-logged-out/revoked sessions (userId/name -> timestamp)
+const revokedSessions = new Map();
+
 // Helper to get active Nodemailer Transporter
 function getTransporter() {
   return nodemailer.createTransport({
@@ -270,6 +273,10 @@ router.post('/login', (req, res) => {
       failureReason: null
     }, io);
 
+    // Clear any previous revoked state for this user
+    revokedSessions.delete(row.id);
+    revokedSessions.delete(row.name);
+
     // Update user record with last login IP and active time
     db.run(
       "UPDATE users SET last_login_ip = ?, last_login_at = CURRENT_TIMESTAMP, last_active_at = CURRENT_TIMESTAMP, last_device = ? WHERE id = ?",
@@ -521,8 +528,17 @@ router.get('/pc-network-settings', (req, res) => {
 
 // POST Active Session Ping / Heartbeat (Tracks online workstations in real-time)
 router.post('/session-ping', (req, res) => {
-  const { userId } = req.body;
+  const { userId, name } = req.body;
   if (!userId) return res.status(400).json({ error: 'Missing userId' });
+
+  // If this user's session was remotely terminated
+  if (revokedSessions.has(Number(userId)) || (name && revokedSessions.has(name))) {
+    return res.status(401).json({
+      forceLogout: true,
+      error: 'Your session has been terminated by Developer M S Arjun.'
+    });
+  }
+
   const ip = getClientIp(req);
   const device = parseDeviceInfo(req.headers['user-agent']);
 
@@ -532,6 +548,108 @@ router.post('/session-ping', (req, res) => {
     (err) => {
       if (err) return res.status(500).json({ error: err.message });
       res.json({ success: true, ip, device, timestamp: new Date().toISOString() });
+    }
+  );
+});
+
+// POST Remotely Terminate / Force Logout a Specific Workstation Session
+router.post('/force-logout', (req, res) => {
+  const { userId, targetName, ipAddress } = req.body;
+  if (!userId && !targetName) {
+    return res.status(400).json({ error: 'Missing userId or targetName' });
+  }
+
+  const io = req.app.get('io');
+
+  db.get("SELECT id, name, role, last_login_ip, last_device FROM users WHERE id = ? OR name = ?", [userId, targetName], (err, userRow) => {
+    if (err) return res.status(500).json({ error: err.message });
+    if (!userRow) return res.status(404).json({ error: 'Workstation user profile not found.' });
+
+    const targetId = userRow.id;
+    const name = userRow.name;
+    const role = userRow.role;
+    const ip = ipAddress || userRow.last_login_ip || '192.168.1.88';
+
+    // 1. Mark as revoked in memory
+    revokedSessions.set(Number(targetId), Date.now());
+    revokedSessions.set(name, Date.now());
+
+    // 2. Clear last_active_at in DB
+    db.run("UPDATE users SET last_active_at = NULL WHERE id = ?", [targetId], (uErr) => {
+      // 3. Log security audit event for remote termination
+      logLoginAttempt({
+        userId: targetId,
+        userName: name,
+        role,
+        ipAddress: ip,
+        deviceInfo: userRow.last_device || 'Workstation',
+        status: 'failed',
+        failureReason: 'Session Terminated / Remotely Logged Out by Developer M S Arjun'
+      }, io);
+
+      // 4. Emit real-time WebSocket events
+      if (io) {
+        io.emit('force_logout', {
+          targetUserId: targetId,
+          targetUserName: name,
+          ipAddress: ip,
+          reason: 'Your session has been terminated by Developer M S Arjun.'
+        });
+        io.emit('active_users_updated');
+      }
+
+      res.json({
+        success: true,
+        message: `Workstation session for ${name} (${role}) has been terminated.`,
+        userId: targetId,
+        userName: name
+      });
+    });
+  });
+});
+
+// POST Terminate All Other Workstations Except Current Developer
+router.post('/force-logout-all', (req, res) => {
+  const { currentUserId } = req.body;
+  const io = req.app.get('io');
+
+  db.all(
+    "SELECT id, name, role, last_login_ip, last_device FROM users WHERE (id != ? OR ? IS NULL) AND name != 'M S Arjun' AND last_active_at >= datetime('now', '-15 minutes')",
+    [currentUserId || 0, currentUserId || 0],
+    (err, rows) => {
+      if (err) return res.status(500).json({ error: err.message });
+
+      const terminatedList = rows || [];
+      terminatedList.forEach(u => {
+        revokedSessions.set(Number(u.id), Date.now());
+        revokedSessions.set(u.name, Date.now());
+
+        logLoginAttempt({
+          userId: u.id,
+          userName: u.name,
+          role: u.role,
+          ipAddress: u.last_login_ip || '192.168.1.88',
+          deviceInfo: u.last_device || 'Workstation',
+          status: 'failed',
+          failureReason: 'Session Terminated / Remotely Logged Out by Developer M S Arjun'
+        }, io);
+      });
+
+      db.run("UPDATE users SET last_active_at = NULL WHERE (id != ? OR ? IS NULL) AND name != 'M S Arjun'", [currentUserId || 0, currentUserId || 0], () => {
+        if (io) {
+          io.emit('force_logout_all', {
+            exceptUserId: currentUserId,
+            reason: 'All active sessions were remotely terminated by Developer M S Arjun.'
+          });
+          io.emit('active_users_updated');
+        }
+
+        res.json({
+          success: true,
+          count: terminatedList.length,
+          message: `Successfully logged out ${terminatedList.length} active workstation(s).`
+        });
+      });
     }
   );
 });
