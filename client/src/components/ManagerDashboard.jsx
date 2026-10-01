@@ -322,6 +322,14 @@ export default function ManagerDashboard({
     return `${hrs.toFixed(1)} hrs`;
   };
 
+  const formatDurationExact = (seconds) => {
+    const safeSec = Math.max(0, Math.floor(seconds || 0));
+    const hrs = Math.floor(safeSec / 3600);
+    const mins = Math.floor((safeSec % 3600) / 60);
+    const secs = safeSec % 60;
+    return `${hrs}h ${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s`;
+  };
+
   const formatClockTime = (isoString) => {
     if (!isoString) return '--:--';
     const d = parseUtcDate(isoString);
@@ -701,12 +709,12 @@ export default function ManagerDashboard({
             </div>
           </div>
           <div class="mt-2 flex items-baseline justify-between">
-            <div class="text-2xl lg:text-3xl font-heading font-black tracking-tight text-amber-600 dark:text-amber-400">{formatHours(todayActiveSecondsAll)}</div>
+            <div class="text-2xl lg:text-3xl font-heading font-black tracking-tight text-amber-600 dark:text-amber-400">{formatDurationExact(todayActiveSecondsAll)}</div>
             <span class="text-xs font-bold text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-full">Report &rarr;</span>
           </div>
           <div class="text-[11px] font-bold text-amber-600 dark:text-amber-400 mt-2 flex items-center justify-between">
             <span>Today's Hours</span>
-            <span class="text-[10px] text-slate-400 font-mono font-medium">({formatSeconds(todayActiveSecondsAll)})</span>
+            <span class="text-[10px] text-slate-400 font-mono font-medium">({formatHours(todayActiveSecondsAll)})</span>
           </div>
         </div>
       </div>
@@ -1151,7 +1159,7 @@ export default function ManagerDashboard({
                       <span>Today's Time:</span>
                     </div>
                     <div class="font-mono font-extrabold text-amber-600 dark:text-amber-400 flex items-center space-x-1">
-                      <span>{formatSeconds(designerTodaySecs)}</span>
+                      <span>{formatDurationExact(designerTodaySecs)}</span>
                       <span class="text-[10px] text-slate-400 font-sans font-semibold">&rarr; View</span>
                     </div>
                   </div>

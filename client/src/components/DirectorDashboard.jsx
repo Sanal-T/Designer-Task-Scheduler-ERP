@@ -2415,10 +2415,10 @@ export default function DirectorDashboard({
               <Clock class="w-4 h-4" />
             </div>
           </div>
-          <div class="text-3xl font-heading font-black tracking-tight">{formatHours(todayOrganizationActiveSeconds)}</div>
+          <div class="text-2xl md:text-3xl font-heading font-black tracking-tight text-amber-600 dark:text-amber-400">{formatDurationExact(todayOrganizationActiveSeconds)}</div>
           <div class="text-[11px] font-bold text-amber-600 dark:text-amber-400 mt-1 flex items-center justify-between">
             <span>Today's Hours</span>
-            <span class="text-[10px] text-slate-400 font-mono font-medium">({formatDurationExact(todayOrganizationActiveSeconds)})</span>
+            <span class="text-[10px] text-slate-400 font-mono font-medium">({formatHours(todayOrganizationActiveSeconds)})</span>
           </div>
         </div>
 
