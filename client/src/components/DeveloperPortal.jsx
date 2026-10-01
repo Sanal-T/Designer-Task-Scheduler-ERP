@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { 
   Code, Terminal, Database, Users, ShieldCheck, Activity, Cpu, 
   Trash2, RefreshCw, Edit3, Plus, Key, Server, CheckCircle2, Mail, Send, AlertCircle, Eye, EyeOff, Lock, Clock, Coffee, FileText, History,
-  ShieldAlert, Globe, Laptop, Download, Copy, Check, AlertTriangle, Monitor
+  ShieldAlert, Globe, Laptop, Download, Copy, Check, AlertTriangle, Monitor, Search
 } from 'lucide-react';
 import AnimatedModal from './AnimatedModal';
 import StaffTimeAnalytics from './StaffTimeAnalytics';
