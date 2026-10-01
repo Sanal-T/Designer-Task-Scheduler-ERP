@@ -1620,7 +1620,7 @@ export default function DesignTimeTrackerDailyReportModal({
                   {formatDurationExact(reportTotalSeconds)}
                 </div>
                 <div className="text-[11px] font-bold text-amber-600/80 dark:text-amber-400/80 mt-1 font-mono">
-                  {formatHours(reportTotalSeconds)} cumulative
+                  {formatHours(reportTotalSeconds)} {modalDateScope === 'today' ? 'today' : modalDateScope === 'yesterday' ? 'yesterday' : 'cumulative'}
                 </div>
               </div>
             </div>

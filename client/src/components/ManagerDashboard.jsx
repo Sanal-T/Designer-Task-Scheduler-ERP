@@ -343,6 +343,33 @@ export default function ManagerDashboard({
     return total;
   };
 
+  const getTaskActiveSecondsForDate = (task, dateStr) => {
+    if (!task || !dateStr) return 0;
+    const logs = task.time_logs || [];
+    if (logs.length > 0) {
+      let total = 0;
+      logs.forEach(log => {
+        if (!log.start_time) return;
+        const logD = parseUtcDate(log.start_time);
+        if (!logD || isNaN(logD.getTime())) return;
+        const dStr = getLocalDateString(logD);
+        if (dStr === dateStr) {
+          let dur = log.duration_seconds || 0;
+          if (!log.end_time && task.timer_status === 'running') {
+            dur += Math.max(0, Math.floor((Date.now() - logD.getTime()) / 1000));
+          }
+          total += dur;
+        }
+      });
+      return total;
+    }
+    const taskD = task.task_date || (task.created_at ? task.created_at.split(' ')[0].split('T')[0] : null);
+    if (taskD === dateStr) {
+      return getTaskActiveSeconds(task);
+    }
+    return 0;
+  };
+
   // Open Task Session Log History Modal
   const handleOpenLogsModal = async (task) => {
     setSelectedLogTask(task);
@@ -396,6 +423,7 @@ export default function ManagerDashboard({
 
   // Overall Report Metrics
   const totalActiveSecondsAll = filteredTasks.reduce((acc, t) => acc + getTaskActiveSeconds(t), 0);
+  const todayActiveSecondsAll = filteredTasks.reduce((acc, t) => acc + getTaskActiveSecondsForDate(t, todayStr), 0);
   const runningTimersCount = filteredTasks.filter(t => t.timer_status === 'running').length;
 
   return (
@@ -673,12 +701,13 @@ export default function ManagerDashboard({
             </div>
           </div>
           <div class="mt-2 flex items-baseline justify-between">
-            <div class="text-2xl lg:text-3xl font-heading font-black tracking-tight text-amber-600 dark:text-amber-400">{formatHours(totalActiveSecondsAll)}</div>
+            <div class="text-2xl lg:text-3xl font-heading font-black tracking-tight text-amber-600 dark:text-amber-400">{formatHours(todayActiveSecondsAll)}</div>
             <span class="text-xs font-bold text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-full">Report &rarr;</span>
           </div>
-          <p class="text-[11px] text-amber-600/80 dark:text-amber-400/80 mt-2 font-medium font-mono">
-            {formatSeconds(totalActiveSecondsAll)} cumulative
-          </p>
+          <div class="text-[11px] font-bold text-amber-600 dark:text-amber-400 mt-2 flex items-center justify-between">
+            <span>Today's Hours</span>
+            <span class="text-[10px] text-slate-400 font-mono font-medium">({formatSeconds(todayActiveSecondsAll)})</span>
+          </div>
         </div>
       </div>
 
@@ -1101,7 +1130,7 @@ export default function ManagerDashboard({
 
               {/* Designer Active Working Time Bar */}
               {(() => {
-                const designerTotalSecs = designerTasks.reduce((acc, t) => acc + getTaskActiveSeconds(t), 0);
+                const designerTodaySecs = designerTasks.reduce((acc, t) => acc + getTaskActiveSecondsForDate(t, todayStr), 0);
                 return (
                   <div 
                     onClick={(e) => {
@@ -1115,14 +1144,14 @@ export default function ManagerDashboard({
                         ? 'bg-amber-50/70 hover:bg-amber-100/80 border-amber-200/90 text-amber-900' 
                         : 'bg-amber-950/20 hover:bg-amber-950/40 border-amber-800/40 text-amber-300'
                     }`}
-                    title={`Click to view Design Time Tracker report for ${designer.name}`}
+                    title={`Click to view today's Design Time Tracker report for ${designer.name}`}
                   >
                     <div class="flex items-center space-x-1.5 font-bold">
                       <Clock class="w-3.5 h-3.5 text-amber-500" />
-                      <span>Logged Time:</span>
+                      <span>Today's Time:</span>
                     </div>
                     <div class="font-mono font-extrabold text-amber-600 dark:text-amber-400 flex items-center space-x-1">
-                      <span>{formatSeconds(designerTotalSecs)}</span>
+                      <span>{formatSeconds(designerTodaySecs)}</span>
                       <span class="text-[10px] text-slate-400 font-sans font-semibold">&rarr; View</span>
                     </div>
                   </div>

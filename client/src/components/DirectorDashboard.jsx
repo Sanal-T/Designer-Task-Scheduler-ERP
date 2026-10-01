@@ -1902,6 +1902,7 @@ export default function DirectorDashboard({
 
   const overallCompletionRate = totalTasksCount > 0 ? Math.round((completedTasksCount / totalTasksCount) * 100) : 0;
   const totalOrganizationActiveSeconds = tasks.reduce((sum, t) => sum + getTaskActiveSeconds(t), 0);
+  const todayOrganizationActiveSeconds = tasks.reduce((sum, t) => sum + getTaskActiveSecondsForDate(t, getLocalDateString()), 0);
 
   // Filter Tasks for the "Who Assigned What to Whom" Audit Matrix
   const filteredTasks = tasks.filter((t) => {
@@ -2402,7 +2403,7 @@ export default function DirectorDashboard({
 
         {/* Total Logged Hours */}
         <div 
-          onClick={() => openAnalyticsModal('Design Time Tracker Daily Report', 'Cumulative time tracking and designer daily tasks report', { sortWorkHours: true }, 'amber')}
+          onClick={() => openAnalyticsModal('Design Time Tracker Daily Report', 'Daily time tracking and designer daily tasks report', { sortWorkHours: true }, 'amber')}
           title="Click to view Design Time Tracker Daily Report"
           class={`p-4 rounded-2xl border transition-all duration-200 cursor-pointer card-interactive relative overflow-hidden ${
             isLight ? 'bg-white border-slate-200/90 hover:border-amber-400 hover:shadow-lg' : 'bg-[#161b22] border-[#30363d] hover:border-amber-500 hover:shadow-xl'
@@ -2414,10 +2415,10 @@ export default function DirectorDashboard({
               <Clock class="w-4 h-4" />
             </div>
           </div>
-          <div class="text-3xl font-heading font-black tracking-tight">{formatHours(totalOrganizationActiveSeconds)}</div>
+          <div class="text-3xl font-heading font-black tracking-tight">{formatHours(todayOrganizationActiveSeconds)}</div>
           <div class="text-[11px] font-bold text-amber-600 dark:text-amber-400 mt-1 flex items-center justify-between">
-            <span>Cumulative Hours</span>
-            <span class="text-[10px] text-slate-400 font-mono font-medium">({formatDurationExact(totalOrganizationActiveSeconds)})</span>
+            <span>Today's Hours</span>
+            <span class="text-[10px] text-slate-400 font-mono font-medium">({formatDurationExact(todayOrganizationActiveSeconds)})</span>
           </div>
         </div>
 
@@ -4089,7 +4090,7 @@ export default function DirectorDashboard({
                       {formatDurationExact(reportTotalSeconds)}
                     </div>
                     <div className="text-[11px] font-bold text-amber-600/80 dark:text-amber-400/80 mt-1 font-mono">
-                      {formatHours(reportTotalSeconds)} cumulative
+                      {formatHours(reportTotalSeconds)} {modalDateScope === 'today' ? 'today' : modalDateScope === 'yesterday' ? 'yesterday' : 'cumulative'}
                     </div>
                   </div>
                 </div>
