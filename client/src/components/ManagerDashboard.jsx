@@ -479,8 +479,10 @@ export default function ManagerDashboard({
       </div>
 
       {/* Metrics Cards Grid */}
-      {/* Summary KPI Cards */}
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      {/* Summary KPI Cards & Operational Alert Center (Shown on task schedule tabs) */}
+      {viewMode !== 'time-report' && viewMode !== 'transfers' && (
+        <>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         {/* Total Scheduled Card */}
         <div 
           onClick={() => { setViewMode('roster'); setSelectedDeadlineFilter('all'); }}
@@ -777,6 +779,8 @@ export default function ManagerDashboard({
           )}
         </div>
       )}
+        </>
+      )}
 
       {/* Main Filter & View Control Toolbar */}
       <div class={`p-3 rounded-2xl border flex flex-col lg:flex-row items-center justify-between gap-4 glass-panel ${
@@ -885,7 +889,7 @@ export default function ManagerDashboard({
 
 
           {/* Export Excel Production Schedule */}
-          {onExportCsv && (
+          {onExportCsv && viewMode !== 'time-report' && viewMode !== 'transfers' && (
             <button
               onClick={onExportCsv}
               class={`px-3 py-1.5 rounded-xl border text-xs font-bold transition flex items-center space-x-1.5 shadow-sm active:scale-95 cursor-pointer ${
