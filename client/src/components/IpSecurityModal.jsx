@@ -500,22 +500,8 @@ export default function IpSecurityModal({ onClose, theme = 'dark', currentUser, 
                                   </div>
                                 </div>
 
-                                <div class="flex items-center space-x-2 text-[10px]">
-                                  <span class="px-2 py-0.5 rounded-full bg-white dark:bg-[#0d1117] border border-slate-200 dark:border-[#30363d] text-slate-700 dark:text-slate-300 font-semibold">
-                                    {group.logs.length} Login{group.logs.length !== 1 ? 's' : ''}
-                                  </span>
-                                  <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
-                                    {group.successCount} Success
-                                  </span>
-                                  {group.failedCount > 0 && (
-                                    <span class="px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30 animate-pulse">
-                                      {group.failedCount} Alert{group.failedCount !== 1 ? 's' : ''}
-                                    </span>
-                                  )}
-                                  <span class="px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 font-mono">
-                                    {group.uniqueIps.size} Distinct IP{group.uniqueIps.size !== 1 ? 's' : ''}
-                                  </span>
-                                  <span class="p-0.5 rounded hover:bg-black/10 dark:hover:bg-white/10 text-slate-400 transition">
+                                <div class="flex items-center text-slate-400">
+                                  <span class="p-0.5 rounded hover:bg-black/10 dark:hover:bg-white/10 transition">
                                     {isCollapsed ? <ChevronRight class="w-3.5 h-3.5" /> : <ChevronDown class="w-3.5 h-3.5" />}
                                   </span>
                                 </div>
