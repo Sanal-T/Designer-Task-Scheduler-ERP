@@ -3,6 +3,7 @@ import { UserCheck, AlertCircle, ShieldCheck, Mail, Briefcase, Lock, Eye, EyeOff
 import AnimatedModal from './AnimatedModal';
 
 const PRESET_MANAGER_ROLES = [
+  'Managing Director / Executive',
   'Front Office Manager 1',
   'Front Office Manager 2',
   'HR & Front Office Manager',
@@ -49,6 +50,7 @@ export default function EditManagerModal({ manager, currentUser, onClose, onMini
 
     onSubmit(manager.id, {
       name: name.trim(),
+      role: manager.role || 'manager',
       specialization: finalSpecialization,
       email: email.trim(),
       ...(isDeveloper ? { password: password.trim() } : {}),
@@ -113,6 +115,7 @@ export default function EditManagerModal({ manager, currentUser, onClose, onMini
                 }`}
               >
                 <optgroup label="Front Office & Management Designations">
+                  <option value="Managing Director / Executive" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>Managing Director / Executive</option>
                   <option value="Front Office Manager 1" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>Front Office Manager 1</option>
                   <option value="Front Office Manager 2" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>Front Office Manager 2</option>
                   <option value="HR & Front Office Manager" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>HR & Front Office Manager</option>

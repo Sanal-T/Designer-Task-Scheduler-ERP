@@ -1,9 +1,13 @@
 import * as XLSX from 'xlsx';
 
 // Production Standard Task Excel (.xlsx) Export Utility
-export function exportTasksToExcel(tasks, filename) {
+export function exportTasksToExcel(tasks, filename, onNotify) {
   if (!tasks || tasks.length === 0) {
-    alert('No task records available to export.');
+    if (typeof onNotify === 'function') {
+      onNotify('No task records available to export.');
+    } else {
+      console.warn('No task records available to export.');
+    }
     return;
   }
 

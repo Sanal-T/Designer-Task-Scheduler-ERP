@@ -5,6 +5,8 @@ import AnimatedModal from './AnimatedModal';
 const PRESET_SPECIALIZATIONS = [
   'Signage Designer',
   'Senior Signage Designer',
+  'Graphic Designer',
+  'Senior Graphic Designer',
   'Interior & Exterior Designer',
   'Senior Interior & Exterior Designer'
 ];
@@ -118,6 +120,8 @@ export default function EditDesignerModal({ designer, currentUser, onClose, onMi
                   }`}
                 >
                   <optgroup label="Designer Designations">
+                    <option value="Signage Designer" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>Signage Designer</option>
+                    <option value="Senior Signage Designer" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>Senior Signage Designer</option>
                     <option value="Graphic Designer" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>Graphic Designer</option>
                     <option value="Senior Graphic Designer" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>Senior Graphic Designer</option>
                     <option value="Interior & Exterior Designer" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>Interior & Exterior Designer</option>

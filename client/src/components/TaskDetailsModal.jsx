@@ -4,7 +4,7 @@ import {
   User, Tag, Share2, History, Play, Pause, X, ChevronRight, Sparkles, Edit3 
 } from 'lucide-react';
 import AnimatedModal from './AnimatedModal';
-import { getTaskDeadlineInfo } from '../utils/timeUtils';
+import { getTaskDeadlineInfo, formatIndianTime, formatDurationExact } from '../utils/timeUtils';
 
 export default function TaskDetailsModal({ 
   task, 
@@ -62,13 +62,7 @@ export default function TaskDetailsModal({
   };
 
   const formatClockTime = (dateStr) => {
-    if (!dateStr) return 'N/A';
-    try {
-      const d = new Date(dateStr);
-      return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
-    } catch {
-      return dateStr;
-    }
+    return formatIndianTime(dateStr, true);
   };
 
   const priorityBadgeClass = {

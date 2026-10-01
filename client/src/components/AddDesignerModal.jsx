@@ -5,6 +5,8 @@ import AnimatedModal from './AnimatedModal';
 const DESIGNER_ROLES = [
   'Signage Designer',
   'Senior Signage Designer',
+  'Graphic Designer',
+  'Senior Graphic Designer',
   'Interior & Exterior Designer',
   'Senior Interior & Exterior Designer'
 ];
@@ -74,7 +76,11 @@ export default function AddDesignerModal({ onClose, onMinimize, onSubmit, theme 
     });
   };
 
-  const activePresets = accountRole === 'manager' ? MANAGER_ROLES : DESIGNER_ROLES;
+  const activePresets = accountRole === 'manager' 
+    ? MANAGER_ROLES 
+    : accountRole === 'management'
+    ? MANAGEMENT_ROLES
+    : DESIGNER_ROLES;
 
   return (
     <AnimatedModal onClose={onClose} onMinimize={onMinimize} maxWidth="max-w-lg" theme={theme}>

@@ -4,7 +4,7 @@ import {
   Code, Terminal, Database, Users, ShieldCheck, Activity, Cpu, 
   Trash2, RefreshCw, Edit3, Plus, Key, Server, CheckCircle2, Mail, Send, AlertCircle, Eye, EyeOff, Lock, Clock, Coffee, FileText, History,
   ShieldAlert, Globe, Laptop, Download, Copy, Check, AlertTriangle, Monitor, Search, Network,
-  Calendar, ChevronDown, ChevronRight, LogOut
+  Calendar, ChevronDown, ChevronRight, LogOut, Building2
 } from 'lucide-react';
 import AnimatedModal from './AnimatedModal';
 import ConfirmModal from './ConfirmModal';
@@ -12,7 +12,7 @@ import StaffTimeAnalytics from './StaffTimeAnalytics';
 import { exportAoaToExcel } from '../utils/excelExport';
 
 export default function DeveloperPortal({ 
-  designers, managers, developer, tasks, onOpenEditDesignerModal, onOpenEditManagerModal, onOpenAddDesignerModal, theme 
+  designers = [], managers = [], director = null, developer = null, tasks = [], onOpenEditDesignerModal, onOpenEditManagerModal, onOpenAddDesignerModal, theme 
 }) {
   const isLight = theme === 'light';
   
@@ -155,7 +155,12 @@ export default function DeveloperPortal({
     fetchPcNetworkSettings();
   }, []);
 
-  const allUsers = [...managers, ...designers];
+  const allUsers = [
+    ...(director ? [director] : []),
+    ...(developer ? [developer] : []),
+    ...managers,
+    ...designers
+  ];
   const filteredUsers = filterRole === 'all' 
     ? allUsers 
     : allUsers.filter(u => u.role === filterRole);
@@ -620,9 +625,12 @@ export default function DeveloperPortal({
                 isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3]'
               }`}
             >
-              <option value="all">All Accounts</option>
-              <option value="manager">Front Office Managers Only</option>
-              <option value="designer">Designers Only</option>
+              <option value="all">All Accounts ({allUsers.length})</option>
+              <option value="director">Managing Director</option>
+              <option value="manager">Front Office Managers</option>
+              <option value="management">Management & Operations</option>
+              <option value="designer">Designers</option>
+              <option value="developer">Developer Admin</option>
             </select>
           </div>
         )}
@@ -641,16 +649,24 @@ export default function DeveloperPortal({
               <div class="space-y-3">
                 <div class="flex items-center justify-between">
                   <div class={`h-10 w-10 rounded-xl flex items-center justify-center font-bold text-sm border ${
-                    u.role === 'manager' 
-                      ? 'bg-blue-600 text-white border-blue-500' 
-                      : 'bg-purple-600/20 text-purple-400 border-purple-500/30'
+                    u.role === 'director'
+                      ? 'bg-blue-600 text-white border-blue-500'
+                      : u.role === 'manager' || u.role === 'management' 
+                      ? 'bg-indigo-600 text-white border-indigo-500' 
+                      : u.role === 'developer'
+                      ? 'bg-purple-600 text-white border-purple-500'
+                      : 'bg-emerald-600/20 text-emerald-400 border-emerald-500/30'
                   }`}>
-                    {u.role === 'manager' ? <ShieldCheck class="w-5 h-5" /> : u.name.charAt(0)}
+                    {u.role === 'director' ? <Building2 class="w-5 h-5" /> : u.role === 'manager' || u.role === 'management' ? <ShieldCheck class="w-5 h-5" /> : u.role === 'developer' ? <Code class="w-5 h-5" /> : u.name.charAt(0)}
                   </div>
                   <span class={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider ${
-                    u.role === 'manager'
+                    u.role === 'director'
                       ? 'bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300 border border-blue-200 dark:border-blue-800'
-                      : 'bg-purple-50 text-purple-700 dark:bg-purple-950 dark:text-purple-300 border border-purple-200 dark:border-purple-800'
+                      : u.role === 'manager' || u.role === 'management'
+                      ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800'
+                      : u.role === 'developer'
+                      ? 'bg-purple-50 text-purple-700 dark:bg-purple-950 dark:text-purple-300 border border-purple-200 dark:border-purple-800'
+                      : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
                   }`}>
                     {u.role}
                   </span>
@@ -673,7 +689,7 @@ export default function DeveloperPortal({
                 <span class="font-mono text-slate-400 text-[11px]">Pass: {u.password || '••••••••'}</span>
                 <button
                   onClick={() => {
-                    if (u.role === 'manager') {
+                    if (u.role === 'manager' || u.role === 'management' || u.role === 'director') {
                       onOpenEditManagerModal(u);
                     } else {
                       onOpenEditDesignerModal(u);

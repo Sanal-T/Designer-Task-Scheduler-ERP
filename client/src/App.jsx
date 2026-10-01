@@ -1151,6 +1151,7 @@ export default function App() {
                 <DeveloperPortal
                   designers={designers}
                   managers={managers}
+                  director={director}
                   developer={developer}
                   tasks={tasks}
                   onOpenEditDesignerModal={(designer) => setEditDesigner(designer)}
