@@ -536,13 +536,14 @@ router.post('/session-ping', (req, res) => {
   );
 });
 
-// GET System Login & IP Security Audit Logs
+// GET System Login & IP Security Audit Logs (Date-wise & Filterable)
 router.get('/login-logs', (req, res) => {
-  const limit = Math.min(parseInt(req.query.limit || '200'), 1000);
+  const limit = Math.min(parseInt(req.query.limit || '500'), 2000);
   const statusFilter = req.query.status || 'all';
   const search = (req.query.search || '').trim();
+  const dateFilter = (req.query.date || '').trim();
 
-  let query = "SELECT id, user_id, user_name, role, ip_address, user_agent, device_info, status, failure_reason, logged_in_at FROM login_logs";
+  let query = "SELECT id, user_id, user_name, role, ip_address, user_agent, device_info, status, failure_reason, logged_in_at, date(logged_in_at, 'localtime') as local_date, time(logged_in_at, 'localtime') as local_time FROM login_logs";
   const whereClauses = [];
   const params = [];
 
@@ -554,6 +555,11 @@ router.get('/login-logs', (req, res) => {
   if (search) {
     whereClauses.push("(user_name LIKE ? OR ip_address LIKE ? OR device_info LIKE ? OR role LIKE ?)");
     params.push(`%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`);
+  }
+
+  if (dateFilter && dateFilter !== 'all') {
+    whereClauses.push("date(logged_in_at, 'localtime') = ?");
+    params.push(dateFilter);
   }
 
   if (whereClauses.length > 0) {
@@ -579,22 +585,32 @@ router.get('/login-logs', (req, res) => {
       const statsObj = stats || { totalLogins: 0, successfulLogins: 0, failedAttempts: 0, uniqueIps: 0 };
 
       db.all(`
-        SELECT id, name, role, specialization, email, last_login_ip, last_login_at, last_active_at, last_device
-        FROM users
-        WHERE last_active_at IS NOT NULL
-        ORDER BY last_active_at DESC
-        LIMIT 25
-      `, [], (activeErr, activeUsers) => {
-        res.json({
-          logs: rows || [],
-          stats: {
-            totalLogins: statsObj.totalLogins || 0,
-            successfulLogins: statsObj.successfulLogins || 0,
-            failedAttempts: statsObj.failedAttempts || 0,
-            uniqueIps: statsObj.uniqueIps || 0
-          },
-          activeUsers: activeUsers || [],
-          serverTime: new Date().toISOString()
+        SELECT DISTINCT date(logged_in_at, 'localtime') as log_date
+        FROM login_logs
+        WHERE log_date IS NOT NULL
+        ORDER BY log_date DESC
+      `, [], (datesErr, dateRows) => {
+        const availableDates = (dateRows || []).map(r => r.log_date).filter(Boolean);
+
+        db.all(`
+          SELECT id, name, role, specialization, email, last_login_ip, last_login_at, last_active_at, last_device
+          FROM users
+          WHERE last_active_at IS NOT NULL
+          ORDER BY last_active_at DESC
+          LIMIT 25
+        `, [], (activeErr, activeUsers) => {
+          res.json({
+            logs: rows || [],
+            stats: {
+              totalLogins: statsObj.totalLogins || 0,
+              successfulLogins: statsObj.successfulLogins || 0,
+              failedAttempts: statsObj.failedAttempts || 0,
+              uniqueIps: statsObj.uniqueIps || 0
+            },
+            availableDates,
+            activeUsers: activeUsers || [],
+            serverTime: new Date().toISOString()
+          });
         });
       });
     });
