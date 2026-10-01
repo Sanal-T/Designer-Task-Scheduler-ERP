@@ -32,6 +32,7 @@ export default function IpSecurityModal({ onClose, theme = 'dark', currentUser, 
     }
     try {
       setLoggingOutUserId(userId);
+      setActiveUsers(prev => prev.filter(u => u.id !== userId && u.name !== targetName));
       const res = await fetch('/api/auth/force-logout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -44,10 +45,12 @@ export default function IpSecurityModal({ onClose, theme = 'dark', currentUser, 
         fetchLogs();
       } else {
         alert(data.error || 'Failed to force log out user');
+        fetchLogs();
       }
     } catch (e) {
       console.error('Error logging out user:', e);
       alert('Network error while forcing logout');
+      fetchLogs();
     } finally {
       setLoggingOutUserId(null);
     }
@@ -60,6 +63,7 @@ export default function IpSecurityModal({ onClose, theme = 'dark', currentUser, 
     }
     try {
       setLoggingOutAll(true);
+      setActiveUsers(prev => prev.filter(u => u.name === 'M S Arjun' || u.id === currentUser?.id));
       const res = await fetch('/api/auth/force-logout-all', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -72,10 +76,12 @@ export default function IpSecurityModal({ onClose, theme = 'dark', currentUser, 
         fetchLogs();
       } else {
         alert(data.error || 'Failed to log out all workstations');
+        fetchLogs();
       }
     } catch (e) {
       console.error('Error logging out all workstations:', e);
       alert('Network error while forcing logout all');
+      fetchLogs();
     } finally {
       setLoggingOutAll(false);
     }

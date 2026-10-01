@@ -610,12 +610,14 @@ router.post('/force-logout', (req, res) => {
 
 // POST Terminate All Other Workstations Except Current Developer
 router.post('/force-logout-all', (req, res) => {
-  const { currentUserId } = req.body;
+  const { currentUserId, excludeUserId, excludeUserName } = req.body;
+  const skipId = Number(excludeUserId || currentUserId || 0);
+  const skipName = excludeUserName || 'M S Arjun';
   const io = req.app.get('io');
 
   db.all(
-    "SELECT id, name, role, last_login_ip, last_device FROM users WHERE (id != ? OR ? IS NULL) AND name != 'M S Arjun' AND last_active_at >= datetime('now', '-15 minutes')",
-    [currentUserId || 0, currentUserId || 0],
+    "SELECT id, name, role, last_login_ip, last_device FROM users WHERE id != ? AND name != ? AND last_active_at >= datetime('now', '-15 minutes')",
+    [skipId, skipName],
     (err, rows) => {
       if (err) return res.status(500).json({ error: err.message });
 
@@ -635,10 +637,11 @@ router.post('/force-logout-all', (req, res) => {
         }, io);
       });
 
-      db.run("UPDATE users SET last_active_at = NULL WHERE (id != ? OR ? IS NULL) AND name != 'M S Arjun'", [currentUserId || 0, currentUserId || 0], () => {
+      db.run("UPDATE users SET last_active_at = NULL WHERE id != ? AND name != ?", [skipId, skipName], () => {
         if (io) {
           io.emit('force_logout_all', {
-            exceptUserId: currentUserId,
+            exceptUserId: skipId,
+            exceptUserName: skipName,
             reason: 'All active sessions were remotely terminated by Developer M S Arjun.'
           });
           io.emit('active_users_updated');
@@ -713,10 +716,11 @@ router.get('/login-logs', (req, res) => {
         db.all(`
           SELECT id, name, role, specialization, email, last_login_ip, last_login_at, last_active_at, last_device
           FROM users
-          WHERE last_active_at IS NOT NULL
+          WHERE last_active_at IS NOT NULL AND last_active_at >= datetime('now', '-15 minutes')
           ORDER BY last_active_at DESC
           LIMIT 25
         `, [], (activeErr, activeUsers) => {
+          const filteredActive = (activeUsers || []).filter(u => !revokedSessions.has(Number(u.id)) && !revokedSessions.has(u.name));
           res.json({
             logs: rows || [],
             stats: {
@@ -726,7 +730,7 @@ router.get('/login-logs', (req, res) => {
               uniqueIps: statsObj.uniqueIps || 0
             },
             availableDates,
-            activeUsers: activeUsers || [],
+            activeUsers: filteredActive,
             serverTime: new Date().toISOString()
           });
         });

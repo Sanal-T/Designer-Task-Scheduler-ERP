@@ -73,7 +73,10 @@ export const persistUserSession = (user) => {
 export const clearUserSession = () => {
   try { localStorage.removeItem(SESSION_STORAGE_KEY); } catch (e) {}
   try { sessionStorage.removeItem(SESSION_STORAGE_KEY); } catch (e) {}
+  try { localStorage.removeItem('currentUser'); } catch (e) {}
+  try { sessionStorage.removeItem('currentUser'); } catch (e) {}
 };
+export const clearPersistedUserSession = clearUserSession;
 
 export const getDashboardPathForUser = (user) => {
   if (!user) return '/login';
@@ -560,20 +563,22 @@ export default function App() {
     });
 
     socket.on('force_logout', ({ targetUserId, targetUserName, reason }) => {
-      if (currentUser && (Number(currentUser.id) === Number(targetUserId) || currentUser.name === targetUserName)) {
-        clearPersistedUserSession();
+      const activeUser = getPersistedUserSession() || currentUser;
+      if (activeUser && (Number(activeUser.id) === Number(targetUserId) || activeUser.name === targetUserName)) {
+        clearUserSession();
         setCurrentUser(null);
-        navigate('/login', { replace: true });
-        showToast(reason || 'Your session was remotely terminated by Developer M S Arjun.');
+        alert(reason || 'Your session has been remotely terminated by Developer M S Arjun.');
+        window.location.href = '/login';
       }
     });
 
-    socket.on('force_logout_all', ({ exceptUserId, reason }) => {
-      if (currentUser && Number(currentUser.id) !== Number(exceptUserId) && currentUser.name !== 'M S Arjun') {
-        clearPersistedUserSession();
+    socket.on('force_logout_all', ({ exceptUserId, exceptUserName, reason }) => {
+      const activeUser = getPersistedUserSession() || currentUser;
+      if (activeUser && Number(activeUser.id) !== Number(exceptUserId) && activeUser.name !== (exceptUserName || 'M S Arjun')) {
+        clearUserSession();
         setCurrentUser(null);
-        navigate('/login', { replace: true });
-        showToast(reason || 'All active sessions were terminated by Developer.');
+        alert(reason || 'All active sessions were remotely terminated by Developer M S Arjun.');
+        window.location.href = '/login';
       }
     });
 
@@ -588,30 +593,30 @@ export default function App() {
 
   // Session Heartbeat Ping - Periodically registers active workstation status & IP
   useEffect(() => {
-    if (!currentUser?.id) return;
-
     const pingSession = async () => {
+      const activeUser = getPersistedUserSession() || currentUser;
+      if (!activeUser?.id) return;
       const lanIp = await getWorkstationIp();
       try {
         const res = await fetch('/api/auth/session-ping', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ userId: currentUser.id, name: currentUser.name, clientIp: lanIp })
+          body: JSON.stringify({ userId: activeUser.id, name: activeUser.name, clientIp: lanIp })
         });
         if (res.status === 401) {
           const data = await res.json();
           if (data.forceLogout) {
-            clearPersistedUserSession();
+            clearUserSession();
             setCurrentUser(null);
-            navigate('/login', { replace: true });
-            showToast(data.error || 'Session terminated by Developer.');
+            alert(data.error || 'Your session has been terminated by Developer M S Arjun.');
+            window.location.href = '/login';
           }
         }
       } catch (e) {}
     };
 
     pingSession();
-    const interval = setInterval(pingSession, 60000); // Heartbeat every 60s
+    const interval = setInterval(pingSession, 15000); // Heartbeat every 15s
     return () => clearInterval(interval);
   }, [currentUser?.id]);
 

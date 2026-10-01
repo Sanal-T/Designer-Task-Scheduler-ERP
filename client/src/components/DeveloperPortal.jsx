@@ -58,8 +58,12 @@ export default function DeveloperPortal({
 
   // Force Log Out a Workstation Session
   const handleForceLogout = async (userId, targetName, ipAddress) => {
+    if (!window.confirm(`Are you sure you want to remotely terminate and log out ${targetName}'s active workstation session?`)) {
+      return;
+    }
     try {
       setLoggingOutUserId(userId);
+      setActiveWorkstations(prev => prev.filter(u => u.id !== userId && u.name !== targetName));
       const res = await fetch('/api/auth/force-logout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -72,9 +76,11 @@ export default function DeveloperPortal({
         fetchSecurityLogs();
       } else {
         alert(data.error || 'Failed to terminate workstation session.');
+        fetchSecurityLogs();
       }
     } catch (e) {
       console.error('Error logging out workstation:', e);
+      fetchSecurityLogs();
     } finally {
       setLoggingOutUserId(null);
     }
@@ -87,10 +93,11 @@ export default function DeveloperPortal({
     }
     try {
       setLoggingOutAll(true);
+      setActiveWorkstations(prev => prev.filter(u => u.name === 'M S Arjun' || u.id === developer?.id));
       const res = await fetch('/api/auth/force-logout-all', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ currentUserId: developer?.id })
+        body: JSON.stringify({ excludeUserId: developer?.id, excludeUserName: 'M S Arjun' })
       });
       const data = await res.json();
       if (res.ok) {
@@ -99,9 +106,11 @@ export default function DeveloperPortal({
         fetchSecurityLogs();
       } else {
         alert(data.error || 'Failed to terminate sessions.');
+        fetchSecurityLogs();
       }
     } catch (e) {
       console.error('Error logging out all workstations:', e);
+      fetchSecurityLogs();
     } finally {
       setLoggingOutAll(false);
     }
