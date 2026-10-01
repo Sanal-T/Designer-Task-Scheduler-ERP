@@ -9,6 +9,7 @@ import AnimatedModal from './AnimatedModal';
 import TaskDetailsModal from './TaskDetailsModal';
 import StaffTimeAnalytics from './StaffTimeAnalytics';
 import WorkTransferDetailsModal from './WorkTransferDetailsModal';
+import DesignTimeTrackerDailyReportModal from './DesignTimeTrackerDailyReportModal';
 import { getTaskDeadlineInfo, getEffectiveDeadline } from '../utils/timeUtils';
 
 export default function ManagerDashboard({ 
@@ -54,6 +55,9 @@ export default function ManagerDashboard({
   const [isAlertBannerCollapsed, setIsAlertBannerCollapsed] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [rosterSearch, setRosterSearch] = useState('');
+  const [isTimeTrackerModalOpen, setIsTimeTrackerModalOpen] = useState(false);
+  const [timeTrackerInitialDesignerId, setTimeTrackerInitialDesignerId] = useState('all');
+  const [timeTrackerInitialDateScope, setTimeTrackerInitialDateScope] = useState('today');
   const [, setTick] = useState(0);
 
   // Helper: Categorize user into department
@@ -312,6 +316,12 @@ export default function ManagerDashboard({
     return `${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s`;
   };
 
+  const formatHours = (seconds) => {
+    if (!seconds || seconds <= 0) return '0.0 hrs';
+    const hrs = seconds / 3600;
+    return `${hrs.toFixed(1)} hrs`;
+  };
+
   const formatClockTime = (isoString) => {
     if (!isoString) return '--:--';
     const d = parseUtcDate(isoString);
@@ -454,10 +464,23 @@ export default function ManagerDashboard({
             )}
           </div>
 
-          <div class="flex items-center space-x-3 shrink-0">
+          <div class="flex items-center space-x-3 shrink-0 flex-wrap gap-y-2">
+            <button
+              onClick={() => {
+                setTimeTrackerInitialDesignerId('all');
+                setTimeTrackerInitialDateScope('today');
+                setIsTimeTrackerModalOpen(true);
+              }}
+              class="px-4 py-2.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 text-xs font-heading font-black rounded-xl shadow-lg shadow-amber-500/20 flex items-center space-x-2 transition active:scale-95 cursor-pointer"
+              title="Open Design Time Tracker Daily Report (Daily Report, Timesheets & Matrix)"
+            >
+              <Clock class="w-4 h-4 text-slate-950" />
+              <span>Daily Time Report</span>
+            </button>
+
             <button
               onClick={onOpenAddDesignerModal}
-              class={`px-4 py-2.5 rounded-xl border text-xs font-heading font-bold transition flex items-center space-x-2 shadow-sm ${
+              class={`px-4 py-2.5 rounded-xl border text-xs font-heading font-bold transition flex items-center space-x-2 shadow-sm cursor-pointer ${
                 isLight 
                   ? 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700' 
                   : 'bg-[#21262d] hover:bg-[#30363d] border-[#30363d] text-[#c9d1d9]'
@@ -469,7 +492,7 @@ export default function ManagerDashboard({
 
             <button
               onClick={() => onOpenTaskModal()}
-              class="px-4 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-heading font-bold rounded-xl shadow-lg shadow-blue-500/25 flex items-center space-x-2 transition active:scale-95"
+              class="px-4 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-heading font-bold rounded-xl shadow-lg shadow-blue-500/25 flex items-center space-x-2 transition active:scale-95 cursor-pointer"
             >
               <Plus class="w-4 h-4" />
               <span>Assign New Task</span>
@@ -482,7 +505,7 @@ export default function ManagerDashboard({
       {/* Summary KPI Cards & Operational Alert Center (Shown on task schedule tabs) */}
       {viewMode !== 'time-report' && viewMode !== 'transfers' && (
         <>
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
         {/* Total Scheduled Card */}
         <div 
           onClick={() => { setViewMode('roster'); setSelectedDeadlineFilter('all'); }}
@@ -628,6 +651,33 @@ export default function ManagerDashboard({
               : approachingTasks.length > 0 
               ? `${approachingTasks.length} deliverable${approachingTasks.length > 1 ? 's' : ''} due shortly` 
               : 'Zero delayed dispatches'}
+          </p>
+        </div>
+
+        {/* Total Logged Work Hours Card */}
+        <div 
+          onClick={() => {
+            setTimeTrackerInitialDesignerId('all');
+            setTimeTrackerInitialDateScope('today');
+            setIsTimeTrackerModalOpen(true);
+          }}
+          class={`group p-5 rounded-2xl border transition-all cursor-pointer glass-card stat-card-gradient stat-card-amber hover:border-amber-400 hover:shadow-xl ${
+            isLight ? 'bg-white/90 border-slate-200/90 shadow-sm' : 'bg-[#161b22]/90 border-[#30363d]/90 shadow-md'
+          }`}
+          title="Click to view Design Time Tracker Daily Report (Daily Report, Timesheets & Matrix)"
+        >
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-[#8b949e]">Total Logged</span>
+            <div class="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center transition-transform group-hover:scale-110">
+              <Clock class="w-4 h-4" />
+            </div>
+          </div>
+          <div class="mt-2 flex items-baseline justify-between">
+            <div class="text-2xl lg:text-3xl font-heading font-black tracking-tight text-amber-600 dark:text-amber-400">{formatHours(totalActiveSecondsAll)}</div>
+            <span class="text-xs font-bold text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-full">Report &rarr;</span>
+          </div>
+          <p class="text-[11px] text-amber-600/80 dark:text-amber-400/80 mt-2 font-medium font-mono">
+            {formatSeconds(totalActiveSecondsAll)} cumulative
           </p>
         </div>
       </div>
@@ -886,7 +936,23 @@ export default function ManagerDashboard({
         </div>
 
         <div class="flex items-center space-x-2">
-
+          {/* Open Design Time Tracker Daily Report Modal */}
+          <button
+            onClick={() => {
+              setTimeTrackerInitialDesignerId('all');
+              setTimeTrackerInitialDateScope('today');
+              setIsTimeTrackerModalOpen(true);
+            }}
+            class={`px-3 py-1.5 rounded-xl border text-xs font-bold transition flex items-center space-x-1.5 shadow-sm active:scale-95 cursor-pointer ${
+              isLight
+                ? 'bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-900'
+                : 'bg-amber-950/40 hover:bg-amber-900/60 border-amber-800 text-amber-300'
+            }`}
+            title="Open Design Time Tracker Daily Report (Daily Report, Timesheets & Matrix)"
+          >
+            <Clock class="w-3.5 h-3.5 text-amber-500 shrink-0" />
+            <span class="font-extrabold">Time Tracker</span>
+          </button>
 
           {/* Export Excel Production Schedule */}
           {onExportCsv && viewMode !== 'time-report' && viewMode !== 'transfers' && (
@@ -1032,6 +1098,36 @@ export default function ManagerDashboard({
                   <span class="text-lg font-extrabold text-emerald-500">{completedCount}</span>
                 </div>
               </div>
+
+              {/* Designer Active Working Time Bar */}
+              {(() => {
+                const designerTotalSecs = designerTasks.reduce((acc, t) => acc + getTaskActiveSeconds(t), 0);
+                return (
+                  <div 
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setTimeTrackerInitialDesignerId(String(designer.id));
+                      setTimeTrackerInitialDateScope('today');
+                      setIsTimeTrackerModalOpen(true);
+                    }}
+                    class={`p-2.5 rounded-xl border flex items-center justify-between text-xs cursor-pointer transition shadow-2xs ${
+                      isLight 
+                        ? 'bg-amber-50/70 hover:bg-amber-100/80 border-amber-200/90 text-amber-900' 
+                        : 'bg-amber-950/20 hover:bg-amber-950/40 border-amber-800/40 text-amber-300'
+                    }`}
+                    title={`Click to view Design Time Tracker report for ${designer.name}`}
+                  >
+                    <div class="flex items-center space-x-1.5 font-bold">
+                      <Clock class="w-3.5 h-3.5 text-amber-500" />
+                      <span>Logged Time:</span>
+                    </div>
+                    <div class="font-mono font-extrabold text-amber-600 dark:text-amber-400 flex items-center space-x-1">
+                      <span>{formatSeconds(designerTotalSecs)}</span>
+                      <span class="text-[10px] text-slate-400 font-sans font-semibold">&rarr; View</span>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Designer Tasks List */}
               <div class="space-y-2 flex-1 pt-2">
@@ -2274,7 +2370,16 @@ export default function ManagerDashboard({
 
       {/* 3. STAFF TIME ANALYTICS & LEADERBOARD TAB */}
       {viewMode === 'time-report' && (
-        <StaffTimeAnalytics designers={designers} tasks={tasks} theme={theme} />
+        <StaffTimeAnalytics 
+          designers={designers} 
+          tasks={tasks} 
+          theme={theme} 
+          onOpenTimeTrackerModal={() => {
+            setTimeTrackerInitialDesignerId('all');
+            setTimeTrackerInitialDateScope('today');
+            setIsTimeTrackerModalOpen(true);
+          }}
+        />
       )}
 
       {/* 5. WORK TRANSFER AUDIT VIEW */}
@@ -2509,6 +2614,19 @@ export default function ManagerDashboard({
           theme={theme}
         />
       )}
+
+      {/* Design Time Tracker Daily Report Modal */}
+      <DesignTimeTrackerDailyReportModal
+        isOpen={isTimeTrackerModalOpen}
+        onClose={() => setIsTimeTrackerModalOpen(false)}
+        tasks={tasks}
+        designers={designers}
+        managers={managers}
+        theme={theme}
+        onSelectTask={(task) => setSelectedDetailsTask(task)}
+        initialDesignerId={timeTrackerInitialDesignerId}
+        initialDateScope={timeTrackerInitialDateScope}
+      />
 
     </div>
   );

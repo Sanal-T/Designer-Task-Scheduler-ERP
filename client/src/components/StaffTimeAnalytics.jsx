@@ -12,7 +12,7 @@ import {
 } from '../utils/timeUtils';
 import { exportAoaToExcel } from '../utils/excelExport';
 
-export default function StaffTimeAnalytics({ designers = [], tasks = [], theme }) {
+export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, onOpenTimeTrackerModal }) {
   const isLight = theme === 'light';
   const getLocalDateString = (d = new Date()) => {
     const year = d.getFullYear();
@@ -1227,6 +1227,23 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme }
               Table
             </button>
           </div>
+
+          {/* Daily Report Tracker Modal Button */}
+          {onOpenTimeTrackerModal && (
+            <button
+              type="button"
+              onClick={onOpenTimeTrackerModal}
+              class={`px-3.5 py-1.5 rounded-xl border text-xs font-bold transition flex items-center space-x-1.5 shadow-sm active:scale-95 cursor-pointer ${
+                isLight
+                  ? 'bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-900'
+                  : 'bg-amber-950/40 hover:bg-amber-900/60 border-amber-800 text-amber-300'
+              }`}
+              title="Open Design Time Tracker Daily Report (Daily Report, Timesheets & Matrix Table)"
+            >
+              <Clock class="w-3.5 h-3.5 text-amber-500" />
+              <span>Daily Report Modal</span>
+            </button>
+          )}
 
           {/* Export Excel Button */}
           <button
