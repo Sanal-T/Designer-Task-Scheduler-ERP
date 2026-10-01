@@ -12,6 +12,9 @@ const authRouter = require('./routes/auth');
 const app = express();
 const server = http.createServer(app);
 
+// Trust proxy headers for accurate client IP detection (X-Forwarded-For)
+app.set('trust proxy', true);
+
 // Enable CORS & Body Parser
 app.use(cors());
 app.use(express.json({ limit: '50mb' }));

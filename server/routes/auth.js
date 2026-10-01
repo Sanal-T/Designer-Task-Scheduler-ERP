@@ -86,11 +86,113 @@ async function sendOtpEmail(targetEmail, employeeName, otpCode) {
   }
 }
 
-// Login Endpoint (Password Protected)
+// Helper to extract authoritative client IP address
+function getClientIp(req) {
+  let ip = '';
+  const xForwardedFor = req.headers['x-forwarded-for'];
+  if (xForwardedFor) {
+    const list = xForwardedFor.split(',');
+    ip = list[0].trim();
+  }
+  if (!ip) ip = req.headers['x-real-ip'];
+  if (!ip) ip = req.headers['cf-connecting-ip'];
+  if (!ip) ip = req.ip;
+  if (!ip && req.socket) ip = req.socket.remoteAddress;
+  if (!ip && req.connection) ip = req.connection.remoteAddress;
+
+  if (typeof ip === 'string') {
+    ip = ip.trim();
+    if (ip.startsWith('::ffff:')) {
+      ip = ip.substring(7);
+    }
+    if (ip === '::1') {
+      ip = '127.0.0.1';
+    }
+  }
+
+  return ip || '127.0.0.1';
+}
+
+// Helper to parse human-readable device & browser info
+function parseDeviceInfo(ua) {
+  if (!ua || typeof ua !== 'string') return 'Desktop (Browser)';
+
+  let os = 'Unknown OS';
+  if (/windows nt 10\.0/i.test(ua)) os = 'Windows 10/11';
+  else if (/windows nt 6\.3/i.test(ua)) os = 'Windows 8.1';
+  else if (/windows nt 6\.1/i.test(ua)) os = 'Windows 7';
+  else if (/windows/i.test(ua)) os = 'Windows PC';
+  else if (/macintosh|mac os x/i.test(ua)) os = 'macOS Mac';
+  else if (/android/i.test(ua)) os = 'Android Mobile';
+  else if (/iphone/i.test(ua)) os = 'iPhone (iOS)';
+  else if (/ipad/i.test(ua)) os = 'iPad (iPadOS)';
+  else if (/linux/i.test(ua)) os = 'Linux PC';
+
+  let browser = 'Browser';
+  if (/edg\//i.test(ua)) browser = 'Microsoft Edge';
+  else if (/chrome\//i.test(ua) && !/edg\//i.test(ua)) browser = 'Google Chrome';
+  else if (/firefox\//i.test(ua)) browser = 'Mozilla Firefox';
+  else if (/safari\//i.test(ua) && !/chrome\//i.test(ua)) browser = 'Apple Safari';
+  else if (/opr\/|opera/i.test(ua)) browser = 'Opera';
+
+  return `${os} • ${browser}`;
+}
+
+// Record login attempt in database and emit real-time socket event
+function logLoginAttempt({ userId = null, userName, role = null, ipAddress, userAgent = '', deviceInfo = '', status = 'success', failureReason = null }, io = null) {
+  const stmt = db.prepare(`
+    INSERT INTO login_logs (user_id, user_name, role, ip_address, user_agent, device_info, status, failure_reason)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+
+  stmt.run([userId, userName, role, ipAddress, userAgent, deviceInfo, status, failureReason], function(err) {
+    if (err) {
+      console.error('[SECURITY AUDIT ERROR] Failed to record login attempt:', err.message);
+      return;
+    }
+
+    const logEntry = {
+      id: this.lastID,
+      user_id: userId,
+      user_name: userName,
+      role: role,
+      ip_address: ipAddress,
+      user_agent: userAgent,
+      device_info: deviceInfo,
+      status: status,
+      failure_reason: failureReason,
+      logged_in_at: new Date().toISOString()
+    };
+
+    console.log(`[SECURITY AUDIT] ${status === 'success' ? '✅ SUCCESS' : '🚨 INTRUSION ALERT'}: Account "${userName}" (${role || 'unverified'}) from IP ${ipAddress} [${deviceInfo}]${failureReason ? ` -> Reason: ${failureReason}` : ''}`);
+
+    if (io) {
+      io.emit('security_login_event', logEntry);
+    }
+  });
+  stmt.finalize();
+}
+
+// Login Endpoint (Password Protected with Full IP & Intrusion Auditing)
 router.post('/login', (req, res) => {
   const { name, password } = req.body;
+  const ipAddress = getClientIp(req);
+  const userAgent = req.headers['user-agent'] || '';
+  const deviceInfo = parseDeviceInfo(userAgent);
+  const io = req.app.get('io');
 
   if (!name || !password) {
+    logLoginAttempt({
+      userId: null,
+      userName: name || 'Unknown Attempt',
+      role: 'unspecified',
+      ipAddress,
+      userAgent,
+      deviceInfo,
+      status: 'failed',
+      failureReason: 'Missing Account Name or Password'
+    }, io);
+
     return res.status(400).json({ error: 'Please select an account and enter your password.' });
   }
 
@@ -99,12 +201,53 @@ router.post('/login', (req, res) => {
       return res.status(500).json({ error: err.message });
     }
     if (!row) {
+      logLoginAttempt({
+        userId: null,
+        userName: name,
+        role: 'unregistered',
+        ipAddress,
+        userAgent,
+        deviceInfo,
+        status: 'failed',
+        failureReason: 'Account profile not found'
+      }, io);
+
       return res.status(404).json({ error: 'Employee account profile not found.' });
     }
 
     if (row.password !== password) {
+      logLoginAttempt({
+        userId: row.id,
+        userName: row.name,
+        role: row.role,
+        ipAddress,
+        userAgent,
+        deviceInfo,
+        status: 'failed',
+        failureReason: 'Incorrect password attempt'
+      }, io);
+
       return res.status(401).json({ error: 'Incorrect password for selected employee account.' });
     }
+
+    // Successful Login - Record Audit Log
+    logLoginAttempt({
+      userId: row.id,
+      userName: row.name,
+      role: row.role,
+      ipAddress,
+      userAgent,
+      deviceInfo,
+      status: 'success',
+      failureReason: null
+    }, io);
+
+    // Update user record with last login IP and active time
+    db.run(
+      "UPDATE users SET last_login_ip = ?, last_login_at = CURRENT_TIMESTAMP, last_active_at = CURRENT_TIMESTAMP, last_device = ? WHERE id = ?",
+      [ipAddress, deviceInfo, row.id],
+      () => {}
+    );
 
     const userObj = {
       id: row.id,
@@ -113,7 +256,9 @@ router.post('/login', (req, res) => {
       specialization: row.specialization,
       email: row.email,
       phone: row.phone,
-      status: row.status
+      status: row.status,
+      last_login_ip: ipAddress,
+      last_device: deviceInfo
     };
 
     res.json({ message: 'Authentication successful.', user: userObj });
@@ -272,6 +417,103 @@ router.post('/smtp-config', async (req, res) => {
     console.error('Error saving SMTP config:', err);
     res.status(500).json({ error: 'Failed to write SMTP configuration to .env file' });
   }
+});
+
+// GET Client IP & Device Endpoint
+router.get('/client-ip', (req, res) => {
+  const ip = getClientIp(req);
+  const device = parseDeviceInfo(req.headers['user-agent']);
+  res.json({ ip, device });
+});
+
+// POST Active Session Ping / Heartbeat (Tracks online workstations in real-time)
+router.post('/session-ping', (req, res) => {
+  const { userId } = req.body;
+  if (!userId) return res.status(400).json({ error: 'Missing userId' });
+  const ip = getClientIp(req);
+  const device = parseDeviceInfo(req.headers['user-agent']);
+
+  db.run(
+    "UPDATE users SET last_active_at = CURRENT_TIMESTAMP, last_login_ip = ?, last_device = ? WHERE id = ?",
+    [ip, device, userId],
+    (err) => {
+      if (err) return res.status(500).json({ error: err.message });
+      res.json({ success: true, ip, device, timestamp: new Date().toISOString() });
+    }
+  );
+});
+
+// GET System Login & IP Security Audit Logs
+router.get('/login-logs', (req, res) => {
+  const limit = Math.min(parseInt(req.query.limit || '200'), 1000);
+  const statusFilter = req.query.status || 'all';
+  const search = (req.query.search || '').trim();
+
+  let query = "SELECT id, user_id, user_name, role, ip_address, user_agent, device_info, status, failure_reason, logged_in_at FROM login_logs";
+  const whereClauses = [];
+  const params = [];
+
+  if (statusFilter === 'success' || statusFilter === 'failed') {
+    whereClauses.push("status = ?");
+    params.push(statusFilter);
+  }
+
+  if (search) {
+    whereClauses.push("(user_name LIKE ? OR ip_address LIKE ? OR device_info LIKE ? OR role LIKE ?)");
+    params.push(`%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`);
+  }
+
+  if (whereClauses.length > 0) {
+    query += " WHERE " + whereClauses.join(" AND ");
+  }
+
+  query += " ORDER BY logged_in_at DESC, id DESC LIMIT ?";
+  params.push(limit);
+
+  db.all(query, params, (err, rows) => {
+    if (err) {
+      return res.status(500).json({ error: err.message });
+    }
+
+    db.get(`
+      SELECT 
+        COUNT(*) as totalLogins,
+        SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END) as successfulLogins,
+        SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) as failedAttempts,
+        COUNT(DISTINCT ip_address) as uniqueIps
+      FROM login_logs
+    `, [], (statErr, stats) => {
+      const statsObj = stats || { totalLogins: 0, successfulLogins: 0, failedAttempts: 0, uniqueIps: 0 };
+
+      db.all(`
+        SELECT id, name, role, specialization, email, last_login_ip, last_login_at, last_active_at, last_device
+        FROM users
+        WHERE last_active_at IS NOT NULL
+        ORDER BY last_active_at DESC
+        LIMIT 25
+      `, [], (activeErr, activeUsers) => {
+        res.json({
+          logs: rows || [],
+          stats: {
+            totalLogins: statsObj.totalLogins || 0,
+            successfulLogins: statsObj.successfulLogins || 0,
+            failedAttempts: statsObj.failedAttempts || 0,
+            uniqueIps: statsObj.uniqueIps || 0
+          },
+          activeUsers: activeUsers || [],
+          serverTime: new Date().toISOString()
+        });
+      });
+    });
+  });
+});
+
+// DELETE Clear Login Security Audit Logs
+router.delete('/login-logs', (req, res) => {
+  db.run("DELETE FROM login_logs", [], function(err) {
+    if (err) return res.status(500).json({ error: err.message });
+    res.json({ success: true, message: 'All login security audit logs cleared.' });
+  });
 });
 
 module.exports = router;

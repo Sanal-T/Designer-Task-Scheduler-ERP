@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Sparkles, Power, Moon, Sun, LogOut, ShieldCheck, User, Monitor, Code, Settings, Edit3, KeyRound, RotateCcw, RotateCw, Building2, ChevronDown, Mail, UserCheck, History, Search, Keyboard, Briefcase } from 'lucide-react';
+import { Sparkles, Power, Moon, Sun, LogOut, ShieldCheck, ShieldAlert, User, Monitor, Code, Settings, Edit3, KeyRound, RotateCcw, RotateCw, Building2, ChevronDown, Mail, UserCheck, History, Search, Keyboard, Briefcase } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 
 function getUserInitials(name) {
@@ -16,6 +16,7 @@ export default function Navbar({
   onOpenEditManagerModal, 
   onOpenEditProfile, 
   onOpenChangePasswordModal, 
+  onOpenIpSecurityModal,
   theme, 
   toggleTheme, 
   onUndo, 
@@ -392,6 +393,32 @@ export default function Navbar({
                         <div class="text-[10px] text-slate-400 font-medium">Secure password reset via OTP</div>
                       </div>
                     </button>
+
+                    {/* M S Arjun / Super-Admin IP & Login Security Audit */}
+                    {(currentUser.name === 'M S Arjun' || currentUser.role === 'developer' || currentUser.role === 'director') && (
+                      <button
+                        onClick={() => {
+                          setIsProfileMenuOpen(false);
+                          if (onOpenIpSecurityModal) onOpenIpSecurityModal();
+                        }}
+                        class={`w-full text-left px-3.5 py-2.5 rounded-2xl transition flex items-center space-x-3 group ${
+                          isLight ? 'hover:bg-purple-50 text-purple-900' : 'hover:bg-purple-950/40 text-purple-300'
+                        }`}
+                      >
+                        <div class="p-2 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 group-hover:bg-purple-600 group-hover:text-white transition shrink-0">
+                          <ShieldAlert class="w-4 h-4" />
+                        </div>
+                        <div class="flex-1">
+                          <div class="text-xs font-extrabold flex items-center justify-between">
+                            <span>System IP & Login Security</span>
+                            <span class="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-600 dark:text-purple-300">
+                              Audit
+                            </span>
+                          </div>
+                          <div class="text-[10px] text-slate-400 font-medium">View logged-in system IPs & intrusion alerts</div>
+                        </div>
+                      </button>
+                    )}
 
                     {/* Sign Out / Logout */}
                     <button

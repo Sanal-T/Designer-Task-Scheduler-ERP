@@ -27,13 +27,16 @@ db.serialize(() => {
     )
   `);
 
-  // Migrate missing columns if upgrading existing db
   db.run(`ALTER TABLE users ADD COLUMN specialization TEXT DEFAULT 'Signage Designer'`, () => {});
   db.run(`ALTER TABLE users ADD COLUMN department TEXT`, () => {});
   db.run(`ALTER TABLE users ADD COLUMN email TEXT`, () => {});
   db.run(`ALTER TABLE users ADD COLUMN phone TEXT`, () => {});
   db.run(`ALTER TABLE users ADD COLUMN password TEXT DEFAULT 'Staff@123'`, () => {});
   db.run(`ALTER TABLE users ADD COLUMN status TEXT DEFAULT 'active'`, () => {});
+  db.run(`ALTER TABLE users ADD COLUMN last_login_ip TEXT`, () => {});
+  db.run(`ALTER TABLE users ADD COLUMN last_login_at DATETIME`, () => {});
+  db.run(`ALTER TABLE users ADD COLUMN last_active_at DATETIME`, () => {});
+  db.run(`ALTER TABLE users ADD COLUMN last_device TEXT`, () => {});
 
   // Automatic Migration for users table to support 'director' role if legacy CHECK constraint exists
   db.get("SELECT sql FROM sqlite_master WHERE type='table' AND name='users'", (err, row) => {
@@ -170,6 +173,26 @@ db.serialize(() => {
 
   // Migrate approved_by_id column if upgrading existing DB
   db.run(`ALTER TABLE task_transfers ADD COLUMN approved_by_id INTEGER`, () => {});
+
+  // Security Login & IP Audit Logs Table
+  db.run(`
+    CREATE TABLE IF NOT EXISTS login_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER,
+      user_name TEXT NOT NULL,
+      role TEXT,
+      ip_address TEXT NOT NULL,
+      user_agent TEXT,
+      device_info TEXT,
+      status TEXT CHECK(status IN ('success', 'failed')) DEFAULT 'success',
+      failure_reason TEXT,
+      logged_in_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE SET NULL
+    )
+  `);
+
+  db.run(`CREATE INDEX IF NOT EXISTS idx_login_logs_time ON login_logs (logged_in_at DESC)`, () => {});
+  db.run(`CREATE INDEX IF NOT EXISTS idx_login_logs_user ON login_logs (user_name)`, () => {});
 });
 
 module.exports = db;

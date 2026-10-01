@@ -20,6 +20,7 @@ import ConfirmModal from './components/ConfirmModal';
 import ActionHistoryModal from './components/ActionHistoryModal';
 import CommandPalette from './components/CommandPalette';
 import KeyboardShortcutsModal from './components/KeyboardShortcutsModal';
+import IpSecurityModal from './components/IpSecurityModal';
 import { exportTasksToCsv } from './utils/exportUtils';
 
 const SOCKET_URL = window.location.origin;
@@ -120,6 +121,7 @@ export default function App() {
   const [editManager, setEditManager] = useState(null);
   const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
   const [isStartupGuideOpen, setIsStartupGuideOpen] = useState(false);
+  const [isIpSecurityModalOpen, setIsIpSecurityModalOpen] = useState(false);
   const [reportTask, setReportTask] = useState(null);
   const [confirmDialog, setConfirmDialog] = useState(null);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
@@ -548,10 +550,35 @@ export default function App() {
       showToast(`Work Transfer Request was declined by ${data?.declined_by_name || 'Management'}.`);
     });
 
+    socket.on('security_login_event', (logEntry) => {
+      if (currentUser && (currentUser.name === 'M S Arjun' || currentUser.role === 'developer' || currentUser.role === 'director')) {
+        if (logEntry.status === 'failed') {
+          showToast(`🚨 Security Intruder Alert: Failed login on "${logEntry.user_name}" from IP ${logEntry.ip_address}`);
+        }
+      }
+    });
+
     return () => {
       socket.disconnect();
     };
   }, [currentUser]);
+
+  // Session Heartbeat Ping - Periodically registers active workstation status & IP
+  useEffect(() => {
+    if (!currentUser?.id) return;
+
+    const pingSession = () => {
+      fetch('/api/auth/session-ping', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: currentUser.id, name: currentUser.name })
+      }).catch(() => {});
+    };
+
+    pingSession();
+    const interval = setInterval(pingSession, 60000); // Heartbeat every 60s
+    return () => clearInterval(interval);
+  }, [currentUser?.id]);
 
   // Request Task Transfer Handler
   const handleRequestTransfer = async (taskId, toUserId, reason) => {
@@ -616,6 +643,7 @@ export default function App() {
     if (type === 'editDesigner') setEditDesigner(null);
     if (type === 'editManager') setEditManager(null);
     if (type === 'changePassword') setIsChangePasswordOpen(false);
+    if (type === 'ipSecurity') setIsIpSecurityModalOpen(false);
     if (type === 'startup') setIsStartupGuideOpen(false);
     if (type === 'report') setReportTask(null);
   };
@@ -631,6 +659,7 @@ export default function App() {
     if (item.type === 'editDesigner') setEditDesigner(item.payload?.designer || null);
     if (item.type === 'editManager') setEditManager(item.payload?.manager || null);
     if (item.type === 'changePassword') setIsChangePasswordOpen(true);
+    if (item.type === 'ipSecurity') setIsIpSecurityModalOpen(true);
     if (item.type === 'startup') setIsStartupGuideOpen(true);
     if (item.type === 'report') setReportTask(item.payload?.task || null);
   };
@@ -914,6 +943,7 @@ export default function App() {
           onOpenEditManagerModal={(manager) => setEditManager(manager)}
           onOpenEditProfile={handleOpenMyProfile}
           onOpenChangePasswordModal={() => setIsChangePasswordOpen(true)}
+          onOpenIpSecurityModal={() => setIsIpSecurityModalOpen(true)}
           theme={theme}
           toggleTheme={toggleTheme}
           onUndo={handleUndo}
@@ -1170,6 +1200,16 @@ export default function App() {
           onClose={() => setIsStartupGuideOpen(false)}
           onMinimize={() => handleMinimizeModal('startup', 'Auto-Start Guide')}
           theme={theme}
+        />
+      )}
+
+      {/* System IP & Login Security Audit Modal */}
+      {isIpSecurityModalOpen && (
+        <IpSecurityModal
+          onClose={() => setIsIpSecurityModalOpen(false)}
+          currentUser={currentUser}
+          theme={theme}
+          onMinimize={() => handleMinimizeModal('ipSecurity', 'IP Security Audit')}
         />
       )}
 

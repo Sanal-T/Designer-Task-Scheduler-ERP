@@ -2,10 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { 
   Code, Terminal, Database, Users, ShieldCheck, Activity, Cpu, 
-  Trash2, RefreshCw, Edit3, Plus, Key, Server, CheckCircle2, Mail, Send, AlertCircle, Eye, EyeOff, Lock, Clock, Coffee, FileText, History
+  Trash2, RefreshCw, Edit3, Plus, Key, Server, CheckCircle2, Mail, Send, AlertCircle, Eye, EyeOff, Lock, Clock, Coffee, FileText, History,
+  ShieldAlert, Globe, Laptop, Download, Copy, Check, AlertTriangle, Monitor
 } from 'lucide-react';
 import AnimatedModal from './AnimatedModal';
 import StaffTimeAnalytics from './StaffTimeAnalytics';
+import { exportAoaToExcel } from '../utils/excelExport';
 
 export default function DeveloperPortal({ 
   designers, managers, developer, tasks, onOpenEditDesignerModal, onOpenEditManagerModal, onOpenAddDesignerModal, theme 
@@ -14,7 +16,7 @@ export default function DeveloperPortal({
   
   // URL Search Parameter persistence for multi-page tab refresh capability
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab = searchParams.get('tab') || 'directory'; // 'directory' | 'smtp' | 'system' | 'time-report'
+  const activeTab = searchParams.get('tab') || 'directory'; // 'directory' | 'smtp' | 'system' | 'time-report' | 'security'
 
   const setActiveTab = (tabName) => {
     setSearchParams({ tab: tabName }, { replace: true });
@@ -37,6 +39,16 @@ export default function DeveloperPortal({
   const [smtpMessage, setSmtpMessage] = useState('');
   const [smtpError, setSmtpError] = useState('');
 
+  // Security IP & Login Audit State
+  const [securityLogs, setSecurityLogs] = useState([]);
+  const [securityStats, setSecurityStats] = useState({ totalLogins: 0, successfulLogins: 0, failedAttempts: 0, uniqueIps: 0 });
+  const [activeWorkstations, setActiveWorkstations] = useState([]);
+  const [securityLoading, setSecurityLoading] = useState(false);
+  const [securitySearch, setSecuritySearch] = useState('');
+  const [securityFilter, setSecurityFilter] = useState('all'); // 'all' | 'failed' | 'success' | 'online'
+  const [copiedIp, setCopiedIp] = useState(null);
+  const [confirmClearLogs, setConfirmClearLogs] = useState(false);
+
   const allUsers = [...managers, ...designers];
   const filteredUsers = filterRole === 'all' 
     ? allUsers 
@@ -46,6 +58,33 @@ export default function DeveloperPortal({
     const timer = setInterval(() => setTick(t => t + 1), 1000);
     return () => clearInterval(timer);
   }, []);
+
+  // Fetch security audit logs
+  const fetchSecurityLogs = async () => {
+    try {
+      setSecurityLoading(true);
+      const res = await fetch(`/api/auth/login-logs?limit=300&status=${securityFilter === 'online' ? 'all' : securityFilter}&search=${encodeURIComponent(securitySearch)}`);
+      const data = await res.json();
+      setSecurityLogs(data.logs || []);
+      if (data.stats) setSecurityStats(data.stats);
+      if (data.activeUsers) setActiveWorkstations(data.activeUsers);
+    } catch (err) {
+      console.error('Error fetching security logs:', err);
+    } finally {
+      setSecurityLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchSecurityLogs();
+  }, [securityFilter]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      fetchSecurityLogs();
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [securitySearch]);
 
   // Fetch current SMTP config status
   useEffect(() => {
@@ -204,7 +243,7 @@ export default function DeveloperPortal({
       </div>
 
       {/* Developer Metrics Overview */}
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         
         <div class={`group p-5 rounded-2xl border transition-all card-interactive hover:shadow-xl ${
           isLight ? 'bg-white border-slate-200 hover:border-blue-400' : 'bg-[#161b22] border-[#30363d] hover:border-blue-500'
@@ -216,10 +255,46 @@ export default function DeveloperPortal({
             </div>
           </div>
           <div class="mt-2 flex items-baseline justify-between">
-            <div class={`text-2xl font-heading font-black tracking-tight ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>Node / Express</div>
+            <div class={`text-xl font-heading font-black tracking-tight ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>Node / Express</div>
             <span class="text-xs font-bold text-emerald-500 bg-emerald-500/10 px-2 py-0.5 rounded-full">Port 5050</span>
           </div>
           <p class="text-[11px] text-slate-400 mt-2">Socket.io WebSockets Engine Active</p>
+        </div>
+
+        <div 
+          onClick={() => setActiveTab('security')}
+          class={`group p-5 rounded-2xl border transition-all cursor-pointer card-interactive hover:shadow-xl ${
+            securityStats.failedAttempts > 0 
+              ? 'bg-rose-500/10 border-rose-500/30 hover:border-rose-500' 
+              : isLight ? 'bg-white border-slate-200 hover:border-purple-400' : 'bg-[#161b22] border-[#30363d] hover:border-purple-500'
+          }`}
+          title="Click to view IP Security & Intrusion Audit"
+        >
+          <div class="flex items-center justify-between mb-2">
+            <span class={`text-xs font-bold uppercase tracking-wider ${securityStats.failedAttempts > 0 ? 'text-rose-500' : isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>
+              IP Security Audit
+            </span>
+            <div class={`w-9 h-9 rounded-xl border flex items-center justify-center transition-transform group-hover:scale-110 ${
+              securityStats.failedAttempts > 0 
+                ? 'bg-rose-500/20 border-rose-500/40 text-rose-500' 
+                : 'bg-purple-500/10 border-purple-500/20 text-purple-500'
+            }`}>
+              <ShieldAlert class="w-4 h-4" />
+            </div>
+          </div>
+          <div class="mt-2 flex items-baseline justify-between">
+            <div class={`text-xl font-heading font-black tracking-tight ${securityStats.failedAttempts > 0 ? 'text-rose-500' : isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
+              {securityStats.uniqueIps} Active IPs
+            </div>
+            <span class={`text-xs font-bold px-2 py-0.5 rounded-full ${
+              securityStats.failedAttempts > 0 
+                ? 'text-rose-600 bg-rose-500/20 animate-pulse font-extrabold' 
+                : 'text-emerald-500 bg-emerald-500/10'
+            }`}>
+              {securityStats.failedAttempts > 0 ? `${securityStats.failedAttempts} Alerts` : 'Secure'}
+            </span>
+          </div>
+          <p class="text-[11px] text-slate-400 mt-2 font-medium">Logged stations & intrusion tracking &rarr;</p>
         </div>
 
         <div class={`group p-5 rounded-2xl border transition-all card-interactive hover:shadow-xl ${
@@ -239,7 +314,7 @@ export default function DeveloperPortal({
               {smtpConfigured ? 'Connected' : 'Not Configured'}
             </span>
           </div>
-          <p class="text-[11px] text-slate-400 mt-2">Nodemailer Email Security OTP Engine</p>
+          <p class="text-[11px] text-slate-400 mt-2">Nodemailer Email Security OTP</p>
         </div>
 
         <div 
@@ -250,18 +325,18 @@ export default function DeveloperPortal({
           title="Click to view Staff Time Analytics & Leaderboard"
         >
           <div class="flex items-center justify-between mb-2">
-            <span class={`text-xs font-bold uppercase tracking-wider transition group-hover:text-emerald-500 ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>Total Logged Hours</span>
+            <span class={`text-xs font-bold uppercase tracking-wider transition group-hover:text-emerald-500 ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>Logged Hours</span>
             <div class="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 flex items-center justify-center transition-transform group-hover:scale-110">
               <Clock class="w-4 h-4" />
             </div>
           </div>
           <div class="mt-2 flex items-baseline justify-between">
-            <div class={`text-xl font-heading font-black tracking-tight ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
+            <div class={`text-lg font-heading font-black tracking-tight ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
               {formatSeconds(totalActiveSecondsAll)}
             </div>
-            <span class="text-xs font-bold text-emerald-500 bg-emerald-500/10 px-2.5 py-0.5 rounded-full">Active Design</span>
+            <span class="text-xs font-bold text-emerald-500 bg-emerald-500/10 px-2.5 py-0.5 rounded-full">Active</span>
           </div>
-          <p class="text-[11px] text-slate-400 mt-2 font-medium">Total Active Work Duration (Click for analytics →)</p>
+          <p class="text-[11px] text-slate-400 mt-2 font-medium">Staff time analytics &rarr;</p>
         </div>
 
         <div class={`group p-5 rounded-2xl border transition-all card-interactive hover:shadow-xl ${
@@ -274,10 +349,10 @@ export default function DeveloperPortal({
             </div>
           </div>
           <div class="mt-2 flex items-baseline justify-between">
-            <div class={`text-3xl font-heading font-black tracking-tight ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>{tasks.length}</div>
-            <span class="text-xs font-bold text-amber-500 bg-amber-500/10 px-2 py-0.5 rounded-full">Live Task Records</span>
+            <div class={`text-2xl font-heading font-black tracking-tight ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>{tasks.length}</div>
+            <span class="text-xs font-bold text-amber-500 bg-amber-500/10 px-2 py-0.5 rounded-full">Live Sync</span>
           </div>
-          <p class="text-[11px] text-slate-400 mt-2">Real-time Socket.io Syncing</p>
+          <p class="text-[11px] text-slate-400 mt-2">Active task records</p>
         </div>
 
       </div>
@@ -299,6 +374,23 @@ export default function DeveloperPortal({
           >
             <Users class="w-4 h-4" />
             <span>Full User Directory</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('security')}
+            class={`px-4 py-2 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap ${
+              activeTab === 'security'
+                ? 'bg-purple-600 text-white shadow-md shadow-purple-500/25'
+                : isLight ? 'text-slate-600 hover:text-slate-900 hover:bg-white/80' : 'text-[#8b949e] hover:text-white hover:bg-[#21262d]'
+            }`}
+          >
+            <ShieldAlert class="w-4 h-4 text-purple-400" />
+            <span>IP & Security Audit</span>
+            {securityStats.failedAttempts > 0 && (
+              <span class="px-1.5 py-0.2 rounded-full text-[10px] font-extrabold bg-rose-500 text-white animate-pulse">
+                {securityStats.failedAttempts}
+              </span>
+            )}
           </button>
 
           <button
@@ -415,6 +507,401 @@ export default function DeveloperPortal({
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {/* SECURITY IP & LOGIN AUDIT TAB */}
+      {activeTab === 'security' && (
+        <div class="space-y-5 animate-fade-in">
+          {/* Top Security Banner */}
+          <div class={`p-6 rounded-3xl border flex flex-col md:flex-row md:items-center justify-between gap-4 ${
+            isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+          }`}>
+            <div class="flex items-center space-x-3.5">
+              <div class="h-12 w-12 rounded-2xl bg-gradient-to-br from-purple-600 via-indigo-600 to-blue-600 text-white flex items-center justify-center shadow-lg shadow-purple-500/20 shrink-0">
+                <ShieldAlert class="w-6 h-6" />
+              </div>
+              <div>
+                <div class="flex items-center space-x-2">
+                  <h3 class={`text-xl font-heading font-black tracking-tight ${isLight ? 'text-slate-900' : 'text-white'}`}>
+                    System IP & Login Security Audit Console
+                  </h3>
+                  <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-purple-500/15 text-purple-600 dark:text-purple-300 border border-purple-500/30">
+                    M S Arjun Live Feed
+                  </span>
+                </div>
+                <p class={`text-xs mt-0.5 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                  Monitors every system login, workstation IP address, and unauthorized access attempt in real time.
+                </p>
+              </div>
+            </div>
+
+            <div class="flex items-center space-x-2 shrink-0">
+              <button
+                onClick={() => {
+                  const header = ['Log ID', 'Status', 'Target Account', 'Role', 'IP Address', 'Device & OS', 'Timestamp', 'Failure Reason'];
+                  const rows = securityLogs.map(l => [
+                    l.id,
+                    l.status === 'success' ? 'SUCCESS' : 'FAILED ATTEMPT / INTRUSION',
+                    l.user_name,
+                    l.role || 'Unspecified',
+                    l.ip_address,
+                    l.device_info || 'Unknown Device',
+                    l.logged_in_at,
+                    l.failure_reason || 'Authentication Successful'
+                  ]);
+                  const dateStr = new Date().toISOString().slice(0, 10);
+                  exportAoaToExcel(`Security_Login_IP_Audit_${dateStr}`, 'IP Audit Logs', [header, ...rows]);
+                }}
+                class={`px-3.5 py-2 rounded-xl text-xs font-bold border transition flex items-center space-x-1.5 ${
+                  isLight
+                    ? 'bg-slate-50 hover:bg-slate-100 border-slate-300 text-slate-700'
+                    : 'bg-[#21262d] hover:bg-[#30363d] border-[#30363d] text-[#c9d1d9]'
+                }`}
+                title="Export Security Logs to Excel (.xlsx)"
+              >
+                <Download class="w-3.5 h-3.5 text-emerald-500" />
+                <span>Export .xlsx</span>
+              </button>
+
+              <button
+                onClick={fetchSecurityLogs}
+                disabled={securityLoading}
+                class="px-3.5 py-2 rounded-xl text-xs font-bold bg-purple-600 hover:bg-purple-500 text-white flex items-center space-x-1.5 shadow-md shadow-purple-500/20 transition active:scale-95 disabled:opacity-50"
+                title="Refresh Live Logs"
+              >
+                <RefreshCw class={`w-3.5 h-3.5 ${securityLoading ? 'animate-spin' : ''}`} />
+                <span>Refresh</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Quick Metrics Cards */}
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div class={`p-4 rounded-2xl border ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
+              <div class="flex items-center justify-between text-xs font-bold text-slate-500 dark:text-slate-400">
+                <span>Total Logins</span>
+                <Users class="w-4 h-4 text-blue-500" />
+              </div>
+              <div class={`text-2xl font-black mt-1 ${isLight ? 'text-slate-900' : 'text-white'}`}>
+                {securityStats.totalLogins}
+              </div>
+              <div class="text-[10px] text-slate-400 mt-0.5">Recorded authentication events</div>
+            </div>
+
+            <div class={`p-4 rounded-2xl border ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
+              <div class="flex items-center justify-between text-xs font-bold text-slate-500 dark:text-slate-400">
+                <span>Unique IP Systems</span>
+                <Globe class="w-4 h-4 text-indigo-500" />
+              </div>
+              <div class={`text-2xl font-black mt-1 ${isLight ? 'text-slate-900' : 'text-white'}`}>
+                {securityStats.uniqueIps}
+              </div>
+              <div class="text-[10px] text-slate-400 mt-0.5">Distinct network stations</div>
+            </div>
+
+            <div 
+              onClick={() => setSecurityFilter('failed')}
+              class={`p-4 rounded-2xl border cursor-pointer transition ${
+                securityStats.failedAttempts > 0 
+                  ? 'bg-rose-500/10 border-rose-500/30' 
+                  : isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+              }`}
+            >
+              <div class="flex items-center justify-between text-xs font-bold text-rose-500">
+                <span>Intrusion / Failed</span>
+                <AlertTriangle class="w-4 h-4 text-rose-500" />
+              </div>
+              <div class="text-2xl font-black mt-1 text-rose-500">
+                {securityStats.failedAttempts}
+              </div>
+              <div class="text-[10px] text-rose-400 mt-0.5 font-bold">
+                {securityStats.failedAttempts > 0 ? 'Click to inspect alerts' : 'No intruder alerts'}
+              </div>
+            </div>
+
+            <div 
+              onClick={() => setSecurityFilter('online')}
+              class={`p-4 rounded-2xl border cursor-pointer transition ${
+                isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+              }`}
+            >
+              <div class="flex items-center justify-between text-xs font-bold text-emerald-500">
+                <span>Online Workstations</span>
+                <Monitor class="w-4 h-4 text-emerald-500" />
+              </div>
+              <div class="text-2xl font-black mt-1 text-emerald-500">
+                {activeWorkstations.length}
+              </div>
+              <div class="text-[10px] text-slate-400 mt-0.5">Active in past 15 mins</div>
+            </div>
+          </div>
+
+          {/* Active Workstations Online Strip */}
+          {activeWorkstations.length > 0 && (
+            <div class={`p-4 rounded-2xl border space-y-3 ${
+              isLight ? 'bg-purple-50/50 border-purple-200' : 'bg-[#1f6feb]/10 border-purple-800/30'
+            }`}>
+              <div class="flex items-center justify-between">
+                <h4 class={`text-xs font-extrabold uppercase tracking-wider flex items-center space-x-1.5 ${isLight ? 'text-purple-900' : 'text-purple-300'}`}>
+                  <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
+                  <span>Currently Active Online Workstations ({activeWorkstations.length})</span>
+                </h4>
+              </div>
+
+              <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                {activeWorkstations.map(user => (
+                  <div key={user.id} class={`p-3 rounded-xl border flex items-center justify-between text-xs ${
+                    isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+                  }`}>
+                    <div>
+                      <div class="font-bold flex items-center space-x-1.5">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                        <span>{user.name}</span>
+                        <span class="text-[10px] text-slate-400">({user.role})</span>
+                      </div>
+                      <div class="text-[11px] font-mono text-purple-600 dark:text-purple-400 mt-1 flex items-center space-x-1">
+                        <span>IP: {user.last_login_ip || '127.0.0.1'}</span>
+                      </div>
+                      <div class="text-[10px] text-slate-400 truncate max-w-[200px]">
+                        {user.last_device || 'Workstation'}
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => {
+                        navigator.clipboard.writeText(user.last_login_ip || '127.0.0.1');
+                        setCopiedIp(user.last_login_ip || '127.0.0.1');
+                        setTimeout(() => setCopiedIp(null), 2000);
+                      }}
+                      class="p-1.5 rounded-lg border hover:bg-slate-100 dark:hover:bg-[#21262d] transition"
+                      title="Copy IP Address"
+                    >
+                      {copiedIp === (user.last_login_ip || '127.0.0.1') ? <Check class="w-3.5 h-3.5 text-emerald-500" /> : <Copy class="w-3.5 h-3.5 text-slate-400" />}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Search & Filter Toolbar */}
+          <div class="flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div class={`p-1 rounded-xl border flex items-center space-x-1 overflow-x-auto w-full sm:w-auto ${
+              isLight ? 'bg-slate-100 border-slate-200' : 'bg-[#0d1117] border-[#30363d]'
+            }`}>
+              <button
+                onClick={() => setSecurityFilter('all')}
+                class={`px-3 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap ${
+                  securityFilter === 'all'
+                    ? 'bg-purple-600 text-white shadow'
+                    : isLight ? 'text-slate-600 hover:text-slate-900' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                All Attempts ({securityStats.totalLogins})
+              </button>
+
+              <button
+                onClick={() => setSecurityFilter('failed')}
+                class={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 whitespace-nowrap ${
+                  securityFilter === 'failed'
+                    ? 'bg-rose-600 text-white shadow'
+                    : 'text-rose-500 hover:bg-rose-500/10'
+                }`}
+              >
+                <AlertTriangle class="w-3.5 h-3.5" />
+                <span>Intruder / Failed ({securityStats.failedAttempts})</span>
+              </button>
+
+              <button
+                onClick={() => setSecurityFilter('success')}
+                class={`px-3 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap ${
+                  securityFilter === 'success'
+                    ? 'bg-emerald-600 text-white shadow'
+                    : isLight ? 'text-slate-600 hover:text-slate-900' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                Successful Logins ({securityStats.successfulLogins})
+              </button>
+            </div>
+
+            <div class="relative w-full sm:w-72">
+              <Search class="w-3.5 h-3.5 absolute left-3 top-3 text-slate-400" />
+              <input
+                type="text"
+                value={securitySearch}
+                onChange={(e) => setSecuritySearch(e.target.value)}
+                placeholder="Search IP, name, device..."
+                class={`w-full pl-9 pr-3 py-2 text-xs font-semibold rounded-xl border focus:outline-none transition ${
+                  isLight
+                    ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-purple-600'
+                    : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-purple-500'
+                }`}
+              />
+            </div>
+          </div>
+
+          {/* Audit Logs Table */}
+          <div class={`rounded-2xl border overflow-hidden ${
+            isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+          }`}>
+            <div class="overflow-x-auto max-h-[420px]">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class={`text-[11px] font-heading font-extrabold uppercase tracking-wider border-b sticky top-0 z-10 ${
+                    isLight ? 'bg-slate-100 border-slate-200 text-slate-600' : 'bg-[#0d1117] border-[#30363d] text-slate-400'
+                  }`}>
+                    <th class="py-3 px-4">Status</th>
+                    <th class="py-3 px-4">Target Account</th>
+                    <th class="py-3 px-4">IP Address</th>
+                    <th class="py-3 px-4">System / Device</th>
+                    <th class="py-3 px-4">Timestamp</th>
+                    <th class="py-3 px-4">Security Remarks</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200 dark:divide-[#30363d] text-xs font-medium">
+                  {securityLoading ? (
+                    <tr>
+                      <td colSpan="6" class="py-12 text-center text-slate-400">
+                        <RefreshCw class="w-5 h-5 mx-auto animate-spin text-purple-500 mb-2" />
+                        <span>Loading IP security audit records...</span>
+                      </td>
+                    </tr>
+                  ) : securityLogs.length === 0 ? (
+                    <tr>
+                      <td colSpan="6" class="py-12 text-center text-slate-400">
+                        <ShieldCheck class="w-8 h-8 mx-auto text-slate-300 dark:text-slate-600 mb-2" />
+                        <p class="font-bold text-sm">No security log entries match current filters.</p>
+                      </td>
+                    </tr>
+                  ) : (
+                    securityLogs.map((log) => {
+                      const isFailed = log.status === 'failed';
+                      let timeStr = log.logged_in_at || '--:--';
+                      try {
+                        let s = timeStr.trim();
+                        if (!s.endsWith('Z') && !s.includes('+')) s = s.replace(' ', 'T') + 'Z';
+                        const d = new Date(s);
+                        if (!isNaN(d.getTime())) {
+                          timeStr = `${d.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}, ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true })}`;
+                        }
+                      } catch (e) {}
+
+                      return (
+                        <tr 
+                          key={log.id} 
+                          class={`transition-colors ${
+                            isFailed 
+                              ? 'bg-rose-500/5 hover:bg-rose-500/10' 
+                              : isLight ? 'hover:bg-slate-50' : 'hover:bg-[#21262d]/50'
+                          }`}
+                        >
+                          <td class="py-3 px-4 whitespace-nowrap">
+                            {isFailed ? (
+                              <span class="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30 animate-pulse">
+                                <AlertTriangle class="w-3 h-3" />
+                                <span>FAILED / INTRUSION</span>
+                              </span>
+                            ) : (
+                              <span class="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                                <ShieldCheck class="w-3 h-3" />
+                                <span>SUCCESS</span>
+                              </span>
+                            )}
+                          </td>
+
+                          <td class="py-3 px-4 whitespace-nowrap">
+                            <div class="font-bold text-slate-900 dark:text-[#e6edf3]">
+                              {log.user_name}
+                            </div>
+                            <div class="text-[10px] text-slate-400 uppercase font-semibold">
+                              {log.role || 'Unspecified'}
+                            </div>
+                          </td>
+
+                          <td class="py-3 px-4 whitespace-nowrap">
+                            <div class="flex items-center space-x-2">
+                              <span class="font-mono font-bold text-purple-600 dark:text-purple-400">
+                                {log.ip_address}
+                              </span>
+                              <button
+                                onClick={() => {
+                                  navigator.clipboard.writeText(log.ip_address);
+                                  setCopiedIp(log.ip_address);
+                                  setTimeout(() => setCopiedIp(null), 2000);
+                                }}
+                                class="p-1 rounded hover:bg-slate-200 dark:hover:bg-[#30363d] text-slate-400 transition"
+                                title="Copy IP Address"
+                              >
+                                {copiedIp === log.ip_address ? <Check class="w-3 h-3 text-emerald-500" /> : <Copy class="w-3 h-3" />}
+                              </button>
+                            </div>
+                          </td>
+
+                          <td class="py-3 px-4 whitespace-nowrap">
+                            <div class="flex items-center space-x-1.5 text-slate-700 dark:text-slate-300">
+                              <Laptop class="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                              <span class="truncate max-w-[200px]" title={log.device_info || log.user_agent}>
+                                {log.device_info || 'Desktop Browser'}
+                              </span>
+                            </div>
+                          </td>
+
+                          <td class="py-3 px-4 whitespace-nowrap">
+                            <div class="text-slate-900 dark:text-white font-semibold">{timeStr}</div>
+                          </td>
+
+                          <td class="py-3 px-4">
+                            {isFailed ? (
+                              <span class="text-xs font-bold text-rose-500 bg-rose-500/10 px-2 py-0.5 rounded border border-rose-500/20">
+                                {log.failure_reason || 'Unauthorized Access Attempt'}
+                              </span>
+                            ) : (
+                              <span class="text-xs text-slate-400">
+                                Session Authenticated
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <div class="p-3 border-t border-slate-200 dark:border-[#30363d] flex items-center justify-between text-xs text-slate-400">
+              <div>
+                Showing <span class="font-bold text-slate-900 dark:text-white">{securityLogs.length}</span> audit logs
+              </div>
+
+              <button
+                onClick={async () => {
+                  if (!confirmClearLogs) {
+                    setConfirmClearLogs(true);
+                    return;
+                  }
+                  try {
+                    await fetch('/api/auth/login-logs', { method: 'DELETE' });
+                    setConfirmClearLogs(false);
+                    fetchSecurityLogs();
+                  } catch (e) {
+                    console.error('Error clearing logs:', e);
+                  }
+                }}
+                class={`px-3 py-1 rounded-xl text-xs font-bold border transition flex items-center space-x-1 ${
+                  confirmClearLogs
+                    ? 'bg-rose-600 text-white border-rose-600'
+                    : isLight
+                    ? 'border-slate-200 text-slate-500 hover:text-rose-600 hover:border-rose-300'
+                    : 'border-[#30363d] text-slate-400 hover:text-rose-400 hover:border-rose-900'
+                }`}
+                title="Clear all recorded login logs"
+              >
+                <Trash2 class="w-3.5 h-3.5" />
+                <span>{confirmClearLogs ? 'Confirm Delete All?' : 'Clear Logs'}</span>
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
