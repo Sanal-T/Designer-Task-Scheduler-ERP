@@ -84,7 +84,8 @@ class ErrorBoundary extends React.Component {
               </button>
               <button
                 onClick={() => {
-                  localStorage.removeItem('designer_task_user');
+                  try { localStorage.removeItem('designer_task_user'); } catch (e) {}
+                  try { sessionStorage.removeItem('designer_task_user'); } catch (e) {}
                   window.location.href = '/login';
                 }}
                 style={{

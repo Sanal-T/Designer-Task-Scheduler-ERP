@@ -24,6 +24,64 @@ import { exportTasksToCsv } from './utils/exportUtils';
 
 const SOCKET_URL = window.location.origin;
 
+// Robust Dual-Storage Session Persistence (localStorage + sessionStorage redundancy)
+const SESSION_STORAGE_KEY = 'designer_task_user';
+
+export const getPersistedUserSession = () => {
+  try {
+    // 1. Try primary localStorage
+    const localSaved = localStorage.getItem(SESSION_STORAGE_KEY);
+    if (localSaved && localSaved !== 'undefined' && localSaved !== 'null') {
+      const parsed = JSON.parse(localSaved);
+      if (parsed && typeof parsed === 'object' && parsed.id && parsed.role) {
+        // Sync backup to sessionStorage
+        try { sessionStorage.setItem(SESSION_STORAGE_KEY, localSaved); } catch (e) {}
+        return parsed;
+      }
+    }
+  } catch (e) {
+    console.warn('localStorage read error, falling back to sessionStorage:', e);
+  }
+
+  try {
+    // 2. Fallback to sessionStorage if localStorage had an issue or was cleared
+    const sessionSaved = sessionStorage.getItem(SESSION_STORAGE_KEY);
+    if (sessionSaved && sessionSaved !== 'undefined' && sessionSaved !== 'null') {
+      const parsed = JSON.parse(sessionSaved);
+      if (parsed && typeof parsed === 'object' && parsed.id && parsed.role) {
+        // Restore to localStorage
+        try { localStorage.setItem(SESSION_STORAGE_KEY, sessionSaved); } catch (e) {}
+        return parsed;
+      }
+    }
+  } catch (e) {
+    console.warn('sessionStorage read error:', e);
+  }
+
+  return null;
+};
+
+export const persistUserSession = (user) => {
+  if (!user || !user.id) return;
+  const serialized = JSON.stringify(user);
+  try { localStorage.setItem(SESSION_STORAGE_KEY, serialized); } catch (e) {}
+  try { sessionStorage.setItem(SESSION_STORAGE_KEY, serialized); } catch (e) {}
+};
+
+export const clearUserSession = () => {
+  try { localStorage.removeItem(SESSION_STORAGE_KEY); } catch (e) {}
+  try { sessionStorage.removeItem(SESSION_STORAGE_KEY); } catch (e) {}
+};
+
+export const getDashboardPathForUser = (user) => {
+  if (!user) return '/login';
+  const role = (user.role || '').toLowerCase();
+  if (role === 'director') return '/director';
+  if (role === 'manager' || role === 'management') return '/dashboard';
+  if (role === 'developer') return '/developer';
+  return '/designer';
+};
+
 export default function App() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -32,24 +90,13 @@ export default function App() {
   const paramUserId = urlParams.get('userId') ? Number(urlParams.get('userId')) : null;
   const paramRole = urlParams.get('role');
 
-  // Persistent User Session
+  // Persistent User Session with Dual-Storage and Auto-Recovery
   const [currentUser, setCurrentUser] = useState(() => {
-    const saved = localStorage.getItem('designer_task_user');
-    if (saved) {
-      try {
-        return JSON.parse(saved);
-      } catch (e) {
-        console.error('Failed to parse saved user:', e);
-      }
-    }
+    const session = getPersistedUserSession();
+    if (session) return session;
+
     if (paramRole === 'designer' && paramUserId) {
       return { id: paramUserId, name: `Designer #${paramUserId}`, role: 'designer' };
-    }
-    if (paramRole === 'manager') {
-      return { id: 1, name: 'Anjali Sharma', role: 'manager', specialization: 'Front Office Manager 1' };
-    }
-    if (paramRole === 'developer') {
-      return { id: 999, name: 'M S Arjun', role: 'developer', specialization: 'Developer' };
     }
     return null;
   });
@@ -392,7 +439,9 @@ export default function App() {
   const fetchUsers = async () => {
     try {
       const res = await fetch('/api/users');
+      if (!res.ok) return;
       const data = await res.json();
+      if (!Array.isArray(data)) return;
       const designerList = data.filter((u) => u.role === 'designer');
       const managerList = data.filter((u) => u.role === 'manager' || u.role === 'management');
       const dev = data.find((u) => u.role === 'developer');
@@ -404,18 +453,19 @@ export default function App() {
       if (dir) setDirector(dir);
 
       if (currentUser) {
-        const match = data.find(u => u.id === currentUser.id || (currentUser.role === 'developer' && u.role === 'developer') || (currentUser.role === 'director' && u.role === 'director'));
+        const match = data.find(u => Number(u.id) === Number(currentUser.id) || (currentUser.role === 'developer' && u.role === 'developer') || (currentUser.role === 'director' && u.role === 'director'));
         if (match) {
           const updated = { 
             ...currentUser, 
             id: match.id, 
             name: match.name, 
             role: match.role,
-            email: match.email || (match.role === 'director' ? 'md@company.com' : 'arjunmstdpa@gmail.com') 
+            specialization: match.specialization || currentUser.specialization,
+            email: match.email || (match.role === 'director' ? 'md@company.com' : currentUser.email) 
           };
-          if (updated.email !== currentUser.email || updated.name !== currentUser.name || updated.id !== currentUser.id || updated.role !== currentUser.role) {
+          if (updated.email !== currentUser.email || updated.name !== currentUser.name || Number(updated.id) !== Number(currentUser.id) || updated.role !== currentUser.role || updated.specialization !== currentUser.specialization) {
             setCurrentUser(updated);
-            localStorage.setItem('designer_task_user', JSON.stringify(updated));
+            persistUserSession(updated);
           }
         }
       }
@@ -592,17 +642,14 @@ export default function App() {
   // Handlers
   const handleLogin = (user) => {
     setCurrentUser(user);
-    localStorage.setItem('designer_task_user', JSON.stringify(user));
-    if (user.role === 'director') navigate('/director');
-    else if (user.role === 'manager' || user.role === 'management') navigate('/dashboard');
-    else if (user.role === 'developer') navigate('/developer');
-    else navigate('/designer');
+    persistUserSession(user);
+    navigate(getDashboardPathForUser(user), { replace: true });
   };
 
   const handleLogout = () => {
-    localStorage.removeItem('designer_task_user');
+    clearUserSession();
     setCurrentUser(null);
-    navigate('/login');
+    navigate('/login', { replace: true });
   };
 
   const handleOpenTaskModal = (designerId = null, taskToEdit = null) => {
@@ -790,10 +837,10 @@ export default function App() {
           });
         }
         fetchUsers();
-        if (currentUser && currentUser.id === id) {
+        if (currentUser && Number(currentUser.id) === Number(id)) {
           const syncedUser = { ...currentUser, ...updatedUser };
           setCurrentUser(syncedUser);
-          localStorage.setItem('designer_task_user', JSON.stringify(syncedUser));
+          persistUserSession(syncedUser);
         }
       }
     } catch (err) {
@@ -884,26 +931,34 @@ export default function App() {
       {/* Main Multi-Page View Routing */}
       <main class="flex-1">
         <Routes>
+          {/* Login Route - If already authenticated, redirect immediately to their dashboard */}
           <Route
             path="/login"
             element={
-              <LoginScreen
-                designers={designers}
-                managers={managers}
-                director={director}
-                developer={developer}
-                onLogin={handleLogin}
-                theme={theme}
-                toggleTheme={toggleTheme}
-                onOpenStartupGuide={() => setIsStartupGuideOpen(true)}
-              />
+              currentUser ? (
+                <Navigate to={getDashboardPathForUser(currentUser)} replace />
+              ) : (
+                <LoginScreen
+                  designers={designers}
+                  managers={managers}
+                  director={director}
+                  developer={developer}
+                  onLogin={handleLogin}
+                  theme={theme}
+                  toggleTheme={toggleTheme}
+                  onOpenStartupGuide={() => setIsStartupGuideOpen(true)}
+                />
+              )
             }
           />
 
+          {/* Director Executive Route */}
           <Route
             path="/director"
             element={
-              currentUser && (currentUser.role === 'director' || currentUser.role === 'manager' || currentUser.role === 'management' || currentUser.role === 'developer') ? (
+              !currentUser ? (
+                <Navigate to="/login" replace />
+              ) : (currentUser.role === 'director' || currentUser.role === 'manager' || currentUser.role === 'management' || currentUser.role === 'developer') ? (
                 <DirectorDashboard
                   currentUser={currentUser}
                   designers={designers}
@@ -922,15 +977,18 @@ export default function App() {
                   onExportCsv={handleExportCsv}
                 />
               ) : (
-                <Navigate to="/login" replace />
+                <Navigate to={getDashboardPathForUser(currentUser)} replace />
               )
             }
           />
 
+          {/* Manager Operations Dashboard Route */}
           <Route
             path="/dashboard"
             element={
-              currentUser && (currentUser.role === 'manager' || currentUser.role === 'management' || currentUser.role === 'developer' || currentUser.role === 'director') ? (
+              !currentUser ? (
+                <Navigate to="/login" replace />
+              ) : (currentUser.role === 'manager' || currentUser.role === 'management' || currentUser.role === 'developer' || currentUser.role === 'director') ? (
                 <ManagerDashboard
                   currentUser={currentUser}
                   designers={designers}
@@ -956,15 +1014,18 @@ export default function App() {
                   onExportCsv={handleExportCsv}
                 />
               ) : (
-                <Navigate to="/login" replace />
+                <Navigate to={getDashboardPathForUser(currentUser)} replace />
               )
             }
           />
 
+          {/* Designer Workstation Route */}
           <Route
             path="/designer"
             element={
-              currentUser ? (
+              !currentUser ? (
+                <Navigate to="/login" replace />
+              ) : (
                 <DesignerPopup
                   designer={currentUser}
                   designers={designers}
@@ -984,16 +1045,17 @@ export default function App() {
                   onOpenHistory={() => setIsHistoryOpen(true)}
                   historyCount={undoStack.length + redoStack.length}
                 />
-              ) : (
-                <Navigate to="/login" replace />
               )
             }
           />
 
+          {/* Developer Portal Route */}
           <Route
             path="/developer"
             element={
-              currentUser && (currentUser.role === 'developer' || currentUser.role === 'manager' || currentUser.role === 'management' || currentUser.role === 'director') ? (
+              !currentUser ? (
+                <Navigate to="/login" replace />
+              ) : (currentUser.role === 'developer' || currentUser.role === 'manager' || currentUser.role === 'management' || currentUser.role === 'director') ? (
                 <DeveloperPortal
                   designers={designers}
                   managers={managers}
@@ -1005,24 +1067,19 @@ export default function App() {
                   theme={theme}
                 />
               ) : (
-                <Navigate to="/login" replace />
+                <Navigate to={getDashboardPathForUser(currentUser)} replace />
               )
             }
           />
 
+          {/* Fallback Catch-All Route */}
           <Route
             path="*"
             element={
               !currentUser ? (
                 <Navigate to="/login" replace />
-              ) : currentUser.role === 'director' ? (
-                <Navigate to="/director" replace />
-              ) : (currentUser.role === 'manager' || currentUser.role === 'management') ? (
-                <Navigate to="/dashboard" replace />
-              ) : currentUser.role === 'developer' ? (
-                <Navigate to="/developer" replace />
               ) : (
-                <Navigate to="/designer" replace />
+                <Navigate to={getDashboardPathForUser(currentUser)} replace />
               )
             }
           />
