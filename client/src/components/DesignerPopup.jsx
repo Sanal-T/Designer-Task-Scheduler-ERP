@@ -630,7 +630,7 @@ export default function DesignerPopup({
                 class="px-6 py-3 bg-emerald-600 hover:bg-emerald-500 text-white rounded-2xl text-sm font-extrabold shadow-lg active:scale-95 cursor-pointer flex items-center space-x-2 shrink-0 transition"
               >
                 <Play class="w-4 h-4 fill-white" />
-                <span>End Break & Resume Work</span>
+                <span>End Break</span>
               </button>
             </div>
           );
