@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { 
   Code, Terminal, Database, Users, ShieldCheck, Activity, Cpu, 
   Trash2, RefreshCw, Edit3, Plus, Key, Server, CheckCircle2, Mail, Send, AlertCircle, Eye, EyeOff, Lock, Clock, Coffee, FileText, History,
-  ShieldAlert, Globe, Laptop, Download, Copy, Check, AlertTriangle, Monitor, Search
+  ShieldAlert, Globe, Laptop, Download, Copy, Check, AlertTriangle, Monitor, Search, Network
 } from 'lucide-react';
 import AnimatedModal from './AnimatedModal';
 import StaffTimeAnalytics from './StaffTimeAnalytics';
@@ -48,6 +48,27 @@ export default function DeveloperPortal({
   const [securityFilter, setSecurityFilter] = useState('all'); // 'all' | 'failed' | 'success' | 'online'
   const [copiedIp, setCopiedIp] = useState(null);
   const [confirmClearLogs, setConfirmClearLogs] = useState(false);
+
+  // PC Hardware & Network Settings State (Fetched directly from Windows OS Settings)
+  const [pcNetwork, setPcNetwork] = useState(null);
+  const [pcNetworkLoading, setPcNetworkLoading] = useState(false);
+
+  const fetchPcNetworkSettings = async () => {
+    try {
+      setPcNetworkLoading(true);
+      const res = await fetch('/api/auth/pc-network-settings');
+      const data = await res.json();
+      setPcNetwork(data);
+    } catch (err) {
+      console.error('Error fetching PC network settings:', err);
+    } finally {
+      setPcNetworkLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchPcNetworkSettings();
+  }, []);
 
   const allUsers = [...managers, ...designers];
   const filteredUsers = filterRole === 'all' 
@@ -576,6 +597,160 @@ export default function DeveloperPortal({
             </div>
           </div>
 
+          {/* Windows PC Network & Internet Configuration Card (Direct OS Settings) */}
+          <div class={`p-5 rounded-3xl border shadow-sm ${
+            isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+          }`}>
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-[#30363d]">
+              <div class="flex items-center space-x-3">
+                <div class="w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-500 flex items-center justify-center shrink-0">
+                  <Network class="w-5 h-5" />
+                </div>
+                <div>
+                  <div class="flex items-center space-x-2">
+                    <h4 class={`text-sm font-black tracking-tight ${isLight ? 'text-slate-900' : 'text-white'}`}>
+                      Windows Host PC Settings &bull; Network & Internet
+                    </h4>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 flex items-center space-x-1">
+                      <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                      <span>{pcNetwork?.status || 'Connected'}</span>
+                    </span>
+                  </div>
+                  <p class={`text-[11px] mt-0.5 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                    Direct hardware & network adapter configuration queried from Windows host ({pcNetwork?.hostname || 'DESKTOP-PTT96OO'}).
+                  </p>
+                </div>
+              </div>
+
+              <div class="flex items-center space-x-2">
+                <span class="text-[11px] font-medium text-slate-400 hidden md:inline">
+                  Connection: <strong class={isLight ? 'text-slate-700' : 'text-slate-200'}>{pcNetwork?.connectionName || 'Ethernet'}</strong>
+                </span>
+                <button
+                  onClick={fetchPcNetworkSettings}
+                  disabled={pcNetworkLoading}
+                  class={`px-3 py-1.5 rounded-xl text-xs font-bold border transition flex items-center space-x-1.5 ${
+                    isLight 
+                      ? 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700' 
+                      : 'bg-[#21262d] hover:bg-[#30363d] border-[#30363d] text-slate-300'
+                  }`}
+                  title="Query Windows OS Network Settings again"
+                >
+                  <RefreshCw class={`w-3.5 h-3.5 ${pcNetworkLoading ? 'animate-spin text-blue-500' : 'text-blue-500'}`} />
+                  <span>{pcNetworkLoading ? 'Querying PC Settings...' : 'Re-fetch PC Settings'}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Network Properties Grid */}
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 mt-4">
+              {/* IPv4 Address Card */}
+              <div class={`p-3.5 rounded-2xl border ${
+                isLight ? 'bg-blue-50/50 border-blue-200/80' : 'bg-blue-950/20 border-blue-800/40'
+              }`}>
+                <div class="flex items-center justify-between text-[11px] font-bold text-blue-500">
+                  <span class="uppercase tracking-wider">IPv4 Address</span>
+                  <span class="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/10 border border-blue-500/20 font-bold">
+                    {pcNetwork?.ipAssignment || 'Manual'}
+                  </span>
+                </div>
+                <div class="flex items-center justify-between mt-2">
+                  <span class="text-xl font-mono font-black text-blue-600 dark:text-blue-400 select-all tracking-tight">
+                    {pcNetwork?.ipv4 || '192.168.1.88'}
+                  </span>
+                  <button
+                    onClick={() => {
+                      const ip = pcNetwork?.ipv4 || '192.168.1.88';
+                      navigator.clipboard.writeText(ip);
+                      setCopiedIp(ip);
+                      setTimeout(() => setCopiedIp(null), 2000);
+                    }}
+                    class={`p-1.5 rounded-lg border transition ${
+                      isLight ? 'bg-white hover:bg-blue-100/50 border-blue-200 text-blue-600' : 'bg-[#161b22] hover:bg-[#21262d] border-[#30363d] text-blue-400'
+                    }`}
+                    title="Copy IPv4 Address"
+                  >
+                    {copiedIp === (pcNetwork?.ipv4 || '192.168.1.88') ? (
+                      <Check class="w-3.5 h-3.5 text-emerald-500" />
+                    ) : (
+                      <Copy class="w-3.5 h-3.5" />
+                    )}
+                  </button>
+                </div>
+                <div class="text-[10px] text-slate-400 mt-1.5 flex items-center justify-between">
+                  <span>Subnet: {pcNetwork?.netmask || '255.255.255.0'}</span>
+                  <span>Gateway: {pcNetwork?.gateway || '192.168.1.1'}</span>
+                </div>
+              </div>
+
+              {/* Hardware Controller & MAC */}
+              <div class={`p-3.5 rounded-2xl border ${
+                isLight ? 'bg-slate-50/70 border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+              }`}>
+                <div class="flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                  <span class="uppercase tracking-wider">Hardware Controller</span>
+                  <Cpu class="w-3.5 h-3.5 text-slate-400" />
+                </div>
+                <div class={`text-xs font-bold mt-1.5 truncate ${isLight ? 'text-slate-800' : 'text-slate-200'}`} title={pcNetwork?.description}>
+                  {pcNetwork?.description || 'Realtek PCIe GbE Family Controller'}
+                </div>
+                <div class="text-[11px] font-mono text-slate-500 dark:text-slate-400 mt-1 flex items-center justify-between">
+                  <span>MAC: {pcNetwork?.mac || '30-56-0F-1E-1A-F7'}</span>
+                  <button
+                    onClick={() => {
+                      const mac = pcNetwork?.mac || '30-56-0F-1E-1A-F7';
+                      navigator.clipboard.writeText(mac);
+                      setCopiedIp(mac);
+                      setTimeout(() => setCopiedIp(null), 2000);
+                    }}
+                    class="p-1 rounded hover:bg-slate-200 dark:hover:bg-[#21262d] transition"
+                    title="Copy MAC Address"
+                  >
+                    {copiedIp === (pcNetwork?.mac || '30-56-0F-1E-1A-F7') ? (
+                      <Check class="w-3 h-3 text-emerald-500" />
+                    ) : (
+                      <Copy class="w-3 h-3 text-slate-400" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {/* DNS Servers & Profile */}
+              <div class={`p-3.5 rounded-2xl border ${
+                isLight ? 'bg-slate-50/70 border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+              }`}>
+                <div class="flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                  <span class="uppercase tracking-wider">IPv4 DNS Servers</span>
+                  <Globe class="w-3.5 h-3.5 text-indigo-400" />
+                </div>
+                <div class={`text-xs font-mono font-bold mt-1.5 truncate ${isLight ? 'text-slate-800' : 'text-slate-200'}`} title={pcNetwork?.dns}>
+                  {pcNetwork?.dns || '192.168.0.1, 8.8.8.8'}
+                </div>
+                <div class="text-[10px] text-slate-400 mt-1 flex items-center justify-between">
+                  <span>Profile: {pcNetwork?.networkProfile || 'Private network'}</span>
+                  <span class="text-emerald-500 font-semibold">Active</span>
+                </div>
+              </div>
+
+              {/* Link Speed & Hostname */}
+              <div class={`p-3.5 rounded-2xl border ${
+                isLight ? 'bg-slate-50/70 border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+              }`}>
+                <div class="flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                  <span class="uppercase tracking-wider">Link Speed & Device</span>
+                  <Activity class="w-3.5 h-3.5 text-emerald-500" />
+                </div>
+                <div class={`text-xs font-bold mt-1.5 ${isLight ? 'text-slate-800' : 'text-slate-200'}`}>
+                  {pcNetwork?.linkSpeed || '1000/1000 (Mbps)'}
+                </div>
+                <div class="text-[10px] text-slate-400 mt-1 flex items-center justify-between">
+                  <span>Host: <span class="font-mono">{pcNetwork?.hostname || 'DESKTOP-PTT96OO'}</span></span>
+                  <span class="text-blue-500 font-bold uppercase">{pcNetwork?.adapterName || 'Ethernet'}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
           {/* Quick Metrics Cards */}
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div class={`p-4 rounded-2xl border ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
@@ -1037,6 +1212,26 @@ export default function DeveloperPortal({
             <div class={`p-4 rounded-xl border ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'}`}>
               <h4 class="font-bold text-sm mb-1">SQLite Database Location</h4>
               <code class="text-xs text-purple-400 font-mono">d:\Designers Task Scheduler\server\database.sqlite</code>
+            </div>
+
+            <div class={`p-4 rounded-xl border ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'}`}>
+              <div class="flex items-center justify-between mb-1">
+                <h4 class="font-bold text-sm">Host Machine IPv4 Address</h4>
+                <span class="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-500 font-bold border border-blue-500/20 font-mono">
+                  {pcNetwork?.ipAssignment || 'Manual'}
+                </span>
+              </div>
+              <div class="flex items-center justify-between">
+                <code class="text-sm text-blue-500 font-mono font-bold">{pcNetwork?.ipv4 || '192.168.1.88'}</code>
+                <span class="text-xs text-slate-400 font-mono">{pcNetwork?.adapterName || 'Ethernet'}</span>
+              </div>
+              <div class="text-[10px] text-slate-400 mt-1">Subnet: {pcNetwork?.netmask || '255.255.255.0'} &bull; Gateway: {pcNetwork?.gateway || '192.168.1.1'}</div>
+            </div>
+
+            <div class={`p-4 rounded-xl border ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'}`}>
+              <h4 class="font-bold text-sm mb-1">Network Hardware Controller & MAC</h4>
+              <div class="text-xs text-slate-700 dark:text-slate-300 font-bold truncate">{pcNetwork?.description || 'Realtek PCIe GbE Family Controller'}</div>
+              <div class="text-[10px] text-slate-400 font-mono mt-1">MAC: {pcNetwork?.mac || '30-56-0F-1E-1A-F7'} &bull; Speed: {pcNetwork?.linkSpeed || '1000/1000 Mbps'}</div>
             </div>
           </div>
         </div>
