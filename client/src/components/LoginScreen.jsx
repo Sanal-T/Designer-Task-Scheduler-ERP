@@ -12,6 +12,13 @@ export default function LoginScreen({ designers, managers = [], director, develo
   const [error, setError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
   const [loading, setLoading] = useState(false);
+  const [securityNotice, setSecurityNotice] = useState(() => {
+    try {
+      const saved = sessionStorage.getItem('force_logout_notice');
+      if (saved) return JSON.parse(saved);
+    } catch (e) {}
+    return null;
+  });
 
   // OTP Reset State
   const [resetName, setResetName] = useState('');
@@ -258,6 +265,28 @@ export default function LoginScreen({ designers, managers = [], director, develo
               </button>
             </div>
           </div>
+
+          {/* Workstation Security Logout Notice */}
+          {securityNotice && (
+            <div class="px-6 py-3.5 bg-rose-500/10 border-b border-rose-500/25 flex items-start space-x-2.5">
+              <ShieldAlert class="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
+              <div class="flex-1 text-xs">
+                <div class="font-extrabold text-rose-600 dark:text-rose-400">Workstation Session Terminated</div>
+                <div class="text-slate-600 dark:text-slate-300 mt-0.5 leading-relaxed">{securityNotice.reason}</div>
+              </div>
+              <button 
+                type="button"
+                onClick={() => {
+                  setSecurityNotice(null);
+                  try { sessionStorage.removeItem('force_logout_notice'); } catch (e) {}
+                }}
+                class="text-slate-400 hover:text-slate-600 dark:hover:text-white p-1 text-sm font-bold leading-none"
+                title="Dismiss"
+              >
+                &times;
+              </button>
+            </div>
+          )}
 
           {/* Alert Error Message */}
           {error && (

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { io } from 'socket.io-client';
-import { RotateCcw } from 'lucide-react';
+import { RotateCcw, ShieldAlert, LogOut } from 'lucide-react';
 import Navbar from './components/Navbar';
 import LoginScreen from './components/LoginScreen';
 import ManagerDashboard from './components/ManagerDashboard';
@@ -146,6 +146,13 @@ export default function App() {
   const [undoStack, setUndoStack] = useState([]);
   const [redoStack, setRedoStack] = useState([]);
   const [toastNotice, setToastNotice] = useState(null);
+  const [forceLogoutNotice, setForceLogoutNotice] = useState(() => {
+    try {
+      const saved = sessionStorage.getItem('force_logout_notice');
+      if (saved) return JSON.parse(saved);
+    } catch (e) {}
+    return null;
+  });
 
   const showToast = (message) => {
     setToastNotice({ message });
@@ -565,20 +572,30 @@ export default function App() {
     socket.on('force_logout', ({ targetUserId, targetUserName, reason }) => {
       const activeUser = getPersistedUserSession() || currentUser;
       if (activeUser && (Number(activeUser.id) === Number(targetUserId) || activeUser.name === targetUserName)) {
+        const notice = {
+          reason: reason || 'Your active workstation session was terminated by Developer M S Arjun.',
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        };
+        try { sessionStorage.setItem('force_logout_notice', JSON.stringify(notice)); } catch (e) {}
+        setForceLogoutNotice(notice);
         clearUserSession();
         setCurrentUser(null);
-        alert(reason || 'Your session has been remotely terminated by Developer M S Arjun.');
-        window.location.href = '/login';
+        navigate('/login', { replace: true });
       }
     });
 
     socket.on('force_logout_all', ({ exceptUserId, exceptUserName, reason }) => {
       const activeUser = getPersistedUserSession() || currentUser;
       if (activeUser && Number(activeUser.id) !== Number(exceptUserId) && activeUser.name !== (exceptUserName || 'M S Arjun')) {
+        const notice = {
+          reason: reason || 'All active workstation sessions were remotely terminated by Developer M S Arjun.',
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        };
+        try { sessionStorage.setItem('force_logout_notice', JSON.stringify(notice)); } catch (e) {}
+        setForceLogoutNotice(notice);
         clearUserSession();
         setCurrentUser(null);
-        alert(reason || 'All active sessions were remotely terminated by Developer M S Arjun.');
-        window.location.href = '/login';
+        navigate('/login', { replace: true });
       }
     });
 
@@ -606,10 +623,15 @@ export default function App() {
         if (res.status === 401) {
           const data = await res.json();
           if (data.forceLogout) {
+            const notice = {
+              reason: data.error || 'Your active workstation session was terminated by Developer M S Arjun.',
+              time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            };
+            try { sessionStorage.setItem('force_logout_notice', JSON.stringify(notice)); } catch (e) {}
+            setForceLogoutNotice(notice);
             clearUserSession();
             setCurrentUser(null);
-            alert(data.error || 'Your session has been terminated by Developer M S Arjun.');
-            window.location.href = '/login';
+            navigate('/login', { replace: true });
           }
         }
       } catch (e) {}
@@ -1347,6 +1369,59 @@ export default function App() {
               <span class="text-[10px] opacity-75 font-mono">(Ctrl+Z)</span>
             </button>
           )}
+        </div>
+      )}
+
+      {/* Professional In-App Workstation Session Terminated Security Modal */}
+      {forceLogoutNotice && (
+        <div class="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md animate-backdrop-fade">
+          <div class={`border rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl relative animate-modal-enter ${
+            theme === 'light' 
+              ? 'bg-white border-slate-200 text-slate-900 shadow-slate-900/10' 
+              : 'bg-[#161b22] border-[#30363d] text-[#e6edf3] shadow-black/40'
+          }`}>
+            <div class="text-center">
+              <div class="w-14 h-14 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-500 flex items-center justify-center mx-auto mb-3.5 shadow-lg shadow-rose-500/10">
+                <ShieldAlert class="w-7 h-7 animate-pulse" />
+              </div>
+
+              <div class="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 mb-2">
+                <span>Security Notice</span>
+              </div>
+
+              <h3 class={`text-lg font-heading font-extrabold tracking-tight ${theme === 'light' ? 'text-slate-900' : 'text-white'}`}>
+                Workstation Session Terminated
+              </h3>
+
+              <p class={`text-xs font-semibold mt-2 leading-relaxed px-2 ${theme === 'light' ? 'text-slate-600' : 'text-[#8b949e]'}`}>
+                {forceLogoutNotice.reason || 'Your active workstation session was terminated by Developer M S Arjun.'}
+              </p>
+
+              <div class={`mt-4 p-3.5 rounded-2xl border text-[11px] text-left space-y-1.5 ${
+                theme === 'light' ? 'bg-slate-50 border-slate-200 text-slate-500' : 'bg-[#0d1117] border-[#30363d] text-slate-400'
+              }`}>
+                <div class="font-bold flex items-center justify-between text-slate-700 dark:text-slate-300">
+                  <span>Workstation Status:</span>
+                  <span class="text-rose-500 font-bold">Session Revoked</span>
+                </div>
+                <div class="text-[10px] leading-relaxed">
+                  All active workstation credentials and session storage have been safely purged. If you require access, please log in again with your credentials.
+                </div>
+              </div>
+
+              <button
+                onClick={() => {
+                  setForceLogoutNotice(null);
+                  try { sessionStorage.removeItem('force_logout_notice'); } catch (e) {}
+                  navigate('/login', { replace: true });
+                }}
+                class="w-full mt-5 py-2.5 px-4 rounded-xl text-xs font-extrabold text-white bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 shadow-md shadow-purple-600/20 active:scale-95 transition"
+                autoFocus
+              >
+                Acknowledge & Sign In
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

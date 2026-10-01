@@ -4,6 +4,7 @@ import {
   Search, Copy, Check, AlertTriangle, Monitor, Clock, Users, Trash2, Calendar, ChevronDown, ChevronRight, LogOut
 } from 'lucide-react';
 import AnimatedModal from './AnimatedModal';
+import ConfirmModal from './ConfirmModal';
 import { exportAoaToExcel } from '../utils/excelExport';
 
 export default function IpSecurityModal({ onClose, theme = 'dark', currentUser, onMinimize }) {
@@ -24,67 +25,82 @@ export default function IpSecurityModal({ onClose, theme = 'dark', currentUser, 
   const [loggingOutUserId, setLoggingOutUserId] = useState(null);
   const [loggingOutAll, setLoggingOutAll] = useState(false);
   const [logoutFeedback, setLogoutFeedback] = useState('');
+  const [confirmLogoutModal, setConfirmLogoutModal] = useState(null);
 
   // Force remote logout of a user session
-  const handleForceLogout = async (userId, targetName, ipAddress) => {
-    if (!window.confirm(`Are you sure you want to remotely terminate and log out ${targetName}'s active workstation session?`)) {
-      return;
-    }
-    try {
-      setLoggingOutUserId(userId);
-      setActiveUsers(prev => prev.filter(u => u.id !== userId && u.name !== targetName));
-      const res = await fetch('/api/auth/force-logout', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId, targetName, ipAddress })
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setLogoutFeedback(`Logged out ${targetName}`);
-        setTimeout(() => setLogoutFeedback(''), 4000);
-        fetchLogs();
-      } else {
-        alert(data.error || 'Failed to force log out user');
-        fetchLogs();
+  const handleForceLogout = (userId, targetName, ipAddress) => {
+    setConfirmLogoutModal({
+      title: 'Terminate Workstation Session',
+      message: `Are you sure you want to remotely terminate and log out ${targetName}'s active workstation session?`,
+      subMessage: `Workstation IP: ${ipAddress || 'Active Session'} • Session will be revoked immediately and returned to login.`,
+      confirmText: 'Log Out Workstation',
+      onConfirm: async () => {
+        try {
+          setLoggingOutUserId(userId);
+          setActiveUsers(prev => prev.filter(u => u.id !== userId && u.name !== targetName));
+          const res = await fetch('/api/auth/force-logout', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ userId, targetName, ipAddress })
+          });
+          const data = await res.json();
+          if (res.ok) {
+            setLogoutFeedback(`Logged out ${targetName}`);
+            setTimeout(() => setLogoutFeedback(''), 4000);
+            fetchLogs();
+          } else {
+            setLogoutFeedback(`Error: ${data.error || 'Failed to force log out user'}`);
+            setTimeout(() => setLogoutFeedback(''), 5000);
+            fetchLogs();
+          }
+        } catch (e) {
+          console.error('Error logging out user:', e);
+          setLogoutFeedback('Network error while forcing logout');
+          setTimeout(() => setLogoutFeedback(''), 4000);
+          fetchLogs();
+        } finally {
+          setLoggingOutUserId(null);
+        }
       }
-    } catch (e) {
-      console.error('Error logging out user:', e);
-      alert('Network error while forcing logout');
-      fetchLogs();
-    } finally {
-      setLoggingOutUserId(null);
-    }
+    });
   };
 
   // Force log out all other active sessions at once
-  const handleForceLogoutAll = async () => {
-    if (!window.confirm('Are you sure you want to remotely log out ALL other active workstations? All other users will be immediately logged out.')) {
-      return;
-    }
-    try {
-      setLoggingOutAll(true);
-      setActiveUsers(prev => prev.filter(u => u.name === 'M S Arjun' || u.id === currentUser?.id));
-      const res = await fetch('/api/auth/force-logout-all', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ excludeUserId: currentUser?.id, excludeUserName: currentUser?.name || 'M S Arjun' })
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setLogoutFeedback(`Logged out ${data.terminatedCount || 'all'} other active workstation(s)`);
-        setTimeout(() => setLogoutFeedback(''), 4000);
-        fetchLogs();
-      } else {
-        alert(data.error || 'Failed to log out all workstations');
-        fetchLogs();
+  const handleForceLogoutAll = () => {
+    setConfirmLogoutModal({
+      title: 'Terminate All Other Workstations',
+      message: 'Are you sure you want to remotely log out ALL other active workstations? All other users will be immediately logged out.',
+      subMessage: 'All other signed-in users will have their sessions ended and will return to the login screen. Your session remains active.',
+      confirmText: 'Log Out All Workstations',
+      onConfirm: async () => {
+        try {
+          setLoggingOutAll(true);
+          setActiveUsers(prev => prev.filter(u => u.name === 'M S Arjun' || u.id === currentUser?.id));
+          const res = await fetch('/api/auth/force-logout-all', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ excludeUserId: currentUser?.id, excludeUserName: currentUser?.name || 'M S Arjun' })
+          });
+          const data = await res.json();
+          if (res.ok) {
+            setLogoutFeedback(`Logged out ${data.terminatedCount || 'all'} other active workstation(s)`);
+            setTimeout(() => setLogoutFeedback(''), 4000);
+            fetchLogs();
+          } else {
+            setLogoutFeedback(`Error: ${data.error || 'Failed to log out all workstations'}`);
+            setTimeout(() => setLogoutFeedback(''), 5000);
+            fetchLogs();
+          }
+        } catch (e) {
+          console.error('Error logging out all workstations:', e);
+          setLogoutFeedback('Network error while forcing logout all');
+          setTimeout(() => setLogoutFeedback(''), 4000);
+          fetchLogs();
+        } finally {
+          setLoggingOutAll(false);
+        }
       }
-    } catch (e) {
-      console.error('Error logging out all workstations:', e);
-      alert('Network error while forcing logout all');
-      fetchLogs();
-    } finally {
-      setLoggingOutAll(false);
-    }
+    });
   };
 
   // Fetch security audit logs
@@ -815,6 +831,27 @@ export default function IpSecurityModal({ onClose, theme = 'dark', currentUser, 
               </button>
             </div>
           </div>
+
+          {/* In-System Remote Logout Confirmation Modal */}
+          {confirmLogoutModal && (
+            <ConfirmModal
+              isOpen={!!confirmLogoutModal}
+              title={confirmLogoutModal.title}
+              message={confirmLogoutModal.message}
+              subMessage={confirmLogoutModal.subMessage}
+              confirmText={confirmLogoutModal.confirmText}
+              cancelText="Cancel"
+              isDanger={true}
+              icon={LogOut}
+              theme={theme}
+              onClose={() => setConfirmLogoutModal(null)}
+              onConfirm={() => {
+                const action = confirmLogoutModal.onConfirm;
+                setConfirmLogoutModal(null);
+                if (action) action();
+              }}
+            />
+          )}
 
         </div>
       )}

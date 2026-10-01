@@ -7,6 +7,7 @@ import {
   Calendar, ChevronDown, ChevronRight, LogOut
 } from 'lucide-react';
 import AnimatedModal from './AnimatedModal';
+import ConfirmModal from './ConfirmModal';
 import StaffTimeAnalytics from './StaffTimeAnalytics';
 import { exportAoaToExcel } from '../utils/excelExport';
 
@@ -55,65 +56,82 @@ export default function DeveloperPortal({
   const [loggingOutUserId, setLoggingOutUserId] = useState(null);
   const [loggingOutAll, setLoggingOutAll] = useState(false);
   const [logoutFeedback, setLogoutFeedback] = useState(null);
+  const [confirmLogoutModal, setConfirmLogoutModal] = useState(null);
 
   // Force Log Out a Workstation Session
-  const handleForceLogout = async (userId, targetName, ipAddress) => {
-    if (!window.confirm(`Are you sure you want to remotely terminate and log out ${targetName}'s active workstation session?`)) {
-      return;
-    }
-    try {
-      setLoggingOutUserId(userId);
-      setActiveWorkstations(prev => prev.filter(u => u.id !== userId && u.name !== targetName));
-      const res = await fetch('/api/auth/force-logout', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId, targetName, ipAddress })
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setLogoutFeedback(`Logged out workstation "${targetName}" successfully.`);
-        setTimeout(() => setLogoutFeedback(null), 4000);
-        fetchSecurityLogs();
-      } else {
-        alert(data.error || 'Failed to terminate workstation session.');
-        fetchSecurityLogs();
+  const handleForceLogout = (userId, targetName, ipAddress) => {
+    setConfirmLogoutModal({
+      title: 'Terminate Workstation Session',
+      message: `Are you sure you want to remotely terminate and log out ${targetName}'s active workstation session?`,
+      subMessage: `Workstation: ${ipAddress || 'Active Workstation'} • Session credentials will be cleared immediately and returned to login.`,
+      confirmText: 'Log Out Workstation',
+      onConfirm: async () => {
+        try {
+          setLoggingOutUserId(userId);
+          setActiveWorkstations(prev => prev.filter(u => u.id !== userId && u.name !== targetName));
+          const res = await fetch('/api/auth/force-logout', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ userId, targetName, ipAddress })
+          });
+          const data = await res.json();
+          if (res.ok) {
+            setLogoutFeedback(`Logged out workstation "${targetName}" successfully.`);
+            setTimeout(() => setLogoutFeedback(null), 4000);
+            fetchSecurityLogs();
+          } else {
+            setLogoutFeedback(`Error: ${data.error || 'Failed to terminate workstation session.'}`);
+            setTimeout(() => setLogoutFeedback(null), 5000);
+            fetchSecurityLogs();
+          }
+        } catch (e) {
+          console.error('Error logging out workstation:', e);
+          setLogoutFeedback('Network error while terminating workstation.');
+          setTimeout(() => setLogoutFeedback(null), 4000);
+          fetchSecurityLogs();
+        } finally {
+          setLoggingOutUserId(null);
+        }
       }
-    } catch (e) {
-      console.error('Error logging out workstation:', e);
-      fetchSecurityLogs();
-    } finally {
-      setLoggingOutUserId(null);
-    }
+    });
   };
 
   // Force Log Out All Other Workstations
-  const handleForceLogoutAll = async () => {
-    if (!window.confirm('Are you sure you want to terminate ALL other active workstation sessions? Users will be forced to log in again.')) {
-      return;
-    }
-    try {
-      setLoggingOutAll(true);
-      setActiveWorkstations(prev => prev.filter(u => u.name === 'M S Arjun' || u.id === developer?.id));
-      const res = await fetch('/api/auth/force-logout-all', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ excludeUserId: developer?.id, excludeUserName: 'M S Arjun' })
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setLogoutFeedback(data.message || 'All other workstation sessions terminated.');
-        setTimeout(() => setLogoutFeedback(null), 4000);
-        fetchSecurityLogs();
-      } else {
-        alert(data.error || 'Failed to terminate sessions.');
-        fetchSecurityLogs();
+  const handleForceLogoutAll = () => {
+    setConfirmLogoutModal({
+      title: 'Terminate All Other Workstations',
+      message: 'Are you sure you want to terminate ALL other active workstation sessions across the office?',
+      subMessage: 'All other signed-in users will have their sessions ended and will return to the login screen. Your developer account stays active.',
+      confirmText: 'Log Out All Workstations',
+      onConfirm: async () => {
+        try {
+          setLoggingOutAll(true);
+          setActiveWorkstations(prev => prev.filter(u => u.name === 'M S Arjun' || u.id === developer?.id));
+          const res = await fetch('/api/auth/force-logout-all', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ excludeUserId: developer?.id, excludeUserName: 'M S Arjun' })
+          });
+          const data = await res.json();
+          if (res.ok) {
+            setLogoutFeedback(data.message || 'All other workstation sessions terminated.');
+            setTimeout(() => setLogoutFeedback(null), 4000);
+            fetchSecurityLogs();
+          } else {
+            setLogoutFeedback(`Error: ${data.error || 'Failed to terminate sessions.'}`);
+            setTimeout(() => setLogoutFeedback(null), 5000);
+            fetchSecurityLogs();
+          }
+        } catch (e) {
+          console.error('Error logging out all workstations:', e);
+          setLogoutFeedback('Network error while terminating workstations.');
+          setTimeout(() => setLogoutFeedback(null), 4000);
+          fetchSecurityLogs();
+        } finally {
+          setLoggingOutAll(false);
+        }
       }
-    } catch (e) {
-      console.error('Error logging out all workstations:', e);
-      fetchSecurityLogs();
-    } finally {
-      setLoggingOutAll(false);
-    }
+    });
   };
 
   // PC Hardware & Network Settings State (Fetched directly from Windows OS Settings)
@@ -1615,6 +1633,27 @@ export default function DeveloperPortal({
             </>
           )}
         </AnimatedModal>
+      )}
+
+      {/* Professional In-System Workstation Logout Confirmation Modal */}
+      {confirmLogoutModal && (
+        <ConfirmModal
+          isOpen={!!confirmLogoutModal}
+          title={confirmLogoutModal.title}
+          message={confirmLogoutModal.message}
+          subMessage={confirmLogoutModal.subMessage}
+          confirmText={confirmLogoutModal.confirmText}
+          cancelText="Cancel"
+          isDanger={true}
+          icon={LogOut}
+          theme={theme}
+          onClose={() => setConfirmLogoutModal(null)}
+          onConfirm={() => {
+            const action = confirmLogoutModal.onConfirm;
+            setConfirmLogoutModal(null);
+            if (action) action();
+          }}
+        />
       )}
 
     </div>
