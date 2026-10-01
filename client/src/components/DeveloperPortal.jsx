@@ -625,8 +625,9 @@ export default function DeveloperPortal({
                   <h3 class={`text-xl font-heading font-black tracking-tight ${isLight ? 'text-slate-900' : 'text-white'}`}>
                     System IP & Login Security Audit Console
                   </h3>
-                  <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-purple-500/15 text-purple-600 dark:text-purple-300 border border-purple-500/30">
-                    M S Arjun Live Feed
+                  <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 flex items-center space-x-1">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                    <span>Live Audit</span>
                   </span>
                 </div>
                 <p class={`text-xs mt-0.5 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
@@ -1220,7 +1221,7 @@ export default function DeveloperPortal({
                                 <td class="py-3 px-4 whitespace-nowrap">
                                   <div class="flex items-center space-x-1.5 text-slate-700 dark:text-slate-300">
                                     <Laptop class="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                                    <span class="truncate max-w-[200px]" title={log.device_info || log.user_agent}>
+                                    <span class="whitespace-nowrap font-medium" title={log.device_info || log.user_agent}>
                                       {log.device_info || 'Desktop Browser'}
                                     </span>
                                   </div>
@@ -1230,9 +1231,6 @@ export default function DeveloperPortal({
                                   <div class="text-slate-900 dark:text-white font-mono font-bold text-xs flex items-center space-x-1.5">
                                     <Clock class="w-3.5 h-3.5 text-purple-500 shrink-0" />
                                     <span>{timeDisplay}</span>
-                                  </div>
-                                  <div class="text-[10px] text-slate-400 mt-0.5">
-                                    {group.label}
                                   </div>
                                 </td>
 

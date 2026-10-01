@@ -399,7 +399,11 @@ export default function Navbar({
                       <button
                         onClick={() => {
                           setIsProfileMenuOpen(false);
-                          if (onOpenIpSecurityModal) onOpenIpSecurityModal();
+                          if (currentUser.role === 'developer' || window.location.pathname.includes('/developer')) {
+                            navigate('/developer?tab=security');
+                          } else if (onOpenIpSecurityModal) {
+                            onOpenIpSecurityModal();
+                          }
                         }}
                         class={`w-full text-left px-3.5 py-2.5 rounded-2xl transition flex items-center space-x-3 group ${
                           isLight ? 'hover:bg-purple-50 text-purple-900' : 'hover:bg-purple-950/40 text-purple-300'
