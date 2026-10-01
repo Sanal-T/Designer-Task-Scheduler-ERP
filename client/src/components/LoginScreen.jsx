@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { LogIn, ShieldCheck, Lock, ChevronDown, Eye, EyeOff, Send, CheckCircle2, ShieldAlert, ArrowLeft, Moon, Sun, Sparkles, Monitor, Users, Code, Key } from 'lucide-react';
+import { getWorkstationIp } from '../utils/networkUtils';
 
 export default function LoginScreen({ designers, managers = [], director, developer, onLogin, theme, toggleTheme, onOpenStartupGuide }) {
   const isLight = theme === 'light';
@@ -43,10 +44,12 @@ export default function LoginScreen({ designers, managers = [], director, develo
       setError('');
       setSuccessMessage('');
 
+      const lanIp = await getWorkstationIp();
+
       const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: activeSelectedName, password })
+        body: JSON.stringify({ name: activeSelectedName, password, clientIp: lanIp })
       });
 
       const data = await res.json();

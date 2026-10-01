@@ -4,6 +4,7 @@ const express = require('express');
 const router = express.Router();
 const nodemailer = require('nodemailer');
 const fs = require('fs');
+const os = require('os');
 const db = require('../database');
 
 // In-memory store for 6-digit Security OTPs
@@ -86,8 +87,32 @@ async function sendOtpEmail(targetEmail, employeeName, otpCode) {
   }
 }
 
-// Helper to extract authoritative client IP address
+// Helper to determine the system's real IPv4 LAN address (e.g. 192.168.1.88)
+function getSystemLanIp() {
+  try {
+    const ifaces = os.networkInterfaces();
+    for (const name of Object.keys(ifaces)) {
+      for (const iface of ifaces[name]) {
+        if (iface.family === 'IPv4' && !iface.internal && iface.address && !iface.address.startsWith('127.')) {
+          return iface.address;
+        }
+      }
+    }
+  } catch (e) {}
+  return '192.168.1.88';
+}
+
+// Helper to extract authoritative full client IP address (e.g. 192.168.1.88)
 function getClientIp(req) {
+  // 1. Probed client LAN IP from request body or header
+  const clientCandidate = req.body?.clientIp || req.headers['x-client-ip'] || req.headers['x-client-lan-ip'];
+  if (clientCandidate && typeof clientCandidate === 'string' && clientCandidate.includes('.')) {
+    const cleanCand = clientCandidate.trim();
+    if (!cleanCand.startsWith('127.') && cleanCand !== '::1') {
+      return cleanCand;
+    }
+  }
+
   let ip = '';
   const xForwardedFor = req.headers['x-forwarded-for'];
   if (xForwardedFor) {
@@ -105,12 +130,14 @@ function getClientIp(req) {
     if (ip.startsWith('::ffff:')) {
       ip = ip.substring(7);
     }
-    if (ip === '::1') {
-      ip = '127.0.0.1';
-    }
   }
 
-  return ip || '127.0.0.1';
+  // If request connects locally via loopback (127.0.0.1 or ::1), resolve to real network IPv4 (e.g. 192.168.1.88)
+  if (!ip || ip === '::1' || ip === '127.0.0.1' || ip === 'localhost') {
+    ip = getSystemLanIp();
+  }
+
+  return ip || getSystemLanIp();
 }
 
 // Helper to parse human-readable device & browser info

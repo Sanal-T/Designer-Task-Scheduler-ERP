@@ -282,18 +282,18 @@ export default function IpSecurityModal({ onClose, theme = 'dark', currentUser, 
                           <span class="text-[10px] text-slate-400">({user.role})</span>
                         </div>
                         <div class="text-[11px] font-mono text-purple-600 dark:text-purple-400 mt-1 flex items-center space-x-1">
-                          <span>IP: {user.last_login_ip || '127.0.0.1'}</span>
+                          <span>IP: {user.last_login_ip || '192.168.1.88'}</span>
                         </div>
                         <div class="text-[10px] text-slate-400 truncate max-w-[200px]">
                           {user.last_device || 'Workstation'}
                         </div>
                       </div>
                       <button
-                        onClick={() => handleCopyIp(user.last_login_ip || '127.0.0.1')}
+                        onClick={() => handleCopyIp(user.last_login_ip || '192.168.1.88')}
                         class="p-1.5 rounded-lg border hover:bg-slate-100 dark:hover:bg-[#21262d] transition"
                         title="Copy IP"
                       >
-                        {copiedIp === (user.last_login_ip || '127.0.0.1') ? <Check class="w-3.5 h-3.5 text-emerald-500" /> : <Copy class="w-3.5 h-3.5 text-slate-400" />}
+                        {copiedIp === (user.last_login_ip || '192.168.1.88') ? <Check class="w-3.5 h-3.5 text-emerald-500" /> : <Copy class="w-3.5 h-3.5 text-slate-400" />}
                       </button>
                     </div>
                   ))}

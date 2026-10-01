@@ -22,6 +22,7 @@ import CommandPalette from './components/CommandPalette';
 import KeyboardShortcutsModal from './components/KeyboardShortcutsModal';
 import IpSecurityModal from './components/IpSecurityModal';
 import { exportTasksToCsv } from './utils/exportUtils';
+import { getWorkstationIp } from './utils/networkUtils';
 
 const SOCKET_URL = window.location.origin;
 
@@ -567,11 +568,12 @@ export default function App() {
   useEffect(() => {
     if (!currentUser?.id) return;
 
-    const pingSession = () => {
+    const pingSession = async () => {
+      const lanIp = await getWorkstationIp();
       fetch('/api/auth/session-ping', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: currentUser.id, name: currentUser.name })
+        body: JSON.stringify({ userId: currentUser.id, name: currentUser.name, clientIp: lanIp })
       }).catch(() => {});
     };
 
