@@ -221,7 +221,7 @@ export default function TaskModal({ designers, initialDesignerId, editingTask = 
                       type="button"
                       onClick={() => {
                         setTaskDate(todayStr);
-                        setDeadlineAt(`${todayStr}T18:00`);
+                        if (!deadlineAt) setDeadlineAt(`${todayStr}T18:00`);
                       }}
                       class={`px-2.5 py-0.5 rounded-md text-[11px] transition-all font-semibold ${
                         taskDate === todayStr
@@ -239,7 +239,7 @@ export default function TaskModal({ designers, initialDesignerId, editingTask = 
                       type="button"
                       onClick={() => {
                         setTaskDate(tomorrowStr);
-                        setDeadlineAt(`${tomorrowStr}T18:00`);
+                        if (!deadlineAt) setDeadlineAt(`${tomorrowStr}T18:00`);
                       }}
                       class={`px-2.5 py-0.5 rounded-md text-[11px] transition-all font-semibold ${
                         taskDate === tomorrowStr
@@ -261,7 +261,7 @@ export default function TaskModal({ designers, initialDesignerId, editingTask = 
                   onChange={(e) => {
                     const d = e.target.value;
                     setTaskDate(d);
-                    if (d) setDeadlineAt(`${d}T18:00`);
+                    if (d && !deadlineAt) setDeadlineAt(`${d}T18:00`);
                   }}
                   class={`w-full border rounded-xl px-3.5 py-3 text-sm font-semibold focus:outline-none transition ${
                     isLight
@@ -295,7 +295,6 @@ export default function TaskModal({ designers, initialDesignerId, editingTask = 
                 <button
                   type="button"
                   onClick={() => {
-                    setTaskDate(todayStr);
                     setDeadlineAt(`${todayStr}T13:30`);
                     setIsMidday(true);
                   }}
@@ -313,7 +312,6 @@ export default function TaskModal({ designers, initialDesignerId, editingTask = 
                 <button
                   type="button"
                   onClick={() => {
-                    setTaskDate(todayStr);
                     setDeadlineAt(`${todayStr}T18:00`);
                   }}
                   class={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition flex items-center space-x-1 ${
@@ -330,7 +328,6 @@ export default function TaskModal({ designers, initialDesignerId, editingTask = 
                 <button
                   type="button"
                   onClick={() => {
-                    setTaskDate(todayStr);
                     setDeadlineAt(`${todayStr}T20:00`);
                   }}
                   class={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition flex items-center space-x-1 ${
@@ -347,7 +344,6 @@ export default function TaskModal({ designers, initialDesignerId, editingTask = 
                 <button
                   type="button"
                   onClick={() => {
-                    setTaskDate(tomorrowStr);
                     setDeadlineAt(`${tomorrowStr}T13:30`);
                   }}
                   class={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition flex items-center space-x-1 ${
@@ -364,7 +360,6 @@ export default function TaskModal({ designers, initialDesignerId, editingTask = 
                 <button
                   type="button"
                   onClick={() => {
-                    setTaskDate(tomorrowStr);
                     setDeadlineAt(`${tomorrowStr}T18:00`);
                   }}
                   class={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition flex items-center space-x-1 ${
@@ -388,7 +383,6 @@ export default function TaskModal({ designers, initialDesignerId, editingTask = 
                     const d = String(now.getDate()).padStart(2, '0');
                     const hh = String(now.getHours()).padStart(2, '0');
                     const mm = String(now.getMinutes()).padStart(2, '0');
-                    setTaskDate(`${y}-${m}-${d}`);
                     setDeadlineAt(`${y}-${m}-${d}T${hh}:${mm}`);
                     setIsMidday(true);
                   }}
