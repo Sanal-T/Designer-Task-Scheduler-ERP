@@ -5,7 +5,7 @@ param (
 
 $StartupFolder = [System.IO.Path]::Combine($env:APPDATA, 'Microsoft\Windows\Start Menu\Programs\Startup')
 $ShortcutPath = [System.IO.Path]::Combine($StartupFolder, 'DesignerTaskHub.lnk')
-$TargetUrl = "$ServerUrl/?role=designer&userId=$DesignerId"
+$TargetUrl = "$ServerUrl"
 
 Write-Host "Creating Windows Startup shortcut for Designer ID $DesignerId..." -ForegroundColor Cyan
 

@@ -31,33 +31,31 @@ const SESSION_STORAGE_KEY = 'designer_task_user';
 
 export const getPersistedUserSession = () => {
   try {
-    // 1. Try primary localStorage
+    // 1. Try sessionStorage FIRST for strict tab isolation (prevents cross-tab session hijacking)
+    const sessionSaved = sessionStorage.getItem(SESSION_STORAGE_KEY);
+    if (sessionSaved && sessionSaved !== 'undefined' && sessionSaved !== 'null') {
+      const parsed = JSON.parse(sessionSaved);
+      if (parsed && typeof parsed === 'object' && parsed.id && parsed.role) {
+        return parsed;
+      }
+    }
+  } catch (e) {
+    console.warn('sessionStorage read error, falling back to localStorage:', e);
+  }
+
+  try {
+    // 2. Fallback to localStorage only if this is a fresh tab without existing session
     const localSaved = localStorage.getItem(SESSION_STORAGE_KEY);
     if (localSaved && localSaved !== 'undefined' && localSaved !== 'null') {
       const parsed = JSON.parse(localSaved);
       if (parsed && typeof parsed === 'object' && parsed.id && parsed.role) {
-        // Sync backup to sessionStorage
+        // Seed this tab's sessionStorage from localStorage so it becomes isolated
         try { sessionStorage.setItem(SESSION_STORAGE_KEY, localSaved); } catch (e) {}
         return parsed;
       }
     }
   } catch (e) {
-    console.warn('localStorage read error, falling back to sessionStorage:', e);
-  }
-
-  try {
-    // 2. Fallback to sessionStorage if localStorage had an issue or was cleared
-    const sessionSaved = sessionStorage.getItem(SESSION_STORAGE_KEY);
-    if (sessionSaved && sessionSaved !== 'undefined' && sessionSaved !== 'null') {
-      const parsed = JSON.parse(sessionSaved);
-      if (parsed && typeof parsed === 'object' && parsed.id && parsed.role) {
-        // Restore to localStorage
-        try { localStorage.setItem(SESSION_STORAGE_KEY, sessionSaved); } catch (e) {}
-        return parsed;
-      }
-    }
-  } catch (e) {
-    console.warn('sessionStorage read error:', e);
+    console.warn('localStorage read error:', e);
   }
 
   return null;
@@ -91,20 +89,20 @@ export default function App() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const urlParams = new URLSearchParams(window.location.search);
-  const paramUserId = urlParams.get('userId') ? Number(urlParams.get('userId')) : null;
-  const paramRole = urlParams.get('role');
-
-  // Persistent User Session with Dual-Storage and Auto-Recovery
+  // Persistent User Session with Dual-Storage and Tab-Isolation
   const [currentUser, setCurrentUser] = useState(() => {
-    const session = getPersistedUserSession();
-    if (session) return session;
-
-    if (paramRole === 'designer' && paramUserId) {
-      return { id: paramUserId, name: `Designer #${paramUserId}`, role: 'designer' };
-    }
-    return null;
+    return getPersistedUserSession();
   });
+
+  // Clean stale/legacy URL query parameters if present (e.g. from old startup shortcuts)
+  useEffect(() => {
+    if (window.location.search.includes('userId') || window.location.search.includes('role=')) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('userId');
+      url.searchParams.delete('role');
+      window.history.replaceState({}, '', url.pathname + (url.search || ''));
+    }
+  }, []);
 
   // Light Mode is Default
   const [theme, setTheme] = useState(() => localStorage.getItem('theme') || 'light');
@@ -465,8 +463,9 @@ export default function App() {
       if (dev) setDeveloper(dev);
       if (dir) setDirector(dir);
 
-      if (currentUser) {
-        const match = data.find(u => Number(u.id) === Number(currentUser.id) || (currentUser.role === 'developer' && u.role === 'developer') || (currentUser.role === 'director' && u.role === 'director'));
+      if (currentUser && currentUser.id) {
+        // STRICT ID-MATCH ONLY: Never match by role, which could reassign identity to another user!
+        const match = data.find(u => Number(u.id) === Number(currentUser.id));
         if (match) {
           const updated = { 
             ...currentUser, 
@@ -480,6 +479,12 @@ export default function App() {
             setCurrentUser(updated);
             persistUserSession(updated);
           }
+        } else {
+          // If the logged-in user profile was deleted from database, cleanly terminate session
+          console.warn('Authenticated user no longer found in system database. Ending session.');
+          clearUserSession();
+          setCurrentUser(null);
+          navigate('/login', { replace: true });
         }
       }
     } catch (err) {
