@@ -497,6 +497,20 @@ export default function DirectorDashboard({
   const [transferStatusFilter, setTransferStatusFilter] = useState('all'); // 'all' | 'pending' | 'accepted' | 'declined'
   const [, setTick] = useState(0);
 
+  // Org-wide Overdue & Deadline Monitoring
+  const allActiveTasksWithDeadlines = useMemo(() => {
+    return (tasks || [])
+      .filter(t => t && t.status !== 'completed')
+      .map(t => ({ task: t, info: getTaskDeadlineInfo(t) }))
+      .filter(item => item.info);
+  }, [tasks]);
+
+  const overdueTasksOrgWide = useMemo(() => {
+    return allActiveTasksWithDeadlines
+      .filter(item => item.info.isOverdue)
+      .sort((a, b) => a.info.diffMs - b.info.diffMs);
+  }, [allActiveTasksWithDeadlines]);
+
   // Unaccepted / pending transfer requests count for tab notification badge
   const unacceptedTransfers = useMemo(() => {
     return (taskTransfers || []).filter(t => t.status === 'pending');
@@ -653,11 +667,14 @@ export default function DirectorDashboard({
 
     const list = tasks.filter((t) => {
       // Date filter: matches if task has work logged on targetDate, is scheduled for targetDate, completed on targetDate, or carried over from prior dates
-      if (targetDateForModal) {
+      if (f.isOverdue) {
+        const dlInfo = getTaskDeadlineInfo(t);
+        if (!dlInfo || !dlInfo.isOverdue || t.status === 'completed') return false;
+      } else if (targetDateForModal) {
         if (!isTaskForDate(t, targetDateForModal)) return false;
       }
 
-      if (f.status && t.status !== f.status) return false;
+      if (!f.isOverdue && f.status && t.status !== f.status) return false;
       if (f.priority) {
         if (f.priority === 'high') {
           if (t.priority !== 'high' && t.is_midday !== 1) return false;
@@ -700,6 +717,14 @@ export default function DirectorDashboard({
     }
 
     // If viewing working hours audit or leaderboard for a single date, rank from highest logged time to lowest
+    if (f.isOverdue) {
+      return [...list].sort((a, b) => {
+        const infoA = getTaskDeadlineInfo(a);
+        const infoB = getTaskDeadlineInfo(b);
+        return (infoA?.diffMs || 0) - (infoB?.diffMs || 0);
+      });
+    }
+
     if (f.hasLoggedHours || f.sortWorkHours || analyticsModalConfig.badgeColor === 'amber') {
       return [...list].sort((a, b) => {
         const secA = targetDateForModal ? getTaskActiveSecondsForDate(a, targetDateForModal) : getTaskActiveSeconds(a);
@@ -1980,7 +2005,8 @@ export default function DirectorDashboard({
         const isCompleted = t.status === 'completed';
 
         if (selectedDeadlineFilter === 'overdue') {
-          if (isCompleted || d.getTime() >= now.getTime()) return false;
+          const dlInfo = getTaskDeadlineInfo(t);
+          if (!dlInfo || !dlInfo.isOverdue || isCompleted) return false;
         } else if (selectedDeadlineFilter === 'today') {
           if (d.toDateString() !== now.toDateString()) return false;
         } else if (selectedDeadlineFilter === 'tomorrow') {
@@ -2354,7 +2380,7 @@ export default function DirectorDashboard({
       </div>
 
       {/* Executive Key Performance Indicators (KPI) Cards - Enterprise Polish */}
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+      <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-4">
         
         {/* Total Tasks Dispatched */}
         <div 
@@ -2479,7 +2505,133 @@ export default function DirectorDashboard({
           <div class="text-[11px] font-bold text-rose-500 mt-1">Emergency / High</div>
         </div>
 
+        {/* Overdue Works KPI Card */}
+        <div 
+          onClick={() => {
+            openAnalyticsModal(
+              'Overdue Deliverables Audit',
+              'Org-wide task dispatches past target delivery deadline requiring executive action',
+              { isOverdue: true },
+              'rose'
+            );
+            setModalReportMode('table');
+            setModalDateScope('all');
+          }}
+          title="Click to view comprehensive executive audit of overdue tasks"
+          class={`p-4 rounded-2xl border transition-all duration-200 cursor-pointer card-interactive relative overflow-hidden ${
+            activeTab === 'matrix' && selectedDeadlineFilter === 'overdue'
+              ? 'border-rose-500 bg-rose-500/5 ring-2 ring-rose-500/30' 
+              : isLight ? 'bg-white border-slate-200/90 hover:border-rose-400 hover:shadow-lg' : 'bg-[#161b22] border-[#30363d] hover:border-rose-500 hover:shadow-xl'
+          }`}
+        >
+          <div class="flex items-center justify-between mb-2.5">
+            <span class="text-xs font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">Overdue Works</span>
+            <div class={`w-8 h-8 rounded-xl flex items-center justify-center ${
+              overdueTasksOrgWide.length > 0
+                ? 'bg-rose-500 text-white animate-pulse shadow-md shadow-rose-500/30'
+                : 'bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400'
+            }`}>
+              <AlertTriangle class="w-4 h-4" />
+            </div>
+          </div>
+          <div class="text-3xl font-heading font-black tracking-tight text-rose-600 dark:text-rose-400">
+            {overdueTasksOrgWide.length}
+          </div>
+          <div class="text-[11px] font-bold text-rose-500 mt-1 flex items-center justify-between">
+            <span>{overdueTasksOrgWide.length > 0 ? 'Action Required' : 'All On Track'}</span>
+            {overdueTasksOrgWide.length > 0 && (
+              <span class="text-[10px] bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300 px-1.5 py-0.5 rounded font-mono font-bold">
+                Past Deadline
+              </span>
+            )}
+          </div>
+        </div>
+
       </div>
+
+      {/* EXECUTIVE OVERDUE & CRITICAL DEADLINE ALERT BANNER */}
+      {overdueTasksOrgWide.length > 0 && (
+        <div class={`rounded-2xl border transition-all duration-300 overflow-hidden shadow-lg ${
+          isLight 
+            ? 'bg-gradient-to-r from-rose-50 via-rose-50/60 to-white border-rose-300/80 shadow-rose-100'
+            : 'bg-gradient-to-r from-rose-950/40 via-slate-900 to-[#161b22] border-rose-700/50 shadow-black/40'
+        }`}>
+          <div class="px-5 py-4 flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-rose-200/50 dark:border-rose-900/30">
+            <div class="flex items-start md:items-center space-x-3.5 min-w-0">
+              <div class="w-10 h-10 rounded-2xl bg-rose-500 text-white flex items-center justify-center shrink-0 shadow-md shadow-rose-500/30 animate-pulse">
+                <AlertTriangle class="w-5 h-5" />
+              </div>
+              <div class="min-w-0">
+                <div class="flex items-center space-x-2 flex-wrap gap-1">
+                  <span class="text-xs font-black tracking-wider uppercase font-heading text-rose-700 dark:text-rose-400">
+                    EXECUTIVE OVERDUE DELIVERABLES ALERT
+                  </span>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-black font-mono bg-rose-600 text-white shadow-sm">
+                    {overdueTasksOrgWide.length} {overdueTasksOrgWide.length === 1 ? 'Task Overdue' : 'Tasks Overdue'}
+                  </span>
+                </div>
+                {overdueTasksOrgWide[0] && (
+                  <div class="text-xs sm:text-sm font-heading font-extrabold text-slate-900 dark:text-white mt-1 truncate">
+                    <span>{overdueTasksOrgWide[0].task.title}</span>
+                    <span class="font-normal text-slate-600 dark:text-slate-300 ml-2">
+                      &bull; Assigned to <strong class="text-blue-600 dark:text-blue-400">{overdueTasksOrgWide[0].task.user_name || 'Designer'}</strong> by <strong class="text-purple-600 dark:text-purple-400">{overdueTasksOrgWide[0].task.assigned_by_name || 'Manager'}</strong>
+                    </span>
+                  </div>
+                )}
+                <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+                  {overdueTasksOrgWide[0] && (
+                    <span class="font-extrabold text-rose-600 dark:text-rose-400">
+                      🚨 {overdueTasksOrgWide[0].info.countdownText} (Target: {overdueTasksOrgWide[0].info.formattedDeadline})
+                    </span>
+                  )}
+                  {overdueTasksOrgWide.length > 1 && (
+                    <span class="text-slate-500 font-bold">
+                      +{overdueTasksOrgWide.length - 1} other active deliverable{overdueTasksOrgWide.length > 2 ? 's' : ''} past deadline
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2 shrink-0 self-end md:self-auto">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('matrix');
+                  setSelectedDeadlineFilter('overdue');
+                }}
+                class={`px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 border shadow-sm cursor-pointer active:scale-95 ${
+                  selectedDeadlineFilter === 'overdue' && activeTab === 'matrix'
+                    ? 'bg-rose-600 text-white border-rose-600 shadow-rose-500/20'
+                    : isLight
+                      ? 'bg-white hover:bg-rose-50 text-rose-700 border-rose-300'
+                      : 'bg-[#21262d] hover:bg-rose-950/30 text-rose-300 border-rose-800/40'
+                }`}
+              >
+                <span>Filter Matrix to Overdue</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  openAnalyticsModal(
+                    'Overdue Deliverables Audit',
+                    'All organization tasks past delivery deadline requiring executive action',
+                    { isOverdue: true },
+                    'rose'
+                  );
+                  setModalReportMode('table');
+                  setModalDateScope('all');
+                }}
+                class="px-4 py-2 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-bold transition flex items-center space-x-1.5 shadow-md shadow-rose-600/30 active:scale-95 cursor-pointer"
+              >
+                <Eye class="w-3.5 h-3.5" />
+                <span>Audit All Overdue Works</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Navigation Tabs for Executive Sub-Views */}
       <div class={`p-1.5 rounded-2xl border flex items-center space-x-1.5 overflow-x-auto ${
@@ -2516,6 +2668,29 @@ export default function DirectorDashboard({
           }`}>
             {filteredTasks.length}
           </span>
+        </button>
+
+        <button
+          onClick={() => {
+            setActiveTab('matrix');
+            setSelectedDeadlineFilter(selectedDeadlineFilter === 'overdue' ? 'all' : 'overdue');
+          }}
+          class={`px-4 py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer ${
+            activeTab === 'matrix' && selectedDeadlineFilter === 'overdue'
+              ? 'bg-rose-600 text-white shadow-lg shadow-rose-500/25 ring-1 ring-rose-400/40'
+              : isLight
+                ? 'text-slate-600 hover:text-slate-900 hover:bg-white/80'
+                : 'text-[#8b949e] hover:text-white hover:bg-[#21262d]'
+          }`}
+          title="Click to toggle filter for all overdue works across the organization"
+        >
+          <AlertTriangle class={`w-4 h-4 ${overdueTasksOrgWide.length > 0 ? 'text-rose-500' : ''}`} />
+          <span>Overdue Works</span>
+          {overdueTasksOrgWide.length > 0 && (
+            <span class="ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-black bg-rose-500 text-white animate-pulse">
+              {overdueTasksOrgWide.length}
+            </span>
+          )}
         </button>
 
         <button
