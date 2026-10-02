@@ -1146,14 +1146,15 @@ export default function App() {
             }
           />
 
-          {/* Developer Portal Route */}
+          {/* Developer Portal Route (Restricted strictly to Developer role only) */}
           <Route
             path="/developer"
             element={
               !currentUser ? (
                 <Navigate to="/login" replace />
-              ) : (currentUser.role === 'developer' || currentUser.role === 'manager' || currentUser.role === 'management' || currentUser.role === 'director') ? (
+              ) : currentUser.role === 'developer' ? (
                 <DeveloperPortal
+                  currentUser={currentUser}
                   designers={designers}
                   managers={managers}
                   director={director}
@@ -1337,10 +1338,23 @@ export default function App() {
             }
           }}
           onSelectUser={(user) => {
-            if (user.role === 'designer') setEditDesigner(user);
-            else if (user.role === 'director') navigate('/director');
-            else if (user.role === 'developer') navigate('/developer');
-            else setEditManager(user);
+            if (user.role === 'designer') {
+              setEditDesigner(user);
+            } else if (user.role === 'director') {
+              if (currentUser?.role === 'director') {
+                navigate('/director');
+              } else {
+                setEditManager(user);
+              }
+            } else if (user.role === 'developer') {
+              if (currentUser?.role === 'developer') {
+                navigate('/developer');
+              } else {
+                setEditManager(user);
+              }
+            } else {
+              setEditManager(user);
+            }
           }}
           onNavigate={(path) => navigate(path)}
           toggleTheme={toggleTheme}

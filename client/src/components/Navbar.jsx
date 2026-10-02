@@ -399,7 +399,7 @@ export default function Navbar({
                       <button
                         onClick={() => {
                           setIsProfileMenuOpen(false);
-                          if (currentUser.role === 'developer' || window.location.pathname.includes('/developer')) {
+                          if (currentUser.role === 'developer') {
                             navigate('/developer?tab=security');
                           } else if (onOpenIpSecurityModal) {
                             onOpenIpSecurityModal();

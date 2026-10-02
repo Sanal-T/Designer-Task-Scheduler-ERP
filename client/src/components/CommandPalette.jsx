@@ -260,12 +260,16 @@ export default function CommandPalette({
       });
   }, [allActions, q]);
 
-  // Navigation Items
+  // Navigation Items (Role-Appropriate Workspaces)
   const navItems = useMemo(() => [
-    { id: 'nav-dir', title: 'Director Executive Overview & Charts', path: '/director', icon: Building2, keywords: 'director md managing analytics charts matrix executive' },
-    { id: 'nav-mgr', title: 'Manager Operations Dashboard & Dispatch', path: '/dashboard', icon: LayoutDashboard, keywords: 'manager dispatch roster kanban pipeline operations tasks' },
+    ...(currentUser?.role === 'director' ? [
+      { id: 'nav-dir', title: 'Director Executive Overview & Charts', path: '/director', icon: Building2, keywords: 'director md managing analytics charts matrix executive' }
+    ] : []),
+    ...(currentUser?.role === 'director' || currentUser?.role === 'manager' || currentUser?.role === 'management' ? [
+      { id: 'nav-mgr', title: 'Manager Operations Dashboard & Dispatch', path: '/dashboard', icon: LayoutDashboard, keywords: 'manager dispatch roster kanban pipeline operations tasks' }
+    ] : []),
     { id: 'nav-dsg', title: 'Designer Workstation & Work Timer', path: '/designer', icon: CheckSquare, keywords: 'designer task station timer workstation tasks today' },
-    ...(currentUser?.role === 'developer' || currentUser?.role === 'director' ? [
+    ...(currentUser?.role === 'developer' ? [
       { id: 'nav-dev', title: 'Developer Portal & Diagnostics Console', path: '/developer', icon: Terminal, keywords: 'developer console system smtp otp database diagnostics logs' }
     ] : [])
   ].filter(n => {

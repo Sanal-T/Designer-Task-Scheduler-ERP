@@ -12,7 +12,7 @@ import StaffTimeAnalytics from './StaffTimeAnalytics';
 import { exportAoaToExcel } from '../utils/excelExport';
 
 export default function DeveloperPortal({ 
-  designers = [], managers = [], director = null, developer = null, tasks = [], onOpenEditDesignerModal, onOpenEditManagerModal, onOpenAddDesignerModal, theme 
+  currentUser = null, designers = [], managers = [], director = null, developer = null, tasks = [], onOpenEditDesignerModal, onOpenEditManagerModal, onOpenAddDesignerModal, theme 
 }) {
   const isLight = theme === 'light';
   
@@ -411,7 +411,7 @@ export default function DeveloperPortal({
             <p class={`text-xs sm:text-sm mt-1 font-normal max-w-2xl leading-relaxed ${
               isLight ? 'text-slate-600' : 'text-slate-300'
             }`}>
-              Logged in as <span class={`font-extrabold ${isLight ? 'text-purple-700' : 'text-purple-300'}`}>{developer?.name || 'M S Arjun'}</span> &bull; Nodemailer Gmail SMTP, Security OTP Engines, and System Work Time Analytics.
+              Logged in as <span class={`font-extrabold ${isLight ? 'text-purple-700' : 'text-purple-300'}`}>{currentUser?.name || developer?.name || 'M S Arjun'}</span> &bull; Nodemailer Gmail SMTP, Security OTP Engines, and System Work Time Analytics.
             </p>
           </div>
 
