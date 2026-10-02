@@ -1082,6 +1082,24 @@ export default function DesignerPopup({
                           Work Paused
                         </span>
                       )}
+
+                      {(isSenior || Number(task.assigned_by_id) === Number(designer.id)) && onOpenTaskModal && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onOpenTaskModal(null, task);
+                          }}
+                          class={`p-1 rounded-lg border transition ${
+                            isLight
+                              ? 'bg-slate-100 hover:bg-blue-50 hover:border-blue-300 text-slate-500 hover:text-blue-600 border-slate-200'
+                              : 'bg-slate-800 hover:bg-blue-950/40 hover:border-blue-500 text-slate-400 hover:text-blue-400 border-slate-700'
+                          }`}
+                          title="Edit Task Details"
+                        >
+                          <Edit3 class="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   </div>
 
@@ -1389,6 +1407,21 @@ export default function DesignerPopup({
                       </div>
 
                       <div class="flex items-center gap-2">
+                        {onOpenTaskModal && (isSenior || Number(task.assigned_by_id) === Number(designer.id)) && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onOpenTaskModal(null, task);
+                            }}
+                            class="flex-1 py-2 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1.5 bg-blue-600 hover:bg-blue-500 text-white shadow-sm active:scale-95 cursor-pointer"
+                            title="Edit task specifications, priority, deadline, or assigned colleague"
+                          >
+                            <Edit3 class="w-3.5 h-3.5" />
+                            <span>Edit Task</span>
+                          </button>
+                        )}
+
                         <button
                           onClick={() => setSelectedDetailsTask(task)}
                           class={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1 border active:scale-95 ${
@@ -1606,6 +1639,14 @@ export default function DesignerPopup({
             setSelectedDetailsTask(null);
             setSelectedDetailsTransfer(null);
           }}
+          onEditTask={
+            onOpenTaskModal && (isSenior || (selectedDetailsTask && Number(selectedDetailsTask.assigned_by_id) === Number(designer.id)))
+              ? (task) => {
+                  setSelectedDetailsTask(null);
+                  onOpenTaskModal(null, task);
+                }
+              : null
+          }
           onUpdateTaskStatus={onUpdateTaskStatus}
           theme={theme}
         />

@@ -1127,7 +1127,7 @@ export default function App() {
                   onRequestTransfer={handleRequestTransfer}
                   onRespondTransfer={handleRespondTransfer}
                   onOpenReportModal={(task) => setReportTask(task)}
-                  onOpenTaskModal={() => handleOpenTaskModal()}
+                  onOpenTaskModal={handleOpenTaskModal}
                   newMiddayTaskAlert={newMiddayTaskAlert}
                   theme={theme}
                   onUndo={handleUndo}
