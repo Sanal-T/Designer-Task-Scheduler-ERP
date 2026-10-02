@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { 
   CheckCircle2, Clock, AlertTriangle, AlertCircle, Calendar, 
   CheckSquare, Bell, Flame, Trophy, Play, Pause, Square, Coffee, Users, Send, Share2, Eye, FileText, Edit3, Medal, Crown, Award, Palette, Ruler,
-  Plus, UserCheck, User, Layers
+  Plus, UserCheck, User, Layers, Trash2, Search, Check, X, Settings
 } from 'lucide-react';
 import AnimatedModal from './AnimatedModal';
 import { io } from 'socket.io-client';
@@ -207,6 +207,17 @@ export default function DesignerPopup({
   const [newTypeTargetTaskId, setNewTypeTargetTaskId] = useState(null);
   const [isSavingType, setIsSavingType] = useState(false);
   const [addTypeError, setAddTypeError] = useState('');
+
+  // Manage / Edit Types State
+  const [isManageTypesModalOpen, setIsManageTypesModalOpen] = useState(false);
+  const [typeSearchQuery, setTypeSearchQuery] = useState('');
+  const [editingTypeItem, setEditingTypeItem] = useState(null); // { originalName: string, currentName: string }
+  const [editingTypeSaving, setEditingTypeSaving] = useState(false);
+  const [editingTypeError, setEditingTypeError] = useState('');
+  const [deletingTypeName, setDeletingTypeName] = useState(null);
+  const [quickAddName, setQuickAddName] = useState('');
+  const [quickAddError, setQuickAddError] = useState('');
+  const [quickAddSaving, setQuickAddSaving] = useState(false);
 
   // Fetch real-time alphabetical work types from server & sync with socket
   useEffect(() => {
@@ -475,6 +486,102 @@ export default function DesignerPopup({
       console.error('Error updating log activity:', err);
     }
   };
+
+  // Handle inline edit / rename of a work type
+  const handleSaveRenameType = async (originalName, newName) => {
+    const trimmed = (newName || '').trim();
+    if (!trimmed) {
+      setEditingTypeError('Work type name cannot be empty');
+      return;
+    }
+    if (trimmed.toLowerCase() === originalName.toLowerCase()) {
+      setEditingTypeItem(null);
+      return;
+    }
+    setEditingTypeSaving(true);
+    setEditingTypeError('');
+    try {
+      const res = await fetch('/api/work-types', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ oldName: originalName, newName: trimmed })
+      });
+      const data = await res.json();
+      if (res.ok && data.work_types) {
+        setWorkTypes(data.work_types);
+        setEditingTypeItem(null);
+        // Automatically sync any local selection using the old name
+        setSelectedWorkTypes(prev => {
+          const updated = { ...prev };
+          Object.keys(updated).forEach(k => {
+            if (updated[k] === originalName) updated[k] = trimmed;
+          });
+          return updated;
+        });
+      } else {
+        setEditingTypeError(data.error || 'Failed to rename work type');
+      }
+    } catch (err) {
+      setEditingTypeError(err.message || 'Error updating work type');
+    } finally {
+      setEditingTypeSaving(false);
+    }
+  };
+
+  // Handle delete of a work type
+  const handleDeleteWorkType = async (nameToDelete) => {
+    if (!window.confirm(`Are you sure you want to remove "${nameToDelete}" from the list?`)) {
+      return;
+    }
+    setDeletingTypeName(nameToDelete);
+    try {
+      const res = await fetch(`/api/work-types/${encodeURIComponent(nameToDelete)}`, {
+        method: 'DELETE'
+      });
+      const data = await res.json();
+      if (res.ok && data.work_types) {
+        setWorkTypes(data.work_types);
+      }
+    } catch (err) {
+      console.error('Error deleting work type:', err);
+    } finally {
+      setDeletingTypeName(null);
+    }
+  };
+
+  // Quick add from inside the manage modal
+  const handleQuickAddType = async (e) => {
+    if (e) e.preventDefault();
+    const trimmed = quickAddName.trim();
+    if (!trimmed) return;
+    setQuickAddSaving(true);
+    setQuickAddError('');
+    try {
+      const res = await fetch('/api/work-types', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: trimmed })
+      });
+      const data = await res.json();
+      if (res.ok && data.work_types) {
+        setWorkTypes(data.work_types);
+        setQuickAddName('');
+      } else {
+        setQuickAddError(data.error || 'Failed to add work type');
+      }
+    } catch (err) {
+      setQuickAddError(err.message || 'Error adding work type');
+    } finally {
+      setQuickAddSaving(false);
+    }
+  };
+
+  // Filtered list for search in manage modal
+  const filteredWorkTypes = useMemo(() => {
+    if (!typeSearchQuery.trim()) return workTypes;
+    const q = typeSearchQuery.toLowerCase();
+    return workTypes.filter(t => t.toLowerCase().includes(q));
+  }, [workTypes, typeSearchQuery]);
 
   const getPriorityBadge = (priority) => {
     switch (priority) {
@@ -1601,6 +1708,12 @@ export default function DesignerPopup({
                                 setIsAddTypeModalOpen(true);
                                 return;
                               }
+                              if (val === '__manage_types__') {
+                                setTypeSearchQuery('');
+                                setEditingTypeItem(null);
+                                setIsManageTypesModalOpen(true);
+                                return;
+                              }
                               setSelectedWorkTypes((prev) => ({ ...prev, [task.id]: val }));
                               if (isRunning) {
                                 const openLog = (task.time_logs || []).find((l) => !l.end_time);
@@ -1624,6 +1737,9 @@ export default function DesignerPopup({
                             <option value="__add_new__" className="text-blue-600 font-bold">
                               ➕ Add New Type of Work...
                             </option>
+                            <option value="__manage_types__" className="text-amber-600 font-bold">
+                              ✏️ Edit & Manage List...
+                            </option>
                           </select>
 
                           <button
@@ -1634,7 +1750,7 @@ export default function DesignerPopup({
                               setNewTypeName('');
                               setIsAddTypeModalOpen(true);
                             }}
-                            className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1 shrink-0 active:scale-95 cursor-pointer border ${
+                            className={`px-2 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1 shrink-0 active:scale-95 cursor-pointer border ${
                               isLight
                                 ? 'bg-blue-50 hover:bg-blue-100 text-blue-600 border-blue-200'
                                 : 'bg-blue-950/40 hover:bg-blue-900/60 text-blue-400 border-blue-800'
@@ -1642,7 +1758,25 @@ export default function DesignerPopup({
                             title="Add a new custom type of work to the list"
                           >
                             <Plus className="w-3.5 h-3.5" />
-                            <span className="text-[11px]">Add</span>
+                            <span className="text-[11px] hidden sm:inline">Add</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setTypeSearchQuery('');
+                              setEditingTypeItem(null);
+                              setIsManageTypesModalOpen(true);
+                            }}
+                            className={`px-2 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1 shrink-0 active:scale-95 cursor-pointer border ${
+                              isLight
+                                ? 'bg-amber-50 hover:bg-amber-100 text-amber-700 border-amber-200'
+                                : 'bg-amber-950/40 hover:bg-amber-900/60 text-amber-400 border-amber-800'
+                            }`}
+                            title="Edit, rename, or delete types in this list"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            <span className="text-[11px]">Edit List</span>
                           </button>
                         </div>
                       </div>
@@ -1954,6 +2088,221 @@ export default function DesignerPopup({
           </form>
         </AnimatedModal>
       )}
+      {/* Modal: Edit & Manage Type of Works List */}
+      {isManageTypesModalOpen && (
+        <AnimatedModal
+          isOpen={isManageTypesModalOpen}
+          onClose={() => {
+            setIsManageTypesModalOpen(false);
+            setEditingTypeItem(null);
+          }}
+          theme={theme}
+        >
+          <div className="flex items-center justify-between mb-4 pr-10">
+            <div className="flex items-center space-x-3">
+              <div className="p-2.5 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 shrink-0">
+                <Layers className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className={`text-base font-extrabold ${isLight ? 'text-slate-900' : 'text-white'}`}>
+                  Edit Type of Works List
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {workTypes.length} types registered &bull; Strictly sorted alphabetically
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-3.5">
+            {/* Quick Add Bar */}
+            <form onSubmit={handleQuickAddType} className="flex items-center gap-2">
+              <input
+                type="text"
+                placeholder="Add new work type name..."
+                value={quickAddName}
+                onChange={(e) => setQuickAddName(e.target.value)}
+                className={`flex-1 px-3 py-2 rounded-xl border text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                  isLight
+                    ? 'bg-white border-slate-300 text-slate-800 placeholder-slate-400'
+                    : 'bg-slate-900 border-slate-700 text-white placeholder-slate-500'
+                }`}
+              />
+              <button
+                type="submit"
+                disabled={quickAddSaving || !quickAddName.trim()}
+                className="px-3.5 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold transition flex items-center space-x-1 shrink-0 active:scale-95 disabled:opacity-50 cursor-pointer shadow-xs"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{quickAddSaving ? 'Adding...' : 'Add'}</span>
+              </button>
+            </form>
+            {quickAddError && (
+              <p className="text-xs text-rose-500 font-semibold">{quickAddError}</p>
+            )}
+
+            {/* Quick Filter / Search Bar */}
+            <div className="relative">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
+              <input
+                type="text"
+                placeholder="Search types of work..."
+                value={typeSearchQuery}
+                onChange={(e) => setTypeSearchQuery(e.target.value)}
+                className={`w-full pl-9 pr-8 py-2 rounded-xl border text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-blue-500 ${
+                  isLight
+                    ? 'bg-slate-50 border-slate-200 text-slate-800 placeholder-slate-400'
+                    : 'bg-slate-900 border-slate-800 text-white placeholder-slate-500'
+                }`}
+              />
+              {typeSearchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setTypeSearchQuery('')}
+                  className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs font-bold cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {/* List of Types */}
+            <div className={`rounded-xl border divide-y max-h-80 overflow-y-auto ${
+              isLight
+                ? 'bg-slate-50/50 border-slate-200 divide-slate-200'
+                : 'bg-slate-900/50 border-slate-800 divide-slate-800'
+            }`}>
+              {filteredWorkTypes.length === 0 ? (
+                <div className="p-6 text-center text-xs text-slate-400">
+                  No work types matching "{typeSearchQuery}"
+                </div>
+              ) : (
+                filteredWorkTypes.map((wt, idx) => {
+                  const isEditingThis = editingTypeItem?.originalName === wt;
+                  return (
+                    <div
+                      key={wt}
+                      className={`p-2.5 flex items-center justify-between gap-2 transition ${
+                        isEditingThis
+                          ? (isLight ? 'bg-blue-50/80' : 'bg-blue-950/40')
+                          : (isLight ? 'hover:bg-slate-100/60' : 'hover:bg-slate-800/40')
+                      }`}
+                    >
+                      <div className="flex items-center space-x-2.5 flex-1 min-w-0">
+                        <span className="text-[10px] font-mono text-slate-400 w-5 shrink-0 text-right">
+                          {idx + 1}.
+                        </span>
+                        {isEditingThis ? (
+                          <div className="flex-1 space-y-1">
+                            <input
+                              type="text"
+                              autoFocus
+                              value={editingTypeItem.currentName}
+                              onChange={(e) => setEditingTypeItem(prev => ({ ...prev, currentName: e.target.value }))}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  handleSaveRenameType(wt, editingTypeItem.currentName);
+                                } else if (e.key === 'Escape') {
+                                  setEditingTypeItem(null);
+                                }
+                              }}
+                              className={`w-full px-2.5 py-1 rounded-lg text-xs font-bold border focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                                isLight ? 'bg-white border-blue-400 text-slate-900' : 'bg-[#161b22] border-blue-500 text-white'
+                              }`}
+                            />
+                            {editingTypeError && (
+                              <p className="text-[10px] text-rose-500 font-bold">{editingTypeError}</p>
+                            )}
+                          </div>
+                        ) : (
+                          <span className={`text-xs font-bold truncate ${
+                            isLight ? 'text-slate-800' : 'text-slate-200'
+                          }`}>
+                            {wt}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center space-x-1 shrink-0">
+                        {isEditingThis ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleSaveRenameType(wt, editingTypeItem.currentName)}
+                              disabled={editingTypeSaving || !editingTypeItem.currentName.trim()}
+                              className="p-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition active:scale-95 cursor-pointer disabled:opacity-50"
+                              title="Save Changes (Enter)"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingTypeItem(null)}
+                              className="p-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 text-xs font-bold transition active:scale-95 cursor-pointer"
+                              title="Cancel (Esc)"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingTypeError('');
+                                setEditingTypeItem({ originalName: wt, currentName: wt });
+                              }}
+                              className={`p-1.5 rounded-lg border text-xs font-bold transition active:scale-95 cursor-pointer ${
+                                isLight
+                                  ? 'bg-white hover:bg-blue-50 text-blue-600 border-slate-200 hover:border-blue-300'
+                                  : 'bg-slate-800 hover:bg-blue-900/40 text-blue-400 border-slate-700'
+                              }`}
+                              title="Rename this work type"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteWorkType(wt)}
+                              disabled={deletingTypeName === wt}
+                              className={`p-1.5 rounded-lg border text-xs font-bold transition active:scale-95 cursor-pointer ${
+                                isLight
+                                  ? 'bg-white hover:bg-rose-50 text-rose-600 border-slate-200 hover:border-rose-300'
+                                  : 'bg-slate-800 hover:bg-rose-900/40 text-rose-400 border-slate-700'
+                              }`}
+                              title="Remove from list"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="flex items-center justify-between pt-3 border-t border-slate-200 dark:border-slate-800 text-[11px] text-slate-500">
+              <span>💡 Edits automatically sync to all designers and task history.</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsManageTypesModalOpen(false);
+                  setEditingTypeItem(null);
+                }}
+                className={`px-4 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                  isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700' : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
+                }`}
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </AnimatedModal>
+      )}
+
 
     </div>
   );
