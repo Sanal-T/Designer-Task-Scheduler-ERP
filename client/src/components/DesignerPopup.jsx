@@ -6,6 +6,7 @@ import {
   Plus, UserCheck, User, Layers
 } from 'lucide-react';
 import AnimatedModal from './AnimatedModal';
+import { io } from 'socket.io-client';
 import TaskDetailsModal from './TaskDetailsModal';
 import DesignerLeaderboard from './DesignerLeaderboard';
 import {
@@ -200,6 +201,88 @@ export default function DesignerPopup({
   const [expandedTaskSessions, setExpandedTaskSessions] = useState({});
   const [editingLogId, setEditingLogId] = useState(null);
   const [selectedWorkTypes, setSelectedWorkTypes] = useState({});
+  const [workTypes, setWorkTypes] = useState(WORK_TYPES);
+  const [isAddTypeModalOpen, setIsAddTypeModalOpen] = useState(false);
+  const [newTypeName, setNewTypeName] = useState('');
+  const [newTypeTargetTaskId, setNewTypeTargetTaskId] = useState(null);
+  const [isSavingType, setIsSavingType] = useState(false);
+  const [addTypeError, setAddTypeError] = useState('');
+
+  // Fetch real-time alphabetical work types from server & sync with socket
+  useEffect(() => {
+    let isMounted = true;
+    const fetchWorkTypes = async () => {
+      try {
+        const res = await fetch('/api/work-types');
+        if (res.ok) {
+          const list = await res.json();
+          if (isMounted && Array.isArray(list) && list.length > 0) {
+            setWorkTypes(list);
+          }
+        }
+      } catch (err) {
+        console.error('Error fetching work types:', err);
+      }
+    };
+    fetchWorkTypes();
+
+    let socket;
+    try {
+      socket = io(window.location.origin);
+      socket.on('work_types_updated', (updatedList) => {
+        if (isMounted && Array.isArray(updatedList) && updatedList.length > 0) {
+          setWorkTypes(updatedList);
+        }
+      });
+    } catch (e) {
+      console.warn('Socket connection for work types:', e);
+    }
+
+    return () => {
+      isMounted = false;
+      if (socket) socket.disconnect();
+    };
+  }, []);
+
+  const handleAddWorkType = async (e) => {
+    if (e) e.preventDefault();
+    const trimmed = newTypeName.trim();
+    if (!trimmed) {
+      setAddTypeError('Please enter a type of work name');
+      return;
+    }
+
+    setIsSavingType(true);
+    setAddTypeError('');
+    try {
+      const res = await fetch('/api/work-types', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: trimmed })
+      });
+      const data = await res.json();
+      if (res.ok && data.work_types) {
+        setWorkTypes(data.work_types);
+        if (newTypeTargetTaskId) {
+          setSelectedWorkTypes(prev => ({ ...prev, [newTypeTargetTaskId]: trimmed }));
+          const targetTask = safeTasks.find(t => t.id === newTypeTargetTaskId);
+          if (targetTask?.timer_status === 'running') {
+            const openLog = (targetTask.time_logs || []).find(l => !l.end_time);
+            if (openLog?.id) handleUpdateLogActivity(openLog.id, trimmed);
+          }
+        }
+        setNewTypeName('');
+        setIsAddTypeModalOpen(false);
+        setNewTypeTargetTaskId(null);
+      } else {
+        setAddTypeError(data.error || 'Failed to save type of work');
+      }
+    } catch (err) {
+      setAddTypeError(err.message || 'Network error saving type of work');
+    } finally {
+      setIsSavingType(false);
+    }
+  };
   const [activeBreak, setActiveBreak] = useState(() => {
     try {
       const saved = localStorage.getItem(`designer_break_${designer?.id}`);
@@ -1349,16 +1432,26 @@ export default function DesignerPopup({
                                             {editingLogId === s.id ? (
                                               <select
                                                 value={s.activity_type || '3D Design'}
-                                                onChange={(e) => handleUpdateLogActivity(s.id, e.target.value)}
+                                                onChange={(e) => {
+                                                  if (e.target.value === '__add_new__') {
+                                                    setNewTypeTargetTaskId(task.id);
+                                                    setAddTypeError('');
+                                                    setNewTypeName('');
+                                                    setIsAddTypeModalOpen(true);
+                                                    return;
+                                                  }
+                                                  handleUpdateLogActivity(s.id, e.target.value);
+                                                }}
                                                 onBlur={() => setEditingLogId(null)}
                                                 autoFocus
                                                 class={`px-1 py-0.5 rounded text-[9px] font-bold border focus:outline-none cursor-pointer ${
                                                   isLight ? 'bg-white border-blue-400 text-slate-800' : 'bg-[#161b22] border-blue-500 text-white'
                                                 }`}
                                               >
-                                                {WORK_TYPES.map(wt => (
+                                                {workTypes.map(wt => (
                                                   <option key={wt} value={wt}>{wt}</option>
                                                 ))}
+                                                <option value="__add_new__" className="text-blue-600 font-bold">➕ Add New Type...</option>
                                                 {s.activity_type === 'Lunch Break' && <option value="Lunch Break">🍱 Lunch Break</option>}
                                                 {s.activity_type === 'Tea Break' && <option value="Tea Break">☕ Tea Break</option>}
                                                 {s.activity_type === 'Boss Meeting' && <option value="Boss Meeting">👥 Boss Meeting</option>}
@@ -1490,37 +1583,68 @@ export default function DesignerPopup({
                           <Layers className="w-3.5 h-3.5 text-blue-500" />
                           <span>Type of Work:</span>
                         </label>
-                        <select
-                          value={
-                            selectedWorkTypes[task.id] ||
-                            (task.time_logs && task.time_logs.length > 0
-                              ? task.time_logs[task.time_logs.length - 1]?.activity_type
-                              : null) ||
-                            '3D Design'
-                          }
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setSelectedWorkTypes((prev) => ({ ...prev, [task.id]: val }));
-                            if (isRunning) {
-                              const openLog = (task.time_logs || []).find((l) => !l.end_time);
-                              if (openLog?.id) {
-                                handleUpdateLogActivity(openLog.id, val);
-                              }
+                        <div className="flex items-center gap-1.5 flex-1 w-full min-w-0">
+                          <select
+                            value={
+                              selectedWorkTypes[task.id] ||
+                              (task.time_logs && task.time_logs.length > 0
+                                ? task.time_logs[task.time_logs.length - 1]?.activity_type
+                                : null) ||
+                              '3D Design'
                             }
-                          }}
-                          className={`flex-1 py-1.5 px-2.5 rounded-lg text-xs font-bold border focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer transition ${
-                            isLight
-                              ? 'bg-white border-slate-300 text-slate-800 hover:border-blue-500'
-                              : 'bg-[#161b22] border-slate-700 text-white hover:border-blue-400'
-                          }`}
-                          title="Select the Type of Work before starting or resuming work"
-                        >
-                          {WORK_TYPES.map((wt) => (
-                            <option key={wt} value={wt}>
-                              {wt}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              if (val === '__add_new__') {
+                                setNewTypeTargetTaskId(task.id);
+                                setAddTypeError('');
+                                setNewTypeName('');
+                                setIsAddTypeModalOpen(true);
+                                return;
+                              }
+                              setSelectedWorkTypes((prev) => ({ ...prev, [task.id]: val }));
+                              if (isRunning) {
+                                const openLog = (task.time_logs || []).find((l) => !l.end_time);
+                                if (openLog?.id) {
+                                  handleUpdateLogActivity(openLog.id, val);
+                                }
+                              }
+                            }}
+                            className={`flex-1 min-w-0 py-1.5 px-2.5 rounded-lg text-xs font-bold border focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer transition ${
+                              isLight
+                                ? 'bg-white border-slate-300 text-slate-800 hover:border-blue-500'
+                                : 'bg-[#161b22] border-slate-700 text-white hover:border-blue-400'
+                            }`}
+                            title="Select the Type of Work before starting or resuming work"
+                          >
+                            {workTypes.map((wt) => (
+                              <option key={wt} value={wt}>
+                                {wt}
+                              </option>
+                            ))}
+                            <option value="__add_new__" className="text-blue-600 font-bold">
+                              ➕ Add New Type of Work...
                             </option>
-                          ))}
-                        </select>
+                          </select>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setNewTypeTargetTaskId(task.id);
+                              setAddTypeError('');
+                              setNewTypeName('');
+                              setIsAddTypeModalOpen(true);
+                            }}
+                            className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1 shrink-0 active:scale-95 cursor-pointer border ${
+                              isLight
+                                ? 'bg-blue-50 hover:bg-blue-100 text-blue-600 border-blue-200'
+                                : 'bg-blue-950/40 hover:bg-blue-900/60 text-blue-400 border-blue-800'
+                            }`}
+                            title="Add a new custom type of work to the list"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            <span className="text-[11px]">Add</span>
+                          </button>
+                        </div>
                       </div>
 
                       <div className="flex items-center gap-2">
@@ -1744,6 +1868,91 @@ export default function DesignerPopup({
           onUpdateTaskStatus={onUpdateTaskStatus}
           theme={theme}
         />
+      )}
+
+      {/* Modal: Add New Type of Work */}
+      {isAddTypeModalOpen && (
+        <AnimatedModal
+          isOpen={isAddTypeModalOpen}
+          onClose={() => {
+            if (!isSavingType) {
+              setIsAddTypeModalOpen(false);
+              setNewTypeTargetTaskId(null);
+            }
+          }}
+          theme={theme}
+        >
+          <div className="flex items-center space-x-3 mb-4 pr-10">
+            <div className="p-2.5 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 shrink-0">
+              <Layers className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className={`text-base font-extrabold ${isLight ? 'text-slate-900' : 'text-white'}`}>
+                Add New Type of Work
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Add custom work category to designer schedule</p>
+            </div>
+          </div>
+
+          <form onSubmit={handleAddWorkType} className="space-y-4">
+            {addTypeError && (
+              <div className="p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl text-xs text-rose-600 dark:text-rose-400 font-bold flex items-center space-x-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{addTypeError}</span>
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center justify-between">
+                <span>Work Type Name</span>
+                <span className="text-[10px] text-slate-400 font-normal">Sorted alphabetically across all tasks</span>
+              </label>
+              <input
+                type="text"
+                autoFocus
+                placeholder="e.g. 3D Animation, Site Survey, CNC Cutting..."
+                value={newTypeName}
+                onChange={(e) => {
+                  setNewTypeName(e.target.value);
+                  if (addTypeError) setAddTypeError('');
+                }}
+                className={`w-full px-3.5 py-2.5 rounded-xl border text-sm font-semibold transition focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                  isLight
+                    ? 'bg-white border-slate-300 text-slate-800 placeholder-slate-400'
+                    : 'bg-slate-900 border-slate-700 text-white placeholder-slate-500'
+                }`}
+              />
+            </div>
+
+            <p className="text-[11px] text-slate-500 leading-relaxed">
+              💡 This new type will be permanently stored and instantly accessible to all designers and managers across the system.
+            </p>
+
+            <div className="flex items-center justify-end space-x-2 pt-3 border-t border-slate-200 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsAddTypeModalOpen(false);
+                  setNewTypeTargetTaskId(null);
+                }}
+                disabled={isSavingType}
+                className={`px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+                  isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700' : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
+                }`}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isSavingType || !newTypeName.trim()}
+                className="px-5 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold shadow-md transition flex items-center space-x-1.5 disabled:opacity-50 cursor-pointer active:scale-95"
+              >
+                <Plus className="w-4 h-4" />
+                <span>{isSavingType ? 'Saving...' : 'Add Type of Work'}</span>
+              </button>
+            </div>
+          </form>
+        </AnimatedModal>
       )}
 
     </div>

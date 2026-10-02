@@ -8,6 +8,7 @@ const cors = require('cors');
 const usersRouter = require('./routes/users');
 const tasksRouter = require('./routes/tasks');
 const authRouter = require('./routes/auth');
+const workTypesRouter = require('./routes/workTypes');
 
 const app = express();
 const server = http.createServer(app);
@@ -35,6 +36,7 @@ app.set('io', io);
 app.use('/api/users', usersRouter);
 app.use('/api/tasks', tasksRouter);
 app.use('/api/auth', authRouter);
+app.use('/api/work-types', workTypesRouter);
 
 // System Health Check Endpoint
 app.get('/api/health', (req, res) => {

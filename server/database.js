@@ -193,6 +193,59 @@ db.serialize(() => {
 
   db.run(`CREATE INDEX IF NOT EXISTS idx_login_logs_time ON login_logs (logged_in_at DESC)`, () => {});
   db.run(`CREATE INDEX IF NOT EXISTS idx_login_logs_user ON login_logs (user_name)`, () => {});
+
+  // Work Types Table
+  db.run(`
+    CREATE TABLE IF NOT EXISTS work_types (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
+  const INITIAL_WORK_TYPES = [
+    '2D Checking',
+    '2D Drawing',
+    '2D Elevation',
+    '2D Floor Plan',
+    '2D Roof Elevation',
+    '2D Roof Plan',
+    '3D Correction',
+    '3D Design',
+    '3D Learning',
+    '3D Modeling',
+    'Carpentry Area',
+    'Client Call',
+    'Client Meeting',
+    'Client Tele communication',
+    'CNC Drawing',
+    'Design Proposal',
+    'Electrical drawing',
+    'Excel Typing',
+    'Material Calculation',
+    'New Site',
+    'Photoshop',
+    'Production',
+    'Purchase',
+    'Purchase Listing',
+    'Quotation',
+    'Sales Executive Meeting',
+    'Scheduling Work',
+    'Site Visit',
+    'Structure Drawing',
+    'Video Editing',
+    'Work Discussion'
+  ];
+
+  db.get("SELECT COUNT(*) AS count FROM work_types", [], (err, row) => {
+    if (err) return;
+    if (!row || row.count === 0) {
+      console.log('Seeding initial 31 work types...');
+      const stmt = db.prepare("INSERT OR IGNORE INTO work_types (name) VALUES (?)");
+      INITIAL_WORK_TYPES.forEach(t => stmt.run(t));
+      stmt.finalize();
+    }
+  });
 });
 
 module.exports = db;
