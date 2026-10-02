@@ -494,7 +494,44 @@ export default function DirectorDashboard({
   const [modalDateScope, setModalDateScope] = useState('today'); // 'today' | 'yesterday' | 'custom' | 'all'
   const [modalSelectedDate, setModalSelectedDate] = useState(() => getLocalDateString());
   const [selectedTransferAudit, setSelectedTransferAudit] = useState(null);
+  const [transferStatusFilter, setTransferStatusFilter] = useState('all'); // 'all' | 'pending' | 'accepted' | 'declined'
   const [, setTick] = useState(0);
+
+  // Unaccepted / pending transfer requests count for tab notification badge
+  const unacceptedTransfers = useMemo(() => {
+    return (taskTransfers || []).filter(t => t.status === 'pending');
+  }, [taskTransfers]);
+  const unacceptedTransfersCount = unacceptedTransfers.length;
+
+  const acceptedTransfersCount = useMemo(() => {
+    return (taskTransfers || []).filter(t => t.status === 'accepted').length;
+  }, [taskTransfers]);
+
+  const declinedTransfersCount = useMemo(() => {
+    return (taskTransfers || []).filter(t => t.status === 'declined').length;
+  }, [taskTransfers]);
+
+  // Processed transfer records: sorted with pending first, then filtered by active status filter
+  const processedTransfersList = useMemo(() => {
+    const list = [...(taskTransfers || [])];
+    list.sort((a, b) => {
+      const aPending = a.status === 'pending' ? 1 : 0;
+      const bPending = b.status === 'pending' ? 1 : 0;
+      if (bPending !== aPending) return bPending - aPending;
+      return new Date(b.created_at || 0) - new Date(a.created_at || 0);
+    });
+
+    if (transferStatusFilter === 'pending') {
+      return list.filter(t => t.status === 'pending');
+    }
+    if (transferStatusFilter === 'accepted') {
+      return list.filter(t => t.status === 'accepted');
+    }
+    if (transferStatusFilter === 'declined') {
+      return list.filter(t => t.status === 'declined');
+    }
+    return list;
+  }, [taskTransfers, transferStatusFilter]);
 
   // Lock background scrolling when analytics pop-up modal is open
   useScrollLock(!!analyticsModalConfig);
@@ -2521,20 +2558,27 @@ export default function DirectorDashboard({
 
         <button
           onClick={() => setActiveTab('transfers')}
-          class={`px-4 py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap ${
+          className={`px-4 py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap ${
             activeTab === 'transfers'
               ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/25 ring-1 ring-blue-400/40'
               : isLight
                 ? 'text-slate-600 hover:text-slate-900 hover:bg-white/80'
                 : 'text-[#8b949e] hover:text-white hover:bg-[#21262d]'
           }`}
+          title={unacceptedTransfersCount > 0 ? `${unacceptedTransfersCount} unaccepted transfer request(s) awaiting authorization` : 'Work Transfer Audits'}
         >
-          <ArrowRightLeft class="w-4 h-4" />
+          <ArrowRightLeft className="w-4 h-4" />
           <span>Work Transfer Audits</span>
-          <span class={`ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-extrabold ${
-            activeTab === 'transfers' ? 'bg-white/20 text-white' : isLight ? 'bg-slate-200 text-slate-700' : 'bg-[#30363d] text-[#c9d1d9]'
+          <span className={`ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono transition-all ${
+            unacceptedTransfersCount > 0
+              ? 'bg-amber-500 text-slate-950 font-black shadow-md shadow-amber-500/40 ring-2 ring-amber-400/50 animate-pulse'
+              : activeTab === 'transfers'
+                ? 'bg-white/20 text-white font-extrabold'
+                : isLight
+                  ? 'bg-slate-200 text-slate-700 font-extrabold'
+                  : 'bg-[#30363d] text-[#c9d1d9] font-extrabold'
           }`}>
-            {taskTransfers.length}
+            {unacceptedTransfersCount}
           </span>
         </button>
       </div>
@@ -3513,9 +3557,96 @@ export default function DirectorDashboard({
             </div>
             <div className="flex items-center space-x-2">
               <span className="px-3 py-1 bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 text-xs font-bold rounded-xl">
-                {taskTransfers.length} Audit Records
+                {taskTransfers.length} Total Records
               </span>
             </div>
+          </div>
+
+          {/* Action Required Alert Banner for Pending / Unaccepted Transfers */}
+          {unacceptedTransfersCount > 0 && (
+            <div className="mb-6 p-4 rounded-2xl border border-amber-500/30 bg-amber-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+              <div className="flex items-center space-x-3">
+                <span className="flex h-3 w-3 relative shrink-0">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-3 w-3 bg-amber-500"></span>
+                </span>
+                <div>
+                  <h4 className="text-xs font-heading font-black text-amber-600 dark:text-amber-400 uppercase tracking-wider">Action Required: Unaccepted Transfer Requests</h4>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 font-medium">
+                    You have <strong className="font-black text-amber-600 dark:text-amber-300">{unacceptedTransfersCount}</strong> work transfer request{unacceptedTransfersCount > 1 ? 's' : ''} awaiting management authorization.
+                  </p>
+                </div>
+              </div>
+              {transferStatusFilter !== 'pending' && (
+                <button
+                  onClick={() => setTransferStatusFilter('pending')}
+                  className="px-3.5 py-1.5 text-xs font-heading font-bold rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 transition shadow-sm shrink-0 self-start sm:self-auto"
+                >
+                  View Pending Only ({unacceptedTransfersCount})
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Transfer Status Filter Tabs */}
+          <div className="flex flex-wrap items-center gap-2 mb-4">
+            <button
+              onClick={() => setTransferStatusFilter('all')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-heading font-bold transition flex items-center space-x-1.5 ${
+                transferStatusFilter === 'all'
+                  ? 'bg-purple-600 text-white shadow-sm'
+                  : isLight ? 'bg-slate-100 text-slate-600 hover:bg-slate-200' : 'bg-[#21262d] text-[#8b949e] hover:bg-[#30363d]'
+              }`}
+            >
+              <span>All Requests</span>
+              <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono font-extrabold bg-black/20 text-white">
+                {taskTransfers.length}
+              </span>
+            </button>
+
+            <button
+              onClick={() => setTransferStatusFilter('pending')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-heading font-bold transition flex items-center space-x-1.5 ${
+                transferStatusFilter === 'pending'
+                  ? 'bg-amber-500 text-slate-950 shadow-sm'
+                  : isLight ? 'bg-slate-100 text-slate-600 hover:bg-slate-200' : 'bg-[#21262d] text-[#8b949e] hover:bg-[#30363d]'
+              }`}
+            >
+              <span>Unaccepted / Pending</span>
+              {unacceptedTransfersCount > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono font-black bg-amber-600 text-white animate-pulse">
+                  {unacceptedTransfersCount}
+                </span>
+              )}
+            </button>
+
+            <button
+              onClick={() => setTransferStatusFilter('accepted')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-heading font-bold transition flex items-center space-x-1.5 ${
+                transferStatusFilter === 'accepted'
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : isLight ? 'bg-slate-100 text-slate-600 hover:bg-slate-200' : 'bg-[#21262d] text-[#8b949e] hover:bg-[#30363d]'
+              }`}
+            >
+              <span>Permitted</span>
+              <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono font-extrabold bg-black/20 text-white">
+                {acceptedTransfersCount}
+              </span>
+            </button>
+
+            <button
+              onClick={() => setTransferStatusFilter('declined')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-heading font-bold transition flex items-center space-x-1.5 ${
+                transferStatusFilter === 'declined'
+                  ? 'bg-rose-600 text-white shadow-sm'
+                  : isLight ? 'bg-slate-100 text-slate-600 hover:bg-slate-200' : 'bg-[#21262d] text-[#8b949e] hover:bg-[#30363d]'
+              }`}
+            >
+              <span>Declined</span>
+              <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono font-extrabold bg-black/20 text-white">
+                {declinedTransfersCount}
+              </span>
+            </button>
           </div>
 
           <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-[#30363d]">
@@ -3533,14 +3664,20 @@ export default function DirectorDashboard({
                 </tr>
               </thead>
               <tbody className={`divide-y ${isLight ? 'divide-slate-200' : 'divide-[#30363d]'}`}>
-                {taskTransfers.length === 0 ? (
+                {processedTransfersList.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="py-12 text-center text-slate-400 font-medium">
-                      No work transfer audit records found.
+                      {transferStatusFilter === 'pending'
+                        ? 'No unaccepted transfer requests found. All requests have been authorized or reviewed.'
+                        : transferStatusFilter === 'accepted'
+                        ? 'No permitted work transfer records found.'
+                        : transferStatusFilter === 'declined'
+                        ? 'No declined work transfer records found.'
+                        : 'No work transfer audit records found.'}
                     </td>
                   </tr>
                 ) : (
-                  taskTransfers.map((tr) => {
+                  processedTransfersList.map((tr) => {
                     const matchingTask = tasks.find(t => t.id === tr.task_id);
                     const priority = (matchingTask?.priority || tr.task_priority || 'medium').toLowerCase();
                     const isMidday = matchingTask?.is_midday === 1 || tr.task_is_midday === 1;

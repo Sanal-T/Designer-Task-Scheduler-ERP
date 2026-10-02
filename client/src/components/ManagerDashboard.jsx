@@ -83,6 +83,18 @@ export default function ManagerDashboard({
   const [taskLogs, setTaskLogs] = useState([]);
   const [logsLoading, setLogsLoading] = useState(false);
 
+  // Sorted transfers with unaccepted/pending requests prioritized first
+  const sortedTaskTransfers = useMemo(() => {
+    const list = [...(taskTransfers || [])];
+    list.sort((a, b) => {
+      const aPending = a.status === 'pending' ? 1 : 0;
+      const bPending = b.status === 'pending' ? 1 : 0;
+      if (bPending !== aPending) return bPending - aPending;
+      return new Date(b.created_at || 0) - new Date(a.created_at || 0);
+    });
+    return list;
+  }, [taskTransfers]);
+
   // Drag and Drop Kanban State
   const [draggedTaskId, setDraggedTaskId] = useState(null);
   const [dragOverColumnStatus, setDragOverColumnStatus] = useState(null);
@@ -2466,7 +2478,7 @@ export default function ManagerDashboard({
                       </td>
                     </tr>
                   ) : (
-                    taskTransfers.map((tr) => (
+                    sortedTaskTransfers.map((tr) => (
                       <tr key={tr.id} class={`hover:bg-slate-50 dark:hover:bg-[#21262d]/50 transition ${
                         isLight ? 'text-slate-900' : 'text-[#e6edf3]'
                       }`}>
