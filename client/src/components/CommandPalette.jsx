@@ -36,6 +36,7 @@ export default function CommandPalette({
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef(null);
   const resultsContainerRef = useRef(null);
+  const isKeyboardNavRef = useRef(false);
 
   // Lock background scrolling when command palette is open
   useScrollLock(isOpen);
@@ -48,6 +49,7 @@ export default function CommandPalette({
       setQuery('');
       setActiveTab('all');
       setSelectedIndex(0);
+      isKeyboardNavRef.current = false;
       setTimeout(() => inputRef.current?.focus(), 50);
     }
   }, [isOpen]);
@@ -55,6 +57,9 @@ export default function CommandPalette({
   // Keep selected index within bounds
   useEffect(() => {
     setSelectedIndex(0);
+    if (resultsContainerRef.current) {
+      resultsContainerRef.current.scrollTop = 0;
+    }
   }, [query, activeTab]);
 
   const q = query.trim().toLowerCase();
@@ -313,15 +318,63 @@ export default function CommandPalette({
     { id: 'team', label: 'Team', count: q ? matchedStaff.length : allStaff.length, icon: Users }
   ];
 
+  // Auto-scroll container smoothly to ensure the selected item remains clearly in view
+  useEffect(() => {
+    const container = resultsContainerRef.current;
+    if (!container || flatResults.length === 0) return;
+
+    if (selectedIndex === 0 && isKeyboardNavRef.current) {
+      container.scrollTop = 0;
+      return;
+    }
+
+    // Only auto-scroll when user is navigating via keyboard
+    if (!isKeyboardNavRef.current) return;
+
+    const activeEl = document.getElementById(`cmd-palette-item-${selectedIndex}`);
+    if (activeEl) {
+      const containerRect = container.getBoundingClientRect();
+      const activeRect = activeEl.getBoundingClientRect();
+
+      // If active element is below the visible bottom of the container
+      if (activeRect.bottom > containerRect.bottom) {
+        container.scrollTop += (activeRect.bottom - containerRect.bottom) + 16;
+      }
+      // If active element is above the visible top of the container
+      else if (activeRect.top < containerRect.top) {
+        container.scrollTop -= (containerRect.top - activeRect.top) + 16;
+      }
+    }
+  }, [selectedIndex, flatResults]);
+
   const handleKeyDown = (e) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
+      isKeyboardNavRef.current = true;
       setSelectedIndex(prev => (prev + 1) % (flatResults.length || 1));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
+      isKeyboardNavRef.current = true;
       setSelectedIndex(prev => (prev - 1 + (flatResults.length || 1)) % (flatResults.length || 1));
+    } else if (e.key === 'PageDown') {
+      e.preventDefault();
+      isKeyboardNavRef.current = true;
+      setSelectedIndex(prev => Math.min((flatResults.length || 1) - 1, prev + 5));
+    } else if (e.key === 'PageUp') {
+      e.preventDefault();
+      isKeyboardNavRef.current = true;
+      setSelectedIndex(prev => Math.max(0, prev - 5));
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      isKeyboardNavRef.current = true;
+      setSelectedIndex(0);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      isKeyboardNavRef.current = true;
+      setSelectedIndex(Math.max(0, (flatResults.length || 1) - 1));
     } else if (e.key === 'Tab') {
       e.preventDefault();
+      isKeyboardNavRef.current = true;
       const tabIds = tabs.map(t => t.id);
       const currentIdx = tabIds.indexOf(activeTab);
       const nextIdx = e.shiftKey
@@ -384,12 +437,16 @@ export default function CommandPalette({
 
     return (
       <div
+        id={`cmd-palette-item-${globalIdx}`}
         key={`task-${task.id}`}
         onClick={() => {
           onClose();
           if (onSelectTask) onSelectTask(task);
         }}
-        onMouseEnter={() => setSelectedIndex(globalIdx)}
+        onMouseEnter={() => {
+          isKeyboardNavRef.current = false;
+          setSelectedIndex(globalIdx);
+        }}
         className={`px-3.5 py-2.5 rounded-xl cursor-pointer flex items-center justify-between transition-all ${
           isSelected 
             ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25 ring-1 ring-blue-400/40' 
@@ -474,12 +531,16 @@ export default function CommandPalette({
     const isSelected = selectedIndex === globalIdx;
     return (
       <div
+        id={`cmd-palette-item-${globalIdx}`}
         key={`staff-${staff.id || globalIdx}`}
         onClick={() => {
           onClose();
           if (onSelectUser) onSelectUser(staff);
         }}
-        onMouseEnter={() => setSelectedIndex(globalIdx)}
+        onMouseEnter={() => {
+          isKeyboardNavRef.current = false;
+          setSelectedIndex(globalIdx);
+        }}
         className={`px-3.5 py-2.5 rounded-xl cursor-pointer flex items-center justify-between transition-all ${
           isSelected 
             ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25 ring-1 ring-blue-400/40' 
@@ -521,9 +582,13 @@ export default function CommandPalette({
     const Icon = action.icon;
     return (
       <div
+        id={`cmd-palette-item-${globalIdx}`}
         key={`action-${action.id}`}
         onClick={() => action.run()}
-        onMouseEnter={() => setSelectedIndex(globalIdx)}
+        onMouseEnter={() => {
+          isKeyboardNavRef.current = false;
+          setSelectedIndex(globalIdx);
+        }}
         className={`px-3.5 py-2.5 rounded-xl cursor-pointer flex items-center justify-between transition-all ${
           isSelected 
             ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25 ring-1 ring-blue-400/40' 
@@ -565,12 +630,16 @@ export default function CommandPalette({
     const Icon = item.icon;
     return (
       <div
+        id={`cmd-palette-item-${globalIdx}`}
         key={`nav-${item.id}`}
         onClick={() => {
           onClose();
           if (onNavigate) onNavigate(item.path);
         }}
-        onMouseEnter={() => setSelectedIndex(globalIdx)}
+        onMouseEnter={() => {
+          isKeyboardNavRef.current = false;
+          setSelectedIndex(globalIdx);
+        }}
         className={`px-3.5 py-2.5 rounded-xl cursor-pointer flex items-center justify-between transition-all ${
           isSelected 
             ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25 ring-1 ring-blue-400/40' 
