@@ -2612,22 +2612,6 @@ export default function DirectorDashboard({
               <button
                 type="button"
                 onClick={() => {
-                  setActiveTab('matrix', { deadline: 'overdue', status: 'all', priority: 'all', manager: 'all', designer: 'all' });
-                }}
-                class={`px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 border shadow-sm cursor-pointer active:scale-95 ${
-                  selectedDeadlineFilter === 'overdue' && activeTab === 'matrix'
-                    ? 'bg-rose-600 text-white border-rose-600 shadow-rose-500/20'
-                    : isLight
-                      ? 'bg-white hover:bg-rose-50 text-rose-700 border-rose-300'
-                      : 'bg-[#21262d] hover:bg-rose-950/30 text-rose-300 border-rose-800/40'
-                }`}
-              >
-                <span>Filter Matrix to Overdue</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
                   openAnalyticsModal(
                     'Overdue Deliverables Audit',
                     'All organization tasks past delivery deadline requiring executive action',
