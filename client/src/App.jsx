@@ -744,9 +744,14 @@ export default function App() {
   };
 
   const handleOpenTaskModal = (designerId = null, taskToEdit = null) => {
-    // Designers are not permitted to edit tasks
+    // If editing a task, verify permissions: managers, directors, developers, senior designers, or the person who assigned the task can edit
     if (taskToEdit && currentUser?.role === 'designer') {
-      return;
+      const isSenior = isSeniorDesigner(currentUser);
+      const isAssigner = Number(taskToEdit.assigned_by_id) === Number(currentUser.id);
+      if (!isSenior && !isAssigner) {
+        showToast('Only Senior Designers or task assigners have permission to edit task specifications.');
+        return;
+      }
     }
     setTaskModalDesignerId(designerId || null);
     setEditingTask(taskToEdit || null);
