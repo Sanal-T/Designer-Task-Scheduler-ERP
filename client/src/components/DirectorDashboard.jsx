@@ -478,7 +478,7 @@ export default function DirectorDashboard({
   // Multi-Page URL Navigation & SearchParams State (Preserves exact section on F5 Refresh!)
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const activeTab = searchParams.get('tab') || 'analytics'; // 'analytics' | 'matrix' | 'managers' | 'roster' | 'transfers'
+  const activeTab = searchParams.get('tab') || (searchParams.get('deadline') === 'overdue' ? 'matrix' : 'analytics'); // 'analytics' | 'matrix' | 'managers' | 'roster' | 'transfers'
   const selectedStatusFilter = searchParams.get('status') || 'all';
   const selectedPriorityFilter = searchParams.get('priority') || 'all';
   const selectedManagerFilter = searchParams.get('manager') || 'all';
@@ -2597,8 +2597,7 @@ export default function DirectorDashboard({
               <button
                 type="button"
                 onClick={() => {
-                  setActiveTab('matrix');
-                  setSelectedDeadlineFilter('overdue');
+                  setActiveTab('matrix', { deadline: 'overdue', status: 'all', priority: 'all', manager: 'all', designer: 'all' });
                 }}
                 class={`px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 border shadow-sm cursor-pointer active:scale-95 ${
                   selectedDeadlineFilter === 'overdue' && activeTab === 'matrix'
@@ -2652,9 +2651,9 @@ export default function DirectorDashboard({
         </button>
 
         <button
-          onClick={() => setActiveTab('matrix')}
+          onClick={() => setActiveTab('matrix', { deadline: 'all' })}
           class={`px-4 py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap ${
-            activeTab === 'matrix'
+            activeTab === 'matrix' && selectedDeadlineFilter !== 'overdue'
               ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/25 ring-1 ring-blue-400/40'
               : isLight
                 ? 'text-slate-600 hover:text-slate-900 hover:bg-white/80'
@@ -2664,7 +2663,7 @@ export default function DirectorDashboard({
           <BarChart3 class="w-4 h-4" />
           <span>{"Task Dispatch Matrix (\"Who → Whom\")"}</span>
           <span class={`ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-extrabold ${
-            activeTab === 'matrix' ? 'bg-white/20 text-white' : isLight ? 'bg-slate-200 text-slate-700' : 'bg-[#30363d] text-[#c9d1d9]'
+            activeTab === 'matrix' && selectedDeadlineFilter !== 'overdue' ? 'bg-white/20 text-white' : isLight ? 'bg-slate-200 text-slate-700' : 'bg-[#30363d] text-[#c9d1d9]'
           }`}>
             {filteredTasks.length}
           </span>
@@ -2672,8 +2671,12 @@ export default function DirectorDashboard({
 
         <button
           onClick={() => {
-            setActiveTab('matrix');
-            setSelectedDeadlineFilter(selectedDeadlineFilter === 'overdue' ? 'all' : 'overdue');
+            const isCurrentlyOverdue = activeTab === 'matrix' && selectedDeadlineFilter === 'overdue';
+            if (isCurrentlyOverdue) {
+              setActiveTab('matrix', { deadline: 'all' });
+            } else {
+              setActiveTab('matrix', { deadline: 'overdue', status: 'all', priority: 'all', manager: 'all', designer: 'all' });
+            }
           }}
           class={`px-4 py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer ${
             activeTab === 'matrix' && selectedDeadlineFilter === 'overdue'
