@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { 
   CheckCircle2, Clock, AlertTriangle, AlertCircle, Calendar, 
   CheckSquare, Bell, Flame, Trophy, Play, Pause, Square, Coffee, Users, Send, Share2, Eye, FileText, Edit3, Medal, Crown, Award, Palette, Ruler,
-  Plus, UserCheck, User
+  Plus, UserCheck, User, Layers
 } from 'lucide-react';
 import AnimatedModal from './AnimatedModal';
 import TaskDetailsModal from './TaskDetailsModal';
@@ -17,6 +17,41 @@ import {
   getEffectiveDeadline,
   getTaskDeadlineInfo
 } from '../utils/timeUtils';
+
+// Alphabetically sorted Type of Works for Designer task sessions
+export const WORK_TYPES = [
+  '2D Checking',
+  '2D Drawing',
+  '2D Elevation',
+  '2D Floor Plan',
+  '2D Roof Elevation',
+  '2D Roof Plan',
+  '3D Correction',
+  '3D Design',
+  '3D Learning',
+  '3D Modeling',
+  'Carpentry Area',
+  'Client Call',
+  'Client Meeting',
+  'Client Tele communication',
+  'CNC Drawing',
+  'Design Proposal',
+  'Electrical drawing',
+  'Excel Typing',
+  'Material Calculation',
+  'New Site',
+  'Photoshop',
+  'Production',
+  'Purchase',
+  'Purchase Listing',
+  'Quotation',
+  'Sales Executive Meeting',
+  'Scheduling Work',
+  'Site Visit',
+  'Structure Drawing',
+  'Video Editing',
+  'Work Discussion'
+];
 
 // Senior Designers authorized to assign and delegate tasks to other designers
 export const isSeniorDesigner = (user) => {
@@ -164,6 +199,7 @@ export default function DesignerPopup({
   const [isSubmittingTransfer, setIsSubmittingTransfer] = useState(false);
   const [expandedTaskSessions, setExpandedTaskSessions] = useState({});
   const [editingLogId, setEditingLogId] = useState(null);
+  const [selectedWorkTypes, setSelectedWorkTypes] = useState({});
   const [activeBreak, setActiveBreak] = useState(() => {
     try {
       const saved = localStorage.getItem(`designer_break_${designer?.id}`);
@@ -717,6 +753,19 @@ export default function DesignerPopup({
                     <span>● LIVE WORKING SESSION</span>
                   </span>
                   <span class="text-xs text-emerald-600 dark:text-emerald-400 font-mono font-extrabold">IN PROGRESS</span>
+                  {(() => {
+                    const activeLog = (runningTask.time_logs || []).find(l => !l.end_time);
+                    const currentWorkType = activeLog?.activity_type || runningTask.time_logs?.[runningTask.time_logs.length - 1]?.activity_type;
+                    if (currentWorkType) {
+                      return (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-500/20 flex items-center space-x-1">
+                          <Layers className="w-3 h-3 text-blue-500" />
+                          <span>{currentWorkType}</span>
+                        </span>
+                      );
+                    }
+                    return null;
+                  })()}
                 </div>
                 <h3 class={`text-lg font-extrabold mt-1 tracking-tight transition ${
                   isLight ? 'text-slate-900 group-hover/hud:text-emerald-700' : 'text-white group-hover/hud:text-emerald-300'
@@ -1299,7 +1348,7 @@ export default function DesignerPopup({
                                           <td class="py-1 px-2 font-semibold">
                                             {editingLogId === s.id ? (
                                               <select
-                                                value={s.activity_type || 'Design Work'}
+                                                value={s.activity_type || '3D Design'}
                                                 onChange={(e) => handleUpdateLogActivity(s.id, e.target.value)}
                                                 onBlur={() => setEditingLogId(null)}
                                                 autoFocus
@@ -1307,13 +1356,9 @@ export default function DesignerPopup({
                                                   isLight ? 'bg-white border-blue-400 text-slate-800' : 'bg-[#161b22] border-blue-500 text-white'
                                                 }`}
                                               >
-                                                <option value="Design Work">✏️ Design Work</option>
-                                                <option value="2D Drawing">📐 2D Drawing</option>
-                                                <option value="3D Elevation">🏢 3D Elevation</option>
-                                                <option value="CNC Drawing">⚙️ CNC Drawing</option>
-                                                <option value="Client Discussion">👥 Client / Team Discussion</option>
-                                                <option value="Site Visit">🚗 Site Visit</option>
-                                                <option value="Revision Work">🔄 Revision / Corrections</option>
+                                                {WORK_TYPES.map(wt => (
+                                                  <option key={wt} value={wt}>{wt}</option>
+                                                ))}
                                                 {s.activity_type === 'Lunch Break' && <option value="Lunch Break">🍱 Lunch Break</option>}
                                                 {s.activity_type === 'Tea Break' && <option value="Tea Break">☕ Tea Break</option>}
                                                 {s.activity_type === 'Boss Meeting' && <option value="Boss Meeting">👥 Boss Meeting</option>}
@@ -1436,34 +1481,83 @@ export default function DesignerPopup({
                       </div>
                     </div>
                   ) : !isCompleted ? (
-                    <div class="space-y-2">
-                      <div class="flex items-center gap-2">
+                    <div className="space-y-2.5">
+                      {/* Type of Work Selector Dropdown */}
+                      <div className={`p-2.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-xs ${
+                        isLight ? 'bg-slate-50 border-slate-200' : 'bg-slate-900/90 border-slate-800'
+                      }`}>
+                        <label className="text-[11px] font-extrabold flex items-center space-x-1.5 shrink-0 text-slate-700 dark:text-slate-300">
+                          <Layers className="w-3.5 h-3.5 text-blue-500" />
+                          <span>Type of Work:</span>
+                        </label>
+                        <select
+                          value={
+                            selectedWorkTypes[task.id] ||
+                            (task.time_logs && task.time_logs.length > 0
+                              ? task.time_logs[task.time_logs.length - 1]?.activity_type
+                              : null) ||
+                            '3D Design'
+                          }
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setSelectedWorkTypes((prev) => ({ ...prev, [task.id]: val }));
+                            if (isRunning) {
+                              const openLog = (task.time_logs || []).find((l) => !l.end_time);
+                              if (openLog?.id) {
+                                handleUpdateLogActivity(openLog.id, val);
+                              }
+                            }
+                          }}
+                          className={`flex-1 py-1.5 px-2.5 rounded-lg text-xs font-bold border focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer transition ${
+                            isLight
+                              ? 'bg-white border-slate-300 text-slate-800 hover:border-blue-500'
+                              : 'bg-[#161b22] border-slate-700 text-white hover:border-blue-400'
+                          }`}
+                          title="Select the Type of Work before starting or resuming work"
+                        >
+                          {WORK_TYPES.map((wt) => (
+                            <option key={wt} value={wt}>
+                              {wt}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="flex items-center gap-2">
                         {isRunning ? (
                           <button
                             onClick={() => handleTimerAction(task.id, 'pause')}
-                            class="flex-1 py-2.5 px-3 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1.5 shadow-sm active:scale-95 cursor-pointer"
+                            className="flex-1 py-2.5 px-3 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1.5 shadow-sm active:scale-95 cursor-pointer"
                             title="Temporarily stop timer to switch tasks"
                           >
-                            <Pause class="w-4 h-4" />
+                            <Pause className="w-4 h-4" />
                             <span>Stop Work (Pause)</span>
                           </button>
                         ) : (
                           <button
-                            onClick={() => handleTimerAction(task.id, 'start')}
-                            class="flex-1 py-2.5 px-3 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1.5 shadow-sm active:scale-95 cursor-pointer"
+                            onClick={() => {
+                              const chosen =
+                                selectedWorkTypes[task.id] ||
+                                (task.time_logs && task.time_logs.length > 0
+                                  ? task.time_logs[task.time_logs.length - 1]?.activity_type
+                                  : null) ||
+                                '3D Design';
+                              handleTimerAction(task.id, 'start', { activity_type: chosen });
+                            }}
+                            className="flex-1 py-2.5 px-3 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1.5 shadow-sm active:scale-95 cursor-pointer"
                             title="Start or resume working on this task"
                           >
-                            <Play class="w-4 h-4" />
+                            <Play className="w-4 h-4" />
                             <span>{isPaused ? 'Resume Work' : 'Start Work'}</span>
                           </button>
                         )}
 
                         <button
                           onClick={() => handleTimerAction(task.id, 'complete')}
-                          class="flex-1 py-2.5 px-3 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1.5 shadow-sm active:scale-95 cursor-pointer"
+                          className="flex-1 py-2.5 px-3 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1.5 shadow-sm active:scale-95 cursor-pointer"
                           title="Finish work and mark task fully complete"
                         >
-                          <CheckCircle2 class="w-4 h-4" />
+                          <CheckCircle2 className="w-4 h-4" />
                           <span>Complete Work</span>
                         </button>
                       </div>
