@@ -80,7 +80,10 @@ export default function DesignerLeaderboard({
 }) {
   const isLight = theme === 'light';
   const [timeframe, setTimeframe] = useState('today'); // 'today' | 'week' | 'month' | 'all'
-  const [departmentFilter, setDepartmentFilter] = useState('all'); // 'all' | 'interior' | 'signage'
+  const [departmentFilter, setDepartmentFilter] = useState(() => {
+    if (currentDesigner) return getDesignerDepartment(currentDesigner);
+    return 'all';
+  });
 
   const todayStr = useMemo(() => getLocalDateString(), []);
 
@@ -987,11 +990,11 @@ export default function DesignerLeaderboard({
       <div className={`rounded-3xl border overflow-hidden shadow-sm ${
         isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
       }`}>
-        <div className={`p-4 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+        <div className={`p-4 border-b flex flex-col md:flex-row md:items-center justify-between gap-3 ${
           isLight ? 'bg-slate-50/80 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
         }`}>
           <div className="flex items-center space-x-2">
-            <TrendingUp className="w-4 h-4 text-blue-500" />
+            <TrendingUp className="w-4 h-4 text-blue-500 shrink-0" />
             <h4 className={`font-heading font-black text-sm ${isLight ? 'text-slate-900' : 'text-white'}`}>
               {departmentFilter === 'all' 
                 ? 'Overall Standings' 
@@ -1004,8 +1007,49 @@ export default function DesignerLeaderboard({
             </span>
           </div>
 
-          <div className="text-xs text-slate-400 font-medium">
-            Ranked by productive work hours logged
+          {/* Department Selecting Options */}
+          <div className="flex items-center space-x-2 flex-wrap gap-2">
+            <div className={`inline-flex items-center p-1 rounded-xl border text-xs font-bold ${
+              isLight ? 'bg-white border-slate-200 shadow-xs' : 'bg-[#161b22] border-[#30363d]'
+            }`}>
+              <button
+                type="button"
+                onClick={() => setDepartmentFilter('all')}
+                className={`px-3 py-1 rounded-lg transition-all font-heading text-xs ${
+                  departmentFilter === 'all'
+                    ? 'bg-blue-600 text-white shadow-xs font-extrabold'
+                    : isLight ? 'text-slate-600 hover:text-slate-900 hover:bg-slate-100' : 'text-slate-400 hover:text-white hover:bg-[#21262d]'
+                }`}
+              >
+                All ({allDesignersRanked.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setDepartmentFilter('interior')}
+                className={`px-3 py-1 rounded-lg transition-all font-heading text-xs ${
+                  departmentFilter === 'interior'
+                    ? 'bg-amber-500 text-slate-950 shadow-xs font-extrabold'
+                    : isLight ? 'text-slate-600 hover:text-slate-900 hover:bg-slate-100' : 'text-slate-400 hover:text-white hover:bg-[#21262d]'
+                }`}
+              >
+                Interior & Exterior ({departmentStats.interior.count})
+              </button>
+              <button
+                type="button"
+                onClick={() => setDepartmentFilter('signage')}
+                className={`px-3 py-1 rounded-lg transition-all font-heading text-xs ${
+                  departmentFilter === 'signage'
+                    ? 'bg-blue-600 text-white shadow-xs font-extrabold'
+                    : isLight ? 'text-slate-600 hover:text-slate-900 hover:bg-slate-100' : 'text-slate-400 hover:text-white hover:bg-[#21262d]'
+                }`}
+              >
+                Signage ({departmentStats.signage.count})
+              </button>
+            </div>
+
+            <div className="text-xs text-slate-400 font-medium pl-1">
+              Ranked by productive work hours logged
+            </div>
           </div>
         </div>
 
@@ -1041,11 +1085,11 @@ export default function DesignerLeaderboard({
                     <tr 
                       key={d.id}
                       onClick={() => onSelectDesigner && onSelectDesigner(d)}
-                      className={`transition cursor-pointer ${
+                      className={`transition ${onSelectDesigner ? 'cursor-pointer hover:bg-blue-50/50' : 'cursor-default'} ${
                         isCurrent 
                           ? isLight 
-                            ? 'bg-blue-50/70 hover:bg-blue-100/70 font-semibold ring-1 ring-blue-400/30' 
-                            : 'bg-blue-950/20 hover:bg-blue-950/40 font-semibold ring-1 ring-blue-500/40'
+                            ? 'bg-blue-50/70 font-semibold ring-1 ring-blue-400/30' 
+                            : 'bg-blue-950/20 font-semibold ring-1 ring-blue-500/40'
                           : isLight 
                           ? 'hover:bg-slate-50/80 text-slate-800' 
                           : 'hover:bg-[#21262d]/60 text-[#e6edf3]'
