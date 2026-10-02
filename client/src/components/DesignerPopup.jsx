@@ -1558,7 +1558,6 @@ export default function DesignerPopup({
                                                 {workTypes.map(wt => (
                                                   <option key={wt} value={wt}>{wt}</option>
                                                 ))}
-                                                <option value="__add_new__" className="text-blue-600 font-bold">➕ Add New Type...</option>
                                                 {s.activity_type === 'Lunch Break' && <option value="Lunch Break">🍱 Lunch Break</option>}
                                                 {s.activity_type === 'Tea Break' && <option value="Tea Break">☕ Tea Break</option>}
                                                 {s.activity_type === 'Boss Meeting' && <option value="Boss Meeting">👥 Boss Meeting</option>}
@@ -1701,19 +1700,6 @@ export default function DesignerPopup({
                             }
                             onChange={(e) => {
                               const val = e.target.value;
-                              if (val === '__add_new__') {
-                                setNewTypeTargetTaskId(task.id);
-                                setAddTypeError('');
-                                setNewTypeName('');
-                                setIsAddTypeModalOpen(true);
-                                return;
-                              }
-                              if (val === '__manage_types__') {
-                                setTypeSearchQuery('');
-                                setEditingTypeItem(null);
-                                setIsManageTypesModalOpen(true);
-                                return;
-                              }
                               setSelectedWorkTypes((prev) => ({ ...prev, [task.id]: val }));
                               if (isRunning) {
                                 const openLog = (task.time_logs || []).find((l) => !l.end_time);
@@ -1734,12 +1720,6 @@ export default function DesignerPopup({
                                 {wt}
                               </option>
                             ))}
-                            <option value="__add_new__" className="text-blue-600 font-bold">
-                              ➕ Add New Type of Work...
-                            </option>
-                            <option value="__manage_types__" className="text-amber-600 font-bold">
-                              ✏️ Edit & Manage List...
-                            </option>
                           </select>
 
                           <button
