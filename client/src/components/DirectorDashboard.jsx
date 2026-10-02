@@ -1967,70 +1967,85 @@ export default function DirectorDashboard({
   const todayOrganizationActiveSeconds = tasks.reduce((sum, t) => sum + getTaskActiveSecondsForDate(t, getLocalDateString()), 0);
 
   // Filter Tasks for the "Who Assigned What to Whom" Audit Matrix
-  const filteredTasks = tasks.filter((t) => {
-    // Manager filter (by assigned_by_id or assigned_by_name)
-    if (selectedManagerFilter !== 'all') {
-      if (selectedManagerFilter === 'unassigned') {
-        if (t.assigned_by_id) return false;
-      } else {
-        if (String(t.assigned_by_id) !== String(selectedManagerFilter)) return false;
-      }
-    }
-
-    // Designer filter
-    if (selectedDesignerFilter !== 'all') {
-      if (String(t.user_id) !== String(selectedDesignerFilter)) return false;
-    }
-
-    // Status filter
-    if (selectedStatusFilter !== 'all') {
-      if (t.status !== selectedStatusFilter) return false;
-    }
-
-    // Priority filter
-    if (selectedPriorityFilter !== 'all') {
-      if (t.priority !== selectedPriorityFilter) return false;
-    }
-
-    // Deadline filter
-    if (selectedDeadlineFilter !== 'all') {
-      if (selectedDeadlineFilter === 'standard') {
-        if (t.deadline_at) return false;
-      } else if (!t.deadline_at) {
-        return false;
-      } else {
-        const d = new Date(t.deadline_at.includes('T') ? t.deadline_at : t.deadline_at.replace(' ', 'T'));
-        if (isNaN(d.getTime())) return false;
-        const now = new Date();
-        const isCompleted = t.status === 'completed';
-
-        if (selectedDeadlineFilter === 'overdue') {
-          const dlInfo = getTaskDeadlineInfo(t);
-          if (!dlInfo || !dlInfo.isOverdue || isCompleted) return false;
-        } else if (selectedDeadlineFilter === 'today') {
-          if (d.toDateString() !== now.toDateString()) return false;
-        } else if (selectedDeadlineFilter === 'tomorrow') {
-          const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-          if (d.toDateString() !== tomorrow.toDateString()) return false;
-        } else if (selectedDeadlineFilter === 'upcoming') {
-          const nextWeek = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
-          if (d.getTime() < now.getTime() || d.getTime() > nextWeek.getTime()) return false;
+  const filteredTasks = useMemo(() => {
+    const list = tasks.filter((t) => {
+      // Manager filter (by assigned_by_id or assigned_by_name)
+      if (selectedManagerFilter !== 'all') {
+        if (selectedManagerFilter === 'unassigned') {
+          if (t.assigned_by_id) return false;
+        } else {
+          if (String(t.assigned_by_id) !== String(selectedManagerFilter)) return false;
         }
       }
+
+      // Designer filter
+      if (selectedDesignerFilter !== 'all') {
+        if (String(t.user_id) !== String(selectedDesignerFilter)) return false;
+      }
+
+      // Status filter
+      if (selectedStatusFilter !== 'all') {
+        if (t.status !== selectedStatusFilter) return false;
+      }
+
+      // Priority filter
+      if (selectedPriorityFilter !== 'all') {
+        if (t.priority !== selectedPriorityFilter) return false;
+      }
+
+      // Deadline filter
+      if (selectedDeadlineFilter !== 'all') {
+        if (selectedDeadlineFilter === 'standard') {
+          if (t.deadline_at) return false;
+        } else {
+          const dlInfo = getTaskDeadlineInfo(t);
+          if (!dlInfo) return false;
+          const isCompleted = t.status === 'completed';
+
+          if (selectedDeadlineFilter === 'overdue') {
+            if (!dlInfo.isOverdue || isCompleted) return false;
+          } else {
+            if (isCompleted) return false;
+            const d = dlInfo.deadlineDate;
+            if (!d || isNaN(d.getTime())) return false;
+            const now = new Date();
+
+            if (selectedDeadlineFilter === 'today') {
+              if (d.toDateString() !== now.toDateString()) return false;
+            } else if (selectedDeadlineFilter === 'tomorrow') {
+              const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+              if (d.toDateString() !== tomorrow.toDateString()) return false;
+            } else if (selectedDeadlineFilter === 'upcoming') {
+              const nextWeek = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+              if (d.getTime() < now.getTime() || d.getTime() > nextWeek.getTime()) return false;
+            }
+          }
+        }
+      }
+
+      // Search term (title, description, designer name, manager name)
+      if (searchTerm.trim()) {
+        const q = searchTerm.toLowerCase();
+        const matchTitle = (t.title || '').toLowerCase().includes(q);
+        const matchDesc = (t.description || '').toLowerCase().includes(q);
+        const matchDesigner = (t.user_name || '').toLowerCase().includes(q);
+        const matchManager = (t.assigned_by_name || '').toLowerCase().includes(q);
+        if (!matchTitle && !matchDesc && !matchDesigner && !matchManager) return false;
+      }
+
+      return true;
+    });
+
+    if (selectedDeadlineFilter === 'overdue') {
+      return [...list].sort((a, b) => {
+        const infoA = getTaskDeadlineInfo(a);
+        const infoB = getTaskDeadlineInfo(b);
+        return (infoA?.diffMs || 0) - (infoB?.diffMs || 0);
+      });
     }
 
-    // Search term (title, description, designer name, manager name)
-    if (searchTerm.trim()) {
-      const q = searchTerm.toLowerCase();
-      const matchTitle = (t.title || '').toLowerCase().includes(q);
-      const matchDesc = (t.description || '').toLowerCase().includes(q);
-      const matchDesigner = (t.user_name || '').toLowerCase().includes(q);
-      const matchManager = (t.assigned_by_name || '').toLowerCase().includes(q);
-      if (!matchTitle && !matchDesc && !matchDesigner && !matchManager) return false;
-    }
-
-    return true;
-  });
+    return list;
+  }, [tasks, selectedManagerFilter, selectedDesignerFilter, selectedStatusFilter, selectedPriorityFilter, selectedDeadlineFilter, searchTerm]);
 
   const renderDesignerRows = (groups, dateScope = targetDateForModal) => {
     if (!groups || groups.length === 0) {
