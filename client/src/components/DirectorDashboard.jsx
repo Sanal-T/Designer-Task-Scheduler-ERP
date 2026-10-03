@@ -515,12 +515,12 @@ export default function DirectorDashboard({
   const [overdueCarouselIndex, setOverdueCarouselIndex] = useState(0);
   const [isOverdueCarouselPaused, setIsOverdueCarouselPaused] = useState(false);
 
-  // Auto-advance carousel every 4.5 seconds (pauses on hover)
+  // Auto-advance carousel every 4 seconds (pauses on hover)
   useEffect(() => {
     if (isOverdueCarouselPaused || overdueTasksOrgWide.length <= 1) return;
     const timer = setInterval(() => {
       setOverdueCarouselIndex(prev => (prev + 1) % overdueTasksOrgWide.length);
-    }, 4500);
+    }, 4000);
     return () => clearInterval(timer);
   }, [isOverdueCarouselPaused, overdueTasksOrgWide.length]);
 
