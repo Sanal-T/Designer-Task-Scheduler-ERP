@@ -781,18 +781,6 @@ export default function ManagerDashboard({
 
             <div class="flex items-center space-x-2">
               <button
-                onClick={() => setSelectedDeadlineFilter(selectedDeadlineFilter === 'urgent' ? 'all' : 'urgent')}
-                class={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 border shadow-sm cursor-pointer ${
-                  selectedDeadlineFilter === 'urgent'
-                    ? 'bg-rose-600 text-white border-rose-600 shadow-rose-500/20'
-                    : isLight
-                      ? 'bg-white hover:bg-rose-50 text-rose-700 border-rose-300'
-                      : 'bg-[#21262d] hover:bg-rose-950/30 text-rose-300 border-rose-800/40'
-                }`}
-              >
-                <span>{selectedDeadlineFilter === 'urgent' ? '✓ Showing Urgent Tasks' : 'Filter Board to Urgent'}</span>
-              </button>
-              <button
                 onClick={() => setIsAlertBannerCollapsed(!isAlertBannerCollapsed)}
                 class="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-white rounded-lg transition cursor-pointer"
                 title={isAlertBannerCollapsed ? 'Expand Alert Center' : 'Collapse Alert Center'}
