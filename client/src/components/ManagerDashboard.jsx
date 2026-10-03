@@ -644,20 +644,13 @@ export default function ManagerDashboard({
 
         {/* Manager Critical Deadline Alerts Card */}
         <div 
-          onClick={() => {
-            setSelectedDeadlineFilter(prev => prev === 'urgent' ? 'all' : 'urgent');
-            if (viewMode === 'time-report' || viewMode === 'transfers') {
-              setViewMode('roster');
-            }
-          }}
-          class={`group p-5 rounded-2xl border transition-all cursor-pointer glass-card stat-card-gradient hover:shadow-xl ${
+          class={`group p-5 rounded-2xl border transition-all glass-card stat-card-gradient hover:shadow-xl ${
             overdueTasks.length > 0
               ? (isLight ? 'bg-rose-50/80 border-rose-300 hover:border-rose-400 shadow-rose-500/10 ring-1 ring-rose-300/40' : 'bg-rose-950/30 border-rose-800/60 hover:border-rose-600 shadow-rose-900/20')
               : approachingTasks.length > 0
               ? (isLight ? 'bg-amber-50/80 border-amber-300 hover:border-amber-400 shadow-amber-500/10 ring-1 ring-amber-300/40' : 'bg-amber-950/30 border-amber-800/60 hover:border-amber-600 shadow-amber-900/20')
               : (isLight ? 'bg-white/90 border-slate-200/90 shadow-sm hover:border-blue-400' : 'bg-[#161b22]/90 border-[#30363d]/90 shadow-md hover:border-blue-500')
           }`}
-          title="Click to toggle filter for urgent and overdue deadlines"
         >
           <div class="flex items-center justify-between mb-2">
             <span class={`text-xs font-bold uppercase tracking-wider ${
@@ -688,7 +681,7 @@ export default function ManagerDashboard({
                 ? 'bg-amber-400 text-slate-950 font-black'
                 : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
             }`}>
-              {selectedDeadlineFilter === 'urgent' ? 'Filter Active' : overdueTasks.length > 0 ? 'Action Req' : approachingTasks.length > 0 ? '< 2.5h Left' : 'Clear'}
+              {overdueTasks.length > 0 ? 'Action Req' : approachingTasks.length > 0 ? '< 2.5h Left' : 'Clear'}
             </span>
           </div>
           <p className={`text-[11px] mt-2 font-medium ${
