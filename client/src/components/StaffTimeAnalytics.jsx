@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { 
   Trophy, Medal, Award, Crown, TrendingUp, BarChart3, Clock, Calendar, 
-  Users, CheckCircle2, AlertTriangle, Download, Search, Play, Flame, Sparkles, Filter, ChevronDown, ChevronUp, Layers, Compass, Palette, Briefcase, FileSpreadsheet, ListChecks
+  Users, CheckCircle2, AlertTriangle, Download, Search, Play, Flame, Sparkles, Filter, ChevronDown, ChevronUp, Layers, Compass, Palette, Briefcase, FileSpreadsheet, ListChecks, XCircle
 } from 'lucide-react';
 import {
   formatIndianTime,
@@ -835,380 +835,407 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
 
       </div>
 
-      {/* 2. Control Toolbar (Period Tabs, Category Filters, View Switcher, CSV Export) */}
-      <div class={`relative z-30 p-3.5 rounded-2xl border flex flex-wrap xl:flex-nowrap items-center justify-between gap-3 glass-panel ${
+      {/* 2. Control Toolbar (Tier 1: Scope Filters, Tier 2: Search & Actions) */}
+      <div class={`relative z-30 p-3.5 rounded-2xl border flex flex-col gap-3 glass-panel ${
         isLight ? 'bg-white/80 border-slate-200/80 shadow-sm' : 'bg-[#161b22]/80 border-[#30363d]/80 shadow-md'
       }`}>
         
-        {/* Time Period Filter Tabs */}
-        <div class="shrink-0">
-          <div class={`flex items-center p-1 rounded-xl border ${
-            isLight ? 'bg-slate-100 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
-          }`}>
-            <button
-              type="button"
-              onClick={() => {
-                setPeriod('today');
-                setIsCustomPopoverOpen(false);
-              }}
-              class={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 ${
-                period === 'today'
-                  ? 'bg-blue-600 text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              <Calendar class="w-3.5 h-3.5" />
-              <span>Today</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setPeriod('week');
-                setIsCustomPopoverOpen(false);
-              }}
-              class={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 ${
-                period === 'week'
-                  ? 'bg-blue-600 text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              <Clock class="w-3.5 h-3.5" />
-              <span>This Week</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setPeriod('month');
-                setIsCustomPopoverOpen(false);
-              }}
-              class={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 ${
-                period === 'month'
-                  ? 'bg-blue-600 text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              <BarChart3 class="w-3.5 h-3.5" />
-              <span>This Month</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setPeriod('all');
-                setIsCustomPopoverOpen(false);
-              }}
-              class={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 ${
-                period === 'all'
-                  ? 'bg-purple-600 text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              <Sparkles class="w-3.5 h-3.5" />
-              <span>All Time</span>
-            </button>
-
-            <div class="relative">
+        {/* Tier 1: High-Level Scopes (Time Period & Category Section) */}
+        <div class="flex flex-wrap items-center justify-between gap-3 w-full">
+          {/* Time Period Filter Tabs */}
+          <div class="shrink-0">
+            <div class={`flex items-center p-1 rounded-xl border ${
+              isLight ? 'bg-slate-100 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+            }`}>
               <button
                 type="button"
                 onClick={() => {
-                  setPeriod('custom');
-                  setIsCustomPopoverOpen(prev => !prev);
+                  setPeriod('today');
+                  setIsCustomPopoverOpen(false);
                 }}
                 class={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 ${
-                  period === 'custom'
+                  period === 'today'
+                    ? 'bg-blue-600 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <Calendar class="w-3.5 h-3.5" />
+                <span>Today</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setPeriod('week');
+                  setIsCustomPopoverOpen(false);
+                }}
+                class={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 ${
+                  period === 'week'
+                    ? 'bg-blue-600 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <Clock class="w-3.5 h-3.5" />
+                <span>This Week</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setPeriod('month');
+                  setIsCustomPopoverOpen(false);
+                }}
+                class={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 ${
+                  period === 'month'
+                    ? 'bg-blue-600 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <BarChart3 class="w-3.5 h-3.5" />
+                <span>This Month</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setPeriod('all');
+                  setIsCustomPopoverOpen(false);
+                }}
+                class={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 ${
+                  period === 'all'
                     ? 'bg-purple-600 text-white shadow-sm'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
-                title="Click to pick custom date range"
               >
-                <Filter class="w-3.5 h-3.5" />
-                <span>{period === 'custom' ? formatRangeLabel(customStartDate, customEndDate) : 'Custom Range'}</span>
-                <ChevronDown class={`w-3 h-3 transition-transform ${isCustomPopoverOpen ? 'rotate-180' : ''}`} />
+                <Sparkles class="w-3.5 h-3.5" />
+                <span>All Time</span>
               </button>
 
-              {/* Floating Custom Date Range Popover */}
-              {isCustomPopoverOpen && (
-                <>
-                  <div 
-                    class="fixed inset-0 z-40" 
-                    onClick={() => setIsCustomPopoverOpen(false)} 
-                  />
-                  <div class={`absolute left-0 sm:left-auto sm:right-0 top-full mt-2 z-50 p-4 rounded-2xl border shadow-2xl w-80 animate-modal-enter ${
-                    isLight ? 'bg-white border-slate-200 text-slate-900 shadow-slate-900/15' : 'bg-[#161b22] border-[#30363d] text-[#e6edf3] shadow-black/50'
-                  }`}>
-                    <div class="flex items-center justify-between pb-2.5 border-b border-slate-200 dark:border-[#30363d]">
-                      <div class="flex items-center space-x-2">
-                        <Calendar class="w-4 h-4 text-purple-500" />
-                        <span class="text-xs font-extrabold uppercase tracking-wider">Custom Date Range</span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setIsCustomPopoverOpen(false)}
-                        class="text-slate-400 hover:text-slate-600 dark:hover:text-white text-sm font-bold leading-none p-1"
-                      >
-                        &times;
-                      </button>
-                    </div>
+              <div class="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPeriod('custom');
+                    setIsCustomPopoverOpen(prev => !prev);
+                  }}
+                  class={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 ${
+                    period === 'custom'
+                      ? 'bg-purple-600 text-white shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                  title="Click to pick custom date range"
+                >
+                  <Filter class="w-3.5 h-3.5" />
+                  <span>{period === 'custom' ? formatRangeLabel(customStartDate, customEndDate) : 'Custom Range'}</span>
+                  <ChevronDown class={`w-3 h-3 transition-transform ${isCustomPopoverOpen ? 'rotate-180' : ''}`} />
+                </button>
 
-                    <div class="grid grid-cols-2 gap-3 py-3">
-                      <div>
-                        <label class="block text-[10px] font-extrabold uppercase text-slate-400 mb-1">From Date</label>
-                        <input
-                          type="date"
-                          value={customStartDate}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setCustomStartDate(val);
-                            if (val && customEndDate && val > customEndDate) {
-                              setCustomEndDate(val);
-                            }
-                            setPeriod('custom');
-                          }}
-                          class={`w-full px-2.5 py-1.5 text-xs font-semibold rounded-xl border focus:outline-none transition ${
-                            isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-slate-100'
-                          }`}
-                        />
+                {/* Floating Custom Date Range Popover */}
+                {isCustomPopoverOpen && (
+                  <>
+                    <div 
+                      class="fixed inset-0 z-40" 
+                      onClick={() => setIsCustomPopoverOpen(false)} 
+                    />
+                    <div class={`absolute left-0 top-full mt-2 z-50 p-4 rounded-2xl border shadow-2xl w-80 animate-modal-enter ${
+                      isLight ? 'bg-white border-slate-200 text-slate-900 shadow-slate-900/15' : 'bg-[#161b22] border-[#30363d] text-[#e6edf3] shadow-black/50'
+                    }`}>
+                      <div class="flex items-center justify-between pb-2.5 border-b border-slate-200 dark:border-[#30363d]">
+                        <div class="flex items-center space-x-2">
+                          <Calendar class="w-4 h-4 text-purple-500" />
+                          <span class="text-xs font-extrabold uppercase tracking-wider">Custom Date Range</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setIsCustomPopoverOpen(false)}
+                          class="text-slate-400 hover:text-slate-600 dark:hover:text-white text-sm font-bold leading-none p-1"
+                        >
+                          &times;
+                        </button>
                       </div>
-                      <div>
-                        <label class="block text-[10px] font-extrabold uppercase text-slate-400 mb-1">To Date</label>
-                        <input
-                          type="date"
-                          value={customEndDate}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setCustomEndDate(val);
-                            if (val && customStartDate && val < customStartDate) {
+
+                      <div class="grid grid-cols-2 gap-3 py-3">
+                        <div>
+                          <label class="block text-[10px] font-extrabold uppercase text-slate-400 mb-1">From Date</label>
+                          <input
+                            type="date"
+                            value={customStartDate}
+                            onChange={(e) => {
+                              const val = e.target.value;
                               setCustomStartDate(val);
+                              if (val && customEndDate && val > customEndDate) {
+                                setCustomEndDate(val);
+                              }
+                              setPeriod('custom');
+                            }}
+                            class={`w-full px-2.5 py-1.5 text-xs font-semibold rounded-xl border focus:outline-none transition ${
+                              isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-slate-100'
+                            }`}
+                          />
+                        </div>
+                        <div>
+                          <label class="block text-[10px] font-extrabold uppercase text-slate-400 mb-1">To Date</label>
+                          <input
+                            type="date"
+                            value={customEndDate}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setCustomEndDate(val);
+                              if (val && customStartDate && val < customStartDate) {
+                                setCustomStartDate(val);
+                              }
+                              setPeriod('custom');
+                            }}
+                            class={`w-full px-2.5 py-1.5 text-xs font-semibold rounded-xl border focus:outline-none transition ${
+                              isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-slate-100'
+                            }`}
+                          />
+                        </div>
+                      </div>
+
+                      {/* Quick Presets */}
+                      <div class="pt-2 border-t border-slate-200 dark:border-[#30363d] space-y-2">
+                        <span class="text-[10px] font-extrabold uppercase text-slate-400 block">Quick Presets</span>
+                        <div class="flex flex-wrap gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCustomStartDate(todayStr);
+                              setCustomEndDate(todayStr);
+                              setPeriod('custom');
+                              setIsCustomPopoverOpen(false);
+                            }}
+                            class={`px-2 py-1 rounded-lg text-[11px] font-bold border transition ${
+                              isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200' : 'bg-[#21262d] hover:bg-[#30363d] text-slate-300 border-[#30363d]'
+                            }`}
+                          >
+                            Today
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const y = new Date();
+                              y.setDate(y.getDate() - 1);
+                              const yStr = getLocalDateString(y);
+                              setCustomStartDate(yStr);
+                              setCustomEndDate(yStr);
+                              setPeriod('custom');
+                              setIsCustomPopoverOpen(false);
+                            }}
+                            class={`px-2 py-1 rounded-lg text-[11px] font-bold border transition ${
+                              isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200' : 'bg-[#21262d] hover:bg-[#30363d] text-slate-300 border-[#30363d]'
+                            }`}
+                          >
+                            Yesterday
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const past7 = new Date();
+                              past7.setDate(past7.getDate() - 6);
+                              setCustomStartDate(getLocalDateString(past7));
+                              setCustomEndDate(todayStr);
+                              setPeriod('custom');
+                              setIsCustomPopoverOpen(false);
+                            }}
+                            class={`px-2 py-1 rounded-lg text-[11px] font-bold border transition ${
+                              isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200' : 'bg-[#21262d] hover:bg-[#30363d] text-slate-300 border-[#30363d]'
+                            }`}
+                          >
+                            Last 7 Days
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const past30 = new Date();
+                              past30.setDate(past30.getDate() - 29);
+                              setCustomStartDate(getLocalDateString(past30));
+                              setCustomEndDate(todayStr);
+                              setPeriod('custom');
+                              setIsCustomPopoverOpen(false);
+                            }}
+                            class={`px-2 py-1 rounded-lg text-[11px] font-bold border transition ${
+                              isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200' : 'bg-[#21262d] hover:bg-[#30363d] text-slate-300 border-[#30363d]'
+                            }`}
+                          >
+                            Last 30 Days
+                          </button>
+                        </div>
+                      </div>
+
+                      <div class="pt-3 flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (customStartDate && customEndDate && customStartDate > customEndDate) {
+                              setCustomEndDate(customStartDate);
                             }
-                            setPeriod('custom');
-                          }}
-                          class={`w-full px-2.5 py-1.5 text-xs font-semibold rounded-xl border focus:outline-none transition ${
-                            isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-slate-100'
-                          }`}
-                        />
-                      </div>
-                    </div>
-
-                    {/* Quick Presets */}
-                    <div class="pt-2 border-t border-slate-200 dark:border-[#30363d] space-y-2">
-                      <span class="text-[10px] font-extrabold uppercase text-slate-400 block">Quick Presets</span>
-                      <div class="flex flex-wrap gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setCustomStartDate(todayStr);
-                            setCustomEndDate(todayStr);
-                            setPeriod('custom');
                             setIsCustomPopoverOpen(false);
                           }}
-                          class={`px-2 py-1 rounded-lg text-[11px] font-bold border transition ${
-                            isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200' : 'bg-[#21262d] hover:bg-[#30363d] text-slate-300 border-[#30363d]'
-                          }`}
+                          class="w-full py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-xs font-extrabold shadow-sm transition active:scale-95"
                         >
-                          Today
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const y = new Date();
-                            y.setDate(y.getDate() - 1);
-                            const yStr = getLocalDateString(y);
-                            setCustomStartDate(yStr);
-                            setCustomEndDate(yStr);
-                            setPeriod('custom');
-                            setIsCustomPopoverOpen(false);
-                          }}
-                          class={`px-2 py-1 rounded-lg text-[11px] font-bold border transition ${
-                            isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200' : 'bg-[#21262d] hover:bg-[#30363d] text-slate-300 border-[#30363d]'
-                          }`}
-                        >
-                          Yesterday
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const past7 = new Date();
-                            past7.setDate(past7.getDate() - 6);
-                            setCustomStartDate(getLocalDateString(past7));
-                            setCustomEndDate(todayStr);
-                            setPeriod('custom');
-                            setIsCustomPopoverOpen(false);
-                          }}
-                          class={`px-2 py-1 rounded-lg text-[11px] font-bold border transition ${
-                            isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200' : 'bg-[#21262d] hover:bg-[#30363d] text-slate-300 border-[#30363d]'
-                          }`}
-                        >
-                          Last 7 Days
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const past30 = new Date();
-                            past30.setDate(past30.getDate() - 29);
-                            setCustomStartDate(getLocalDateString(past30));
-                            setCustomEndDate(todayStr);
-                            setPeriod('custom');
-                            setIsCustomPopoverOpen(false);
-                          }}
-                          class={`px-2 py-1 rounded-lg text-[11px] font-bold border transition ${
-                            isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200' : 'bg-[#21262d] hover:bg-[#30363d] text-slate-300 border-[#30363d]'
-                          }`}
-                        >
-                          Last 30 Days
+                          Apply Range
                         </button>
                       </div>
                     </div>
-
-                    <div class="pt-3 flex justify-end">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (customStartDate && customEndDate && customStartDate > customEndDate) {
-                            setCustomEndDate(customStartDate);
-                          }
-                          setIsCustomPopoverOpen(false);
-                        }}
-                        class="w-full py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-xs font-extrabold shadow-sm transition active:scale-95"
-                      >
-                        Apply Range
-                      </button>
-                    </div>
-                  </div>
-                </>
-              )}
+                  </>
+                )}
+              </div>
             </div>
           </div>
-        </div>
 
-        {/* Category Section Filter & Actions */}
-        <div class="flex flex-wrap items-center gap-3">
-          
-          {/* Category Filter Pills */}
-          <div class={`flex items-center p-1 rounded-xl border ${
+          {/* Category Section Filter Pills */}
+          <div class={`flex items-center p-1 rounded-xl border shrink-0 ${
             isLight ? 'bg-slate-100 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
           }`}>
             <button
+              type="button"
               onClick={() => setCategoryFilter('all')}
-              class={`px-3 py-1 rounded-lg text-xs font-bold transition ${
+              class={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
                 categoryFilter === 'all'
                   ? 'bg-purple-600 text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               All Sections
             </button>
             <button
+              type="button"
               onClick={() => setCategoryFilter('signage')}
-              class={`px-3 py-1 rounded-lg text-xs font-bold transition ${
+              class={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
                 categoryFilter === 'signage'
                   ? 'bg-blue-600 text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               Signage
             </button>
             <button
+              type="button"
               onClick={() => setCategoryFilter('interior')}
-              class={`px-3 py-1 rounded-lg text-xs font-bold transition ${
+              class={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
                 categoryFilter === 'interior'
                   ? 'bg-amber-600 text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               Interior & Exterior
             </button>
           </div>
+        </div>
 
-          {/* Single Designer Selector Dropdown */}
-          <div class="flex items-center space-x-1.5 shrink-0">
-            <Users class={`w-3.5 h-3.5 ${isLight ? 'text-slate-500' : 'text-slate-400'}`} />
-            <select
-              value={selectedDesignerId}
-              onChange={(e) => setSelectedDesignerId(e.target.value)}
-              class={`px-3 py-1.5 rounded-xl border text-xs font-bold focus:outline-none transition cursor-pointer ${
-                selectedDesignerId !== 'all'
-                  ? 'ring-2 ring-blue-500 border-blue-500 bg-blue-50 text-blue-900 dark:bg-blue-950/80 dark:text-blue-200'
-                  : isLight ? 'bg-slate-50 border-slate-200 text-slate-800' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3]'
-              }`}
-              title="Isolate leaderboard & timesheet for single designer"
-            >
-              <option value="all">👥 All Designers ({designers.length})</option>
-              {designers.map(d => (
-                <option key={d.id} value={d.id}>👤 {d.name} ({d.specialization || d.department || 'Designer'})</option>
-              ))}
-            </select>
+        {/* Subtle Horizontal Divider */}
+        <div class={`h-px w-full ${isLight ? 'bg-slate-200/80' : 'bg-[#30363d]/80'}`} />
+
+        {/* Tier 2: Search, Designer Dropdown & Actions */}
+        <div class="flex flex-wrap items-center justify-between gap-3 w-full">
+          {/* Left: Search & Single Designer Dropdown */}
+          <div class="flex flex-wrap items-center gap-2.5">
+            {/* Search Box */}
+            <div class="relative w-44 sm:w-52">
+              <Search class="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-400" />
+              <input
+                type="text"
+                placeholder="Search designer..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                class={`w-full pl-8 pr-7 py-1.5 rounded-xl border text-xs font-semibold focus:outline-none transition ${
+                  isLight ? 'bg-slate-50 border-slate-200 text-slate-900 focus:bg-white focus:border-blue-400' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-blue-500'
+                }`}
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  class="absolute right-2 top-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                  title="Clear search"
+                >
+                  <XCircle class="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {/* Single Designer Selector Dropdown */}
+            <div class="flex items-center space-x-1.5 shrink-0">
+              <Users class={`w-3.5 h-3.5 ${isLight ? 'text-slate-500' : 'text-slate-400'}`} />
+              <select
+                value={selectedDesignerId}
+                onChange={(e) => setSelectedDesignerId(e.target.value)}
+                class={`px-3 py-1.5 rounded-xl border text-xs font-bold focus:outline-none transition cursor-pointer max-w-[190px] sm:max-w-xs truncate ${
+                  selectedDesignerId !== 'all'
+                    ? 'ring-2 ring-blue-500 border-blue-500 bg-blue-50 text-blue-900 dark:bg-blue-950/80 dark:text-blue-200'
+                    : isLight ? 'bg-slate-50 border-slate-200 text-slate-800' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3]'
+                }`}
+                title="Isolate leaderboard & timesheet for single designer"
+              >
+                <option value="all">👥 All Designers ({designers.length})</option>
+                {designers.map(d => (
+                  <option key={d.id} value={d.id}>👤 {d.name} ({d.specialization || d.department || 'Designer'})</option>
+                ))}
+              </select>
+            </div>
           </div>
 
-          {/* Search Box */}
-          <div class="relative">
-            <Search class="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Search designer..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              class={`pl-8 pr-3 py-1.5 rounded-xl border text-xs font-semibold focus:outline-none transition w-36 sm:w-44 ${
-                isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3]'
-              }`}
-            />
-          </div>
+          {/* Right: View Switcher & Action Buttons */}
+          <div class="flex items-center flex-wrap gap-2.5 shrink-0">
+            {/* View Style Switcher */}
+            <div class={`flex items-center p-1 rounded-xl border ${
+              isLight ? 'bg-slate-100 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+            }`}>
+              <button
+                type="button"
+                onClick={() => setViewStyle('cards')}
+                class={`px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1 ${
+                  viewStyle === 'cards'
+                    ? 'bg-blue-600 text-white shadow-sm'
+                    : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                }`}
+                title="Cards View"
+              >
+                <span>Cards</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewStyle('table')}
+                class={`px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1 ${
+                  viewStyle === 'table'
+                    ? 'bg-blue-600 text-white shadow-sm'
+                    : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                }`}
+                title="Audit Table View"
+              >
+                <span>Table</span>
+              </button>
+            </div>
 
-          {/* View Style Switcher */}
-          <div class={`flex items-center p-1 rounded-xl border ${
-            isLight ? 'bg-slate-100 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
-          }`}>
-            <button
-              onClick={() => setViewStyle('cards')}
-              class={`px-2 py-1 rounded-lg text-xs font-bold transition ${
-                viewStyle === 'cards'
-                  ? 'bg-blue-600 text-white shadow-sm'
-                  : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-              }`}
-              title="Cards View"
-            >
-              Cards
-            </button>
-            <button
-              onClick={() => setViewStyle('table')}
-              class={`px-2 py-1 rounded-lg text-xs font-bold transition ${
-                viewStyle === 'table'
-                  ? 'bg-blue-600 text-white shadow-sm'
-                  : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-              }`}
-              title="Audit Table View"
-            >
-              Table
-            </button>
-          </div>
+            {/* Daily Report Tracker Modal Button */}
+            {onOpenTimeTrackerModal && (
+              <button
+                type="button"
+                onClick={onOpenTimeTrackerModal}
+                class={`px-3 py-1.5 rounded-xl border text-xs font-bold transition flex items-center space-x-1.5 shadow-sm active:scale-95 cursor-pointer ${
+                  isLight
+                    ? 'bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-900'
+                    : 'bg-amber-950/40 hover:bg-amber-900/60 border-amber-800 text-amber-300'
+                }`}
+                title="Open Design Time Tracker Daily Report (Daily Report, Timesheets & Matrix Table)"
+              >
+                <Clock class="w-3.5 h-3.5 text-amber-500" />
+                <span>Daily Report</span>
+              </button>
+            )}
 
-          {/* Daily Report Tracker Modal Button */}
-          {onOpenTimeTrackerModal && (
+            {/* Export Excel Button */}
             <button
               type="button"
-              onClick={onOpenTimeTrackerModal}
-              class={`px-3.5 py-1.5 rounded-xl border text-xs font-bold transition flex items-center space-x-1.5 shadow-sm active:scale-95 cursor-pointer ${
-                isLight
-                  ? 'bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-900'
-                  : 'bg-amber-950/40 hover:bg-amber-900/60 border-amber-800 text-amber-300'
-              }`}
-              title="Open Design Time Tracker Daily Report (Daily Report, Timesheets & Matrix Table)"
+              onClick={exportExcelReport}
+              class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs rounded-xl shadow-sm flex items-center space-x-1.5 transition active:scale-95 cursor-pointer"
+              title="Export Categorized Excel (.xlsx) Report"
             >
-              <Clock class="w-3.5 h-3.5 text-amber-500" />
-              <span>Daily Report Modal</span>
+              <FileSpreadsheet class="w-3.5 h-3.5" />
+              <span>Export Excel</span>
             </button>
-          )}
-
-          {/* Export Excel Button */}
-          <button
-            onClick={exportExcelReport}
-            class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs rounded-xl shadow-sm flex items-center space-x-1.5 transition active:scale-95 cursor-pointer"
-            title="Export Categorized Excel (.xlsx) Report"
-          >
-            <FileSpreadsheet class="w-3.5 h-3.5" />
-            <span>Export Excel</span>
-          </button>
+          </div>
         </div>
 
       </div>
