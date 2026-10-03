@@ -1397,48 +1397,63 @@ export default function DesignTimeTrackerDailyReportModal({
         </div>
 
         {/* Modal In-App Toolbar */}
-        <div className={`px-6 py-3 border-b flex flex-col sm:flex-row items-center justify-between gap-3 shrink-0 no-print ${
-          isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+        <div className={`px-4 sm:px-6 py-2.5 border-b flex flex-wrap items-center justify-between gap-2.5 shrink-0 no-print ${
+          isLight ? 'bg-slate-50/90 border-slate-200' : 'bg-[#161b22] border-[#30363d]'
         }`}>
-          <div className="flex-1 w-full relative">
-            <Search className={`w-4 h-4 absolute left-3.5 top-3 ${isLight ? 'text-slate-400' : 'text-[#8b949e]'}`} />
-            <input
-              type="text"
-              value={modalSearchTerm}
-              onChange={(e) => setModalSearchTerm(e.target.value)}
-              placeholder="Filter tasks by designer, title, client, or notes..."
-              className={`w-full pl-10 pr-4 py-2 text-xs font-semibold rounded-xl border focus:outline-none transition ${
-                isLight
-                  ? 'bg-white border-slate-300 text-slate-900 focus:border-blue-600'
-                  : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-blue-500'
-              }`}
-            />
+          {/* Left Cluster: Search & Designer Filter */}
+          <div className="flex items-center gap-2 flex-1 min-w-[240px] sm:min-w-[280px] max-w-xl">
+            {/* Search Bar - min-w-[170px] guarantees it never collapses into an icon box */}
+            <div className="relative flex-1 min-w-[170px]">
+              <Search className={`w-3.5 h-3.5 absolute left-3 top-2.5 ${isLight ? 'text-slate-400' : 'text-[#8b949e]'}`} />
+              <input
+                type="text"
+                value={modalSearchTerm}
+                onChange={(e) => setModalSearchTerm(e.target.value)}
+                placeholder="Filter tasks, designer, client..."
+                className={`w-full pl-8.5 pr-7 py-1.5 text-xs font-semibold rounded-xl border focus:outline-none transition ${
+                  isLight
+                    ? 'bg-white border-slate-300 text-slate-900 focus:border-blue-600 placeholder-slate-400'
+                    : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-blue-500 placeholder-slate-500'
+                }`}
+              />
+              {modalSearchTerm && (
+                <button
+                  type="button"
+                  onClick={() => setModalSearchTerm('')}
+                  className="absolute right-2 top-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5 rounded-full"
+                  title="Clear search"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+
+            {/* Designer Selector Filter */}
+            <div className="flex items-center space-x-1 shrink-0">
+              <Users className={`w-3.5 h-3.5 hidden sm:inline ${isLight ? 'text-slate-500' : 'text-slate-400'}`} />
+              <select
+                value={modalDesignerId}
+                onChange={(e) => setModalDesignerId(e.target.value)}
+                className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold focus:outline-none transition cursor-pointer max-w-[175px] truncate ${
+                  modalDesignerId !== 'all'
+                    ? 'ring-2 ring-blue-500 border-blue-500 bg-blue-50 text-blue-900 dark:bg-blue-950/80 dark:text-blue-200'
+                    : isLight ? 'bg-white border-slate-300 text-slate-800 hover:bg-slate-50' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] hover:bg-[#30363d]'
+                }`}
+                title="Filter Time Tracker by Single Designer or All Designers"
+              >
+                <option value="all">👥 All Designers ({designers.filter(d => !d.role || d.role.toLowerCase() === 'designer' || d.role.toLowerCase() === 'manager').length})</option>
+                {designers.filter(d => !d.role || d.role.toLowerCase() === 'designer' || d.role.toLowerCase() === 'manager').map(d => (
+                  <option key={d.id} value={d.id}>👤 {d.name} ({d.specialization || d.department || 'Designer'})</option>
+                ))}
+              </select>
+            </div>
           </div>
 
-          {/* Designer Selector Filter */}
-          <div className="flex items-center space-x-1.5 shrink-0">
-            <Users className={`w-3.5 h-3.5 ${isLight ? 'text-slate-500' : 'text-slate-400'}`} />
-            <select
-              value={modalDesignerId}
-              onChange={(e) => setModalDesignerId(e.target.value)}
-              className={`px-3 py-1.5 rounded-xl border text-xs font-bold focus:outline-none transition cursor-pointer ${
-                modalDesignerId !== 'all'
-                  ? 'ring-2 ring-blue-500 border-blue-500 bg-blue-50 text-blue-900 dark:bg-blue-950/80 dark:text-blue-200'
-                  : isLight ? 'bg-white border-slate-300 text-slate-800 hover:bg-slate-50' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] hover:bg-[#30363d]'
-              }`}
-              title="Filter Time Tracker by Single Designer or All Designers"
-            >
-              <option value="all">👥 All Designers ({designers.filter(d => !d.role || d.role.toLowerCase() === 'designer' || d.role.toLowerCase() === 'manager').length})</option>
-              {designers.filter(d => !d.role || d.role.toLowerCase() === 'designer' || d.role.toLowerCase() === 'manager').map(d => (
-                <option key={d.id} value={d.id}>👤 {d.name} ({d.specialization || d.department || 'Designer'})</option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex items-center space-x-2 shrink-0 self-end sm:self-auto flex-wrap gap-y-2">
+          {/* Right Cluster: Dates & Logged Hours Toggle */}
+          <div className="flex items-center flex-wrap gap-2 justify-end">
             {/* Date Scope Navigation Pills */}
-            <div className={`flex items-center p-1 rounded-xl border ${
-              isLight ? 'bg-slate-100 border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+            <div className={`inline-flex items-center p-0.5 rounded-xl border ${
+              isLight ? 'bg-slate-100 border-slate-200' : 'bg-[#0d1117] border-[#30363d]'
             }`}>
               <button
                 type="button"
@@ -1446,10 +1461,10 @@ export default function DesignTimeTrackerDailyReportModal({
                   setModalDateScope('today');
                   setModalSelectedDate(getLocalDateString());
                 }}
-                className={`px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
                   modalDateScope === 'today'
                     ? 'bg-blue-600 text-white font-extrabold shadow-sm'
-                    : isLight ? 'text-slate-700 hover:text-slate-900' : 'text-slate-300 hover:text-white'
+                    : isLight ? 'text-slate-600 hover:text-slate-900' : 'text-slate-300 hover:text-white'
                 }`}
               >
                 Today
@@ -1461,10 +1476,10 @@ export default function DesignTimeTrackerDailyReportModal({
                   setModalDateScope('yesterday');
                   setModalSelectedDate(getYesterdayDateString());
                 }}
-                className={`px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
                   modalDateScope === 'yesterday'
                     ? 'bg-blue-600 text-white font-extrabold shadow-sm'
-                    : isLight ? 'text-slate-700 hover:text-slate-900' : 'text-slate-300 hover:text-white'
+                    : isLight ? 'text-slate-600 hover:text-slate-900' : 'text-slate-300 hover:text-white'
                 }`}
               >
                 Yesterday
@@ -1473,59 +1488,60 @@ export default function DesignTimeTrackerDailyReportModal({
               <button
                 type="button"
                 onClick={() => setModalDateScope('all')}
-                className={`px-3 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1 cursor-pointer ${
+                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1 cursor-pointer ${
                   modalDateScope === 'all'
                     ? 'bg-blue-600 text-white font-extrabold shadow-sm'
-                    : isLight ? 'text-slate-700 hover:text-slate-900' : 'text-slate-300 hover:text-white'
+                    : isLight ? 'text-slate-600 hover:text-slate-900' : 'text-slate-300 hover:text-white'
                 }`}
               >
-                <Layers className="w-3.5 h-3.5" />
-                <span>All Dates (Date-Wise)</span>
+                <Layers className="w-3 h-3" />
+                <span>All Dates</span>
               </button>
             </div>
 
             {/* Custom Date Input */}
-            <div className="flex items-center space-x-1">
-              <input
-                type="date"
-                value={modalSelectedDate}
-                onChange={(e) => {
-                  setModalSelectedDate(e.target.value);
-                  setModalDateScope('custom');
-                }}
-                className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold focus:outline-none transition ${
-                  modalDateScope === 'custom'
-                    ? 'ring-2 ring-blue-500 border-blue-500 bg-blue-50 text-blue-900 dark:bg-blue-950/60 dark:text-blue-200'
-                    : isLight ? 'bg-white border-slate-300 text-slate-800' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3]'
-                }`}
-                title="Select a specific date for report"
-              />
-            </div>
+            <input
+              type="date"
+              value={modalSelectedDate}
+              onChange={(e) => {
+                setModalSelectedDate(e.target.value);
+                setModalDateScope('custom');
+              }}
+              className={`px-2.5 py-1 rounded-xl border text-xs font-bold focus:outline-none transition cursor-pointer ${
+                modalDateScope === 'custom'
+                  ? 'ring-2 ring-blue-500 border-blue-500 bg-blue-50 text-blue-900 dark:bg-blue-950/60 dark:text-blue-200'
+                  : isLight ? 'bg-white border-slate-300 text-slate-700 hover:border-slate-400' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] hover:border-slate-500'
+              }`}
+              title={modalDateScope === 'custom' ? `Filtering by custom date: ${modalSelectedDate}` : "Pick custom date"}
+            />
 
-            <div className="flex items-center space-x-1">
+            {/* Segmented Amber Filter */}
+            <div className={`inline-flex items-center p-0.5 rounded-xl border ${
+              isLight ? 'bg-slate-100 border-slate-200' : 'bg-[#0d1117] border-[#30363d]'
+            }`}>
               <button
                 type="button"
                 onClick={() => setHasLoggedHoursOnly(false)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition border cursor-pointer ${
+                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
                   !hasLoggedHoursOnly
-                    ? 'bg-amber-500 text-slate-950 font-extrabold border-amber-600 shadow-sm'
-                    : isLight ? 'bg-white text-slate-600 hover:bg-slate-100 border-slate-300' : 'bg-[#21262d] text-slate-400 hover:bg-[#30363d] border-[#30363d]'
+                    ? 'bg-amber-500 text-slate-950 font-black shadow-sm'
+                    : isLight ? 'text-slate-600 hover:text-slate-900' : 'text-slate-300 hover:text-white'
                 }`}
-                title="View all queued, pending, and carried-over tasks for this date"
+                title="View all queued, pending, and carried-over tasks"
               >
-                All Queue & Carried Over ({tasks.filter(t => isTaskForDate(t, targetDateForModal)).length})
+                All Queue ({tasks.filter(t => isTaskForDate(t, targetDateForModal)).length})
               </button>
               <button
                 type="button"
                 onClick={() => setHasLoggedHoursOnly(true)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition border cursor-pointer ${
+                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
                   hasLoggedHoursOnly
-                    ? 'bg-amber-500 text-slate-950 font-extrabold border-amber-600 shadow-sm'
-                    : isLight ? 'bg-white text-slate-600 hover:bg-slate-100 border-slate-300' : 'bg-[#21262d] text-slate-400 hover:bg-[#30363d] border-[#30363d]'
+                    ? 'bg-amber-500 text-slate-950 font-black shadow-sm'
+                    : isLight ? 'text-slate-600 hover:text-slate-900' : 'text-slate-300 hover:text-white'
                 }`}
-                title="Filter strictly to tasks with active stopwatch seconds logged on this date"
+                title="Filter strictly to tasks with active stopwatch seconds logged"
               >
-                Only With Logged Time ({tasks.filter(t => isTaskForDate(t, targetDateForModal) && (targetDateForModal ? getTaskActiveSecondsForDate(t, targetDateForModal) : getTaskActiveSeconds(t)) > 0).length})
+                With Logged Time ({tasks.filter(t => isTaskForDate(t, targetDateForModal) && (targetDateForModal ? getTaskActiveSecondsForDate(t, targetDateForModal) : getTaskActiveSeconds(t)) > 0).length})
               </button>
             </div>
           </div>
