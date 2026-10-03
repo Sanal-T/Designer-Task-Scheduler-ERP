@@ -54,14 +54,13 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
     return new Date(dateStr);
   };
 
-  // Helper to categorize designers into three primary sections: Signage vs Interior & Exterior vs Management
+  // Helper to categorize designers into two primary sections: Signage vs Interior & Exterior
   const getDesignerCategory = (user) => {
     if (!user) return 'signage';
     const spec = (user.specialization || '').toLowerCase();
-    if (spec.includes('management') || spec.includes('manager') || spec.includes('operations') || spec.includes('project') || spec.includes('executive') || spec.includes('lead')) {
-      return 'management';
-    }
-    if (spec.includes('interior') || spec.includes('exterior') || spec.includes('3d') || spec.includes('architect')) {
+    const dept = (user.department || '').toLowerCase();
+    if (spec.includes('interior') || spec.includes('exterior') || spec.includes('3d') || spec.includes('architect') ||
+        dept.includes('interior') || dept.includes('exterior')) {
       return 'interior';
     }
     return 'signage';
@@ -70,9 +69,6 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
   const getCategoryLabel = (user) => {
     if (!user) return 'Signage Designer';
     const cat = getDesignerCategory(user);
-    if (cat === 'management') {
-      return user.specialization || 'Management Staff';
-    }
     const isSenior = (user.specialization || '').toLowerCase().includes('senior');
     if (cat === 'signage') {
       return isSenior ? 'Senior Signage Designer' : 'Signage Designer';
@@ -266,7 +262,7 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
     return true;
   });
 
-  // Categorize into three distinct sections: Signage vs Interior & Exterior vs Management
+  // Categorize into two distinct sections: Signage vs Interior & Exterior
   const signageStaffStats = filteredStaffStats
     .filter((stat) => stat.category === 'signage')
     .sort((a, b) => b.totalSeconds - a.totalSeconds);
@@ -275,19 +271,13 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
     .filter((stat) => stat.category === 'interior')
     .sort((a, b) => b.totalSeconds - a.totalSeconds);
 
-  const managementStaffStats = filteredStaffStats
-    .filter((stat) => stat.category === 'management')
-    .sort((a, b) => b.totalSeconds - a.totalSeconds);
-
   // Summaries per section
   const signageTotalSeconds = signageStaffStats.reduce((acc, s) => acc + s.totalSeconds, 0);
   const interiorTotalSeconds = interiorStaffStats.reduce((acc, s) => acc + s.totalSeconds, 0);
-  const managementTotalSeconds = managementStaffStats.reduce((acc, s) => acc + s.totalSeconds, 0);
-  const overallTotalSeconds = signageTotalSeconds + interiorTotalSeconds + managementTotalSeconds;
+  const overallTotalSeconds = signageTotalSeconds + interiorTotalSeconds;
 
   const topSignageWorker = signageStaffStats.length > 0 && signageStaffStats[0].totalSeconds > 0 ? signageStaffStats[0] : null;
   const topInteriorWorker = interiorStaffStats.length > 0 && interiorStaffStats[0].totalSeconds > 0 ? interiorStaffStats[0] : null;
-  const topManagementWorker = managementStaffStats.length > 0 && managementStaffStats[0].totalSeconds > 0 ? managementStaffStats[0] : null;
 
   // Excel Export Function
   const exportExcelReport = () => {
@@ -313,9 +303,8 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
 
     const signageRows = generateRows(signageStaffStats, 'Signage Designers');
     const interiorRows = generateRows(interiorStaffStats, 'Interior & Exterior Designers');
-    const managementRows = generateRows(managementStaffStats, 'Management');
 
-    const aoaData = [headers, ...signageRows, ...interiorRows, ...managementRows];
+    const aoaData = [headers, ...signageRows, ...interiorRows];
     exportAoaToExcel(`Staff_Working_Hours_${period}_Categorized_${todayStr}.xlsx`, 'Staff Hours', aoaData);
   };
 
@@ -771,7 +760,7 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
     <div class="space-y-6">
       
       {/* 1. Header & Summary Metric Cards Bar */}
-      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
         
         {/* Total Team Logged Hours Card */}
         <div class={`p-5 rounded-2xl border transition-all glass-card stat-card-gradient stat-card-purple ${
@@ -842,30 +831,6 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
             </span>
           </div>
           <p class="text-[11px] text-slate-400 mt-2 font-medium">Top Worker: {topInteriorWorker ? topInteriorWorker.user.name : 'None'}</p>
-        </div>
-
-        {/* Management Team Total Hours */}
-        <div class={`p-5 rounded-2xl border transition-all glass-card stat-card-gradient stat-card-purple ${
-          isLight ? 'bg-white/90 border-slate-200/90 shadow-sm' : 'bg-[#161b22]/90 border-[#30363d]/90 shadow-md'
-        }`}>
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-bold text-purple-600 dark:text-purple-400 uppercase tracking-wider flex items-center space-x-1.5">
-              <Briefcase class="w-4 h-4" />
-              <span>Management</span>
-            </span>
-            <div class="p-2.5 rounded-xl bg-purple-500/10 text-purple-500">
-              <Trophy class="w-5 h-5" />
-            </div>
-          </div>
-          <div class="mt-3 flex items-baseline justify-between">
-            <div class={`text-xl font-mono font-extrabold ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
-              {formatSeconds(managementTotalSeconds)}
-            </div>
-            <span class="text-xs font-bold text-purple-500 bg-purple-500/10 px-2 py-0.5 rounded-full">
-              {managementStaffStats.length} Staff
-            </span>
-          </div>
-          <p class="text-[11px] text-slate-400 mt-2 font-medium">Top Worker: {topManagementWorker ? topManagementWorker.user.name : 'None'}</p>
         </div>
 
       </div>
@@ -1154,16 +1119,6 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
             >
               Interior & Exterior
             </button>
-            <button
-              onClick={() => setCategoryFilter('management')}
-              class={`px-3 py-1 rounded-lg text-xs font-bold transition ${
-                categoryFilter === 'management'
-                  ? 'bg-purple-600 text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
-              }`}
-            >
-              Management
-            </button>
           </div>
 
           {/* Single Designer Selector Dropdown */}
@@ -1282,17 +1237,6 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
             interiorTotalSeconds,
             topInteriorWorker,
             isLight ? 'bg-amber-50 border-amber-200 text-amber-600' : 'bg-[#21262d] border-[#30363d] text-amber-400'
-          )}
-
-          {/* SECTION 3: Management */}
-          {(categoryFilter === 'all' || categoryFilter === 'management') && renderEmployeeSection(
-            'Management',
-            'Project Management, Operations & Front Office Lead Operations',
-            <Briefcase class="w-6 h-6 text-purple-500" />,
-            managementStaffStats,
-            managementTotalSeconds,
-            topManagementWorker,
-            isLight ? 'bg-purple-50 border-purple-200 text-purple-600' : 'bg-[#21262d] border-[#30363d] text-purple-400'
           )}
 
         </div>
@@ -1447,80 +1391,6 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
               </div>
             </div>
           )}
-
-          {/* Management Staff Table */}
-          {(categoryFilter === 'all' || categoryFilter === 'management') && (
-            <div class={`rounded-2xl border overflow-hidden ${
-              isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
-            }`}>
-              <div class="p-5 border-b flex items-center justify-between border-slate-200 dark:border-[#30363d]">
-                <div class="flex items-center space-x-2">
-                  <Briefcase class="w-5 h-5 text-purple-500" />
-                  <div>
-                    <h3 class={`font-extrabold text-base ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
-                      Management Working Hours Audit ({period.toUpperCase()})
-                    </h3>
-                    <p class="text-xs text-slate-400 mt-0.5 font-medium">
-                      Exact active hours and completed tasks logged by Management & Operations staff.
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              <div class="overflow-x-auto">
-                <table class="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr class={`border-b font-extrabold uppercase tracking-wider text-[11px] ${
-                      isLight ? 'bg-slate-50 border-slate-200 text-slate-600' : 'bg-[#21262d] border-[#30363d] text-[#c9d1d9]'
-                    }`}>
-                      <th class="p-4">Rank</th>
-                      <th class="p-4">Staff Name</th>
-                      <th class="p-4">Category</th>
-                      <th class="p-4"><span class="flex items-center gap-1.5"><Clock class="w-3.5 h-3.5 text-purple-500 inline" /> Active Work Duration</span></th>
-                      <th class="p-4">Decimal Hours</th>
-                      <th class="p-4 text-center">Completed Tasks</th>
-                      <th class="p-4 text-center">Pending Tasks</th>
-                      <th class="p-4 text-center">Completion Rate</th>
-                      <th class="p-4 text-right">Avg Time / Task</th>
-                    </tr>
-                  </thead>
-                  <tbody class={`divide-y font-medium ${
-                    isLight ? 'divide-slate-200 text-slate-800' : 'divide-[#30363d] text-[#e6edf3]'
-                  }`}>
-                    {managementStaffStats.length === 0 ? (
-                      <tr>
-                        <td colSpan={9} class="p-8 text-center text-slate-400 font-semibold">
-                          No Management staff found.
-                        </td>
-                      </tr>
-                    ) : (
-                      managementStaffStats.map((stat, idx) => (
-                        <tr key={stat.user.id} class={`transition ${isLight ? 'hover:bg-slate-50/80' : 'hover:bg-[#21262d]/50'}`}>
-                          <td class="p-4 font-mono font-extrabold">
-                            <span class={`px-2 py-0.5 rounded-full text-xs ${idx === 0 ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30' : idx === 1 ? 'bg-slate-500/15 text-slate-600 dark:text-slate-300 border border-slate-500/30' : idx === 2 ? 'bg-amber-700/15 text-amber-700 dark:text-amber-500 border border-amber-700/30' : 'text-slate-400'}`}>#{idx + 1}</span>
-                          </td>
-                          <td class="p-4">
-                            <div class="font-extrabold text-slate-900 dark:text-white flex items-center space-x-2">
-                              <span>{stat.user.name}</span>
-                              {stat.runningTask && <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>}
-                            </div>
-                          </td>
-                          <td class="p-4 font-bold text-purple-500">{stat.categoryLabel}</td>
-                          <td class="p-4 font-mono font-extrabold text-purple-600 dark:text-purple-400 text-sm"><span class="flex items-center gap-1.5"><Clock class="w-3.5 h-3.5 text-purple-500 inline" /> {formatSeconds(stat.totalSeconds)}</span></td>
-                          <td class="p-4 font-mono font-bold text-slate-500">{formatDecimalHours(stat.totalSeconds)}</td>
-                          <td class="p-4 text-center font-bold text-emerald-500">{stat.completedCount}</td>
-                          <td class="p-4 text-center font-bold text-amber-500">{stat.pendingCount}</td>
-                          <td class="p-4 text-center font-extrabold"><span class="px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-500 text-xs">{stat.completionRate}%</span></td>
-                          <td class="p-4 text-right font-mono text-slate-400">{formatSeconds(stat.avgSecPerTask)}</td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-
         </div>
       )}
 
