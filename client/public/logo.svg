@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none">
+  <defs>
+    <!-- Background Gradient: Deep Royal Blue to Indigo to Electric Violet -->
+    <linearGradient id="dth-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1E3A8A" />
+      <stop offset="35%" stop-color="#2563EB" />
+      <stop offset="75%" stop-color="#4F46E5" />
+      <stop offset="100%" stop-color="#7C3AED" />
+    </linearGradient>
+
+    <!-- Glass Rim Highlight -->
+    <linearGradient id="dth-rim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.5" />
+      <stop offset="40%" stop-color="#93C5FD" stop-opacity="0.25" />
+      <stop offset="100%" stop-color="#C084FC" stop-opacity="0.35" />
+    </linearGradient>
+
+    <!-- Outer 'D' Arc Gradient -->
+    <linearGradient id="dth-arc" x1="25%" y1="15%" x2="85%" y2="85%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="50%" stop-color="#BAE6FD" />
+      <stop offset="100%" stop-color="#818CF8" />
+    </linearGradient>
+
+    <!-- Task Checkmark & Vector Stylus Gradient -->
+    <linearGradient id="dth-check" x1="20%" y1="70%" x2="90%" y2="30%">
+      <stop offset="0%" stop-color="#38BDF8" />
+      <stop offset="45%" stop-color="#34D399" />
+      <stop offset="100%" stop-color="#10B981" />
+    </linearGradient>
+
+    <!-- Drop Shadow Filter for Internal Depth -->
+    <filter id="dth-shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="2.5" stdDeviation="2.5" flood-color="#0F172A" flood-opacity="0.4" />
+    </filter>
+
+    <!-- Glowing Accent Node Filter -->
+    <filter id="dth-glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feDropShadow dx="0" dy="0" stdDeviation="3" flood-color="#38BDF8" flood-opacity="0.8" />
+    </filter>
+  </defs>
+
+  <!-- Squircle Base Canvas -->
+  <rect x="3" y="3" width="94" height="94" rx="24" fill="url(#dth-bg)" />
+  
+  <!-- Subtle Internal Highlight Rim -->
+  <rect x="4.5" y="4.5" width="91" height="91" rx="22.5" stroke="url(#dth-rim)" stroke-width="1.5" />
+
+  <!-- Ambient Light Reflection on Top Curve -->
+  <path d="M 22 8 Q 50 14 78 8" stroke="#FFFFFF" stroke-opacity="0.2" stroke-width="1.5" stroke-linecap="round" />
+
+  <!-- Central Emblem with Depth Shadow -->
+  <g filter="url(#dth-shadow)">
+    <!-- 1. Left Vertical Pillar (Task Timeline & Architecture) -->
+    <rect x="23" y="24" width="10.5" height="52" rx="5.25" fill="#FFFFFF" />
+
+    <!-- Calibration / Task Milestone Ticks -->
+    <line x1="33.5" y1="36" x2="29.5" y2="36" stroke="#93C5FD" stroke-width="2" stroke-linecap="round" />
+    <line x1="33.5" y1="50" x2="27.5" y2="50" stroke="#93C5FD" stroke-width="2" stroke-linecap="round" />
+    <line x1="33.5" y1="64" x2="29.5" y2="64" stroke="#93C5FD" stroke-width="2" stroke-linecap="round" />
+
+    <!-- 2. Sweeping Outer D Arc (Design Loop & Spatial Flow) -->
+    <path 
+      d="M 29 28.5 H 53 C 68 28.5 77 37.5 77 50 C 77 62.5 68 71.5 53 71.5 H 29" 
+      stroke="url(#dth-arc)" 
+      stroke-width="9" 
+      stroke-linecap="round" 
+    />
+
+    <!-- 3. Dynamic Task Checkmark & Vector Stylus (Velocity, Precision, Completion) -->
+    <path 
+      d="M 38 52 L 49 63 L 74 38" 
+      stroke="url(#dth-check)" 
+      stroke-width="8.5" 
+      stroke-linecap="round" 
+      stroke-linejoin="round" 
+    />
+
+    <!-- 4. Central Hub Anchor Points -->
+    <!-- Vector Elbow Node -->
+    <circle cx="49" cy="63" r="2.5" fill="#FFFFFF" />
+
+    <!-- Apex Focus Node with Radiance -->
+    <circle cx="74" cy="38" r="5" fill="#38BDF8" opacity="0.4" filter="url(#dth-glow)" />
+    <circle cx="74" cy="38" r="3.5" fill="#FFFFFF" />
+    <circle cx="74" cy="38" r="1.5" fill="#0284C7" />
+  </g>
+</svg>

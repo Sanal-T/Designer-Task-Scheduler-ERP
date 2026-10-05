@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Sparkles, Power, Moon, Sun, LogOut, ShieldCheck, ShieldAlert, User, Monitor, Code, Settings, Edit3, KeyRound, RotateCcw, RotateCw, Building2, ChevronDown, Mail, UserCheck, History, Search, Keyboard, Briefcase } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import Logo from './Logo';
 
 function getUserInitials(name) {
   if (!name) return 'U';
@@ -132,9 +133,7 @@ export default function Navbar({
             class="flex items-center space-x-3 cursor-pointer group"
             title="Go to Home Dashboard"
           >
-            <div class="h-10 w-10 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center shadow-lg shadow-blue-500/20 group-hover:scale-105 transition-transform">
-              <Sparkles class="w-5 h-5 text-white" />
-            </div>
+            <Logo size={40} className="shadow-lg shadow-blue-500/25" />
             <div class="flex items-center">
               <h1 class={`font-heading font-black text-lg tracking-tight ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
                 Designer<span class="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-indigo-500 dark:from-blue-400 dark:to-indigo-400">TaskHub</span>
