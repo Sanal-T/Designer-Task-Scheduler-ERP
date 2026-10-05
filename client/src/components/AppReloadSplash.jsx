@@ -63,14 +63,10 @@ export default function AppReloadSplash({ isReady = false, theme = 'light', onFi
         }}
       />
 
-      {/* Luxury Floating Frosted Glass Capsule */}
-      <div className={`relative z-10 flex flex-col items-center gap-4 px-10 py-8 rounded-3xl border shadow-2xl backdrop-blur-2xl transition-all duration-300 animate-modal-enter ${
-        isLight
-          ? 'bg-white/75 border-white/80 shadow-blue-500/10 shadow-2xl ring-1 ring-slate-900/5'
-          : 'bg-[#161b22]/75 border-white/10 shadow-black/60 shadow-2xl ring-1 ring-white/5'
-      }`}>
+      {/* Centered Brand Elements (Completely Backgroundless) */}
+      <div className="relative z-10 flex flex-col items-center gap-4 transition-all duration-300 animate-modal-enter">
         {/* 68px Small-to-Medium Backgroundless Animated Logo */}
-        <div className="relative p-1">
+        <div className="relative">
           <Logo 
             size={68} 
             variant="mark" 
@@ -81,13 +77,13 @@ export default function AppReloadSplash({ isReady = false, theme = 'light', onFi
 
         {/* Brand Typography & Micro Shimmer Progress */}
         <div className="flex flex-col items-center gap-2">
-          <h1 className={`font-heading font-black text-xl tracking-tight ${isLight ? 'text-slate-900' : 'text-[#f0f6fc]'}`}>
+          <h1 className={`font-heading font-black text-xl tracking-tight ${isLight ? 'text-slate-900 drop-shadow-sm' : 'text-[#f0f6fc] drop-shadow-md'}`}>
             Designer<span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 via-cyan-500 to-indigo-500 dark:from-sky-400 dark:via-blue-500 dark:to-indigo-400">TaskHub</span>
           </h1>
 
           {/* High-Tech Shimmer Micro Progress Bar */}
           <div className={`w-28 h-[2.5px] rounded-full overflow-hidden relative ${
-            isLight ? 'bg-slate-200/80' : 'bg-slate-800/80'
+            isLight ? 'bg-slate-300/80' : 'bg-slate-700/80'
           }`}>
             <div 
               className="absolute inset-y-0 w-1/2 rounded-full bg-gradient-to-r from-cyan-400 via-blue-500 to-indigo-500 animate-pulse"
@@ -98,8 +94,8 @@ export default function AppReloadSplash({ isReady = false, theme = 'light', onFi
           </div>
 
           {/* Subtle Status Caption */}
-          <span className={`text-[10px] font-mono font-bold tracking-widest uppercase mt-0.5 ${
-            isLight ? 'text-slate-400' : 'text-[#8b949e]'
+          <span className={`text-[10px] font-mono font-extrabold tracking-widest uppercase mt-0.5 ${
+            isLight ? 'text-slate-500' : 'text-[#8b949e]'
           }`}>
             Operations Hub
           </span>
