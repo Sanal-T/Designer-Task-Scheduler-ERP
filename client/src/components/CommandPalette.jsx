@@ -33,6 +33,7 @@ export default function CommandPalette({
   const isLight = theme === 'light';
   const [query, setQuery] = useState('');
   const [activeTab, setActiveTab] = useState('all'); // 'all' | 'tasks' | 'overdue' | 'actions' | 'team'
+  const [taskStatusFilter, setTaskStatusFilter] = useState('all'); // 'all' | 'active' | 'overdue' | 'completed'
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef(null);
   const resultsContainerRef = useRef(null);
@@ -48,6 +49,7 @@ export default function CommandPalette({
     if (isOpen) {
       setQuery('');
       setActiveTab('all');
+      setTaskStatusFilter('all');
       setSelectedIndex(0);
       isKeyboardNavRef.current = false;
       setTimeout(() => inputRef.current?.focus(), 50);
@@ -60,7 +62,7 @@ export default function CommandPalette({
     if (resultsContainerRef.current) {
       resultsContainerRef.current.scrollTop = 0;
     }
-  }, [query, activeTab]);
+  }, [query, activeTab, taskStatusFilter]);
 
   const q = query.trim().toLowerCase();
 
@@ -89,26 +91,54 @@ export default function CommandPalette({
 
   // Filter Tasks across all key metadata fields
   const matchedTasks = useMemo(() => {
-    if (!q) {
-      return tasks.filter(t => t && t.status !== 'completed').slice(0, 15);
+    let list = tasks;
+    if (q) {
+      list = tasks.filter(t => {
+        if (!t) return false;
+        const titleMatch = (t.title || '').toLowerCase().includes(q);
+        const descMatch = (t.description || '').toLowerCase().includes(q);
+        const userMatch = (t.user_name || '').toLowerCase().includes(q);
+        const specMatch = (t.user_specialization || '').toLowerCase().includes(q);
+        const statusMatch = (t.status || '').toLowerCase().includes(q);
+        const priorityMatch = (t.priority || '').toLowerCase().includes(q);
+        const dateMatch = (t.task_date || '').toLowerCase().includes(q);
+        const deadlineMatch = (t.deadline_at || '').toLowerCase().includes(q);
+        const clientMatch = (t.client_name || t.client || '').toLowerCase().includes(q);
+        const typeMatch = (t.type_of_work || '').toLowerCase().includes(q);
+        const assignedByMatch = (t.assigned_by_name || '').toLowerCase().includes(q);
+        const roleMatch = (q === 'designer' || q === 'manager') && t.user_name;
+        return titleMatch || descMatch || userMatch || specMatch || statusMatch || priorityMatch || dateMatch || deadlineMatch || clientMatch || typeMatch || assignedByMatch || roleMatch;
+      });
     }
-    return tasks.filter(t => {
-      if (!t) return false;
-      const titleMatch = (t.title || '').toLowerCase().includes(q);
-      const descMatch = (t.description || '').toLowerCase().includes(q);
-      const userMatch = (t.user_name || '').toLowerCase().includes(q);
-      const specMatch = (t.user_specialization || '').toLowerCase().includes(q);
-      const statusMatch = (t.status || '').toLowerCase().includes(q);
-      const priorityMatch = (t.priority || '').toLowerCase().includes(q);
-      const dateMatch = (t.task_date || '').toLowerCase().includes(q);
-      const deadlineMatch = (t.deadline_at || '').toLowerCase().includes(q);
-      const clientMatch = (t.client_name || t.client || '').toLowerCase().includes(q);
-      const typeMatch = (t.type_of_work || '').toLowerCase().includes(q);
-      const assignedByMatch = (t.assigned_by_name || '').toLowerCase().includes(q);
-      const roleMatch = (q === 'designer' || q === 'manager') && t.user_name;
-      return titleMatch || descMatch || userMatch || specMatch || statusMatch || priorityMatch || dateMatch || deadlineMatch || clientMatch || typeMatch || assignedByMatch || roleMatch;
+
+    // Sort: Active non-completed first (overdues first among them), then completed
+    return [...list].sort((a, b) => {
+      const aDone = a.status === 'completed' ? 1 : 0;
+      const bDone = b.status === 'completed' ? 1 : 0;
+      if (aDone !== bDone) return aDone - bDone;
+      const aOverdue = getTaskDeadlineInfo(a)?.isOverdue ? 1 : 0;
+      const bOverdue = getTaskDeadlineInfo(b)?.isOverdue ? 1 : 0;
+      if (aOverdue !== bOverdue) return bOverdue - aOverdue;
+      return (b.id || 0) - (a.id || 0);
     });
   }, [tasks, q]);
+
+  // Tasks sub-filtered by status pill in Tasks tab
+  const visibleTasks = useMemo(() => {
+    if (taskStatusFilter === 'active') {
+      return matchedTasks.filter(t => t && t.status !== 'completed');
+    }
+    if (taskStatusFilter === 'overdue') {
+      return matchedTasks.filter(t => {
+        if (!t || t.status === 'completed') return false;
+        return getTaskDeadlineInfo(t)?.isOverdue;
+      });
+    }
+    if (taskStatusFilter === 'completed') {
+      return matchedTasks.filter(t => t && t.status === 'completed');
+    }
+    return matchedTasks;
+  }, [matchedTasks, taskStatusFilter]);
 
   // Overdue tasks calculation
   const overdueTasks = useMemo(() => {
@@ -280,7 +310,7 @@ export default function CommandPalette({
   // Construct flat visible results list for unified keyboard navigation
   const flatResults = useMemo(() => {
     if (activeTab === 'tasks') {
-      return matchedTasks.map(t => ({ type: 'task', data: t }));
+      return visibleTasks.map(t => ({ type: 'task', data: t }));
     }
     if (activeTab === 'overdue') {
       return overdueTasks.map(t => ({ type: 'task', data: t }));
@@ -312,7 +342,7 @@ export default function CommandPalette({
       ...matchedStaff.slice(0, 4).map(s => ({ type: 'staff', data: s })),
       ...navItems.map(n => ({ type: 'nav', data: n }))
     ];
-  }, [activeTab, q, matchedTasks, overdueTasks, matchedActions, navItems, matchedStaff, urgentTasks]);
+  }, [activeTab, q, visibleTasks, matchedTasks, overdueTasks, matchedActions, navItems, matchedStaff, urgentTasks]);
 
   const tabs = [
     { id: 'all', label: 'All', icon: Sparkles },
@@ -496,7 +526,14 @@ export default function CommandPalette({
               <span className={isSelected ? 'text-blue-100' : 'text-slate-400'}>
                 Assigned: <strong className={isSelected ? 'text-white font-semibold' : 'text-slate-600 dark:text-slate-300 font-medium'}>{task.user_name || 'Unassigned'}</strong>
               </span>
-              {dlInfo?.countdownText && (
+              {isCompleted ? (
+                <>
+                  <span className={isSelected ? 'text-blue-200' : 'text-slate-400'}>•</span>
+                  <span className={`font-semibold ${isSelected ? 'text-emerald-200' : 'text-emerald-500 dark:text-emerald-400'}`}>
+                    Delivered
+                  </span>
+                </>
+              ) : dlInfo?.countdownText ? (
                 <>
                   <span className={isSelected ? 'text-blue-200' : 'text-slate-400'}>•</span>
                   <span className={`font-semibold ${
@@ -506,14 +543,19 @@ export default function CommandPalette({
                       ? 'text-rose-500 dark:text-rose-400' 
                       : dlInfo.urgency === 'critical' || dlInfo.urgency === 'warning'
                       ? 'text-amber-500 dark:text-amber-400'
-                      : isCompleted
-                      ? 'text-emerald-500 dark:text-emerald-400'
                       : 'text-slate-500 dark:text-slate-400'
                   }`}>
                     {dlInfo.countdownText}
                   </span>
                 </>
-              )}
+              ) : task.task_date ? (
+                <>
+                  <span className={isSelected ? 'text-blue-200' : 'text-slate-400'}>•</span>
+                  <span className={isSelected ? 'text-blue-100' : 'text-slate-400'}>
+                    Date: {task.task_date}
+                  </span>
+                </>
+              ) : null}
             </div>
           </div>
         </div>
@@ -523,6 +565,13 @@ export default function CommandPalette({
               isSelected ? 'bg-rose-500 text-white' : 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30'
             }`}>
               Overdue
+            </span>
+          )}
+          {isCompleted && (
+            <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider ${
+              isSelected ? 'bg-emerald-500 text-white' : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
+            }`}>
+              Completed
             </span>
           )}
           {getPriorityBadge(task.priority, isSelected)}
@@ -903,14 +952,54 @@ export default function CommandPalette({
           {/* TAB: TASKS */}
           {activeTab === 'tasks' && (
             <div>
+              {/* Status Sub-Filters */}
+              <div className="flex items-center space-x-1.5 px-3 py-1.5 overflow-x-auto text-[11px] font-semibold border-b border-slate-200/60 dark:border-[#30363d]/60 mb-2">
+                {[
+                  { id: 'all', label: `All Tasks (${matchedTasks.length})` },
+                  { id: 'active', label: `Active (${matchedTasks.filter(t => t.status !== 'completed').length})` },
+                  { id: 'overdue', label: `Overdue (${overdueTasks.length})` },
+                  { id: 'completed', label: `Completed (${matchedTasks.filter(t => t.status === 'completed').length})` },
+                ].map(sub => (
+                  <button
+                    key={sub.id}
+                    onClick={() => {
+                      setTaskStatusFilter(sub.id);
+                      setSelectedIndex(0);
+                    }}
+                    className={`px-2.5 py-1 rounded-lg transition-all shrink-0 cursor-pointer ${
+                      taskStatusFilter === sub.id
+                        ? 'bg-blue-600 text-white font-bold shadow-xs'
+                        : isLight
+                        ? 'bg-slate-100 hover:bg-slate-200 text-slate-600'
+                        : 'bg-[#21262d] hover:bg-[#30363d] text-slate-300'
+                    }`}
+                  >
+                    {sub.label}
+                  </button>
+                ))}
+              </div>
+
               <div className="px-3 py-1 flex items-center justify-between">
                 <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                  {q ? `Matching Tasks (${matchedTasks.length})` : `Active Production Tasks (${matchedTasks.length})`}
+                  {taskStatusFilter === 'completed'
+                    ? `Completed Deliverables (${visibleTasks.length})`
+                    : taskStatusFilter === 'overdue'
+                    ? `Overdue Deliverables (${visibleTasks.length})`
+                    : taskStatusFilter === 'active'
+                    ? `Active Production Tasks (${visibleTasks.length})`
+                    : `Production Tasks & Deliverables (${visibleTasks.length})`}
                 </p>
                 <span className="text-[10px] text-slate-400">Click to view/edit</span>
               </div>
               <div className="space-y-1 mt-1">
-                {matchedTasks.map((task, idx) => renderTaskCard(task, idx))}
+                {visibleTasks.length === 0 ? (
+                  <div className="py-8 text-center text-xs text-slate-400 space-y-1">
+                    <p className="font-bold text-slate-600 dark:text-slate-300">No tasks in this category</p>
+                    <p className="text-[11px] text-slate-400">Try switching filters or adjusting your search.</p>
+                  </div>
+                ) : (
+                  visibleTasks.map((task, idx) => renderTaskCard(task, idx))
+                )}
               </div>
             </div>
           )}
