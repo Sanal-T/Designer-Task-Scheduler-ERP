@@ -370,7 +370,8 @@ export default function DesignTimeTrackerDailyReportModal({
         const matchDesc = (t.description || '').toLowerCase().includes(q);
         const matchDesigner = (t.user_name || '').toLowerCase().includes(q);
         const matchManager = (t.assigned_by_name || '').toLowerCase().includes(q);
-        if (!matchTitle && !matchDesc && !matchDesigner && !matchManager) return false;
+        const matchClient = (t.client_name || t.client || '').toLowerCase().includes(q);
+        if (!matchTitle && !matchDesc && !matchDesigner && !matchManager && !matchClient) return false;
       }
       return true;
     });
@@ -1404,13 +1405,13 @@ export default function DesignTimeTrackerDailyReportModal({
           <div className="flex items-center gap-2 flex-1 min-w-[240px] sm:min-w-[280px] max-w-xl">
             {/* Search Bar - min-w-[170px] guarantees it never collapses into an icon box */}
             <div className="relative flex-1 min-w-[170px]">
-              <Search className={`w-3.5 h-3.5 absolute left-3 top-2.5 ${isLight ? 'text-slate-400' : 'text-[#8b949e]'}`} />
+              <Search className={`w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none ${isLight ? 'text-slate-400' : 'text-[#8b949e]'}`} />
               <input
                 type="text"
                 value={modalSearchTerm}
                 onChange={(e) => setModalSearchTerm(e.target.value)}
                 placeholder="Filter tasks, designer, client..."
-                className={`w-full pl-8.5 pr-7 py-1.5 text-xs font-semibold rounded-xl border focus:outline-none transition ${
+                className={`w-full pl-9 pr-8 py-1.5 text-xs font-semibold rounded-xl border focus:outline-none transition ${
                   isLight
                     ? 'bg-white border-slate-300 text-slate-900 focus:border-blue-600 placeholder-slate-400'
                     : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-blue-500 placeholder-slate-500'
@@ -1420,7 +1421,7 @@ export default function DesignTimeTrackerDailyReportModal({
                 <button
                   type="button"
                   onClick={() => setModalSearchTerm('')}
-                  className="absolute right-2 top-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5 rounded-full"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5 rounded-full"
                   title="Clear search"
                 >
                   <X className="w-3 h-3" />

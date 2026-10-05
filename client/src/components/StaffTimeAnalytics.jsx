@@ -1129,13 +1129,13 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
           <div class="flex flex-wrap items-center gap-2.5">
             {/* Search Box */}
             <div class="relative w-44 sm:w-52">
-              <Search class="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-400" />
+              <Search class="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400" />
               <input
                 type="text"
                 placeholder="Search designer..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                class={`w-full pl-8 pr-7 py-1.5 rounded-xl border text-xs font-semibold focus:outline-none transition ${
+                class={`w-full pl-9 pr-8 py-1.5 rounded-xl border text-xs font-semibold focus:outline-none transition ${
                   isLight ? 'bg-slate-50 border-slate-200 text-slate-900 focus:bg-white focus:border-blue-400' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-blue-500'
                 }`}
               />
@@ -1143,7 +1143,7 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
-                  class="absolute right-2 top-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                  class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
                   title="Clear search"
                 >
                   <XCircle class="w-3.5 h-3.5" />
