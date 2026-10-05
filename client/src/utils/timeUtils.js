@@ -156,7 +156,7 @@ export const getTaskDetailedSessions = (task, targetDateStr = null) => {
     });
 };
 
-// Resolves effective deadline Date object for a task (if deadline_at is set or if midday task)
+// Resolves effective deadline Date object for any task (with smart defaults for daily & mid-day tasks)
 export const getEffectiveDeadline = (task) => {
   if (!task) return null;
   if (task.deadline_at) {
@@ -164,17 +164,18 @@ export const getEffectiveDeadline = (task) => {
     const d = new Date(raw.includes('T') ? raw : raw.replace(' ', 'T'));
     if (!isNaN(d.getTime())) return d;
   }
-  // Midday tasks without explicit deadline default to 1:30 PM (13:30) of task_date
-  if (task.is_midday === 1) {
-    const dateStr = task.task_date || (task.created_at ? task.created_at.split(' ')[0].split('T')[0] : null);
-    if (!dateStr) return null;
-    const parts = String(dateStr).split('-');
-    if (parts.length === 3) {
-      const year = parseInt(parts[0], 10);
-      const month = parseInt(parts[1], 10) - 1;
-      const day = parseInt(parts[2], 10);
-      return new Date(year, month, day, 13, 30, 0);
-    }
+  // If no explicit deadline_at, derive from task_date or created_at
+  const dateStr = task.task_date || (task.created_at ? task.created_at.split(' ')[0].split('T')[0] : null);
+  if (!dateStr) return null;
+  const parts = String(dateStr).split('-');
+  if (parts.length === 3) {
+    const year = parseInt(parts[0], 10);
+    const month = parseInt(parts[1], 10) - 1;
+    const day = parseInt(parts[2], 10);
+    // Midday tasks default to 1:30 PM (13:30), standard tasks default to 6:00 PM (18:00)
+    const hours = task.is_midday === 1 ? 13 : 18;
+    const minutes = task.is_midday === 1 ? 30 : 0;
+    return new Date(year, month, day, hours, minutes, 0);
   }
   return null;
 };
