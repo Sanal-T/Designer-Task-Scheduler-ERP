@@ -842,20 +842,18 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
         
         {/* Tier 1: High-Level Scopes (Time Period & Category Section) */}
         <div class="flex flex-wrap items-center justify-between gap-3 w-full">
-          {/* Time Period Filter Tabs */}
+          {/* Time Period Filter Tabs (Luxury Segmented Track) */}
           <div class="shrink-0">
-            <div class={`flex items-center p-1 rounded-xl border ${
-              isLight ? 'bg-slate-100 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
-            }`}>
+            <div class="segmented-pill-track flex items-center gap-1 p-1 rounded-2xl">
               <button
                 type="button"
                 onClick={() => {
                   setPeriod('today');
                   setIsCustomPopoverOpen(false);
                 }}
-                class={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 ${
+                class={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 ${
                   period === 'today'
-                    ? 'bg-blue-600 text-white shadow-sm'
+                    ? 'btn-premium-primary shadow-sm'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
@@ -869,9 +867,9 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
                   setPeriod('week');
                   setIsCustomPopoverOpen(false);
                 }}
-                class={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 ${
+                class={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 ${
                   period === 'week'
-                    ? 'bg-blue-600 text-white shadow-sm'
+                    ? 'btn-premium-primary shadow-sm'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
@@ -885,9 +883,9 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
                   setPeriod('month');
                   setIsCustomPopoverOpen(false);
                 }}
-                class={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 ${
+                class={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 ${
                   period === 'month'
-                    ? 'bg-blue-600 text-white shadow-sm'
+                    ? 'btn-premium-primary shadow-sm'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
@@ -901,9 +899,9 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
                   setPeriod('all');
                   setIsCustomPopoverOpen(false);
                 }}
-                class={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 ${
+                class={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 ${
                   period === 'all'
-                    ? 'bg-purple-600 text-white shadow-sm'
+                    ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-sm shadow-purple-500/25'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
@@ -1084,16 +1082,14 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
             </div>
           </div>
 
-          {/* Category Section Filter Pills */}
-          <div class={`flex items-center p-1 rounded-xl border shrink-0 ${
-            isLight ? 'bg-slate-100 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
-          }`}>
+          {/* Category Section Filter Pills (Luxury Segmented Track) */}
+          <div class="segmented-pill-track flex items-center gap-1 p-1 rounded-2xl shrink-0">
             <button
               type="button"
               onClick={() => setCategoryFilter('all')}
-              class={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+              class={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                 categoryFilter === 'all'
-                  ? 'bg-purple-600 text-white shadow-sm'
+                  ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-sm shadow-purple-500/25'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
@@ -1102,9 +1098,9 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
             <button
               type="button"
               onClick={() => setCategoryFilter('signage')}
-              class={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+              class={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                 categoryFilter === 'signage'
-                  ? 'bg-blue-600 text-white shadow-sm'
+                  ? 'btn-premium-primary shadow-sm'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
@@ -1113,9 +1109,9 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
             <button
               type="button"
               onClick={() => setCategoryFilter('interior')}
-              class={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+              class={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                 categoryFilter === 'interior'
-                  ? 'bg-amber-600 text-white shadow-sm'
+                  ? 'bg-gradient-to-r from-amber-500 to-amber-600 text-white shadow-sm shadow-amber-500/25'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >

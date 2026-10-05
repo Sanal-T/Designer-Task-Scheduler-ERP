@@ -555,7 +555,7 @@ export default function ManagerDashboard({
 
             <button
               onClick={() => onOpenTaskModal()}
-              class="px-4 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-heading font-bold rounded-xl shadow-lg shadow-blue-500/25 flex items-center space-x-2 transition active:scale-95 cursor-pointer"
+              class="px-4 py-2.5 btn-premium-primary text-xs font-heading font-bold rounded-xl flex items-center space-x-2 transition active:scale-95 cursor-pointer"
             >
               <Plus class="w-4 h-4" />
               <span>Assign New Task</span>
@@ -998,18 +998,16 @@ export default function ManagerDashboard({
 
       {/* Main Filter & View Control Toolbar */}
       <div class={`p-3 rounded-2xl border flex flex-col lg:flex-row items-center justify-between gap-4 glass-panel ${
-        isLight ? 'bg-white/80 border-slate-200/80 shadow-sm' : 'bg-[#161b22]/80 border-[#30363d]/80 shadow-md'
+        isLight ? 'bg-white/80 border-slate-200/80 shadow-sm' : 'bg-[#161b22]/80 border-white/10 shadow-md'
       }`}>
-        <div class={`p-1 rounded-xl border flex flex-wrap items-center gap-1 ${
-          isLight ? 'bg-slate-100/80 border-slate-200/80' : 'bg-[#0d1117]/80 border-[#30363d]'
-        }`}>
+        <div class="segmented-pill-track flex flex-wrap items-center gap-1.5 p-1.5 rounded-2xl">
           {/* Roster View */}
           <button
             onClick={() => setViewMode('roster')}
-            class={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-heading font-bold transition-all ${
+            class={`flex items-center space-x-1.5 px-3.5 py-2 rounded-xl text-xs font-heading font-bold transition-all cursor-pointer ${
               viewMode === 'roster'
-                ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25'
-                : isLight ? 'text-slate-600 hover:text-slate-900 hover:bg-white/80' : 'text-[#8b949e] hover:text-white hover:bg-[#21262d]'
+                ? 'btn-premium-primary shadow-md'
+                : isLight ? 'text-slate-600 hover:text-slate-900 hover:bg-white/70' : 'text-[#8b949e] hover:text-white hover:bg-white/5'
             }`}
           >
             <Users class="w-3.5 h-3.5" />
@@ -1019,10 +1017,10 @@ export default function ManagerDashboard({
           {/* Front Office Oversight Tab */}
           <button
             onClick={() => setViewMode('frontoffice')}
-            class={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-heading font-bold transition-all ${
+            class={`flex items-center space-x-1.5 px-3.5 py-2 rounded-xl text-xs font-heading font-bold transition-all cursor-pointer ${
               viewMode === 'frontoffice'
-                ? 'bg-purple-600 text-white shadow-md shadow-purple-500/25'
-                : isLight ? 'text-slate-600 hover:text-slate-900 hover:bg-white/80' : 'text-[#8b949e] hover:text-white hover:bg-[#21262d]'
+                ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-md shadow-purple-500/25'
+                : isLight ? 'text-slate-600 hover:text-slate-900 hover:bg-white/70' : 'text-[#8b949e] hover:text-white hover:bg-white/5'
             }`}
           >
             <ShieldCheck class="w-3.5 h-3.5 text-purple-400" />
@@ -1039,10 +1037,10 @@ export default function ManagerDashboard({
           {/* Grid View */}
           <button
             onClick={() => setViewMode('grid')}
-            class={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-heading font-bold transition-all ${
+            class={`flex items-center space-x-1.5 px-3.5 py-2 rounded-xl text-xs font-heading font-bold transition-all cursor-pointer ${
               viewMode === 'grid'
-                ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25'
-                : isLight ? 'text-slate-600 hover:text-slate-900 hover:bg-white/80' : 'text-[#8b949e] hover:text-white hover:bg-[#21262d]'
+                ? 'btn-premium-primary shadow-md'
+                : isLight ? 'text-slate-600 hover:text-slate-900 hover:bg-white/70' : 'text-[#8b949e] hover:text-white hover:bg-white/5'
             }`}
           >
             <LayoutGrid class="w-3.5 h-3.5" />
@@ -1052,10 +1050,10 @@ export default function ManagerDashboard({
           {/* Task Pipeline */}
           <button
             onClick={() => setViewMode('pipeline')}
-            class={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-heading font-bold transition-all ${
+            class={`flex items-center space-x-1.5 px-3.5 py-2 rounded-xl text-xs font-heading font-bold transition-all cursor-pointer ${
               viewMode === 'pipeline' || viewMode === 'kanban'
-                ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25'
-                : isLight ? 'text-slate-600 hover:text-slate-900 hover:bg-white/80' : 'text-[#8b949e] hover:text-white hover:bg-[#21262d]'
+                ? 'btn-premium-primary shadow-md'
+                : isLight ? 'text-slate-600 hover:text-slate-900 hover:bg-white/70' : 'text-[#8b949e] hover:text-white hover:bg-white/5'
             }`}
           >
             <Layers class="w-3.5 h-3.5" />
@@ -1065,10 +1063,10 @@ export default function ManagerDashboard({
           {/* Work Time & Duration Report Tab */}
           <button
             onClick={() => setViewMode('time-report')}
-            class={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-heading font-bold transition-all ${
+            class={`flex items-center space-x-1.5 px-3.5 py-2 rounded-xl text-xs font-heading font-bold transition-all cursor-pointer ${
               viewMode === 'time-report'
-                ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25'
-                : isLight ? 'text-slate-600 hover:text-slate-900 hover:bg-white/80' : 'text-[#8b949e] hover:text-white hover:bg-[#21262d]'
+                ? 'btn-premium-primary shadow-md'
+                : isLight ? 'text-slate-600 hover:text-slate-900 hover:bg-white/70' : 'text-[#8b949e] hover:text-white hover:bg-white/5'
             }`}
           >
             <Clock class="w-3.5 h-3.5" />
@@ -1083,10 +1081,10 @@ export default function ManagerDashboard({
           {/* Work Transfer & Delegation Audit Tab */}
           <button
             onClick={() => setViewMode('transfers')}
-            class={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-heading font-bold transition-all ${
+            class={`flex items-center space-x-1.5 px-3.5 py-2 rounded-xl text-xs font-heading font-bold transition-all cursor-pointer ${
               viewMode === 'transfers'
-                ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25'
-                : isLight ? 'text-slate-600 hover:text-slate-900 hover:bg-white/80' : 'text-[#8b949e] hover:text-white hover:bg-[#21262d]'
+                ? 'btn-premium-primary shadow-md'
+                : isLight ? 'text-slate-600 hover:text-slate-900 hover:bg-white/70' : 'text-[#8b949e] hover:text-white hover:bg-white/5'
             }`}
           >
             <Share2 class="w-3.5 h-3.5" />

@@ -1031,25 +1031,23 @@ export default function DesignerPopup({
         );
       })()}
 
-      {/* Filter Tabs Bar */}
-      <div class={`p-1.5 rounded-2xl border flex items-center justify-between gap-4 overflow-x-auto ${
-        isLight ? 'bg-slate-100/80 border-slate-200/80' : 'bg-[#161b22]/90 border-[#30363d]'
-      }`}>
+      {/* Filter Tabs Bar (Luxury Segmented Track) */}
+      <div class="segmented-pill-track flex items-center justify-between gap-4 overflow-x-auto p-1.5 rounded-2xl">
         <div class="flex items-center space-x-1.5">
           <button
             onClick={() => setActiveTab('today')}
-            class={`px-4 py-2 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap ${
+            class={`px-4 py-2 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer ${
               activeTab === 'today'
-                ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25 ring-1 ring-blue-400/30'
+                ? 'btn-premium-primary shadow-md'
                 : isLight
-                ? 'text-slate-600 hover:text-slate-900 hover:bg-white/80'
-                : 'text-[#8b949e] hover:text-white hover:bg-[#21262d]'
+                ? 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
+                : 'text-[#8b949e] hover:text-white hover:bg-white/5'
             }`}
           >
             <Clock class="w-4 h-4" />
             <span>Today's Tasks</span>
             <span class={`ml-1 px-1.5 py-0.2 rounded-full text-[10px] font-mono font-black ${
-              activeTab === 'today' ? 'bg-white/20 text-white' : isLight ? 'bg-slate-200 text-slate-700' : 'bg-[#30363d] text-[#c9d1d9]'
+              activeTab === 'today' ? 'bg-white/20 text-white' : isLight ? 'bg-slate-200 text-slate-700' : 'bg-white/10 text-[#c9d1d9]'
             }`}>
               {todayTasks.length}
             </span>
@@ -1057,18 +1055,18 @@ export default function DesignerPopup({
 
           <button
             onClick={() => setActiveTab('upcoming')}
-            class={`px-4 py-2 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap ${
+            class={`px-4 py-2 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer ${
               activeTab === 'upcoming'
-                ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25 ring-1 ring-blue-400/30'
+                ? 'btn-premium-primary shadow-md'
                 : isLight
-                ? 'text-slate-600 hover:text-slate-900 hover:bg-white/80'
-                : 'text-[#8b949e] hover:text-white hover:bg-[#21262d]'
+                ? 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
+                : 'text-[#8b949e] hover:text-white hover:bg-white/5'
             }`}
           >
             <Calendar class="w-4 h-4" />
             <span>Upcoming</span>
             <span class={`ml-1 px-1.5 py-0.2 rounded-full text-[10px] font-mono font-black ${
-              activeTab === 'upcoming' ? 'bg-white/20 text-white' : isLight ? 'bg-slate-200 text-slate-700' : 'bg-[#30363d] text-[#c9d1d9]'
+              activeTab === 'upcoming' ? 'bg-white/20 text-white' : isLight ? 'bg-slate-200 text-slate-700' : 'bg-white/10 text-[#c9d1d9]'
             }`}>
               {upcomingTasks.length}
             </span>
@@ -1076,18 +1074,18 @@ export default function DesignerPopup({
 
           <button
             onClick={() => setActiveTab('completed')}
-            class={`px-4 py-2 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap ${
+            class={`px-4 py-2 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer ${
               activeTab === 'completed'
-                ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25 ring-1 ring-blue-400/30'
+                ? 'btn-premium-primary shadow-md'
                 : isLight
-                ? 'text-slate-600 hover:text-slate-900 hover:bg-white/80'
-                : 'text-[#8b949e] hover:text-white hover:bg-[#21262d]'
+                ? 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
+                : 'text-[#8b949e] hover:text-white hover:bg-white/5'
             }`}
           >
             <CheckCircle2 class="w-4 h-4" />
             <span>Completed History</span>
             <span class={`ml-1 px-1.5 py-0.2 rounded-full text-[10px] font-mono font-black ${
-              activeTab === 'completed' ? 'bg-white/20 text-white' : isLight ? 'bg-slate-200 text-slate-700' : 'bg-[#30363d] text-[#c9d1d9]'
+              activeTab === 'completed' ? 'bg-white/20 text-white' : isLight ? 'bg-slate-200 text-slate-700' : 'bg-white/10 text-[#c9d1d9]'
             }`}>
               {completedToday.length}
             </span>
@@ -1096,7 +1094,7 @@ export default function DesignerPopup({
           {/* Leaderboard Tab */}
           <button
             onClick={() => setActiveTab('leaderboard')}
-            class={`px-4 py-2 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap ${
+            class={`px-4 py-2 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer ${
               activeTab === 'leaderboard'
                 ? 'bg-gradient-to-r from-amber-500 to-amber-600 text-white shadow-md shadow-amber-500/25 ring-1 ring-amber-400/40'
                 : isLight
@@ -1117,7 +1115,7 @@ export default function DesignerPopup({
           {isSenior && (
             <button
               onClick={() => setActiveTab('assigned')}
-              class={`px-4 py-2 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap ${
+              class={`px-4 py-2 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer ${
                 activeTab === 'assigned'
                   ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-500/25 ring-1 ring-indigo-400/40'
                   : isLight
@@ -1140,7 +1138,7 @@ export default function DesignerPopup({
         {isSenior && onOpenTaskModal && (
           <button
             onClick={() => onOpenTaskModal()}
-            class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-heading font-bold shadow-sm flex items-center space-x-1.5 transition active:scale-95 shrink-0"
+            class="px-3.5 py-2 rounded-xl btn-premium-primary text-xs font-heading font-bold flex items-center space-x-1.5 transition active:scale-95 shrink-0 cursor-pointer"
             title="Senior Designer Task Assignment"
           >
             <Plus class="w-3.5 h-3.5" />

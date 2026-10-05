@@ -2407,26 +2407,26 @@ export default function DirectorDashboard({
         </div>
       </div>
 
-      {/* Executive Key Performance Indicators (KPI) Cards - Enterprise Polish */}
-      <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-4">
+      {/* Executive Key Performance Indicators (KPI) Cards - Enterprise Luxury Polish */}
+      <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-3.5">
         
         {/* Total Tasks Dispatched */}
         <div 
           onClick={() => openAnalyticsModal('All Organization Tasks Audit', 'Org-wide task dispatches overview', {}, 'blue')}
           title="Click to view pop-up details of all organization tasks"
-          class={`p-4 rounded-2xl border transition-all duration-200 cursor-pointer card-interactive relative overflow-hidden ${
+          class={`p-4 rounded-2xl glass-card transition-all duration-200 cursor-pointer relative overflow-hidden group ${
             activeTab === 'matrix' && selectedStatusFilter === 'all' && selectedPriorityFilter === 'all' && selectedManagerFilter === 'all' && selectedDesignerFilter === 'all'
-              ? 'border-blue-500 bg-blue-500/5 ring-2 ring-blue-500/30'
-              : isLight ? 'bg-white border-slate-200/90 hover:border-blue-400 hover:shadow-lg' : 'bg-[#161b22] border-[#30363d] hover:border-blue-500 hover:shadow-xl'
+              ? 'ring-2 ring-blue-500/50 border-blue-500/80 shadow-lg shadow-blue-500/10'
+              : ''
           }`}
         >
           <div class="flex items-center justify-between mb-2.5">
-            <span class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-[#8b949e]">Total Tasks</span>
-            <div class="w-8 h-8 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center">
+            <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-[#8b949e]">Total Tasks</span>
+            <div class="w-8 h-8 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center group-hover:scale-110 transition-transform">
               <Layers class="w-4 h-4" />
             </div>
           </div>
-          <div class="text-3xl font-heading font-black tracking-tight">{totalTasksCount}</div>
+          <div class="text-3xl font-heading font-black font-mono tracking-tight">{totalTasksCount}</div>
           <div class="text-[11px] font-medium text-slate-400 mt-1">Org-wide dispatches</div>
         </div>
 
@@ -2434,19 +2434,19 @@ export default function DirectorDashboard({
         <div 
           onClick={() => setActiveTab('managers')}
           title="Click to view Front Office Managers Roster & edit profiles"
-          class={`p-4 rounded-2xl border transition-all duration-200 cursor-pointer card-interactive relative overflow-hidden ${
+          class={`p-4 rounded-2xl glass-card transition-all duration-200 cursor-pointer relative overflow-hidden group ${
             activeTab === 'managers' 
-              ? 'border-purple-500 bg-purple-500/5 ring-2 ring-purple-500/30' 
-              : isLight ? 'bg-white border-slate-200/90 hover:border-purple-400 hover:shadow-lg' : 'bg-[#161b22] border-[#30363d] hover:border-purple-500 hover:shadow-xl'
+              ? 'ring-2 ring-purple-500/50 border-purple-500/80 shadow-lg shadow-purple-500/10' 
+              : ''
           }`}
         >
           <div class="flex items-center justify-between mb-2.5">
-            <span class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-[#8b949e]">Managers</span>
-            <div class="w-8 h-8 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center">
+            <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-[#8b949e]">Managers</span>
+            <div class="w-8 h-8 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center group-hover:scale-110 transition-transform">
               <ShieldCheck class="w-4 h-4" />
             </div>
           </div>
-          <div class="text-3xl font-heading font-black tracking-tight">{managers.length}</div>
+          <div class="text-3xl font-heading font-black font-mono tracking-tight">{managers.length}</div>
           <div class="text-[11px] font-bold text-purple-600 dark:text-purple-400 mt-1">Front Office Leads</div>
         </div>
 
@@ -2454,19 +2454,19 @@ export default function DirectorDashboard({
         <div 
           onClick={() => setActiveTab('roster')}
           title="Click to view Designers & edit profiles"
-          class={`p-4 rounded-2xl border transition-all duration-200 cursor-pointer card-interactive relative overflow-hidden ${
+          class={`p-4 rounded-2xl glass-card transition-all duration-200 cursor-pointer relative overflow-hidden group ${
             activeTab === 'roster' 
-              ? 'border-emerald-500 bg-emerald-500/5 ring-2 ring-emerald-500/30' 
-              : isLight ? 'bg-white border-slate-200/90 hover:border-emerald-400 hover:shadow-lg' : 'bg-[#161b22] border-[#30363d] hover:border-emerald-500 hover:shadow-xl'
+              ? 'ring-2 ring-emerald-500/50 border-emerald-500/80 shadow-lg shadow-emerald-500/10' 
+              : ''
           }`}
         >
           <div class="flex items-center justify-between mb-2.5">
-            <span class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-[#8b949e]">Designers</span>
-            <div class="w-8 h-8 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+            <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-[#8b949e]">Designers</span>
+            <div class="w-8 h-8 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center group-hover:scale-110 transition-transform">
               <Users class="w-4 h-4" />
             </div>
           </div>
-          <div class="text-3xl font-heading font-black tracking-tight">{designers.length}</div>
+          <div class="text-3xl font-heading font-black font-mono tracking-tight">{designers.length}</div>
           <div class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 mt-1">Active Designers</div>
         </div>
 
@@ -2474,20 +2474,20 @@ export default function DirectorDashboard({
         <div 
           onClick={() => openAnalyticsModal('Completed Tasks Breakdown', 'Org-wide completed tasks overview', { status: 'completed' }, 'emerald')}
           title="Click to view pop-up details of completed tasks"
-          class={`p-4 rounded-2xl border transition-all duration-200 cursor-pointer card-interactive relative overflow-hidden ${
+          class={`p-4 rounded-2xl glass-card transition-all duration-200 cursor-pointer relative overflow-hidden group ${
             activeTab === 'matrix' && selectedStatusFilter === 'completed' 
-              ? 'border-emerald-500 bg-emerald-500/5 ring-2 ring-emerald-500/30' 
-              : isLight ? 'bg-white border-slate-200/90 hover:border-emerald-400 hover:shadow-lg' : 'bg-[#161b22] border-[#30363d] hover:border-emerald-500 hover:shadow-xl'
+              ? 'ring-2 ring-emerald-500/50 border-emerald-500/80 shadow-lg shadow-emerald-500/10' 
+              : ''
           }`}
         >
           <div class="flex items-center justify-between mb-2.5">
-            <span class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-[#8b949e]">Completion %</span>
-            <div class="w-8 h-8 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+            <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-[#8b949e]">Completion %</span>
+            <div class="w-8 h-8 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center group-hover:scale-110 transition-transform">
               <CheckCircle2 class="w-4 h-4" />
             </div>
           </div>
-          <div class="text-3xl font-heading font-black tracking-tight">{overallCompletionRate}%</div>
-          <div class="w-full bg-slate-100 dark:bg-[#30363d] h-2 rounded-full mt-2.5 overflow-hidden">
+          <div class="text-3xl font-heading font-black font-mono tracking-tight">{overallCompletionRate}%</div>
+          <div class="w-full bg-slate-100 dark:bg-white/10 h-2 rounded-full mt-2.5 overflow-hidden">
             <div class="bg-gradient-to-r from-emerald-500 to-teal-400 h-full rounded-full transition-all duration-500" style={{ width: `${overallCompletionRate}%` }} />
           </div>
         </div>
@@ -2496,17 +2496,15 @@ export default function DirectorDashboard({
         <div 
           onClick={() => openAnalyticsModal('Design Time Tracker Daily Report', 'Daily time tracking and designer daily tasks report', { sortWorkHours: true }, 'amber')}
           title="Click to view Design Time Tracker Daily Report"
-          class={`p-4 rounded-2xl border transition-all duration-200 cursor-pointer card-interactive relative overflow-hidden ${
-            isLight ? 'bg-white border-slate-200/90 hover:border-amber-400 hover:shadow-lg' : 'bg-[#161b22] border-[#30363d] hover:border-amber-500 hover:shadow-xl'
-          }`}
+          class="p-4 rounded-2xl glass-card transition-all duration-200 cursor-pointer relative overflow-hidden group"
         >
           <div class="flex items-center justify-between mb-2.5">
-            <span class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-[#8b949e]">Total Logged</span>
-            <div class="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+            <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-[#8b949e]">Total Logged</span>
+            <div class="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center group-hover:scale-110 transition-transform">
               <Clock class="w-4 h-4" />
             </div>
           </div>
-          <div class="text-2xl md:text-3xl font-heading font-black tracking-tight text-amber-600 dark:text-amber-400">{formatDurationExact(todayOrganizationActiveSeconds)}</div>
+          <div class="text-2xl md:text-3xl font-heading font-black font-mono tracking-tight text-amber-600 dark:text-amber-400">{formatDurationExact(todayOrganizationActiveSeconds)}</div>
           <div class="text-[11px] font-bold text-amber-600 dark:text-amber-400 mt-1 flex items-center justify-between">
             <span>Today's Hours</span>
             <span class="text-[10px] text-slate-400 font-mono font-medium">({formatHours(todayOrganizationActiveSeconds)})</span>
@@ -2517,19 +2515,19 @@ export default function DirectorDashboard({
         <div 
           onClick={() => openAnalyticsModal('High Priority & Urgent Tasks', 'Emergency mid-day pushes & high priority task dispatches', { priority: 'high' }, 'rose')}
           title="Click to view pop-up details of urgent & high priority tasks"
-          class={`p-4 rounded-2xl border transition-all duration-200 cursor-pointer card-interactive relative overflow-hidden ${
+          class={`p-4 rounded-2xl glass-card transition-all duration-200 cursor-pointer relative overflow-hidden group ${
             activeTab === 'matrix' && selectedPriorityFilter === 'high' 
-              ? 'border-rose-500 bg-rose-500/5 ring-2 ring-rose-500/30' 
-              : isLight ? 'bg-white border-slate-200/90 hover:border-rose-400 hover:shadow-lg' : 'bg-[#161b22] border-[#30363d] hover:border-rose-500 hover:shadow-xl'
+              ? 'ring-2 ring-rose-500/50 border-rose-500/80 shadow-lg shadow-rose-500/10' 
+              : ''
           }`}
         >
           <div class="flex items-center justify-between mb-2.5">
-            <span class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-[#8b949e]">Urgent Push</span>
-            <div class="w-8 h-8 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 flex items-center justify-center">
+            <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-[#8b949e]">Urgent Push</span>
+            <div class="w-8 h-8 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 flex items-center justify-center group-hover:scale-110 transition-transform">
               <AlertTriangle class="w-4 h-4" />
             </div>
           </div>
-          <div class="text-3xl font-heading font-black tracking-tight text-rose-600 dark:text-rose-400">{urgentTasksCount}</div>
+          <div class="text-3xl font-heading font-black font-mono tracking-tight text-rose-600 dark:text-rose-400">{urgentTasksCount}</div>
           <div class="text-[11px] font-bold text-rose-500 mt-1">Emergency / High</div>
         </div>
 
@@ -2546,15 +2544,15 @@ export default function DirectorDashboard({
             setModalDateScope('all');
           }}
           title="Click to view comprehensive executive audit of overdue tasks"
-          class={`p-4 rounded-2xl border transition-all duration-200 cursor-pointer card-interactive relative overflow-hidden ${
+          class={`p-4 rounded-2xl glass-card transition-all duration-200 cursor-pointer relative overflow-hidden group ${
             activeTab === 'matrix' && selectedDeadlineFilter === 'overdue'
-              ? 'border-rose-500 bg-rose-500/5 ring-2 ring-rose-500/30' 
-              : isLight ? 'bg-white border-slate-200/90 hover:border-rose-400 hover:shadow-lg' : 'bg-[#161b22] border-[#30363d] hover:border-rose-500 hover:shadow-xl'
+              ? 'ring-2 ring-rose-500/50 border-rose-500/80 shadow-lg shadow-rose-500/10' 
+              : ''
           }`}
         >
           <div class="flex items-center justify-between mb-2.5">
-            <span class="text-xs font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">Overdue Works</span>
-            <div class={`w-8 h-8 rounded-xl flex items-center justify-center ${
+            <span class="text-[11px] font-extrabold uppercase tracking-wider text-rose-600 dark:text-rose-400">Overdue Works</span>
+            <div class={`w-8 h-8 rounded-xl flex items-center justify-center transition-transform group-hover:scale-110 ${
               overdueTasksOrgWide.length > 0
                 ? 'bg-rose-500 text-white animate-pulse shadow-md shadow-rose-500/30'
                 : 'bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400'
@@ -2562,13 +2560,13 @@ export default function DirectorDashboard({
               <AlertTriangle class="w-4 h-4" />
             </div>
           </div>
-          <div class="text-3xl font-heading font-black tracking-tight text-rose-600 dark:text-rose-400">
+          <div class="text-3xl font-heading font-black font-mono tracking-tight text-rose-600 dark:text-rose-400">
             {overdueTasksOrgWide.length}
           </div>
           <div class="text-[11px] font-bold text-rose-500 mt-1 flex items-center justify-between">
             <span>{overdueTasksOrgWide.length > 0 ? 'Action Required' : 'All On Track'}</span>
             {overdueTasksOrgWide.length > 0 && (
-              <span class="text-[10px] bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300 px-1.5 py-0.5 rounded font-mono font-bold">
+              <span class="text-[10px] bg-rose-500/10 text-rose-700 dark:text-rose-300 px-1.5 py-0.5 rounded font-mono font-bold border border-rose-500/20">
                 Past Deadline
               </span>
             )}
@@ -2776,18 +2774,16 @@ export default function DirectorDashboard({
         );
       })()}
 
-      {/* Navigation Tabs for Executive Sub-Views */}
-      <div class={`p-1.5 rounded-2xl border flex items-center space-x-1.5 overflow-x-auto ${
-        isLight ? 'bg-slate-100/80 border-slate-200/80' : 'bg-[#161b22]/90 border-[#30363d]'
-      }`}>
+      {/* Navigation Tabs for Executive Sub-Views (Luxury Segmented Track) */}
+      <div class="segmented-pill-track flex items-center gap-1.5 overflow-x-auto p-1.5 rounded-2xl">
         <button
           onClick={() => setActiveTab('analytics')}
-          class={`px-4 py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap ${
+          class={`px-4 py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer ${
             activeTab === 'analytics'
-              ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/25 ring-1 ring-blue-400/40'
+              ? 'btn-premium-primary shadow-md'
               : isLight
-                ? 'text-slate-600 hover:text-slate-900 hover:bg-white/80'
-                : 'text-[#8b949e] hover:text-white hover:bg-[#21262d]'
+                ? 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
+                : 'text-[#8b949e] hover:text-white hover:bg-white/5'
           }`}
         >
           <TrendingUp class="w-4 h-4" />
@@ -2796,18 +2792,18 @@ export default function DirectorDashboard({
 
         <button
           onClick={() => setActiveTab('matrix')}
-          class={`px-4 py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap ${
+          class={`px-4 py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer ${
             activeTab === 'matrix'
-              ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/25 ring-1 ring-blue-400/40'
+              ? 'btn-premium-primary shadow-md'
               : isLight
-                ? 'text-slate-600 hover:text-slate-900 hover:bg-white/80'
-                : 'text-[#8b949e] hover:text-white hover:bg-[#21262d]'
+                ? 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
+                : 'text-[#8b949e] hover:text-white hover:bg-white/5'
           }`}
         >
           <BarChart3 class="w-4 h-4" />
           <span>{"Task Dispatch Matrix (\"Who → Whom\")"}</span>
           <span class={`ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-extrabold ${
-            activeTab === 'matrix' ? 'bg-white/20 text-white' : isLight ? 'bg-slate-200 text-slate-700' : 'bg-[#30363d] text-[#c9d1d9]'
+            activeTab === 'matrix' ? 'bg-white/20 text-white' : isLight ? 'bg-slate-200 text-slate-700' : 'bg-white/10 text-[#c9d1d9]'
           }`}>
             {filteredTasks.length}
           </span>
@@ -2815,18 +2811,18 @@ export default function DirectorDashboard({
 
         <button
           onClick={() => setActiveTab('managers')}
-          class={`px-4 py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap ${
+          class={`px-4 py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer ${
             activeTab === 'managers'
-              ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/25 ring-1 ring-blue-400/40'
+              ? 'btn-premium-primary shadow-md'
               : isLight
-                ? 'text-slate-600 hover:text-slate-900 hover:bg-white/80'
-                : 'text-[#8b949e] hover:text-white hover:bg-[#21262d]'
+                ? 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
+                : 'text-[#8b949e] hover:text-white hover:bg-white/5'
           }`}
         >
           <ShieldCheck class="w-4 h-4" />
           <span>Front Office Managers</span>
           <span class={`ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-extrabold ${
-            activeTab === 'managers' ? 'bg-white/20 text-white' : isLight ? 'bg-slate-200 text-slate-700' : 'bg-[#30363d] text-[#c9d1d9]'
+            activeTab === 'managers' ? 'bg-white/20 text-white' : isLight ? 'bg-slate-200 text-slate-700' : 'bg-white/10 text-[#c9d1d9]'
           }`}>
             {managers.length}
           </span>
@@ -2834,18 +2830,18 @@ export default function DirectorDashboard({
 
         <button
           onClick={() => setActiveTab('roster')}
-          class={`px-4 py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap ${
+          class={`px-4 py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer ${
             activeTab === 'roster'
-              ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/25 ring-1 ring-blue-400/40'
+              ? 'btn-premium-primary shadow-md'
               : isLight
-                ? 'text-slate-600 hover:text-slate-900 hover:bg-white/80'
-                : 'text-[#8b949e] hover:text-white hover:bg-[#21262d]'
+                ? 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
+                : 'text-[#8b949e] hover:text-white hover:bg-white/5'
           }`}
         >
           <Users class="w-4 h-4" />
           <span>Designers</span>
           <span class={`ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-extrabold ${
-            activeTab === 'roster' ? 'bg-white/20 text-white' : isLight ? 'bg-slate-200 text-slate-700' : 'bg-[#30363d] text-[#c9d1d9]'
+            activeTab === 'roster' ? 'bg-white/20 text-white' : isLight ? 'bg-slate-200 text-slate-700' : 'bg-white/10 text-[#c9d1d9]'
           }`}>
             {designers.length}
           </span>
@@ -2853,12 +2849,12 @@ export default function DirectorDashboard({
 
         <button
           onClick={() => setActiveTab('transfers')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap ${
+          className={`px-4 py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer ${
             activeTab === 'transfers'
-              ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/25 ring-1 ring-blue-400/40'
+              ? 'btn-premium-primary shadow-md'
               : isLight
-                ? 'text-slate-600 hover:text-slate-900 hover:bg-white/80'
-                : 'text-[#8b949e] hover:text-white hover:bg-[#21262d]'
+                ? 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
+                : 'text-[#8b949e] hover:text-white hover:bg-white/5'
           }`}
           title={unacceptedTransfersCount > 0 ? `${unacceptedTransfersCount} unaccepted transfer request(s) awaiting authorization` : 'Work Transfer Audits'}
         >
@@ -2871,7 +2867,7 @@ export default function DirectorDashboard({
                 ? 'bg-white/20 text-white font-extrabold'
                 : isLight
                   ? 'bg-slate-200 text-slate-700 font-extrabold'
-                  : 'bg-[#30363d] text-[#c9d1d9] font-extrabold'
+                  : 'bg-white/10 text-[#c9d1d9] font-extrabold'
           }`}>
             {unacceptedTransfersCount}
           </span>
@@ -3365,14 +3361,12 @@ export default function DirectorDashboard({
           </div>
 
           {/* Structured Task Dispatch Matrix Table */}
-          <div class={`border rounded-2xl overflow-hidden shadow-sm ${
-            isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
-          }`}>
+          <div class="glass-panel border rounded-2xl overflow-hidden shadow-sm">
             <div class="overflow-x-auto">
               <table class="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr class={`border-b text-[11px] font-extrabold uppercase tracking-wider ${
-                    isLight ? 'bg-slate-50 border-slate-200 text-slate-600' : 'bg-[#21262d] border-[#30363d] text-[#8b949e]'
+                  <tr class={`border-b text-[11px] font-extrabold uppercase tracking-wider sticky top-0 z-10 backdrop-blur-md ${
+                    isLight ? 'bg-slate-50/90 border-slate-200/80 text-slate-600' : 'bg-[#1c2333]/90 border-white/10 text-[#8b949e]'
                   }`}>
                     <th class="py-3.5 px-4">Task Details & Specifications</th>
                     <th class="py-3.5 px-4">Assigned By (Manager)</th>

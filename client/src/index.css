@@ -39,15 +39,24 @@
   }
 }
 
-/* Premium Soothing Theme Styles */
-
-.theme-light {
+/* Premium Atmospheric Backgrounds */
+.theme-light, body:not(.dark) {
   background-color: #f8fafc !important;
+  background-image: 
+    radial-gradient(at 0% 0%, rgba(224, 231, 255, 0.45) 0px, transparent 45%),
+    radial-gradient(at 100% 0%, rgba(219, 234, 254, 0.35) 0px, transparent 45%),
+    radial-gradient(at 50% 100%, rgba(241, 245, 249, 0.5) 0px, transparent 50%) !important;
+  background-attachment: fixed !important;
   color: #0f172a !important;
 }
 
-.theme-dark {
-  background-color: #0d1117 !important;
+.theme-dark, html.dark body, body.dark {
+  background-color: #0b0f17 !important;
+  background-image: 
+    radial-gradient(at 0% 0%, rgba(30, 58, 138, 0.18) 0px, transparent 50%),
+    radial-gradient(at 100% 0%, rgba(79, 70, 229, 0.14) 0px, transparent 50%),
+    radial-gradient(at 50% 100%, rgba(15, 23, 42, 0.4) 0px, transparent 60%) !important;
+  background-attachment: fixed !important;
   color: #e6edf3 !important;
 }
 
@@ -192,40 +201,42 @@
    ENTERPRISE SAAS GLASSMORPHISM & CSS COMPONENT SYSTEM
    ========================================================== */
 
-/* Glass Panel Component */
+/* Glass Panel Component (Luxury Frosted Acrylic) */
 .glass-panel {
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.theme-light .glass-panel, :not(.dark) .glass-panel {
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(226, 232, 240, 0.85);
+  box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.theme-dark .glass-panel, .dark .glass-panel {
+  background: rgba(18, 24, 38, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.5), inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
+}
+
+/* Glass Card Interactive Component (Specular Top-Edge Shine) */
+.glass-card {
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  transition: all 0.2s ease-in-out;
-}
-
-.theme-light .glass-panel {
-  background: rgba(255, 255, 255, 0.85);
-  border: 1px solid rgba(226, 232, 240, 0.8);
-  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.05);
-}
-
-.theme-dark .glass-panel {
-  background: rgba(22, 27, 34, 0.85);
-  border: 1px solid rgba(48, 54, 61, 0.8);
-  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.4);
-}
-
-/* Glass Card Interactive Component */
-.glass-card {
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, border-color 0.2s ease;
 }
 
-.theme-light .glass-card {
-  background: rgba(255, 255, 255, 0.95);
-  border: 1px solid rgba(226, 232, 240, 0.9);
+.theme-light .glass-card, :not(.dark) .glass-card {
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(226, 232, 240, 0.85);
+  box-shadow: 0 2px 8px -1px rgba(15, 23, 42, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.95);
 }
 
-.theme-dark .glass-card {
-  background: rgba(22, 27, 34, 0.95);
-  border: 1px solid rgba(48, 54, 61, 0.9);
+.theme-dark .glass-card, .dark .glass-card {
+  background: rgba(22, 27, 34, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.5), inset 0 1px 0 0 rgba(255, 255, 255, 0.07);
 }
 
 .glass-card:hover {
@@ -233,13 +244,57 @@
 }
 
 .theme-light .glass-card:hover {
-  box-shadow: 0 12px 24px -6px rgba(37, 99, 235, 0.08);
+  box-shadow: 0 12px 28px -6px rgba(37, 99, 235, 0.12), inset 0 1px 0 rgba(255, 255, 255, 1);
   border-color: rgba(147, 197, 253, 0.8);
 }
 
 .theme-dark .glass-card:hover {
-  box-shadow: 0 12px 24px -6px rgba(0, 0, 0, 0.6);
-  border-color: rgba(56, 139, 253, 0.4);
+  box-shadow: 0 14px 30px -6px rgba(0, 0, 0, 0.7), inset 0 1px 0 0 rgba(255, 255, 255, 0.14);
+  border-color: rgba(99, 102, 241, 0.45);
+}
+
+/* Luxury Primary Button */
+.btn-premium-primary {
+  background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%) !important;
+  color: #ffffff !important;
+  font-weight: 700 !important;
+  box-shadow: 0 4px 14px -2px rgba(37, 99, 235, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.25) !important;
+  transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+.btn-premium-primary:hover {
+  background: linear-gradient(135deg, #1d4ed8 0%, #4338ca 100%) !important;
+  box-shadow: 0 6px 20px -2px rgba(37, 99, 235, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.35) !important;
+  transform: translateY(-1px);
+}
+.btn-premium-primary:active {
+  transform: scale(0.98);
+}
+
+/* Luxury Segmented Pill Track */
+.segmented-pill-track {
+  display: flex;
+  align-items: center;
+  padding: 4px;
+  border-radius: 16px;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: all 0.2s ease;
+}
+.theme-light .segmented-pill-track, :not(.dark) .segmented-pill-track {
+  background: rgba(241, 245, 249, 0.85);
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+.theme-dark .segmented-pill-track, .dark .segmented-pill-track {
+  background: rgba(22, 27, 34, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+
+/* Beacon Ping Pulse for Live Status */
+@keyframes beaconPing {
+  0% { transform: scale(1); opacity: 0.6; }
+  75%, 100% { transform: scale(2.2); opacity: 0; }
 }
 
 /* Ambient Glow Accent Components */

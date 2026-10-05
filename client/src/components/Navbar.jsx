@@ -149,15 +149,20 @@ export default function Navbar({
           {onOpenCommandPalette && (
             <button
               onClick={onOpenCommandPalette}
-              class={`hidden md:flex items-center space-x-2 px-3.5 py-1.5 rounded-xl border text-xs font-medium transition shadow-sm ${
+              class={`hidden md:flex items-center space-x-3 px-3.5 py-1.5 rounded-xl border text-xs font-semibold transition-all shadow-sm ${
                 isLight 
-                  ? 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-500 hover:text-slate-900' 
-                  : 'bg-[#21262d] hover:bg-[#30363d] border-[#30363d] text-[#8b949e] hover:text-white'
+                  ? 'bg-slate-100/70 hover:bg-slate-200/60 border-slate-200 text-slate-500 hover:text-slate-900 shadow-inner' 
+                  : 'bg-[#21262d]/80 hover:bg-[#30363d] border-white/10 text-[#8b949e] hover:text-white shadow-inner'
               }`}
               title="Global Quick Search (Ctrl + K)"
             >
-              <Search class="w-3.5 h-3.5 text-slate-400" />
-              <span>Search...</span>
+              <Search class="w-3.5 h-3.5 text-blue-500" />
+              <span class="text-xs">Search...</span>
+              <kbd class={`ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold tracking-tight border ${
+                isLight ? 'bg-white border-slate-300 text-slate-600 shadow-xs' : 'bg-[#161b22] border-white/10 text-[#8b949e]'
+              }`}>
+                Ctrl K
+              </kbd>
             </button>
           )}
 
@@ -240,24 +245,29 @@ export default function Navbar({
 
           {/* Real-time Connection Indicator */}
           <div
-            class="hidden lg:flex items-center space-x-1.5 text-[11px] font-bold px-2 py-1 rounded-xl"
+            class={`hidden lg:flex items-center space-x-2 text-[11px] font-bold px-2.5 py-1 rounded-xl border transition-all ${
+              isLiveSyncConnected 
+                ? isLight ? 'bg-emerald-50/80 border-emerald-200/80 text-emerald-700 shadow-xs' : 'bg-emerald-950/40 border-emerald-800/40 text-emerald-400'
+                : isLight ? 'bg-amber-50/80 border-amber-200/80 text-amber-700' : 'bg-amber-950/40 border-amber-800/40 text-amber-400'
+            }`}
             title={isLiveSyncConnected ? 'Real-Time WebSocket Sync Active' : 'Connecting to Real-Time Server...'}
           >
-            <div class={`w-2 h-2 rounded-full ${
-              isLiveSyncConnected ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'
-            }`} />
-            <span class={isLight ? 'text-slate-500' : 'text-[#8b949e]'}>
-              {isLiveSyncConnected ? 'Live Sync' : 'Syncing'}
-            </span>
+            <div class="relative flex items-center justify-center">
+              <div class={`w-2 h-2 rounded-full ${isLiveSyncConnected ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+              {isLiveSyncConnected && (
+                <div class="absolute w-2 h-2 rounded-full bg-emerald-500 animate-ping opacity-75" />
+              )}
+            </div>
+            <span class="tracking-tight">{isLiveSyncConnected ? 'Live Sync' : 'Syncing...'}</span>
           </div>
 
           {/* Windows Auto-Start Guide */}
           <button
             onClick={onOpenStartupGuide}
-            class={`p-2 rounded-xl text-xs font-bold transition border ${
+            class={`p-2 rounded-xl text-xs font-bold transition-all border active:scale-95 cursor-pointer shadow-xs ${
               isLight
-                ? 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
-                : 'bg-[#21262d] hover:bg-[#30363d] border-[#30363d] text-[#c9d1d9]'
+                ? 'bg-slate-50 hover:bg-slate-100/80 border-slate-200 text-slate-700 hover:text-blue-600'
+                : 'bg-[#21262d] hover:bg-[#30363d] border-white/10 text-[#c9d1d9] hover:text-white'
             }`}
             title="Windows Auto-Start Setup"
           >
@@ -267,10 +277,10 @@ export default function Navbar({
           {/* Theme Toggle */}
           <button
             onClick={toggleTheme}
-            class={`p-2 rounded-xl border text-xs font-bold transition ${
+            class={`p-2 rounded-xl border text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-xs ${
               isLight
-                ? 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
-                : 'bg-[#21262d] hover:bg-[#30363d] border-[#30363d] text-amber-400'
+                ? 'bg-slate-50 hover:bg-slate-100/80 border-slate-200 text-slate-700'
+                : 'bg-[#21262d] hover:bg-[#30363d] border-white/10 text-amber-400'
             }`}
             title="Toggle Light / Dark Mode"
           >

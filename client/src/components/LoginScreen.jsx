@@ -224,26 +224,27 @@ export default function LoginScreen({ designers, managers = [], director, develo
           
           {/* Company Branding Header */}
           <div class={`p-7 text-center border-b ${
-            isLight ? 'bg-slate-50/70 border-slate-200' : 'bg-[#21262d]/50 border-[#30363d]'
+            isLight ? 'bg-slate-50/50 border-slate-200/80' : 'bg-[#1c2333]/50 border-white/10'
           }`}>
-            <div class="h-14 w-14 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center mx-auto shadow-lg shadow-blue-500/25 mb-3">
-              <Lock class="w-7 h-7" />
+            <div class="flex items-center justify-center mb-3">
+              <Logo size={52} isLight={isLight} animated={true} />
             </div>
             <h2 class={`text-xl font-heading font-black tracking-tight ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
               Secure Station Authentication
             </h2>
+            <p class={`text-xs mt-1 font-medium ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+              Enter workstation credentials to access your terminal
+            </p>
 
-            {/* Navigation Tabs */}
-            <div class={`grid grid-cols-2 gap-1 p-1 rounded-xl mt-5 border ${
-              isLight ? 'bg-slate-200/70 border-slate-300' : 'bg-[#0d1117] border-[#30363d]'
-            }`}>
+            {/* Navigation Tabs (Luxury Segmented Track) */}
+            <div class="segmented-pill-track grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl mt-5">
               <button
                 type="button"
                 onClick={() => { setActiveTab('login'); setError(''); setSuccessMessage(''); }}
-                class={`py-2 rounded-lg text-xs font-heading font-bold transition flex items-center justify-center space-x-1.5 ${
+                class={`py-2 rounded-xl text-xs font-heading font-bold transition-all cursor-pointer flex items-center justify-center space-x-1.5 ${
                   activeTab === 'login'
-                    ? 'bg-blue-600 text-white shadow-md glow-blue'
-                    : isLight ? 'text-slate-600 hover:text-slate-900' : 'text-[#8b949e] hover:text-white'
+                    ? 'btn-premium-primary shadow-md'
+                    : isLight ? 'text-slate-600 hover:text-slate-900 hover:bg-white/60' : 'text-[#8b949e] hover:text-white hover:bg-white/5'
                 }`}
               >
                 <LogIn class="w-3.5 h-3.5" />
@@ -253,10 +254,10 @@ export default function LoginScreen({ designers, managers = [], director, develo
               <button
                 type="button"
                 onClick={() => { setActiveTab('reset'); setError(''); setSuccessMessage(''); }}
-                class={`py-2 rounded-lg text-xs font-heading font-bold transition flex items-center justify-center space-x-1.5 ${
+                class={`py-2 rounded-xl text-xs font-heading font-bold transition-all cursor-pointer flex items-center justify-center space-x-1.5 ${
                   activeTab === 'reset'
-                    ? 'bg-blue-600 text-white shadow-md'
-                    : isLight ? 'text-slate-600 hover:text-slate-900' : 'text-[#8b949e] hover:text-white'
+                    ? 'btn-premium-primary shadow-md'
+                    : isLight ? 'text-slate-600 hover:text-slate-900 hover:bg-white/60' : 'text-[#8b949e] hover:text-white hover:bg-white/5'
                 }`}
               >
                 <ShieldCheck class="w-3.5 h-3.5" />
@@ -401,9 +402,10 @@ export default function LoginScreen({ designers, managers = [], director, develo
               <button
                 type="submit"
                 disabled={loading || allAccounts.length === 0}
-                class="w-full py-3.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-xs shadow-md transition active:scale-95 disabled:opacity-50 mt-2"
+                class="w-full py-3.5 rounded-xl btn-premium-primary font-heading font-extrabold text-xs transition active:scale-95 disabled:opacity-50 mt-2 cursor-pointer flex items-center justify-center space-x-2"
               >
-                {loading ? 'Authenticating...' : 'Log In to Workspace'}
+                <LogIn class="w-4 h-4" />
+                <span>{loading ? 'Authenticating Station...' : 'Log In to Workspace'}</span>
               </button>
 
             </form>
@@ -462,7 +464,7 @@ export default function LoginScreen({ designers, managers = [], director, develo
                   <button
                     type="submit"
                     disabled={loading}
-                    class="w-full py-3.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-xs shadow-md transition active:scale-95 disabled:opacity-50 mt-2 flex items-center justify-center space-x-2"
+                    class="w-full py-3.5 rounded-xl btn-premium-primary font-heading font-extrabold text-xs transition active:scale-95 disabled:opacity-50 mt-2 flex items-center justify-center space-x-2 cursor-pointer"
                   >
                     <Send class="w-4 h-4" />
                     <span>{loading ? 'Sending OTP...' : 'Send Security OTP'}</span>
@@ -525,7 +527,7 @@ export default function LoginScreen({ designers, managers = [], director, develo
                   <button
                     type="submit"
                     disabled={loading}
-                    class="w-full py-3.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-xs shadow-md transition active:scale-95 disabled:opacity-50 mt-2 flex items-center justify-center space-x-2"
+                    class="w-full py-3.5 rounded-xl btn-premium-primary font-heading font-extrabold text-xs transition active:scale-95 disabled:opacity-50 mt-2 flex items-center justify-center space-x-2 cursor-pointer"
                   >
                     <CheckCircle2 class="w-4 h-4" />
                     <span>{loading ? 'Verifying...' : 'Verify OTP & Reset Password'}</span>
