@@ -3,37 +3,37 @@ import Logo from './Logo';
 
 /**
  * AppReloadSplash
- * Premium, high-end centered animated logo presentation during page reloads and initial boot.
+ * Luxury Frosted Glass & Centered Animated Logo Presentation during Page Reloads.
  * 
- * Features:
- * - Centered small-to-medium (68px) backgroundless animated emblem.
- * - Dynamic SVG path tracing animation + beacon pulse.
- * - Ambient radial nexus glow backdrop.
- * - Shimmer micro-loader and luxury typography.
- * - Smooth fade-and-scale exit transition upon readiness.
+ * Design Features:
+ * - Frosted acrylic glass backdrop blur over the live dashboard content (no harsh opaque white screen).
+ * - Luxury floating frosted capsule with subtle specular border shine and ambient depth.
+ * - Centered 68px backgroundless vector emblem with progressive SVG path assembly.
+ * - Radial nexus glow aura and continuous gradient shimmer bar.
+ * - Smooth fade-out and un-blur scale transition into the crisp live workspace.
  */
-export default function AppReloadSplash({ isReady = false, theme = 'dark', onFinished }) {
+export default function AppReloadSplash({ isReady = false, theme = 'light', onFinished }) {
   const isLight = theme === 'light';
   const [minTimeElapsed, setMinTimeElapsed] = useState(false);
   const [isFadingOut, setIsFadingOut] = useState(false);
   const [isRendered, setIsRendered] = useState(true);
 
-  // Guarantee minimum duration (900ms) for the premium animation to complete smoothly
+  // Guarantee minimum duration (900ms) for the path-drawing animation to complete smoothly
   useEffect(() => {
     const timer = setTimeout(() => {
       setMinTimeElapsed(true);
-    }, 950);
+    }, 900);
     return () => clearTimeout(timer);
   }, []);
 
-  // When both minimum display duration and data readiness are satisfied, start fade-out
+  // When both minimum display duration and data readiness are satisfied, start luxury fade-out
   useEffect(() => {
     if (minTimeElapsed && isReady) {
       setIsFadingOut(true);
       const exitTimer = setTimeout(() => {
         setIsRendered(false);
         if (onFinished) onFinished();
-      }, 500); // 500ms fade transition
+      }, 500); // 500ms smooth dissolve
       return () => clearTimeout(exitTimer);
     }
   }, [minTimeElapsed, isReady, onFinished]);
@@ -43,26 +43,34 @@ export default function AppReloadSplash({ isReady = false, theme = 'dark', onFin
   return (
     <div 
       className={`fixed inset-0 z-[9999] flex flex-col items-center justify-center select-none transition-all duration-500 ease-out ${
-        isFadingOut ? 'opacity-0 scale-[1.03] pointer-events-none' : 'opacity-100 scale-100'
+        isFadingOut 
+          ? 'opacity-0 scale-[1.02] backdrop-blur-none pointer-events-none' 
+          : 'opacity-100 scale-100'
       } ${
-        isLight ? 'bg-[#f8fafc] text-slate-900' : 'bg-[#0b0f17] text-[#e6edf3]'
+        isLight 
+          ? 'bg-slate-900/10 backdrop-blur-xl text-slate-900' 
+          : 'bg-black/40 backdrop-blur-xl text-[#e6edf3]'
       }`}
       aria-label="Loading DesignerTaskHub"
     >
       {/* Ambient Radial Nexus Glow Backdrop */}
       <div 
-        className="absolute w-72 h-72 rounded-full pointer-events-none animate-pulse blur-3xl opacity-60"
+        className="absolute w-80 h-80 rounded-full pointer-events-none animate-pulse blur-3xl opacity-75"
         style={{
           background: isLight 
             ? 'radial-gradient(circle, rgba(59, 130, 246, 0.25) 0%, rgba(99, 102, 241, 0.12) 50%, transparent 70%)'
-            : 'radial-gradient(circle, rgba(37, 99, 235, 0.35) 0%, rgba(6, 182, 212, 0.15) 50%, transparent 70%)'
+            : 'radial-gradient(circle, rgba(37, 99, 235, 0.35) 0%, rgba(6, 182, 212, 0.18) 50%, transparent 70%)'
         }}
       />
 
-      {/* Centered Premium Emblem & Brand Assembly */}
-      <div className="relative z-10 flex flex-col items-center gap-4 animate-modal-enter">
+      {/* Luxury Floating Frosted Glass Capsule */}
+      <div className={`relative z-10 flex flex-col items-center gap-4 px-10 py-8 rounded-3xl border shadow-2xl backdrop-blur-2xl transition-all duration-300 animate-modal-enter ${
+        isLight
+          ? 'bg-white/75 border-white/80 shadow-blue-500/10 shadow-2xl ring-1 ring-slate-900/5'
+          : 'bg-[#161b22]/75 border-white/10 shadow-black/60 shadow-2xl ring-1 ring-white/5'
+      }`}>
         {/* 68px Small-to-Medium Backgroundless Animated Logo */}
-        <div className="relative p-2">
+        <div className="relative p-1">
           <Logo 
             size={68} 
             variant="mark" 
@@ -71,7 +79,7 @@ export default function AppReloadSplash({ isReady = false, theme = 'dark', onFin
           />
         </div>
 
-        {/* Brand Typography */}
+        {/* Brand Typography & Micro Shimmer Progress */}
         <div className="flex flex-col items-center gap-2">
           <h1 className={`font-heading font-black text-xl tracking-tight ${isLight ? 'text-slate-900' : 'text-[#f0f6fc]'}`}>
             Designer<span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 via-cyan-500 to-indigo-500 dark:from-sky-400 dark:via-blue-500 dark:to-indigo-400">TaskHub</span>
@@ -79,7 +87,7 @@ export default function AppReloadSplash({ isReady = false, theme = 'dark', onFin
 
           {/* High-Tech Shimmer Micro Progress Bar */}
           <div className={`w-28 h-[2.5px] rounded-full overflow-hidden relative ${
-            isLight ? 'bg-slate-200' : 'bg-slate-800'
+            isLight ? 'bg-slate-200/80' : 'bg-slate-800/80'
           }`}>
             <div 
               className="absolute inset-y-0 w-1/2 rounded-full bg-gradient-to-r from-cyan-400 via-blue-500 to-indigo-500 animate-pulse"
@@ -98,7 +106,7 @@ export default function AppReloadSplash({ isReady = false, theme = 'dark', onFin
         </div>
       </div>
 
-      {/* Global CSS for the shimmer bar */}
+      {/* Keyframe for shimmer progress animation */}
       <style>{`
         @keyframes dthShimmerBar {
           0% { left: -50%; width: 30%; }
