@@ -1008,7 +1008,7 @@ export default function App() {
 
   return (
     <div class={`min-h-screen flex flex-col transition-colors duration-200 ${
-      theme === 'light' ? 'bg-slate-50 text-slate-900' : 'bg-[#0d1117] text-[#e6edf3]'
+      theme === 'light' ? 'bg-transparent text-slate-900' : 'bg-transparent text-[#e6edf3]'
     }`}>
       {/* High-End Reload & Startup Splash Animation */}
       <AppReloadSplash isReady={isInitialBootReady} theme={theme} />
