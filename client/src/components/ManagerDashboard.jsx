@@ -1363,7 +1363,7 @@ export default function ManagerDashboard({
         };
 
         return (
-          <div class="space-y-8">
+          <div class="space-y-8 animate-fade-slide">
             <div class="flex flex-col md:flex-row items-center justify-between gap-4 bg-slate-100/50 dark:bg-[#161b22]/50 p-4 rounded-2xl border border-slate-200 dark:border-[#30363d]">
               <div class="flex items-center space-x-3 w-full md:w-auto">
                 <div class="relative flex-1 md:w-72">
@@ -1666,7 +1666,7 @@ export default function ManagerDashboard({
 
       {/* FRONT OFFICE TEAM & DISPATCH OVERSIGHT VIEW */}
       {viewMode === 'frontoffice' && (
-        <div class="space-y-6">
+        <div class="space-y-6 animate-fade-slide">
           {/* Header Card */}
           <div class={`p-6 rounded-3xl border shadow-sm ${
             isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
@@ -1955,7 +1955,7 @@ export default function ManagerDashboard({
 
       {/* 2. GRID VIEW */}
       {viewMode === 'grid' && (
-        <div class="space-y-6">
+        <div class="space-y-6 animate-fade-slide">
           {/* Grid View Filter Toolbar */}
           <div class={`p-4 rounded-2xl border flex flex-wrap items-center justify-between gap-4 ${
             isLight ? 'bg-white border-slate-200 shadow-sm' : 'bg-[#161b22] border-[#30363d]'
@@ -2234,7 +2234,7 @@ export default function ManagerDashboard({
 
       {/* 3. TASK PIPELINE (KANBAN BOARD WITH DRAG & DROP) */}
       {(viewMode === 'pipeline' || viewMode === 'kanban') && (
-        <div class="space-y-6">
+        <div class="space-y-6 animate-fade-slide">
           {/* Pipeline Filter Toolbar */}
           <div class={`p-4 rounded-2xl border flex flex-wrap items-center justify-between gap-4 ${
             isLight ? 'bg-white border-slate-200 shadow-sm' : 'bg-[#161b22] border-[#30363d]'
@@ -2532,21 +2532,23 @@ export default function ManagerDashboard({
 
       {/* 3. STAFF TIME ANALYTICS & LEADERBOARD TAB */}
       {viewMode === 'time-report' && (
-        <StaffTimeAnalytics 
-          designers={designers} 
-          tasks={tasks} 
-          theme={theme} 
-          onOpenTimeTrackerModal={() => {
-            setTimeTrackerInitialDesignerId('all');
-            setTimeTrackerInitialDateScope('today');
-            setIsTimeTrackerModalOpen(true);
-          }}
-        />
+        <div class="animate-fade-slide">
+          <StaffTimeAnalytics 
+            designers={designers} 
+            tasks={tasks} 
+            theme={theme} 
+            onOpenTimeTrackerModal={() => {
+              setTimeTrackerInitialDesignerId('all');
+              setTimeTrackerInitialDateScope('today');
+              setIsTimeTrackerModalOpen(true);
+            }}
+          />
+        </div>
       )}
 
       {/* 5. WORK TRANSFER AUDIT VIEW */}
       {viewMode === 'transfers' && (
-        <div class="space-y-6">
+        <div class="space-y-6 animate-fade-slide">
           <div class={`p-6 rounded-2xl border ${
             isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
           }`}>

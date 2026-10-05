@@ -56,19 +56,19 @@ export default function AnimatedModal({
         e.preventDefault();
         e.stopPropagation();
       }}
-      className={`fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 md:p-6 bg-slate-950/70 backdrop-blur-sm cursor-pointer overscroll-contain modal-scroll-lock ${
+      className={`fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 md:p-6 bg-slate-950/65 backdrop-blur-md cursor-pointer overscroll-contain modal-scroll-lock ${
         isClosing ? 'animate-backdrop-exit' : 'animate-backdrop-fade'
       }`}
     >
       <div 
         onClick={(e) => e.stopPropagation()}
         onWheel={handleWheel}
-        className={`border rounded-3xl ${maxWidth} w-full shadow-2xl relative cursor-default flex flex-col max-h-[92vh] overflow-hidden overscroll-contain modal-scroll-lock transition-all duration-150 ${
+        className={`rounded-3xl ${maxWidth} w-full shadow-2xl relative cursor-default flex flex-col max-h-[92vh] overflow-hidden overscroll-contain modal-scroll-lock glass-panel ring-1 ring-black/10 dark:ring-white/10 ${
           isClosing ? 'animate-modal-exit' : 'animate-modal-enter'
         } ${
           isLight
-            ? 'bg-white border-slate-200 text-slate-900'
-            : 'bg-[#161b22] border-[#30363d] text-[#e6edf3]'
+            ? 'bg-white/95 border-slate-200/90 text-slate-900 shadow-2xl'
+            : 'bg-[#161b22]/95 border-white/10 text-[#e6edf3] shadow-2xl'
         }`}
       >
         {/* Header Control Buttons */}

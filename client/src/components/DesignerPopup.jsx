@@ -1149,14 +1149,16 @@ export default function DesignerPopup({
 
       {/* Main Content Area: Leaderboard or Task Grid */}
       {activeTab === 'leaderboard' ? (
-        <DesignerLeaderboard
-          currentDesigner={designer}
-          designers={designers}
-          tasks={tasks}
-          theme={theme}
-        />
+        <div key="leaderboard" className="animate-fade-slide">
+          <DesignerLeaderboard
+            currentDesigner={designer}
+            designers={designers}
+            tasks={tasks}
+            theme={theme}
+          />
+        </div>
       ) : (
-        <div className="space-y-4">
+        <div key={activeTab} className="space-y-4 animate-fade-slide">
           {/* Dynamic Professional Deadline Notifications Banner */}
           {(() => {
             if (activeTab === 'completed' || activeTab === 'leaderboard') return null;

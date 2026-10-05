@@ -2876,7 +2876,7 @@ export default function DirectorDashboard({
 
       {/* VIEW 0: EXECUTIVE VISUAL ANALYTICS & CHARTS DASHBOARD */}
       {activeTab === 'analytics' && (
-        <div class="space-y-6">
+        <div class="space-y-6 animate-fade-slide">
           
 
           {/* Row 1: Donut Charts (Status Breakdown & Priority Breakdown) */}
@@ -3231,7 +3231,7 @@ export default function DirectorDashboard({
 
       {/* VIEW 1: TASK DISPATCH MATRIX ("Who Assigned What to Whom") */}
       {activeTab === 'matrix' && (
-        <div class="space-y-4">
+        <div class="space-y-4 animate-fade-slide">
           
           {/* Contextual Executive Toolbar Filter Bar */}
           <div class={`p-4 rounded-2xl border flex flex-col md:flex-row md:items-center justify-between gap-4 ${
@@ -3545,7 +3545,7 @@ export default function DirectorDashboard({
         const frontOfficeManagersList = managers.filter(m => !(m.role === 'management' || (m.specialization && m.specialization.toLowerCase().includes('project'))));
 
         return (
-          <div class="space-y-6">
+          <div class="space-y-6 animate-fade-slide">
             {/* SECTION 1: EXECUTIVE PROJECT MANAGEMENT (MANAGEMENT TIER) */}
             <div class={`p-6 rounded-3xl border ${isLight ? 'bg-white border-slate-200 shadow-sm' : 'bg-[#161b22] border-[#30363d] shadow-md'}`}>
               <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-slate-200 dark:border-[#30363d]">
@@ -3746,13 +3746,11 @@ export default function DirectorDashboard({
           const deptKey = getDesignerDepartment(d);
 
           return (
-            <div key={d.id} class={`p-4 rounded-2xl border transition-all hover:border-blue-500/50 hover:shadow-md ${
-              isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
-            }`}>
+            <div key={d.id} class="p-4 rounded-2xl glass-card transition-all cursor-pointer group hover:scale-[1.01]">
               <div class="flex items-start justify-between mb-2">
                 <div>
                   <div class="flex items-center space-x-1.5">
-                    <span class="font-extrabold text-sm block">{d.name}</span>
+                    <span class="font-extrabold text-sm block group-hover:text-blue-600 transition-colors">{d.name}</span>
                     <span class={`px-2 py-0.2 rounded-full text-[9px] font-extrabold ${
                       deptKey === 'interior' ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300' : 'bg-blue-500/20 text-blue-700 dark:text-blue-300'
                     }`}>
@@ -3767,7 +3765,7 @@ export default function DirectorDashboard({
                 </div>
                 <button
                   onClick={() => onOpenEditDesignerModal && onOpenEditDesignerModal(d)}
-                  class="px-2.5 py-1 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow transition flex items-center space-x-1 shrink-0 active:scale-95"
+                  class="px-2.5 py-1 rounded-xl btn-premium-primary text-xs font-bold shadow transition flex items-center space-x-1 shrink-0 active:scale-95 cursor-pointer"
                   title="Edit Designer Profile & Email Address"
                 >
                   <Edit3 class="w-3 h-3" />
@@ -3784,7 +3782,7 @@ export default function DirectorDashboard({
         };
 
         return (
-          <div class={`p-6 rounded-2xl border space-y-8 ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
+          <div class="p-6 rounded-3xl glass-panel space-y-8 animate-fade-slide">
             <div class="flex items-center justify-between mb-2">
               <div>
                 <h3 class="font-extrabold text-lg">Studio Designers by Department</h3>
@@ -3792,7 +3790,7 @@ export default function DirectorDashboard({
               </div>
               <button
                 onClick={onOpenAddDesignerModal}
-                class="px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold rounded-xl shadow-md flex items-center space-x-1.5 transition active:scale-95"
+                class="px-4 py-2.5 btn-premium-primary text-xs font-bold rounded-xl shadow-md flex items-center space-x-1.5 transition active:scale-95 cursor-pointer"
               >
                 <UserPlus class="w-4 h-4" />
                 <span>Add Profile</span>
@@ -3838,7 +3836,7 @@ export default function DirectorDashboard({
 
       {/* VIEW 4: TASK WORK TRANSFER & DELEGATION AUDIT LOG */}
       {activeTab === 'transfers' && (
-        <div className={`p-6 rounded-2xl border ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
+        <div className="p-6 rounded-3xl glass-panel animate-fade-slide">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
             <div>
               <h3 className="font-heading font-black text-lg mb-0.5">Work Transfer & Peer Delegation Audit Trail</h3>
