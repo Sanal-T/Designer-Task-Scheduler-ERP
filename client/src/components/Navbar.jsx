@@ -133,7 +133,7 @@ export default function Navbar({
             class="flex items-center space-x-3 cursor-pointer group"
             title="Go to Home Dashboard"
           >
-            <Logo size={40} className="shadow-lg shadow-blue-500/25" />
+            <Logo size={38} isLight={isLight} />
             <div class="flex items-center">
               <h1 class={`font-heading font-black text-lg tracking-tight ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
                 Designer<span class="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-indigo-500 dark:from-blue-400 dark:to-indigo-400">TaskHub</span>

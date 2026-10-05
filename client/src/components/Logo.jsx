@@ -1,7 +1,7 @@
-import React from 'react';
+import React, { useId } from 'react';
 
 /**
- * DesignerTaskHub Official Brand Logo
+ * DesignerTaskHub Official Brand Logo (Backgroundless & Animated Edition)
  * 
  * Symbolism:
  * - Architectural Stem: Foundation, schedule milestones, and timeline cadence.
@@ -11,13 +11,16 @@ import React from 'react';
  */
 export default function Logo({ 
   size = 40, 
-  variant = 'badge', // 'badge' | 'mark'
+  variant = 'mark', // 'mark' (backgroundless default) | 'badge' (contained tile)
+  animated = false,
   showText = false,
   className = '',
   textClassName = '',
   isLight = false,
   title = 'DesignerTaskHub'
 }) {
+  const rawId = useId();
+  const id = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
   const isBadge = variant === 'badge';
 
   const markSvg = (
@@ -27,117 +30,181 @@ export default function Logo({
       viewBox="0 0 100 100" 
       fill="none" 
       xmlns="http://www.w3.org/2000/svg"
-      className={`shrink-0 transition-transform duration-200 group-hover:scale-105 ${className}`}
+      className={`shrink-0 transition-transform duration-200 select-none ${animated ? 'dth-logo-animated' : 'group-hover:scale-105'} ${className}`}
       title={title}
     >
       <defs>
-        {/* Background Gradient */}
-        <linearGradient id="dth-bg-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#1E3A8A" />
-          <stop offset="35%" stopColor="#2563EB" />
-          <stop offset="75%" stopColor="#4F46E5" />
-          <stop offset="100%" stopColor="#7C3AED" />
-        </linearGradient>
+        {/* Style definitions for stroke-drawing animation when animated=true */}
+        {animated && (
+          <style>{`
+            @keyframes dthDrawStem_${id} {
+              0% { stroke-dashoffset: 60; opacity: 0; }
+              30% { opacity: 1; }
+              100% { stroke-dashoffset: 0; opacity: 1; }
+            }
+            @keyframes dthDrawArc_${id} {
+              0% { stroke-dashoffset: 180; opacity: 0; }
+              20% { opacity: 1; }
+              100% { stroke-dashoffset: 0; opacity: 1; }
+            }
+            @keyframes dthDrawCheck_${id} {
+              0% { stroke-dashoffset: 70; opacity: 0; }
+              40% { opacity: 1; }
+              100% { stroke-dashoffset: 0; opacity: 1; }
+            }
+            @keyframes dthPopNode_${id} {
+              0% { transform: scale(0); opacity: 0; }
+              70% { transform: scale(1.35); opacity: 1; }
+              100% { transform: scale(1); opacity: 1; }
+            }
+            @keyframes dthBeaconPulse_${id} {
+              0%, 100% { opacity: 0.4; transform: scale(1); }
+              50% { opacity: 0.95; transform: scale(1.3); }
+            }
+            @keyframes dthFadeTicks_${id} {
+              0% { opacity: 0; transform: scale(0.8); }
+              100% { opacity: 1; transform: scale(1); }
+            }
+            .dth-stem-${id} {
+              stroke-dasharray: 60;
+              stroke-dashoffset: 60;
+              animation: dthDrawStem_${id} 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+            }
+            .dth-arc-${id} {
+              stroke-dasharray: 180;
+              stroke-dashoffset: 180;
+              animation: dthDrawArc_${id} 1s cubic-bezier(0.16, 1, 0.3, 1) 0.15s forwards;
+            }
+            .dth-check-${id} {
+              stroke-dasharray: 70;
+              stroke-dashoffset: 70;
+              animation: dthDrawCheck_${id} 0.75s cubic-bezier(0.16, 1, 0.3, 1) 0.45s forwards;
+            }
+            .dth-ticks-${id} {
+              opacity: 0;
+              transform-origin: 24px 50px;
+              animation: dthFadeTicks_${id} 0.4s ease-out 0.35s forwards;
+            }
+            .dth-node-${id} {
+              opacity: 0;
+              transform-origin: 76px 34px;
+              animation: dthPopNode_${id} 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) 0.75s forwards;
+            }
+            .dth-beacon-${id} {
+              transform-origin: 76px 34px;
+              animation: dthBeaconPulse_${id} 2.2s ease-in-out infinite 1.1s;
+            }
+          `}</style>
+        )}
 
-        {/* Glossy Rim Highlight */}
-        <linearGradient id="dth-rim-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.5" />
-          <stop offset="40%" stopColor="#93C5FD" stopOpacity="0.25" />
-          <stop offset="100%" stopColor="#C084FC" stopOpacity="0.35" />
+        {/* Stem Gradient */}
+        <linearGradient id={`dth-stem-${id}`} x1="20" y1="20" x2="20" y2="80" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#38BDF8" />
+          <stop offset="45%" stopColor="#2563EB" />
+          <stop offset="100%" stopColor="#4F46E5" />
         </linearGradient>
 
         {/* Outer 'D' Arc Gradient */}
-        <linearGradient id="dth-arc-grad" x1="25%" y1="15%" x2="85%" y2="85%">
-          <stop offset="0%" stopColor="#FFFFFF" />
-          <stop offset="50%" stopColor="#BAE6FD" />
-          <stop offset="100%" stopColor="#818CF8" />
+        <linearGradient id={`dth-arc-${id}`} x1="25" y1="20" x2="85" y2="80" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#60A5FA" />
+          <stop offset="45%" stopColor="#3B82F6" />
+          <stop offset="100%" stopColor="#8B5CF6" />
         </linearGradient>
 
-        {/* Task Checkmark & Vector Stylus Gradient */}
-        <linearGradient id="dth-check-grad" x1="20%" y1="70%" x2="90%" y2="30%">
-          <stop offset="0%" stopColor="#38BDF8" />
-          <stop offset="45%" stopColor="#34D399" />
+        {/* Dynamic Task Checkmark Gradient */}
+        <linearGradient id={`dth-check-${id}`} x1="30" y1="65" x2="80" y2="30" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#00F2FE" />
+          <stop offset="45%" stopColor="#38BDF8" />
           <stop offset="100%" stopColor="#10B981" />
         </linearGradient>
 
-        {/* Shadow Filter for Depth */}
-        <filter id="dth-drop-shadow" x="-20%" y="-20%" width="140%" height="140%">
-          <feDropShadow dx="0" dy="2.5" stdDeviation="2.5" floodColor="#0F172A" floodOpacity="0.4" />
+        {/* Ambient Luminescent Drop Shadow for Backgroundless Float */}
+        <filter id={`dth-glow-${id}`} x="-30%" y="-30%" width="160%" height="160%">
+          <feDropShadow dx="0" dy="3" stdDeviation="5" floodColor="#2563EB" floodOpacity={isLight ? 0.25 : 0.4} />
+          <feDropShadow dx="0" dy="1" stdDeviation="2" floodColor="#00F2FE" floodOpacity={isLight ? 0.15 : 0.25} />
         </filter>
 
-        {/* Glowing Node Filter */}
-        <filter id="dth-node-glow" x="-40%" y="-40%" width="180%" height="180%">
-          <feDropShadow dx="0" dy="0" stdDeviation="3" floodColor="#38BDF8" floodOpacity="0.8" />
-        </filter>
+        {/* Badge Background Gradients (Only used if variant='badge') */}
+        {isBadge && (
+          <>
+            <linearGradient id={`dth-bg-${id}`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#1E3A8A" />
+              <stop offset="35%" stopColor="#2563EB" />
+              <stop offset="75%" stopColor="#4F46E5" />
+              <stop offset="100%" stopColor="#7C3AED" />
+            </linearGradient>
+            <linearGradient id={`dth-rim-${id}`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.5" />
+              <stop offset="40%" stopColor="#93C5FD" stopOpacity="0.25" />
+              <stop offset="100%" stopColor="#C084FC" stopOpacity="0.35" />
+            </linearGradient>
+          </>
+        )}
       </defs>
 
-      {/* Badge Squircle Frame */}
+      {/* Optional Badge Squircle Frame */}
       {isBadge && (
         <>
-          <rect x="3" y="3" width="94" height="94" rx="24" fill="url(#dth-bg-grad)" />
-          <rect x="4.5" y="4.5" width="91" height="91" rx="22.5" stroke="url(#dth-rim-grad)" strokeWidth="1.5" />
+          <rect x="3" y="3" width="94" height="94" rx="24" fill={`url(#dth-bg-${id})`} />
+          <rect x="4.5" y="4.5" width="91" height="91" rx="22.5" stroke={`url(#dth-rim-${id})`} strokeWidth="1.5" />
           <path d="M 22 8 Q 50 14 78 8" stroke="#FFFFFF" strokeOpacity="0.2" strokeWidth="1.5" strokeLinecap="round" />
         </>
       )}
 
-      {/* Central Emblem */}
-      <g filter={isBadge ? "url(#dth-drop-shadow)" : undefined}>
-        {/* Left Vertical Pillar (Task Timeline & Architectural Cadence) */}
-        <rect 
-          x={isBadge ? "23" : "20"} 
-          y={isBadge ? "24" : "20"} 
-          width="11" 
-          height={isBadge ? "52" : "60"} 
-          rx="5.5" 
-          fill={isBadge ? "#FFFFFF" : "url(#dth-bg-grad)"} 
-        />
-
-        {/* Task Milestone Ticks on Stem */}
-        {isBadge && (
-          <>
-            <line x1="34" y1="36" x2="30" y2="36" stroke="#93C5FD" strokeWidth="2" strokeLinecap="round" />
-            <line x1="34" y1="50" x2="27.5" y2="50" stroke="#93C5FD" strokeWidth="2" strokeLinecap="round" />
-            <line x1="34" y1="64" x2="30" y2="64" stroke="#93C5FD" strokeWidth="2" strokeLinecap="round" />
-          </>
-        )}
-
-        {/* Sweeping Outer 'D' Arc (Design Loop & Spatial Flow) */}
+      {/* Main Vector Emblem (Backgroundless floating geometry) */}
+      <g filter={`url(#dth-glow-${id})`}>
+        {/* 1. Left Vertical Pillar (Schedule Cadence & Architecture) */}
         <path 
-          d={isBadge 
-            ? "M 29 28.5 H 53 C 68 28.5 77 37.5 77 50 C 77 62.5 68 71.5 53 71.5 H 29" 
-            : "M 26 25 H 53 C 71 25 81 35 81 50 C 81 65 71 75 53 75 H 26"
-          }
-          stroke={isBadge ? "url(#dth-arc-grad)" : "url(#dth-bg-grad)"}
-          strokeWidth={isBadge ? "9" : "10"}
+          className={animated ? `dth-stem-${id}` : ''}
+          d="M 24 24 V 76" 
+          stroke={isBadge ? '#FFFFFF' : `url(#dth-stem-${id})`}
+          strokeWidth="11" 
           strokeLinecap="round" 
         />
 
-        {/* Dynamic Task Checkmark & Vector Stylus (Execution, Speed, Completion) */}
+        {/* Calibration / Task Milestone Ticks on Stem */}
+        <g className={animated ? `dth-ticks-${id}` : ''}>
+          <line x1="29.5" y1="37" x2="34" y2="37" stroke={isBadge ? '#93C5FD' : '#38BDF8'} strokeWidth="2.5" strokeLinecap="round" />
+          <line x1="29.5" y1="50" x2="36" y2="50" stroke={isBadge ? '#93C5FD' : '#38BDF8'} strokeWidth="2.5" strokeLinecap="round" />
+          <line x1="29.5" y1="63" x2="34" y2="63" stroke={isBadge ? '#93C5FD' : '#38BDF8'} strokeWidth="2.5" strokeLinecap="round" />
+        </g>
+
+        {/* 2. Sweeping Outer 'D' Arc (Design Loop & Spatial Flow) */}
         <path 
-          d={isBadge 
-            ? "M 38 52 L 49 63 L 74 38" 
-            : "M 35 52 L 48 65 L 77 36"
-          }
-          stroke={isBadge ? "url(#dth-check-grad)" : "url(#dth-check-grad)"}
-          strokeWidth={isBadge ? "8.5" : "9.5"}
+          className={animated ? `dth-arc-${id}` : ''}
+          d="M 28 24 H 54 C 72 24 82 35 82 50 C 82 65 72 76 54 76 H 28" 
+          stroke={isBadge ? '#FFFFFF' : `url(#dth-arc-${id})`}
+          strokeWidth="10" 
+          strokeLinecap="round" 
+        />
+
+        {/* 3. Dynamic Task Checkmark & Vector Stylus (Velocity, Precision, Completion) */}
+        <path 
+          className={animated ? `dth-check-${id}` : ''}
+          d="M 36 51 L 47 63 L 76 34" 
+          stroke={`url(#dth-check-${id})`}
+          strokeWidth="8.5" 
           strokeLinecap="round" 
           strokeLinejoin="round" 
         />
 
-        {/* Anchor Point Elbow Node */}
-        <circle cx={isBadge ? "49" : "48"} cy={isBadge ? "63" : "65"} r="2.5" fill="#FFFFFF" />
+        {/* 4. Anchor Point Nodes */}
+        {/* Elbow Anchor Point */}
+        <circle cx="47" cy="63" r="2.5" fill="#FFFFFF" />
 
-        {/* Apex Focus Node with Glowing Radiance */}
-        <circle 
-          cx={isBadge ? "74" : "77"} 
-          cy={isBadge ? "38" : "36"} 
-          r="5" 
-          fill="#38BDF8" 
-          opacity="0.4" 
-          filter={isBadge ? "url(#dth-node-glow)" : undefined} 
-        />
-        <circle cx={isBadge ? "74" : "77"} cy={isBadge ? "38" : "36"} r="3.5" fill="#FFFFFF" />
-        <circle cx={isBadge ? "74" : "77"} cy={isBadge ? "38" : "36"} r="1.5" fill="#0284C7" />
+        {/* Apex Focus Node with Radiant Pulsing Beacon */}
+        <g className={animated ? `dth-node-${id}` : ''}>
+          <circle 
+            className={animated ? `dth-beacon-${id}` : ''} 
+            cx="76" 
+            cy="34" 
+            r="6" 
+            fill="#38BDF8" 
+            opacity="0.55" 
+          />
+          <circle cx="76" cy="34" r="3.5" fill="#FFFFFF" />
+          <circle cx="76" cy="34" r="1.5" fill="#0284C7" />
+        </g>
       </g>
     </svg>
   );

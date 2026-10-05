@@ -21,6 +21,7 @@ import ActionHistoryModal from './components/ActionHistoryModal';
 import CommandPalette from './components/CommandPalette';
 import KeyboardShortcutsModal from './components/KeyboardShortcutsModal';
 import IpSecurityModal from './components/IpSecurityModal';
+import AppReloadSplash from './components/AppReloadSplash';
 import { exportTasksToCsv } from './utils/exportUtils';
 import { getWorkstationIp } from './utils/networkUtils';
 
@@ -106,6 +107,7 @@ export default function App() {
 
   // Light Mode is Default
   const [theme, setTheme] = useState(() => localStorage.getItem('theme') || 'light');
+  const [isInitialBootReady, setIsInitialBootReady] = useState(false);
 
   const [designers, setDesigners] = useState([]);
   const [managers, setManagers] = useState([]);
@@ -515,9 +517,13 @@ export default function App() {
   };
 
   useEffect(() => {
-    fetchUsers();
-    fetchTasks();
-    fetchTransfers();
+    Promise.allSettled([
+      fetchUsers(),
+      fetchTasks(),
+      fetchTransfers()
+    ]).finally(() => {
+      setIsInitialBootReady(true);
+    });
   }, []);
 
   // Socket.io Real-Time Synchronization
@@ -1004,6 +1010,8 @@ export default function App() {
     <div class={`min-h-screen flex flex-col transition-colors duration-200 ${
       theme === 'light' ? 'bg-slate-50 text-slate-900' : 'bg-[#0d1117] text-[#e6edf3]'
     }`}>
+      {/* High-End Reload & Startup Splash Animation */}
+      <AppReloadSplash isReady={isInitialBootReady} theme={theme} />
       
       {/* Top Navbar */}
       {/* Top Navbar */}

@@ -175,7 +175,7 @@ export default function LoginScreen({ designers, managers = [], director, develo
         isLight ? 'border-slate-200' : 'border-[#30363d]'
       }`}>
         <div class="flex items-center space-x-3.5">
-          <Logo size={44} className="shadow-lg shadow-blue-500/25" />
+          <Logo size={42} isLight={isLight} />
           <div class="flex items-center space-x-2">
             <h1 class={`font-heading font-black text-xl tracking-tight ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
               Designer<span class="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-indigo-500 dark:from-blue-400 dark:to-indigo-400">TaskHub</span>
