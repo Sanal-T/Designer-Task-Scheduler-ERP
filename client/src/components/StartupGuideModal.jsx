@@ -31,7 +31,7 @@ export default function StartupGuideModal({ designers, onClose, onMinimize, them
         <>
           {/* Modal Header */}
           <div class="flex items-center space-x-3.5 mb-6">
-            <div class="h-11 w-11 rounded-2xl bg-blue-500/10 border border-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+            <div class="h-11 w-11 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
               <Power class="w-5 h-5" />
             </div>
             <div>
@@ -69,23 +69,23 @@ export default function StartupGuideModal({ designers, onClose, onMinimize, them
             }`}>
               <div class="font-extrabold flex items-center justify-between text-xs">
                 <span class="flex items-center space-x-2">
-                  <Wifi class="w-4 h-4 text-blue-500" />
+                  <Wifi class="w-4 h-4 text-amber-500" />
                   <span>Company Local Network (LAN) Access URL</span>
                 </span>
-                <span class="px-2.5 py-0.5 rounded-full text-[10px] bg-blue-500/10 text-blue-600 dark:text-blue-400 font-extrabold border border-blue-500/20 uppercase tracking-wider">
+                <span class="px-2.5 py-0.5 rounded-full text-[10px] bg-amber-500/10 text-amber-600 dark:text-amber-400 font-extrabold border border-amber-500/20 uppercase tracking-wider">
                   Office Access
                 </span>
               </div>
               
-              <div class={`flex items-center justify-between gap-3 p-3 rounded-xl border ${
+              <div class={`flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 p-3 rounded-xl border ${
                 isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-[#161b22] border-[#30363d] text-[#e6edf3]'
               }`}>
-                <code class="font-mono text-sm font-extrabold text-blue-600 dark:text-blue-400 tracking-wide">
+                <code class="font-mono text-xs sm:text-sm font-extrabold text-amber-600 dark:text-amber-400 tracking-wide break-all">
                   {lanUrl}
                 </code>
                 <button
                   onClick={copyLanUrl}
-                  class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white shadow-sm flex items-center space-x-1.5 transition active:scale-95 shrink-0"
+                  class="px-3.5 py-1.5 rounded-lg text-xs font-bold btn-premium-primary text-white shadow-sm flex items-center justify-center space-x-1.5 transition active:scale-95 shrink-0 w-full sm:w-auto"
                 >
                   {copiedLan ? <CheckCircle class="w-3.5 h-3.5 text-white" /> : <Copy class="w-3.5 h-3.5" />}
                   <span>{copiedLan ? 'Copied!' : 'Copy LAN URL'}</span>
@@ -107,8 +107,8 @@ export default function StartupGuideModal({ designers, onClose, onMinimize, them
                 onChange={(e) => setSelectedDesignerId(Number(e.target.value))}
                 class={`w-full border rounded-xl p-3 text-xs font-bold focus:outline-none transition ${
                   isLight
-                    ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-blue-600 focus:bg-white'
-                    : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-blue-500'
+                    ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-amber-500 focus:bg-white'
+                    : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-amber-500'
                 }`}
               >
                 {designers.map((d) => (
@@ -121,15 +121,15 @@ export default function StartupGuideModal({ designers, onClose, onMinimize, them
 
             {/* 4. Terminal Command Snippet Box */}
             <div class="space-y-1.5">
-              <div class={`rounded-xl border p-3.5 font-mono text-xs flex items-center justify-between gap-3 ${
+              <div class={`rounded-xl border p-3.5 font-mono text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 ${
                 isLight 
                   ? 'bg-slate-900 border-slate-800 text-emerald-400' 
                   : 'bg-[#0d1117] border-[#30363d] text-emerald-400'
               }`}>
-                <span class="truncate font-semibold">{startupCmd}</span>
+                <span class="truncate font-semibold break-all">{startupCmd}</span>
                 <button
                   onClick={copyCmd}
-                  class="shrink-0 px-3 py-1.5 rounded-lg text-xs font-sans font-bold bg-slate-800 hover:bg-slate-700 text-white transition active:scale-95 flex items-center space-x-1.5 border border-slate-700"
+                  class="shrink-0 px-3 py-1.5 rounded-lg text-xs font-sans font-bold bg-slate-800 hover:bg-slate-700 text-white transition active:scale-95 flex items-center justify-center space-x-1.5 border border-slate-700 w-full sm:w-auto"
                 >
                   {copiedCmd ? <CheckCircle class="w-3.5 h-3.5 text-emerald-400" /> : <Copy class="w-3.5 h-3.5" />}
                   <span>{copiedCmd ? 'Copied!' : 'Copy Script'}</span>
@@ -143,7 +143,7 @@ export default function StartupGuideModal({ designers, onClose, onMinimize, them
           <div class="flex justify-end pt-5 border-t border-slate-200 dark:border-[#30363d] mt-6">
             <button
               onClick={handleClose}
-              class="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-xs rounded-xl transition shadow-md active:scale-95"
+              class="px-5 py-2.5 btn-premium-primary text-white font-extrabold text-xs rounded-xl transition shadow-md active:scale-95"
             >
               Done / Close
             </button>
