@@ -291,7 +291,7 @@ export default function IpSecurityModal({ onClose, theme = 'dark', currentUser, 
           {/* Header */}
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-[#30363d]">
             <div class="flex items-center space-x-3.5">
-              <div class="h-11 w-11 rounded-2xl bg-gradient-to-br from-purple-600 via-indigo-600 to-blue-600 text-white flex items-center justify-center shadow-md shadow-purple-500/20 shrink-0">
+              <div class="h-11 w-11 rounded-2xl bg-gradient-to-br from-amber-500 via-amber-600 to-orange-600 text-white flex items-center justify-center shadow-md shadow-amber-500/20 shrink-0">
                 <ShieldAlert class="w-5 h-5" />
               </div>
               <div>
@@ -327,7 +327,7 @@ export default function IpSecurityModal({ onClose, theme = 'dark', currentUser, 
               <button
                 onClick={() => fetchLogs()}
                 disabled={loading}
-                class="px-3 py-1.5 rounded-xl text-xs font-bold bg-purple-600 hover:bg-purple-500 text-white flex items-center space-x-1.5 shadow-md shadow-purple-500/20 transition active:scale-95 disabled:opacity-50"
+                class="px-3 py-1.5 rounded-xl text-xs font-bold btn-premium-primary text-white flex items-center space-x-1.5 shadow-md shadow-amber-500/20 transition active:scale-95 disabled:opacity-50"
                 title="Refresh Live Logs"
               >
                 <RefreshCw class={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
@@ -343,7 +343,7 @@ export default function IpSecurityModal({ onClose, theme = 'dark', currentUser, 
             }`}>
               <div class="flex items-center justify-between text-xs font-bold text-slate-500 dark:text-slate-400">
                 <span>Total Logins</span>
-                <Users class="w-3.5 h-3.5 text-blue-500" />
+                <Users class="w-3.5 h-3.5 text-amber-500" />
               </div>
               <div class={`text-xl font-black mt-1 ${isLight ? 'text-slate-900' : 'text-white'}`}>
                 {stats.totalLogins}
@@ -404,10 +404,10 @@ export default function IpSecurityModal({ onClose, theme = 'dark', currentUser, 
           {/* Active Workstations Strip */}
           {activeUsers && activeUsers.length > 0 && (
             <div class={`p-3.5 rounded-2xl border space-y-2.5 transition ${
-              isLight ? 'bg-purple-50/60 border-purple-200' : 'bg-[#1e172e]/50 border-purple-900/40'
+              isLight ? 'bg-amber-50/60 border-amber-200' : 'bg-amber-950/20 border-amber-800/40'
             }`}>
               <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <h4 class={`text-xs font-extrabold uppercase tracking-wider flex items-center space-x-1.5 ${isLight ? 'text-purple-900' : 'text-purple-300'}`}>
+                <h4 class={`text-xs font-extrabold uppercase tracking-wider flex items-center space-x-1.5 ${isLight ? 'text-amber-900' : 'text-amber-300'}`}>
                   <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
                   <span>Currently Active Online Workstations ({activeUsers.length})</span>
                 </h4>
@@ -439,7 +439,7 @@ export default function IpSecurityModal({ onClose, theme = 'dark', currentUser, 
 
                   return (
                     <div key={user.id} class={`p-2.5 rounded-xl border flex items-center justify-between text-xs transition ${
-                      isLight ? 'bg-white border-slate-200 hover:border-purple-300' : 'bg-[#161b22] border-[#30363d] hover:border-purple-700/60'
+                      isLight ? 'bg-white border-slate-200 hover:border-amber-300' : 'bg-[#161b22] border-[#30363d] hover:border-amber-700/60'
                     }`}>
                       <div class="overflow-hidden pr-2">
                         <div class="font-bold flex items-center space-x-1.5 truncate">
@@ -447,12 +447,12 @@ export default function IpSecurityModal({ onClose, theme = 'dark', currentUser, 
                           <span class="truncate">{user.name}</span>
                           <span class="text-[10px] text-slate-400 font-semibold uppercase">({user.role})</span>
                           {isSelf && (
-                            <span class="px-1.5 py-0.2 rounded text-[9px] font-black bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/30">
+                            <span class="px-1.5 py-0.2 rounded text-[9px] font-black bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
                               YOU
                             </span>
                           )}
                         </div>
-                        <div class="text-[11px] font-mono text-purple-600 dark:text-purple-400 mt-0.5 flex items-center space-x-1">
+                        <div class="text-[11px] font-mono text-amber-600 dark:text-amber-400 mt-0.5 flex items-center space-x-1">
                           <span>IP: {user.last_login_ip || '192.168.1.88'}</span>
                         </div>
                         <div class="text-[10px] text-slate-400 truncate max-w-[200px]">
@@ -501,7 +501,7 @@ export default function IpSecurityModal({ onClose, theme = 'dark', currentUser, 
                   onClick={() => setStatusFilter('all')}
                   class={`px-3 py-1 rounded-lg text-xs font-bold transition whitespace-nowrap ${
                     statusFilter === 'all'
-                      ? 'bg-purple-600 text-white shadow'
+                      ? 'btn-premium-primary text-white shadow'
                       : isLight ? 'text-slate-600 hover:text-slate-900' : 'text-slate-400 hover:text-white'
                   }`}
                 >
@@ -537,7 +537,7 @@ export default function IpSecurityModal({ onClose, theme = 'dark', currentUser, 
                 isLight ? 'bg-slate-100 border-slate-200' : 'bg-[#0d1117] border-[#30363d]'
               }`}>
                 <div class="flex items-center space-x-1.5 px-2 text-xs font-bold text-slate-500 dark:text-slate-400">
-                  <Calendar class="w-3.5 h-3.5 text-purple-500" />
+                  <Calendar class="w-3.5 h-3.5 text-amber-500" />
                   <span>Date:</span>
                 </div>
 
@@ -546,7 +546,7 @@ export default function IpSecurityModal({ onClose, theme = 'dark', currentUser, 
                   onChange={(e) => setDateFilter(e.target.value)}
                   class={`px-2 py-1 rounded-lg text-xs font-bold border-0 focus:outline-none transition cursor-pointer ${
                     dateFilter !== 'all'
-                      ? 'bg-purple-600 text-white shadow-xs'
+                      ? 'btn-premium-primary text-white shadow-xs'
                       : isLight ? 'bg-white text-slate-700' : 'bg-[#21262d] text-slate-200'
                   }`}
                 >
@@ -576,7 +576,7 @@ export default function IpSecurityModal({ onClose, theme = 'dark', currentUser, 
                 {dateFilter !== 'all' && (
                   <button
                     onClick={() => setDateFilter('all')}
-                    class="px-2 py-0.5 text-[11px] font-bold text-purple-600 dark:text-purple-400 hover:underline"
+                    class="px-2 py-0.5 text-[11px] font-bold text-amber-600 dark:text-amber-400 hover:underline"
                     title="Reset to All Dates"
                   >
                     Reset
@@ -595,8 +595,8 @@ export default function IpSecurityModal({ onClose, theme = 'dark', currentUser, 
                 placeholder="Search IP, name, device..."
                 class={`w-full pl-9 pr-3 py-1.5 text-xs font-semibold rounded-xl border focus:outline-none transition ${
                   isLight
-                    ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-purple-600'
-                    : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-purple-500'
+                    ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-amber-500'
+                    : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-amber-500'
                 }`}
               />
             </div>
@@ -624,7 +624,7 @@ export default function IpSecurityModal({ onClose, theme = 'dark', currentUser, 
                   {loading ? (
                     <tr>
                       <td colSpan="6" class="py-12 text-center text-slate-400">
-                        <RefreshCw class="w-5 h-5 mx-auto animate-spin text-purple-500 mb-2" />
+                        <RefreshCw class="w-5 h-5 mx-auto animate-spin text-amber-500 mb-2" />
                         <span>Loading IP security audit records...</span>
                       </td>
                     </tr>
@@ -652,7 +652,7 @@ export default function IpSecurityModal({ onClose, theme = 'dark', currentUser, 
                             <td colSpan="6" class="py-2 px-4">
                               <div class="flex items-center justify-between">
                                 <div class="flex items-center space-x-2">
-                                  <div class="p-1 rounded bg-purple-600 text-white shadow-xs">
+                                  <div class="p-1 rounded btn-premium-primary text-white shadow-xs">
                                     <Calendar class="w-3 h-3" />
                                   </div>
                                   <div class="flex items-center space-x-2">
@@ -726,7 +726,7 @@ export default function IpSecurityModal({ onClose, theme = 'dark', currentUser, 
 
                                 <td class="py-2.5 px-4 whitespace-nowrap">
                                   <div class="flex items-center space-x-2">
-                                    <span class="font-mono font-bold text-purple-600 dark:text-purple-400">
+                                    <span class="font-mono font-bold text-amber-600 dark:text-amber-400">
                                       {log.ip_address}
                                     </span>
                                     <button
@@ -750,7 +750,7 @@ export default function IpSecurityModal({ onClose, theme = 'dark', currentUser, 
 
                                 <td class="py-2.5 px-4 whitespace-nowrap" title={fullDateDisplay}>
                                   <div class="text-slate-900 dark:text-white font-mono font-bold text-xs flex items-center space-x-1.5">
-                                    <Clock class="w-3.5 h-3.5 text-purple-500 shrink-0" />
+                                    <Clock class="w-3.5 h-3.5 text-amber-500 shrink-0" />
                                     <span>{timeDisplay}</span>
                                   </div>
                                 </td>
@@ -800,7 +800,7 @@ export default function IpSecurityModal({ onClose, theme = 'dark', currentUser, 
           {/* Footer controls */}
           <div class="flex items-center justify-between pt-1">
             <div class="text-xs text-slate-400 font-medium">
-              Showing <span class="font-bold text-slate-900 dark:text-white">{logs.length}</span> audit logs across <span class="font-bold text-purple-500">{dateGroups.length}</span> date{dateGroups.length !== 1 ? 's' : ''} &bull; Updated: {lastRefreshed.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })}
+              Showing <span class="font-bold text-slate-900 dark:text-white">{logs.length}</span> audit logs across <span class="font-bold text-amber-500">{dateGroups.length}</span> date{dateGroups.length !== 1 ? 's' : ''} &bull; Updated: {lastRefreshed.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })}
             </div>
 
             <div class="flex items-center space-x-2">

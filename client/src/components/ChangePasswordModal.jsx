@@ -97,7 +97,7 @@ export default function ChangePasswordModal({ currentUser, onClose, onMinimize, 
       {({ handleClose }) => (
         <>
           <div class="flex items-center space-x-3.5 mb-5">
-            <div class="h-11 w-11 rounded-2xl bg-blue-500/10 border border-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+            <div class="h-11 w-11 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
               <ShieldCheck class="w-6 h-6" />
             </div>
             <div>
@@ -139,7 +139,7 @@ export default function ChangePasswordModal({ currentUser, onClose, onMinimize, 
                   <span class={`text-xs font-extrabold ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
                     {userEmail}
                   </span>
-                  <Mail class="w-4 h-4 text-blue-500" />
+                  <Mail class="w-4 h-4 text-amber-500" />
                 </div>
               </div>
 
@@ -147,7 +147,7 @@ export default function ChangePasswordModal({ currentUser, onClose, onMinimize, 
                 Click the button below to send a 6-digit Security OTP verification code directly to your registered email address.
               </p>
 
-              <div class={`flex items-center justify-end space-x-3 pt-4 border-t ${
+              <div class={`flex items-center justify-end flex-wrap gap-2.5 sm:gap-3 pt-4 border-t ${
                 isLight ? 'border-slate-200' : 'border-[#30363d]'
               }`}>
                 <button
@@ -165,7 +165,7 @@ export default function ChangePasswordModal({ currentUser, onClose, onMinimize, 
                 <button
                   type="submit"
                   disabled={loading}
-                  class="px-5 py-2.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-500 rounded-xl shadow-md flex items-center space-x-2 transition active:scale-95 disabled:opacity-50"
+                  class="px-5 py-2.5 text-xs font-bold text-white btn-premium-primary rounded-xl shadow-md flex items-center space-x-2 transition active:scale-95 disabled:opacity-50"
                 >
                   <Send class="w-4 h-4" />
                   <span>{loading ? 'Sending OTP Email...' : 'Send Security OTP'}</span>
@@ -187,15 +187,15 @@ export default function ChangePasswordModal({ currentUser, onClose, onMinimize, 
                   placeholder="Enter 6-digit OTP from email"
                   class={`w-full border rounded-xl px-4 py-3 font-mono font-extrabold text-base tracking-widest text-center focus:outline-none transition ${
                     isLight
-                      ? 'bg-slate-50 border-blue-600 text-slate-900'
-                      : 'bg-[#21262d] border-blue-500 text-[#e6edf3]'
+                      ? 'bg-slate-50 border-amber-500 text-slate-900 focus:border-amber-600'
+                      : 'bg-[#21262d] border-amber-500 text-[#e6edf3] focus:border-amber-400'
                   }`}
                 />
               </div>
 
               <div>
                 <label class={`block text-xs font-bold mb-1.5 uppercase tracking-wider ${isLight ? 'text-slate-700' : 'text-[#c9d1d9]'}`}>
-                  New Password <span class="text-blue-600 dark:text-blue-400">*</span>
+                  New Password <span class="text-amber-600 dark:text-amber-400">*</span>
                 </label>
                 <input
                   type="password"
@@ -204,15 +204,15 @@ export default function ChangePasswordModal({ currentUser, onClose, onMinimize, 
                   placeholder="Min 4 characters"
                   class={`w-full border rounded-xl px-4 py-3 text-xs font-semibold focus:outline-none transition ${
                     isLight
-                      ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-blue-600'
-                      : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-blue-500'
+                      ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-amber-500'
+                      : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-amber-500'
                   }`}
                 />
               </div>
 
               <div>
                 <label class={`block text-xs font-bold mb-1.5 uppercase tracking-wider ${isLight ? 'text-slate-700' : 'text-[#c9d1d9]'}`}>
-                  Confirm New Password <span class="text-blue-600 dark:text-blue-400">*</span>
+                  Confirm New Password <span class="text-amber-600 dark:text-amber-400">*</span>
                 </label>
                 <input
                   type="password"
@@ -221,24 +221,24 @@ export default function ChangePasswordModal({ currentUser, onClose, onMinimize, 
                   placeholder="Re-enter new password"
                   class={`w-full border rounded-xl px-4 py-3 text-xs font-semibold focus:outline-none transition ${
                     isLight
-                      ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-blue-600'
-                      : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-blue-500'
+                      ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-amber-500'
+                      : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-amber-500'
                   }`}
                 />
               </div>
 
-              <div class={`flex items-center justify-between pt-4 border-t ${
+              <div class={`flex flex-wrap items-center justify-between gap-3 pt-4 border-t ${
                 isLight ? 'border-slate-200' : 'border-[#30363d]'
               }`}>
                 <button
                   type="button"
                   onClick={() => { setOtpSent(false); setError(''); setSuccessMessage(''); }}
-                  class="text-xs font-bold text-blue-500 hover:underline"
+                  class="text-xs font-bold text-amber-500 hover:underline"
                 >
                   Re-send Email OTP
                 </button>
 
-                <div class="flex items-center space-x-3">
+                <div class="flex items-center space-x-2.5 sm:space-x-3 w-full sm:w-auto justify-end">
                   <button
                     type="button"
                     onClick={handleClose}
@@ -254,10 +254,10 @@ export default function ChangePasswordModal({ currentUser, onClose, onMinimize, 
                   <button
                     type="submit"
                     disabled={loading}
-                    class="px-5 py-2.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-500 rounded-xl shadow-md flex items-center space-x-2 transition active:scale-95 disabled:opacity-50"
+                    class="px-5 py-2.5 text-xs font-bold text-white btn-premium-primary rounded-xl shadow-md flex items-center space-x-2 transition active:scale-95 disabled:opacity-50"
                   >
                     <CheckCircle2 class="w-4 h-4" />
-                    <span>{loading ? 'Verifying...' : 'Verify OTP & Change Password'}</span>
+                    <span>{loading ? 'Verifying...' : 'Verify OTP & Change'}</span>
                   </button>
                 </div>
               </div>
