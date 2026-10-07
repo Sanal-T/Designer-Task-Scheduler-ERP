@@ -40,7 +40,7 @@ export default function KeyboardShortcutsModal({ isOpen, onClose, theme = 'light
       {({ handleClose }) => (
         <div class="space-y-5">
           <div class="flex items-center space-x-3.5 pb-4 border-b border-slate-200 dark:border-[#30363d]">
-            <div class="h-11 w-11 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+            <div class="h-11 w-11 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
               <Keyboard class="w-6 h-6" />
             </div>
             <div>
