@@ -1,7 +1,9 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Sparkles, Power, Moon, Sun, LogOut, ShieldCheck, ShieldAlert, User, Monitor, Code, Settings, Edit3, KeyRound, RotateCcw, RotateCw, Building2, ChevronDown, Mail, UserCheck, History, Search, Keyboard, Briefcase } from 'lucide-react';
+import { Sparkles, Power, Moon, Sun, LogOut, ShieldCheck, ShieldAlert, User, Monitor, Code, Settings, Edit3, KeyRound, RotateCcw, RotateCw, Building2, ChevronDown, Mail, UserCheck, History, Search, Keyboard, Briefcase, Receipt, Bell, BellOff } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import Logo from './Logo';
+import { isAccountsUser } from '../App';
+import ShinyText from './ios/ShinyText';
 
 function getUserInitials(name) {
   if (!name) return 'U';
@@ -28,7 +30,9 @@ export default function Navbar({
   historyCount = 0,
   onOpenCommandPalette,
   onOpenKeyboardShortcuts,
-  isLiveSyncConnected = true
+  isLiveSyncConnected = true,
+  onRequestNotifications,
+  notificationPermission = 'default'
 }) {
   const isLight = theme === 'light';
   const navigate = useNavigate();
@@ -49,7 +53,7 @@ export default function Navbar({
 
   const goToRouteOrRefresh = (targetPath) => {
     const currentPath = location.pathname;
-    if (currentPath === targetPath || (currentPath === '/' && (targetPath === '/dashboard' || targetPath === '/designer' || targetPath === '/developer'))) {
+    if (currentPath === targetPath || (currentPath === '/' && (targetPath === '/dashboard' || targetPath === '/designer' || targetPath === '/developer' || targetPath === '/accounts'))) {
       window.location.reload();
     } else {
       navigate(targetPath);
@@ -59,6 +63,8 @@ export default function Navbar({
   const handleBrandClick = () => {
     if (!currentUser) {
       goToRouteOrRefresh('/login');
+    } else if (isAccountsUser(currentUser)) {
+      goToRouteOrRefresh('/accounts/daily-tasks');
     } else if (currentUser.role === 'director') {
       goToRouteOrRefresh('/director');
     } else if (currentUser.role === 'designer') {
@@ -73,47 +79,55 @@ export default function Navbar({
   const isProjectManager = currentUser?.role === 'management' || (currentUser?.specialization && currentUser.specialization.toLowerCase().includes('project'));
 
   const getRoleBadge = (role) => {
+    if (isAccountsUser(currentUser)) {
+      return (
+        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 flex items-center space-x-1">
+          <Briefcase class="w-3 h-3 text-amber-500" />
+          <span>{currentUser?.specialization || 'Accounts & Finance'}</span>
+        </span>
+      );
+    }
     switch (role) {
       case 'director':
         return (
-          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-blue-500/20 text-blue-600 dark:text-blue-300 border border-blue-500/30 flex items-center space-x-1">
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 flex items-center space-x-1">
             <Building2 class="w-3 h-3" />
             <span>Managing Director</span>
           </span>
         );
       case 'developer':
         return (
-          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-purple-500/20 text-purple-600 dark:text-purple-300 border border-purple-500/30 flex items-center space-x-1">
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-orange-500/20 text-orange-700 dark:text-orange-300 border border-orange-500/30 flex items-center space-x-1">
             <Code class="w-3 h-3" />
             <span>Developer Admin</span>
           </span>
         );
+      case 'accounts':
+      case 'accountant':
+        return (
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 flex items-center space-x-1">
+            <Briefcase class="w-3 h-3 text-amber-500" />
+            <span>{currentUser?.specialization || 'Accounts & Finance'}</span>
+          </span>
+        );
       case 'management':
         return (
-          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-purple-500/20 text-purple-600 dark:text-purple-300 border border-purple-500/30 flex items-center space-x-1">
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 flex items-center space-x-1">
             <Briefcase class="w-3 h-3" />
-            <span>Project Manager (Management)</span>
+            <span>{currentUser?.specialization || 'Management'}</span>
           </span>
         );
       case 'manager':
-        if (isProjectManager) {
-          return (
-            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-purple-500/20 text-purple-600 dark:text-purple-300 border border-purple-500/30 flex items-center space-x-1">
-              <Briefcase class="w-3 h-3" />
-              <span>Project Manager (Management)</span>
-            </span>
-          );
-        }
         return (
-          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300 border border-blue-200 dark:border-blue-800 flex items-center space-x-1">
-            <ShieldCheck class="w-3 h-3" />
-            <span>Front Office Manager</span>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30 flex items-center space-x-1">
+            <ShieldCheck class="w-3 h-3 text-amber-500" />
+            <span>{currentUser?.specialization || 'Front Office Manager'}</span>
           </span>
         );
       default:
         return (
           <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-slate-100 text-slate-700 dark:bg-[#21262d] dark:text-[#c9d1d9] border border-slate-200 dark:border-[#30363d] flex items-center space-x-1">
-            <User class="w-3 h-3 text-blue-500" />
+            <User class="w-3 h-3 text-amber-500" />
             <span>Designer Workstation</span>
           </span>
         );
@@ -121,62 +135,139 @@ export default function Navbar({
   };
 
   return (
-    <header class={`w-full border-b transition-colors px-6 lg:px-8 py-3.5 sticky top-0 z-40 glass-panel ${
-      isLight ? 'bg-white/85 border-slate-200/80 text-slate-900 shadow-sm' : 'bg-[#161b22]/85 border-[#30363d]/80 text-[#e6edf3] shadow-md'
+    <header className={`w-full border-b transition-colors px-3 sm:px-6 lg:px-8 py-2.5 sm:py-3 sticky top-0 z-40 ios-glass ${
+      isLight ? 'text-slate-900 shadow-[0_2px_12px_rgba(0,0,0,0.03)]' : 'text-[#e6edf3] shadow-[0_4px_24px_rgba(0,0,0,0.4)]'
     }`}>
-      <div class="w-full flex items-center justify-between">
+      <div className="w-full flex items-center justify-between gap-2">
         
         {/* Brand & Multi-Page Navigation Tabs */}
-        <div class="flex items-center space-x-6">
+        <div className="flex items-center space-x-2 sm:space-x-4 shrink-0 min-w-0">
           <div 
             onClick={handleBrandClick}
-            class="flex items-center space-x-3 cursor-pointer group"
+            className="flex items-center space-x-2 sm:space-x-3 cursor-pointer group shrink-0 ios-btn-spring"
             title="Go to Home Dashboard"
           >
-            <Logo size={38} isLight={isLight} />
-            <div class="flex items-center">
-              <h1 class={`font-heading font-black text-lg tracking-tight ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
-                Designer<span class="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-indigo-500 dark:from-blue-400 dark:to-indigo-400">TaskHub</span>
+            <Logo size={32} className="sm:w-[38px] sm:h-[38px] shrink-0 transition-transform duration-300 group-hover:scale-105" isLight={isLight} />
+            <div className="flex items-center shrink-0">
+              <h1 className={`font-heading font-black text-sm sm:text-base md:text-lg tracking-tight select-none whitespace-nowrap shrink-0 ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
+                INTER EXT <span className="font-heading font-black text-amber-500">WORKFLOW ERP</span>
               </h1>
             </div>
           </div>
+
+          {/* Quick ERP Switcher Pill for Cross-Department Management (Director, Developer, Management, Manager) */}
+          {currentUser && !isAccountsUser(currentUser) && currentUser.role !== 'designer' && (currentUser.role === 'manager' || currentUser.role === 'management' || currentUser.role === 'director' || currentUser.role === 'developer') && (
+            <div className={`flex items-center p-1 rounded-2xl shrink-0 transition-all ${
+              isLight 
+                ? 'bg-slate-200/60 border border-slate-300/60 shadow-inner' 
+                : 'bg-white/[0.06] border border-white/[0.08] shadow-[inset_0_1px_3px_rgba(0,0,0,0.4)]'
+            }`}>
+              {/* Design Section Tab */}
+              <button
+                type="button"
+                onClick={() => goToRouteOrRefresh(currentUser.role === 'designer' ? '/designer' : (currentUser.role === 'director' ? '/director' : '/dashboard'))}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition-all flex items-center space-x-1.5 ios-btn-spring cursor-pointer select-none ${
+                  !location.pathname.startsWith('/accounts') && !location.pathname.startsWith('/management')
+                    ? isLight
+                      ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-black/5 font-black'
+                      : 'bg-white/[0.14] text-white shadow-[0_2px_12px_rgba(0,0,0,0.3)] ring-1 ring-white/15 font-black backdrop-blur-md'
+                    : isLight
+                      ? 'text-slate-600 hover:text-slate-950 hover:bg-white/60 font-medium'
+                      : 'text-slate-400 hover:text-white hover:bg-white/[0.06] font-medium'
+                }`}
+                title="Go to Design Section"
+              >
+                <Sparkles className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+                <span className="inline">Design Section</span>
+              </button>
+
+              {/* Management Section Tab */}
+              <button
+                type="button"
+                onClick={() => goToRouteOrRefresh('/management')}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition-all flex items-center space-x-1.5 ios-btn-spring cursor-pointer select-none ${
+                  location.pathname.startsWith('/management')
+                    ? isLight
+                      ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-black/5 font-black'
+                      : 'bg-white/[0.14] text-white shadow-[0_2px_12px_rgba(0,0,0,0.3)] ring-1 ring-white/15 font-black backdrop-blur-md'
+                    : isLight
+                      ? 'text-slate-600 hover:text-slate-950 hover:bg-white/60 font-medium'
+                      : 'text-slate-400 hover:text-white hover:bg-white/[0.06] font-medium'
+                }`}
+                title="Go to Management Section"
+              >
+                <Briefcase className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+                <span className="inline">Management Section</span>
+              </button>
+
+              {/* Accounts & Finance Section Tab */}
+              <button
+                type="button"
+                onClick={() => goToRouteOrRefresh('/accounts/daily-tasks')}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition-all flex items-center space-x-1.5 ios-btn-spring cursor-pointer select-none ${
+                  location.pathname.startsWith('/accounts')
+                    ? isLight
+                      ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-black/5 font-black'
+                      : 'bg-white/[0.14] text-white shadow-[0_2px_12px_rgba(0,0,0,0.3)] ring-1 ring-white/15 font-black backdrop-blur-md'
+                    : isLight
+                      ? 'text-slate-600 hover:text-slate-950 hover:bg-white/60 font-medium'
+                      : 'text-slate-400 hover:text-white hover:bg-white/[0.06] font-medium'
+                }`}
+                title="Go to Accounts & Finance Section"
+              >
+                <Receipt className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+                <span className="inline">Accounts & Finance Section</span>
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Right User Actions & Controls */}
-        <div class="flex items-center space-x-2 sm:space-x-3">
+        <div class="flex items-center space-x-1 sm:space-x-2 shrink-0">
           
           {/* Quick Search Command Palette Trigger */}
           {onOpenCommandPalette && (
-            <button
-              onClick={onOpenCommandPalette}
-              class={`hidden md:flex items-center space-x-3 px-3.5 py-1.5 rounded-xl border text-xs font-semibold transition-all shadow-sm ${
-                isLight 
-                  ? 'bg-slate-100/70 hover:bg-slate-200/60 border-slate-200 text-slate-500 hover:text-slate-900 shadow-inner' 
-                  : 'bg-[#21262d]/80 hover:bg-[#30363d] border-white/10 text-[#8b949e] hover:text-white shadow-inner'
-              }`}
-              title="Global Quick Search (Ctrl + K)"
-            >
-              <Search class="w-3.5 h-3.5 text-blue-500" />
-              <span class="text-xs">Search...</span>
-              <kbd class={`ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold tracking-tight border ${
-                isLight ? 'bg-white border-slate-300 text-slate-600 shadow-xs' : 'bg-[#161b22] border-white/10 text-[#8b949e]'
-              }`}>
-                Ctrl K
-              </kbd>
-            </button>
+            <>
+              {/* Compact icon button for mobile and intermediate screens (< lg) */}
+              <button
+                onClick={onOpenCommandPalette}
+                class={`flex lg:hidden p-2 rounded-xl border text-xs font-semibold transition-all shadow-sm active:scale-95 cursor-pointer ${
+                  isLight 
+                    ? 'bg-slate-100/70 hover:bg-slate-200/60 border-slate-200 text-slate-500 hover:text-slate-900 shadow-inner' 
+                    : 'bg-[#21262d]/80 hover:bg-[#30363d] border-white/10 text-[#8b949e] hover:text-white shadow-inner'
+                }`}
+                title="Global Quick Search (Ctrl + K)"
+              >
+                <Search class="w-4 h-4 text-amber-500 shrink-0" />
+              </button>
+
+              {/* Expanded search input for larger desktop screens (>= lg) */}
+              <button
+                onClick={onOpenCommandPalette}
+                class={`hidden lg:flex items-center space-x-2.5 px-3.5 py-1.5 rounded-xl border text-xs font-semibold transition-all shadow-sm w-36 xl:w-52 justify-start ${
+                  isLight 
+                    ? 'bg-slate-100/70 hover:bg-slate-200/60 border-slate-200 text-slate-500 hover:text-slate-900 shadow-inner' 
+                    : 'bg-[#21262d]/80 hover:bg-[#30363d] border-white/10 text-[#8b949e] hover:text-white shadow-inner'
+                }`}
+                title="Global Quick Search (Ctrl + K)"
+              >
+                <Search class="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                <span class="text-xs">Search...</span>
+              </button>
+            </>
           )}
 
           {/* Undo / Redo / History Action Buttons Pill */}
           {onUndo && (
-            <div class={`flex items-center space-x-1 p-1 rounded-xl border ${
+            <div class={`flex items-center space-x-0.5 sm:space-x-1 p-0.5 sm:p-1 rounded-xl border ${
               isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
             }`}>
               <button
                 onClick={onUndo}
                 disabled={!canUndo}
-                class={`px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 ${
+                class={`px-1.5 sm:px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1 ${
                   canUndo 
-                    ? 'text-blue-600 dark:text-blue-400 hover:bg-blue-500/15 active:scale-95 cursor-pointer' 
+                    ? 'text-amber-600 dark:text-amber-400 hover:bg-amber-500/15 active:scale-95 cursor-pointer' 
                     : 'text-slate-400 dark:text-slate-600 opacity-40 cursor-not-allowed'
                 }`}
                 title="Undo last action (Ctrl + Z)"
@@ -190,9 +281,9 @@ export default function Navbar({
               <button
                 onClick={onRedo}
                 disabled={!canRedo}
-                class={`px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 ${
+                class={`px-1.5 sm:px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1 ${
                   canRedo 
-                    ? 'text-purple-600 dark:text-purple-400 hover:bg-purple-500/15 active:scale-95 cursor-pointer' 
+                    ? 'text-orange-600 dark:text-orange-400 hover:bg-orange-500/15 active:scale-95 cursor-pointer' 
                     : 'text-slate-400 dark:text-slate-600 opacity-40 cursor-not-allowed'
                 }`}
                 title="Redo undone action (Ctrl + Y)"
@@ -206,7 +297,7 @@ export default function Navbar({
                   <div class="h-4 w-px bg-slate-200 dark:bg-slate-700"></div>
                   <button
                     onClick={onOpenHistory}
-                    class={`px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 ${
+                    class={`px-1.5 sm:px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1 ${
                       historyCount > 0
                         ? isLight
                           ? 'text-slate-700 hover:bg-slate-200/70 hover:text-slate-900 active:scale-95 cursor-pointer'
@@ -218,7 +309,7 @@ export default function Navbar({
                     <History class="w-3.5 h-3.5 text-amber-500 shrink-0" />
                     <span class="hidden sm:inline text-[11px] font-bold">History</span>
                     {historyCount > 0 && (
-                      <span class="px-1.5 py-0.2 rounded-full text-[10px] font-extrabold bg-blue-600 text-white leading-tight">
+                      <span class="px-1.5 py-0.2 rounded-full text-[10px] font-extrabold bg-amber-500 text-slate-950 leading-tight">
                         {historyCount}
                       </span>
                     )}
@@ -228,18 +319,18 @@ export default function Navbar({
             </div>
           )}
 
-          {/* Keyboard Shortcuts Cheat Sheet */}
+          {/* Keyboard Shortcuts Cheat Sheet (Wide Desktop Only) */}
           {onOpenKeyboardShortcuts && (
             <button
               onClick={onOpenKeyboardShortcuts}
-              class={`p-2 rounded-xl text-xs font-bold transition border ${
+              class={`hidden xl:flex p-2 rounded-xl text-xs font-bold transition border ${
                 isLight
                   ? 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
                   : 'bg-[#21262d] hover:bg-[#30363d] border-[#30363d] text-[#c9d1d9]'
               }`}
               title="Keyboard Shortcuts Cheat Sheet (Ctrl + /)"
             >
-              <Keyboard class="w-4 h-4 text-indigo-500" />
+              <Keyboard class="w-4 h-4 text-amber-500" />
             </button>
           )}
 
@@ -261,23 +352,53 @@ export default function Navbar({
             <span class="tracking-tight">{isLiveSyncConnected ? 'Live Sync' : 'Syncing...'}</span>
           </div>
 
-          {/* Windows Auto-Start Guide */}
+          {/* Windows Auto-Start Guide (Wide Desktop Only) */}
           <button
             onClick={onOpenStartupGuide}
-            class={`p-2 rounded-xl text-xs font-bold transition-all border active:scale-95 cursor-pointer shadow-xs ${
+            class={`hidden xl:flex p-2 rounded-xl text-xs font-bold transition-all border active:scale-95 cursor-pointer shadow-xs ${
               isLight
-                ? 'bg-slate-50 hover:bg-slate-100/80 border-slate-200 text-slate-700 hover:text-blue-600'
+                ? 'bg-slate-50 hover:bg-slate-100/80 border-slate-200 text-slate-700 hover:text-amber-600'
                 : 'bg-[#21262d] hover:bg-[#30363d] border-white/10 text-[#c9d1d9] hover:text-white'
             }`}
             title="Windows Auto-Start Setup"
           >
-            <Monitor class="w-4 h-4 text-blue-500" />
+            <Monitor class="w-4 h-4 text-amber-500" />
           </button>
+
+          {/* Windows System Push Notification Bell Button */}
+          {onRequestNotifications && (
+            <button
+              onClick={onRequestNotifications}
+              class={`p-1.5 sm:p-2 rounded-xl border text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-xs relative ${
+                notificationPermission === 'granted'
+                  ? isLight
+                    ? 'bg-amber-50 hover:bg-amber-100/80 border-amber-300 text-amber-700'
+                    : 'bg-amber-500/10 hover:bg-amber-500/20 border-amber-500/30 text-amber-400'
+                  : isLight
+                    ? 'bg-slate-50 hover:bg-slate-100/80 border-slate-200 text-slate-500'
+                    : 'bg-[#21262d] hover:bg-[#30363d] border-white/10 text-slate-400'
+              }`}
+              title={
+                notificationPermission === 'granted'
+                  ? 'System Push Notifications Active (Click to test chime)'
+                  : 'Enable Windows Desktop & Sound Notifications'
+              }
+            >
+              {notificationPermission === 'granted' ? (
+                <>
+                  <Bell class="w-4 h-4 text-amber-500 animate-pulse" />
+                  <span class="absolute top-1 right-1 w-2 h-2 rounded-full bg-emerald-500"></span>
+                </>
+              ) : (
+                <BellOff class="w-4 h-4 opacity-70" />
+              )}
+            </button>
+          )}
 
           {/* Theme Toggle */}
           <button
             onClick={toggleTheme}
-            class={`p-2 rounded-xl border text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-xs ${
+            class={`p-1.5 sm:p-2 rounded-xl border text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-xs ${
               isLight
                 ? 'bg-slate-50 hover:bg-slate-100/80 border-slate-200 text-slate-700'
                 : 'bg-[#21262d] hover:bg-[#30363d] border-white/10 text-amber-400'
@@ -294,40 +415,42 @@ export default function Navbar({
               {/* Circular Avatar Trigger */}
               <button
                 onClick={() => setIsProfileMenuOpen(!isProfileMenuOpen)}
-                class="flex items-center space-x-2 focus:outline-none group p-1 rounded-full transition"
+                class="flex items-center space-x-1.5 sm:space-x-2 focus:outline-none group p-0.5 sm:p-1 rounded-full transition"
                 title={`Google Account: ${currentUser.name}`}
               >
                 <div class="relative">
-                  <div class="h-10 w-10 rounded-full bg-gradient-to-br from-blue-600 to-indigo-600 text-white font-extrabold text-sm flex items-center justify-center shadow-md border-2 border-white dark:border-[#30363d] group-hover:ring-4 group-hover:ring-blue-500/20 transition-all active:scale-95">
+                  <div class="h-8 w-8 sm:h-9 sm:w-9 rounded-full bg-gradient-to-br from-amber-500 via-orange-500 to-amber-600 text-white font-extrabold text-xs sm:text-sm flex items-center justify-center shadow-md border-2 border-white dark:border-[#30363d] group-hover:ring-4 group-hover:ring-amber-500/20 transition-all active:scale-95">
                     {getUserInitials(currentUser.name)}
                   </div>
-                  <div class="absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full bg-emerald-500 border-2 border-white dark:border-[#161b22]" />
+                  <div class="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full bg-emerald-500 border-2 border-white dark:border-[#161b22]" />
                 </div>
 
-                <div class="hidden md:flex flex-col items-start text-left">
+                <div class="hidden xl:flex flex-col items-start text-left">
                   <span class={`text-xs font-extrabold line-clamp-1 ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
                     {currentUser.name}
                   </span>
                   <span class="text-[10px] text-slate-400 font-semibold flex items-center space-x-0.5">
-                    <span>
-                      {currentUser.role === 'director'
-                        ? 'Managing Director'
-                        : (currentUser.role === 'management' || isProjectManager)
-                        ? 'Project Manager (Management)'
-                        : currentUser.role === 'manager'
-                        ? 'Front Office Manager'
-                        : currentUser.role === 'developer'
-                        ? 'Developer'
-                        : 'Designer'}
+                    <span class="truncate max-w-[150px]">
+                      {currentUser.specialization || (
+                        currentUser.role === 'director'
+                          ? 'Managing Director'
+                          : currentUser.role === 'management'
+                          ? 'Management'
+                          : currentUser.role === 'manager'
+                          ? 'Front Office Manager'
+                          : currentUser.role === 'developer'
+                          ? 'Developer'
+                          : 'Designer'
+                      )}
                     </span>
-                    <ChevronDown class="w-3 h-3 text-slate-400 group-hover:text-blue-500 transition" />
+                    <ChevronDown class="w-3 h-3 text-slate-400 group-hover:text-amber-500 transition shrink-0" />
                   </span>
                 </div>
               </button>
 
               {/* Google-Style Expanded Dropdown Card */}
               {isProfileMenuOpen && (
-                <div class={`absolute right-0 top-12 z-50 w-80 rounded-3xl border shadow-2xl p-5 space-y-4 animate-modal-enter ${
+                <div class={`absolute right-0 top-11 sm:top-12 z-50 w-[calc(100vw-24px)] max-w-xs sm:w-80 rounded-3xl border shadow-2xl p-4 sm:p-5 space-y-4 animate-modal-enter ${
                   isLight
                     ? 'bg-white/95 border-slate-200 text-slate-900 shadow-slate-900/10'
                     : 'bg-[#161b22]/95 border-[#30363d] text-[#e6edf3] shadow-black/60'
@@ -335,12 +458,12 @@ export default function Navbar({
                   
                   {/* Account Identity Card */}
                   <div class="flex items-center space-x-3.5 pb-4 border-b border-slate-200 dark:border-[#30363d]">
-                    <div class="h-14 w-14 rounded-full bg-gradient-to-br from-blue-600 via-indigo-600 to-purple-600 text-white font-extrabold text-xl flex items-center justify-center shadow-lg shrink-0">
+                    <div class="h-14 w-14 rounded-full bg-gradient-to-br from-amber-500 via-orange-500 to-amber-600 text-white font-extrabold text-xl flex items-center justify-center shadow-lg shrink-0">
                       {getUserInitials(currentUser.name)}
                     </div>
                     <div class="overflow-hidden">
                       <h4 class="font-extrabold text-sm truncate">{currentUser.name}</h4>
-                      <p class="text-xs text-blue-600 dark:text-blue-400 font-semibold flex items-center space-x-1 mt-0.5 truncate">
+                      <p class="text-xs text-amber-600 dark:text-amber-400 font-semibold flex items-center space-x-1 mt-0.5 truncate">
                         <Mail class="w-3 h-3 shrink-0" />
                         <span class="truncate">{currentUser.email || 'md@company.com'}</span>
                       </p>
@@ -351,12 +474,14 @@ export default function Navbar({
                   </div>
 
                   {/* Management Tier Oversight Card */}
-                  {isProjectManager && (
-                    <div class="p-2.5 rounded-2xl bg-purple-500/10 border border-purple-500/20 text-[11px] text-purple-700 dark:text-purple-300 font-semibold flex items-center space-x-2">
-                      <Briefcase class="w-4 h-4 shrink-0 text-purple-600 dark:text-purple-400" />
+                  {(currentUser.role === 'management' || isProjectManager) && !isAccountsUser(currentUser) && (
+                    <div class="p-2.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-700 dark:text-amber-300 font-semibold flex items-center space-x-2">
+                      <Briefcase class="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
                       <div>
                         <div class="font-bold text-slate-900 dark:text-white">Management Section</div>
-                        <div class="text-[10px] text-slate-500 dark:text-slate-400">Supervising Front Office & Project Operations</div>
+                        <div class="text-[10px] text-slate-500 dark:text-slate-400">
+                          {currentUser.specialization ? `${currentUser.specialization} & Operations Oversight` : 'Supervising Front Office & Project Operations'}
+                        </div>
                       </div>
                     </div>
                   )}
@@ -375,7 +500,7 @@ export default function Navbar({
                         isLight ? 'hover:bg-slate-100 text-slate-800' : 'hover:bg-[#21262d] text-[#e6edf3]'
                       }`}
                     >
-                      <div class="p-2 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 group-hover:bg-blue-600 group-hover:text-white transition shrink-0">
+                      <div class="p-2 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 group-hover:bg-amber-600 group-hover:text-white transition shrink-0">
                         <Edit3 class="w-4 h-4" />
                       </div>
                       <div>
@@ -403,6 +528,7 @@ export default function Navbar({
                       </div>
                     </button>
 
+
                     {/* M S Arjun / Super-Admin IP & Login Security Audit */}
                     {(currentUser.name === 'M S Arjun' || currentUser.role === 'developer' || currentUser.role === 'director') && (
                       <button
@@ -415,16 +541,16 @@ export default function Navbar({
                           }
                         }}
                         class={`w-full text-left px-3.5 py-2.5 rounded-2xl transition flex items-center space-x-3 group ${
-                          isLight ? 'hover:bg-purple-50 text-purple-900' : 'hover:bg-purple-950/40 text-purple-300'
+                          isLight ? 'hover:bg-amber-50 text-amber-900' : 'hover:bg-amber-950/40 text-amber-300'
                         }`}
                       >
-                        <div class="p-2 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 group-hover:bg-purple-600 group-hover:text-white transition shrink-0">
+                        <div class="p-2 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 group-hover:bg-amber-600 group-hover:text-white transition shrink-0">
                           <ShieldAlert class="w-4 h-4" />
                         </div>
                         <div class="flex-1">
                           <div class="text-xs font-extrabold flex items-center justify-between">
                             <span>System IP & Login Security</span>
-                            <span class="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-600 dark:text-purple-300">
+                            <span class="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-600 dark:text-amber-300">
                               Audit
                             </span>
                           </div>
