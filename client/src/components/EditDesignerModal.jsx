@@ -67,7 +67,7 @@ export default function EditDesignerModal({ designer, currentUser, onClose, onMi
       {({ handleClose }) => (
         <>
           <div class="flex items-center space-x-3.5 mb-6">
-            <div class="h-11 w-11 rounded-2xl bg-blue-500/10 border border-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+            <div class="h-11 w-11 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
               <UserCheck class="w-6 h-6" />
             </div>
             <div>
@@ -88,7 +88,7 @@ export default function EditDesignerModal({ designer, currentUser, onClose, onMi
             {/* Full Name */}
             <div>
               <label class={`block text-xs font-bold mb-1.5 uppercase tracking-wider ${isLight ? 'text-slate-700' : 'text-[#c9d1d9]'}`}>
-                Designer Full Name <span class="text-blue-600 dark:text-blue-400">*</span>
+                Designer Full Name <span class="text-amber-600 dark:text-amber-400">*</span>
               </label>
               <input
                 type="text"
@@ -97,8 +97,8 @@ export default function EditDesignerModal({ designer, currentUser, onClose, onMi
                 placeholder="e.g. Ajith Reghunath"
                 class={`w-full border rounded-xl px-4 py-3 text-sm font-medium focus:outline-none transition ${
                   isLight
-                    ? 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:border-blue-600 focus:bg-white'
-                    : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] placeholder-[#8b949e] focus:border-blue-500'
+                    ? 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:border-amber-500 focus:bg-white'
+                    : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] placeholder-[#8b949e] focus:border-amber-500'
                 }`}
                 autoFocus
               />
@@ -115,8 +115,8 @@ export default function EditDesignerModal({ designer, currentUser, onClose, onMi
                   onChange={(e) => setSelectedRole(e.target.value)}
                   class={`w-full border rounded-xl px-3.5 py-3 text-sm font-semibold focus:outline-none transition ${
                     isLight
-                      ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-blue-600 focus:bg-white'
-                      : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-blue-500'
+                      ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-amber-500 focus:bg-white'
+                      : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-amber-500'
                   }`}
                 >
                   <optgroup label="Designer Designations">
@@ -127,13 +127,13 @@ export default function EditDesignerModal({ designer, currentUser, onClose, onMi
                     <option value="Interior & Exterior Designer" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>Interior & Exterior Designer</option>
                     <option value="Senior Interior & Exterior Designer" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>Senior Interior & Exterior Designer</option>
                   </optgroup>
-                  <option value="custom" class={isLight ? 'bg-white text-blue-600 font-bold' : 'bg-[#161b22] text-blue-400 font-bold'}>Custom / Other Designation...</option>
+                  <option value="custom" class={isLight ? 'bg-white text-amber-600 font-bold' : 'bg-[#161b22] text-amber-400 font-bold'}>Custom / Other Designation...</option>
                 </select>
 
                 {selectedRole === 'custom' && (
                   <div class="mt-2.5">
                     <label class={`block text-[11px] font-bold mb-1 uppercase tracking-wider ${isLight ? 'text-slate-600' : 'text-[#8b949e]'}`}>
-                      Custom Designation Title <span class="text-blue-600 dark:text-blue-400">*</span>
+                      Custom Designation Title <span class="text-amber-600 dark:text-amber-400">*</span>
                     </label>
                     <input
                       type="text"
@@ -142,8 +142,8 @@ export default function EditDesignerModal({ designer, currentUser, onClose, onMi
                       placeholder="e.g. 3D Visualizer, Motion Designer"
                       class={`w-full border rounded-xl px-3.5 py-2.5 text-xs font-semibold focus:outline-none transition ${
                         isLight
-                          ? 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:border-blue-600 focus:bg-white'
-                          : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] placeholder-[#8b949e] focus:border-blue-500'
+                          ? 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:border-amber-500 focus:bg-white'
+                          : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] placeholder-[#8b949e] focus:border-amber-500'
                       }`}
                       autoFocus
                     />
@@ -160,8 +160,8 @@ export default function EditDesignerModal({ designer, currentUser, onClose, onMi
                   onChange={(e) => setStatus(e.target.value)}
                   class={`w-full border rounded-xl px-3.5 py-3 text-sm font-semibold focus:outline-none transition ${
                     isLight
-                      ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-blue-600 focus:bg-white'
-                      : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-blue-500'
+                      ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-amber-500 focus:bg-white'
+                      : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-amber-500'
                   }`}
                 >
                   <option value="active" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>Active (Available)</option>
@@ -183,25 +183,25 @@ export default function EditDesignerModal({ designer, currentUser, onClose, onMi
                 placeholder="e.g. ajith@company.com"
                 class={`w-full border rounded-xl px-4 py-3 text-sm font-medium focus:outline-none transition ${
                   isLight
-                    ? 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:border-blue-600 focus:bg-white'
-                    : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] placeholder-[#8b949e] focus:border-blue-500'
+                    ? 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:border-amber-500 focus:bg-white'
+                    : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] placeholder-[#8b949e] focus:border-amber-500'
                 }`}
               />
             </div>
 
             {/* Developer Password Override Field */}
             {isDeveloper && (
-              <div class="p-3.5 rounded-2xl bg-purple-500/10 border border-purple-500/20 space-y-2">
-                <div class="flex items-center justify-between text-xs font-bold text-purple-600 dark:text-purple-300">
+              <div class="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 space-y-2">
+                <div class="flex items-center justify-between text-xs font-bold text-amber-600 dark:text-amber-400">
                   <span class="flex items-center space-x-1.5">
                     <Key class="w-4 h-4" />
                     <span>Account Password (Super-Admin Control)</span>
                   </span>
-                  <span class="text-[10px] uppercase tracking-wider bg-purple-500 text-white px-2 py-0.5 rounded-full">Developer Only</span>
+                  <span class="text-[10px] uppercase tracking-wider bg-amber-500 text-white px-2 py-0.5 rounded-full font-bold">Developer Only</span>
                 </div>
 
                 <div class="relative">
-                  <Lock class="w-4 h-4 text-purple-400 absolute left-3.5 top-3.5 pointer-events-none" />
+                  <Lock class="w-4 h-4 text-amber-400 absolute left-3.5 top-3.5 pointer-events-none" />
                   <input
                     type={showPassword ? 'text' : 'password'}
                     value={password}
@@ -209,14 +209,14 @@ export default function EditDesignerModal({ designer, currentUser, onClose, onMi
                     placeholder="Set employee password"
                     class={`w-full border rounded-xl pl-10 pr-10 py-2.5 text-xs font-mono font-bold focus:outline-none transition ${
                       isLight
-                        ? 'bg-white border-purple-300 text-slate-900 focus:border-purple-600'
-                        : 'bg-[#21262d] border-purple-800/50 text-[#e6edf3] focus:border-purple-400'
+                        ? 'bg-white border-amber-300 text-slate-900 focus:border-amber-600'
+                        : 'bg-[#21262d] border-amber-800/50 text-[#e6edf3] focus:border-amber-400'
                     }`}
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    class="absolute right-3.5 top-3 text-purple-400 hover:text-purple-600 dark:hover:text-white transition"
+                    class="absolute right-3.5 top-3 text-amber-400 hover:text-amber-600 dark:hover:text-white transition"
                   >
                     {showPassword ? <EyeOff class="w-4 h-4" /> : <Eye class="w-4 h-4" />}
                   </button>
@@ -252,7 +252,7 @@ export default function EditDesignerModal({ designer, currentUser, onClose, onMi
 
                 <button
                   type="submit"
-                  class="px-5 py-2.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-500 rounded-xl shadow-md flex items-center space-x-2 transition active:scale-95"
+                  class="px-5 py-2.5 text-xs font-bold text-white btn-premium-primary rounded-xl shadow-md flex items-center space-x-2 transition active:scale-95"
                 >
                   <UserCheck class="w-4 h-4" />
                   <span>Save Profile</span>
