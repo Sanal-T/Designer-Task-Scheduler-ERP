@@ -19,18 +19,35 @@ const MANAGER_ROLES = [
 ];
 
 const MANAGEMENT_ROLES = [
-  'Management & Operations',
+  'General Manager',
+  'Marketing Manager',
   'Project Manager',
+  'Material Cost Manager',
+  'Management & Operations',
   'Operations Director',
   'Executive Management'
 ];
 
-export default function AddDesignerModal({ onClose, onMinimize, onSubmit, theme }) {
+const ACCOUNTS_ROLES = [
+  'Accountant',
+  'Senior Accountant',
+  'Accounts Manager',
+  'Finance Manager',
+  'Billing & Accounts Executive',
+  'Cashier & Accounts Assistant'
+];
+
+export default function AddDesignerModal({ onClose, onMinimize, onSubmit, theme, initialAccountRole = 'designer' }) {
   const isLight = theme === 'light';
 
-  const [accountRole, setAccountRole] = useState('designer'); // 'designer' | 'manager' | 'management'
+  const [accountRole, setAccountRole] = useState(initialAccountRole); // 'designer' | 'manager' | 'management' | 'accounts'
   const [name, setName] = useState('');
-  const [selectedRole, setSelectedRole] = useState('Signage Designer');
+  const [selectedRole, setSelectedRole] = useState(() => {
+    if (initialAccountRole === 'manager') return 'Front Office Manager 1';
+    if (initialAccountRole === 'management') return 'General Manager';
+    if (initialAccountRole === 'accounts') return 'Accountant';
+    return 'Signage Designer';
+  });
   const [customRole, setCustomRole] = useState('');
   const [email, setEmail] = useState('');
   const [status, setStatus] = useState('active');
@@ -41,7 +58,9 @@ export default function AddDesignerModal({ onClose, onMinimize, onSubmit, theme 
     if (newRole === 'manager') {
       setSelectedRole('Front Office Manager 1');
     } else if (newRole === 'management') {
-      setSelectedRole('Management & Operations');
+      setSelectedRole('General Manager');
+    } else if (newRole === 'accounts') {
+      setSelectedRole('Accountant');
     } else {
       setSelectedRole('Signage Designer');
     }
@@ -68,8 +87,8 @@ export default function AddDesignerModal({ onClose, onMinimize, onSubmit, theme 
 
     onSubmit({
       name: name.trim(),
-      role: accountRole === 'designer' ? 'designer' : accountRole === 'management' ? 'management' : 'manager',
-      department: accountRole === 'designer' ? (isInterior ? 'Interior & Exterior' : 'Signage') : null,
+      role: accountRole === 'designer' ? 'designer' : accountRole === 'management' ? 'management' : accountRole === 'accounts' ? 'accounts' : 'manager',
+      department: accountRole === 'designer' ? (isInterior ? 'Interior & Exterior' : 'Signage') : accountRole === 'accounts' ? 'Accounts & Finance' : null,
       specialization: finalSpecialization,
       email: email.trim(),
       status
@@ -80,6 +99,8 @@ export default function AddDesignerModal({ onClose, onMinimize, onSubmit, theme 
     ? MANAGER_ROLES 
     : accountRole === 'management'
     ? MANAGEMENT_ROLES
+    : accountRole === 'accounts'
+    ? ACCOUNTS_ROLES
     : DESIGNER_ROLES;
 
   return (
@@ -87,12 +108,12 @@ export default function AddDesignerModal({ onClose, onMinimize, onSubmit, theme 
       {({ handleClose }) => (
         <>
           <div class="flex items-center space-x-3.5 mb-6">
-            <div class="h-11 w-11 rounded-2xl bg-blue-500/10 border border-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+            <div class="h-11 w-11 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
               <UserPlus class="w-6 h-6" />
             </div>
             <div>
               <h3 class={`font-extrabold text-xl ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>Register New Staff Member</h3>
-              <p class={`text-xs font-medium mt-0.5 ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>Add designer or front office manager profile</p>
+              <p class={`text-xs font-medium mt-0.5 ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>Add designer, front office manager, or accounts profile</p>
             </div>
           </div>
 
@@ -110,7 +131,7 @@ export default function AddDesignerModal({ onClose, onMinimize, onSubmit, theme 
               <label class={`block text-xs font-bold mb-1.5 uppercase tracking-wider ${isLight ? 'text-slate-700' : 'text-[#c9d1d9]'}`}>
                 Account System Role
               </label>
-              <div class={`grid grid-cols-3 p-1 rounded-xl border text-xs font-bold ${
+              <div class={`grid grid-cols-2 sm:grid-cols-4 p-1 rounded-xl border text-xs font-bold gap-1 ${
                 isLight ? 'bg-slate-100 border-slate-200' : 'bg-[#161b22] border-[#30363d]'
               }`}>
                 <button
@@ -119,14 +140,14 @@ export default function AddDesignerModal({ onClose, onMinimize, onSubmit, theme 
                   class={`py-2 rounded-lg transition text-center ${
                     accountRole === 'designer'
                       ? isLight
-                        ? 'bg-white text-blue-600 shadow-sm font-extrabold'
-                        : 'bg-[#21262d] text-blue-400 shadow-sm font-extrabold'
+                        ? 'bg-white text-amber-600 shadow-sm font-extrabold'
+                        : 'bg-[#21262d] text-amber-400 shadow-sm font-extrabold'
                       : isLight
                         ? 'text-slate-600 hover:text-slate-900'
                         : 'text-[#8b949e] hover:text-white'
                   }`}
                 >
-                  Designer Profile
+                  Designer
                 </button>
                 <button
                   type="button"
@@ -134,14 +155,14 @@ export default function AddDesignerModal({ onClose, onMinimize, onSubmit, theme 
                   class={`py-2 rounded-lg transition text-center ${
                     accountRole === 'manager'
                       ? isLight
-                        ? 'bg-white text-blue-600 shadow-sm font-extrabold'
-                        : 'bg-[#21262d] text-blue-400 shadow-sm font-extrabold'
+                        ? 'bg-white text-amber-600 shadow-sm font-extrabold'
+                        : 'bg-[#21262d] text-amber-400 shadow-sm font-extrabold'
                       : isLight
                         ? 'text-slate-600 hover:text-slate-900'
                         : 'text-[#8b949e] hover:text-white'
                   }`}
                 >
-                  Front Office Manager
+                  Front Office
                 </button>
                 <button
                   type="button"
@@ -149,8 +170,8 @@ export default function AddDesignerModal({ onClose, onMinimize, onSubmit, theme 
                   class={`py-2 rounded-lg transition text-center ${
                     accountRole === 'management'
                       ? isLight
-                        ? 'bg-white text-blue-600 shadow-sm font-extrabold'
-                        : 'bg-[#21262d] text-blue-400 shadow-sm font-extrabold'
+                        ? 'bg-white text-amber-600 shadow-sm font-extrabold'
+                        : 'bg-[#21262d] text-amber-400 shadow-sm font-extrabold'
                       : isLight
                         ? 'text-slate-600 hover:text-slate-900'
                         : 'text-[#8b949e] hover:text-white'
@@ -158,23 +179,38 @@ export default function AddDesignerModal({ onClose, onMinimize, onSubmit, theme 
                 >
                   Management
                 </button>
+                <button
+                  type="button"
+                  onClick={() => handleAccountRoleChange('accounts')}
+                  class={`py-2 rounded-lg transition text-center ${
+                    accountRole === 'accounts'
+                      ? isLight
+                        ? 'bg-white text-amber-600 shadow-sm font-extrabold'
+                        : 'bg-[#21262d] text-amber-400 shadow-sm font-extrabold'
+                      : isLight
+                        ? 'text-slate-600 hover:text-slate-900'
+                        : 'text-[#8b949e] hover:text-white'
+                  }`}
+                >
+                  Accounts & Finance
+                </button>
               </div>
             </div>
 
             {/* Full Name */}
             <div>
               <label class={`block text-xs font-bold mb-1.5 uppercase tracking-wider ${isLight ? 'text-slate-700' : 'text-[#c9d1d9]'}`}>
-                Full Name <span class="text-blue-600 dark:text-blue-400">*</span>
+                Full Name <span class="text-amber-600 dark:text-amber-400">*</span>
               </label>
               <input
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder={accountRole === 'management' ? "e.g. Director / Head of Ops" : accountRole === 'manager' ? "e.g. Neethu Shaiju" : "e.g. David Vance"}
+                placeholder={accountRole === 'accounts' ? "e.g. Sino / Rebeesh" : accountRole === 'management' ? "e.g. Director / Head of Ops" : accountRole === 'manager' ? "e.g. Neethu Shaiju" : "e.g. David Vance"}
                 class={`w-full border rounded-xl px-4 py-3 text-sm font-medium focus:outline-none transition ${
                   isLight
-                    ? 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:border-blue-600 focus:bg-white'
-                    : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] placeholder-[#8b949e] focus:border-blue-500'
+                    ? 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:border-amber-500 focus:bg-white'
+                    : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] placeholder-[#8b949e] focus:border-amber-500'
                 }`}
                 autoFocus
               />
@@ -191,8 +227,8 @@ export default function AddDesignerModal({ onClose, onMinimize, onSubmit, theme 
                   onChange={(e) => setSelectedRole(e.target.value)}
                   class={`w-full border rounded-xl px-3.5 py-3 text-sm font-semibold focus:outline-none transition ${
                     isLight
-                      ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-blue-600 focus:bg-white'
-                      : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-blue-500'
+                      ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-amber-500 focus:bg-white'
+                      : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-amber-500'
                   }`}
                 >
                   {accountRole === 'designer' ? (
@@ -211,6 +247,14 @@ export default function AddDesignerModal({ onClose, onMinimize, onSubmit, theme 
                         </option>
                       ))}
                     </optgroup>
+                  ) : accountRole === 'accounts' ? (
+                    <optgroup label="Accounts & Finance Designations">
+                      {ACCOUNTS_ROLES.map((r) => (
+                        <option key={r} value={r} class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>
+                          {r}
+                        </option>
+                      ))}
+                    </optgroup>
                   ) : (
                     <optgroup label="Management & Executive Designations">
                       {MANAGEMENT_ROLES.map((r) => (
@@ -220,13 +264,13 @@ export default function AddDesignerModal({ onClose, onMinimize, onSubmit, theme 
                       ))}
                     </optgroup>
                   )}
-                  <option value="custom" class={isLight ? 'bg-white text-blue-600 font-bold' : 'bg-[#161b22] text-blue-400 font-bold'}>Custom / Other Designation...</option>
+                  <option value="custom" class={isLight ? 'bg-white text-amber-600 font-bold' : 'bg-[#161b22] text-amber-400 font-bold'}>Custom / Other Designation...</option>
                 </select>
 
                 {selectedRole === 'custom' && (
                   <div class="mt-2.5">
                     <label class={`block text-[11px] font-bold mb-1 uppercase tracking-wider ${isLight ? 'text-slate-600' : 'text-[#8b949e]'}`}>
-                      Custom Designation Title <span class="text-blue-600 dark:text-blue-400">*</span>
+                      Custom Designation Title <span class="text-amber-600 dark:text-amber-400">*</span>
                     </label>
                     <input
                       type="text"
@@ -235,8 +279,8 @@ export default function AddDesignerModal({ onClose, onMinimize, onSubmit, theme 
                       placeholder={accountRole === 'manager' ? "e.g. HR Director, Operations Lead" : "e.g. 3D Visualizer, Motion Designer"}
                       class={`w-full border rounded-xl px-3.5 py-2.5 text-xs font-semibold focus:outline-none transition ${
                         isLight
-                          ? 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:border-blue-600 focus:bg-white'
-                          : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] placeholder-[#8b949e] focus:border-blue-500'
+                          ? 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:border-amber-500 focus:bg-white'
+                          : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] placeholder-[#8b949e] focus:border-amber-500'
                       }`}
                       autoFocus
                     />
@@ -253,8 +297,8 @@ export default function AddDesignerModal({ onClose, onMinimize, onSubmit, theme 
                   onChange={(e) => setStatus(e.target.value)}
                   class={`w-full border rounded-xl px-3.5 py-3 text-sm font-semibold focus:outline-none transition ${
                     isLight
-                      ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-blue-600 focus:bg-white'
-                      : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-blue-500'
+                      ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-amber-500 focus:bg-white'
+                      : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-amber-500'
                   }`}
                 >
                   <option value="active" class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>Active (Available)</option>
@@ -275,13 +319,13 @@ export default function AddDesignerModal({ onClose, onMinimize, onSubmit, theme 
                 placeholder="e.g. employee@company.com"
                 class={`w-full border rounded-xl px-4 py-3 text-sm font-medium focus:outline-none transition ${
                   isLight
-                    ? 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:border-blue-600 focus:bg-white'
-                    : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] placeholder-[#8b949e] focus:border-blue-500'
+                    ? 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:border-amber-500 focus:bg-white'
+                    : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] placeholder-[#8b949e] focus:border-amber-500'
                 }`}
               />
             </div>
 
-            <div class={`flex items-center justify-end space-x-3 pt-5 mt-6 border-t ${
+            <div class={`flex flex-wrap items-center justify-end gap-2.5 sm:gap-3 pt-5 mt-6 border-t ${
               isLight ? 'border-slate-200' : 'border-[#30363d]'
             }`}>
               <button
@@ -297,7 +341,7 @@ export default function AddDesignerModal({ onClose, onMinimize, onSubmit, theme 
               </button>
               <button
                 type="submit"
-                class="px-5 py-2.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-500 rounded-xl shadow-md flex items-center space-x-2 transition active:scale-95"
+                class="px-5 py-2.5 text-xs font-bold text-white btn-premium-primary rounded-xl shadow-md flex items-center space-x-2 transition active:scale-95"
               >
                 <UserPlus class="w-4 h-4" />
                 <span>Add Profile</span>
