@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Trash2, X, RotateCcw } from 'lucide-react';
 import { useScrollLock } from '../utils/scrollLock';
 import { useEscapeKey } from '../utils/escapeStack';
+import FuseButton from './FuseButton';
 
 export default function ConfirmModal({
   isOpen,
@@ -12,6 +13,8 @@ export default function ConfirmModal({
   cancelText = 'Cancel',
   isDanger = true,
   icon: Icon = Trash2,
+  useFuse = false,
+  undoWindow = 3500,
   onConfirm,
   onClose,
   theme = 'light'
@@ -69,13 +72,13 @@ export default function ConfirmModal({
           e.preventDefault();
         }
       }}
-      className={`fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md cursor-pointer overscroll-contain modal-scroll-lock ${
+      className={`fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-md cursor-pointer overscroll-contain modal-scroll-lock ${
         isClosing ? 'animate-backdrop-exit' : 'animate-backdrop-fade'
       }`}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`border rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl relative cursor-default overscroll-contain ${
+        className={`border rounded-2xl sm:rounded-3xl max-w-md w-full p-4 sm:p-7 shadow-2xl relative cursor-default overscroll-contain ${
           isClosing ? 'animate-modal-exit' : 'animate-modal-enter'
         } ${
           isLight
@@ -133,7 +136,7 @@ export default function ConfirmModal({
         )}
 
         {/* Action Buttons */}
-        <div class="flex items-center justify-end space-x-2.5 pt-2">
+        <div class="flex items-center justify-end flex-wrap gap-2 sm:gap-2.5 pt-2">
           <button
             type="button"
             onClick={handleClose}
@@ -146,19 +149,38 @@ export default function ConfirmModal({
             {cancelText}
           </button>
 
-          <button
-            type="button"
-            onClick={handleConfirm}
-            class={`px-5 py-2.5 text-xs font-extrabold text-white rounded-xl shadow-md transition active:scale-95 flex items-center space-x-1.5 ${
-              isDanger
-                ? 'bg-rose-600 hover:bg-rose-500 shadow-rose-600/20'
-                : 'bg-blue-600 hover:bg-blue-500 shadow-blue-600/20'
-            }`}
-            autoFocus
-          >
-            <Icon class="w-4 h-4 shrink-0" />
-            <span>{confirmText}</span>
-          </button>
+          {useFuse ? (
+            <FuseButton
+              preset={isDanger ? 'delete' : 'default'}
+              size="md"
+              label={confirmText}
+              undoLabel="Undo"
+              doneLabel="Confirmed"
+              icon={<Icon className="w-4 h-4 shrink-0" />}
+              color="#ffffff"
+              background={isDanger ? '#e11d48' : '#2563eb'}
+              fuseColor={isDanger ? '#fb7185' : '#60a5fa'}
+              radius={14}
+              undoWindow={undoWindow}
+              commitOn="fuseEnd"
+              onCommit={handleConfirm}
+              onUndo={handleClose}
+            />
+          ) : (
+            <button
+              type="button"
+              onClick={handleConfirm}
+              class={`px-5 py-2.5 text-xs font-extrabold text-white rounded-xl shadow-md transition active:scale-95 flex items-center space-x-1.5 ${
+                isDanger
+                  ? 'bg-rose-600 hover:bg-rose-500 shadow-rose-600/20'
+                  : 'btn-premium-primary shadow-amber-500/20'
+              }`}
+              autoFocus
+            >
+              <Icon class="w-4 h-4 shrink-0" />
+              <span>{confirmText}</span>
+            </button>
+          )}
         </div>
       </div>
     </div>
