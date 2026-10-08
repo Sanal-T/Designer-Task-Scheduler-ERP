@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { 
   History, RotateCcw, RotateCw, Trash2, CheckCircle2, UserCheck, 
-  FileText, Clock, AlertTriangle, ArrowRight, ShieldCheck, UserPlus, 
-  X, Layers, ChevronRight, CornerDownLeft
+  FileText, Clock, AlertTriangle, ArrowRight, ArrowRightLeft, ShieldCheck, UserPlus, 
+  X, Layers, ChevronRight, CornerDownLeft, ShoppingBag, FolderArchive
 } from 'lucide-react';
 import AnimatedModal from './AnimatedModal';
+import FuseButton from './FuseButton';
 
 export default function ActionHistoryModal({
   isOpen,
@@ -28,19 +29,33 @@ export default function ActionHistoryModal({
       case 'DELETE_USER':
         return <Trash2 class="w-4 h-4 text-rose-500" />;
       case 'UPDATE_USER':
-        return <UserCheck class="w-4 h-4 text-blue-500" />;
+        return <UserCheck class="w-4 h-4 text-amber-500" />;
       case 'CREATE_USER':
         return <UserPlus class="w-4 h-4 text-emerald-500" />;
       case 'DELETE_TASK':
         return <Trash2 class="w-4 h-4 text-rose-500" />;
       case 'UPDATE_TASK':
-        return <FileText class="w-4 h-4 text-indigo-500" />;
+        return <FileText class="w-4 h-4 text-orange-500" />;
       case 'CREATE_TASK':
         return <FileText class="w-4 h-4 text-emerald-500" />;
       case 'UPDATE_STATUS':
         return <CheckCircle2 class="w-4 h-4 text-amber-500" />;
+      case 'RESPOND_TRANSFER':
+        return <ArrowRightLeft class="w-4 h-4 text-amber-500" />;
+      case 'REQUEST_TRANSFER':
+        return <ArrowRightLeft class="w-4 h-4 text-orange-500" />;
+      case 'ACCOUNTS_CREATE_PURCHASE':
+        return <ShoppingBag class="w-4 h-4 text-amber-500" />;
+      case 'ACCOUNTS_CREATE_WORK':
+        return <FolderArchive class="w-4 h-4 text-orange-500" />;
+      case 'ACCOUNTS_CREATE_TASK':
+        return <FileText class="w-4 h-4 text-emerald-500" />;
+      case 'ACCOUNTS_TOGGLE_TASK':
+        return <CheckCircle2 class="w-4 h-4 text-amber-500" />;
+      case 'ACCOUNTS_DELETE_TASK':
+        return <Trash2 class="w-4 h-4 text-rose-500" />;
       default:
-        return <History class="w-4 h-4 text-blue-500" />;
+        return <History class="w-4 h-4 text-amber-500" />;
     }
   };
 
@@ -49,17 +64,31 @@ export default function ActionHistoryModal({
       case 'DELETE_USER':
         return { label: 'Profile Deleted', color: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20' };
       case 'UPDATE_USER':
-        return { label: 'Profile Updated', color: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20' };
+        return { label: 'Profile Updated', color: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20' };
       case 'CREATE_USER':
         return { label: 'Designer Added', color: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20' };
       case 'DELETE_TASK':
         return { label: 'Task Deleted', color: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20' };
       case 'UPDATE_TASK':
-        return { label: 'Task Edited', color: 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/20' };
+        return { label: 'Task Edited', color: 'bg-orange-500/10 text-orange-600 dark:text-orange-400 border-orange-500/20' };
       case 'CREATE_TASK':
         return { label: 'Task Created', color: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20' };
       case 'UPDATE_STATUS':
         return { label: 'Status Change', color: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20' };
+      case 'RESPOND_TRANSFER':
+        return { label: 'Transfer Decision', color: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20' };
+      case 'REQUEST_TRANSFER':
+        return { label: 'Transfer Requested', color: 'bg-orange-500/10 text-orange-600 dark:text-orange-400 border-orange-500/20' };
+      case 'ACCOUNTS_CREATE_PURCHASE':
+        return { label: 'Purchase Logged', color: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20' };
+      case 'ACCOUNTS_CREATE_WORK':
+        return { label: 'Project Created', color: 'bg-orange-500/10 text-orange-600 dark:text-orange-400 border-orange-500/20' };
+      case 'ACCOUNTS_CREATE_TASK':
+        return { label: 'Accounts Task Created', color: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20' };
+      case 'ACCOUNTS_TOGGLE_TASK':
+        return { label: 'Task Status Updated', color: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20' };
+      case 'ACCOUNTS_DELETE_TASK':
+        return { label: 'Accounts Task Deleted', color: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20' };
       default:
         return { label: 'Action', color: 'bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-500/20' };
     }
@@ -86,15 +115,20 @@ export default function ActionHistoryModal({
             </div>
 
             {totalActions > 0 && onClearHistory && (
-              <button
-                type="button"
-                onClick={onClearHistory}
-                class="px-2.5 py-1 text-xs font-semibold text-slate-500 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 rounded-lg hover:bg-slate-100 dark:hover:bg-[#21262d] transition flex items-center space-x-1"
-                title="Clear current session undo & redo history"
-              >
-                <Trash2 class="w-3.5 h-3.5" />
-                <span>Clear History</span>
-              </button>
+              <FuseButton
+                preset="clear"
+                size="xs"
+                label="Clear History"
+                undoLabel="Undo Clear"
+                doneLabel="Cleared"
+                color={isLight ? '#e11d48' : '#fb7185'}
+                background={isLight ? '#fff1f2' : 'rgba(225, 29, 72, 0.15)'}
+                fuseColor="#f43f5e"
+                radius={8}
+                undoWindow={3500}
+                commitOn="fuseEnd"
+                onCommit={onClearHistory}
+              />
             )}
           </div>
 
@@ -103,26 +137,26 @@ export default function ActionHistoryModal({
             isLight ? 'bg-slate-50/80 border-slate-200' : 'bg-[#21262d]/50 border-[#30363d]'
           }`}>
             <div class="flex items-center space-x-2 text-xs">
-              <span class="font-extrabold text-blue-600 dark:text-blue-400">{undoStack.length}</span>
+              <span class="font-extrabold text-amber-600 dark:text-amber-400">{undoStack.length}</span>
               <span class={isLight ? 'text-slate-600' : 'text-[#8b949e]'}>undoable step{undoStack.length === 1 ? '' : 's'}</span>
               <span class="opacity-40">•</span>
-              <span class="font-extrabold text-purple-600 dark:text-purple-400">{redoStack.length}</span>
+              <span class="font-extrabold text-orange-600 dark:text-orange-400">{redoStack.length}</span>
               <span class={isLight ? 'text-slate-600' : 'text-[#8b949e]'}>redoable step{redoStack.length === 1 ? '' : 's'}</span>
             </div>
 
-            <div class="flex items-center space-x-2">
+            <div class="flex items-center space-x-2 w-full sm:w-auto justify-end">
               <button
                 type="button"
                 onClick={onUndo}
                 disabled={undoStack.length === 0}
                 class={`px-3 py-1.5 text-xs font-bold rounded-xl transition flex items-center space-x-1.5 ${
                   undoStack.length > 0
-                    ? 'bg-blue-600 hover:bg-blue-500 text-white shadow-sm active:scale-95'
+                    ? 'btn-premium-primary text-white shadow-sm active:scale-95'
                     : 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-600 cursor-not-allowed'
                 }`}
               >
                 <RotateCcw class="w-3.5 h-3.5" />
-                <span>Undo Step (Ctrl+Z)</span>
+                <span>Undo<span class="hidden sm:inline"> Step (Ctrl+Z)</span></span>
               </button>
 
               <button
@@ -131,12 +165,12 @@ export default function ActionHistoryModal({
                 disabled={redoStack.length === 0}
                 class={`px-3 py-1.5 text-xs font-bold rounded-xl transition flex items-center space-x-1.5 ${
                   redoStack.length > 0
-                    ? 'bg-purple-600 hover:bg-purple-500 text-white shadow-sm active:scale-95'
+                    ? 'btn-premium-primary text-white shadow-sm active:scale-95'
                     : 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-600 cursor-not-allowed'
                 }`}
               >
                 <RotateCw class="w-3.5 h-3.5" />
-                <span>Redo Step (Ctrl+Y)</span>
+                <span>Redo<span class="hidden sm:inline"> Step (Ctrl+Y)</span></span>
               </button>
             </div>
           </div>
@@ -161,7 +195,7 @@ export default function ActionHistoryModal({
                 {/* Redoable Future Actions (Reversed so nearest redo is closest to HEAD) */}
                 {redoStack.length > 0 && (
                   <div class="space-y-2 opacity-75">
-                    <div class="flex items-center space-x-2 text-[11px] font-bold text-purple-600 dark:text-purple-400 uppercase tracking-wider pl-1">
+                    <div class="flex items-center space-x-2 text-[11px] font-bold text-orange-600 dark:text-orange-400 uppercase tracking-wider pl-1">
                       <RotateCw class="w-3 h-3" />
                       <span>Redoable Ahead ({redoStack.length})</span>
                     </div>
@@ -177,12 +211,12 @@ export default function ActionHistoryModal({
                           key={`redo-${origIndex}-${action.timestamp || revIdx}`}
                           class={`p-3 rounded-2xl border transition relative group flex items-center justify-between ${
                             isLight
-                              ? 'bg-purple-50/40 border-purple-200/70 hover:bg-purple-50'
-                              : 'bg-purple-950/20 border-purple-900/40 hover:bg-purple-950/40'
+                              ? 'bg-orange-50/40 border-orange-200/70 hover:bg-orange-50'
+                              : 'bg-orange-950/20 border-orange-900/40 hover:bg-orange-950/40'
                           }`}
                         >
                           <div class="flex items-center space-x-3 min-w-0 pr-3">
-                            <div class="w-7 h-7 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center shrink-0">
+                            <div class="w-7 h-7 rounded-xl bg-orange-500/10 border border-orange-500/20 flex items-center justify-center shrink-0">
                               {getActionIcon(action.type)}
                             </div>
                             <div class="min-w-0">
@@ -204,7 +238,7 @@ export default function ActionHistoryModal({
                             <button
                               type="button"
                               onClick={() => onJumpToHistory(origIndex, true)}
-                              class="opacity-0 group-hover:opacity-100 transition px-2.5 py-1 text-[11px] font-bold text-purple-600 hover:text-white bg-purple-100 hover:bg-purple-600 rounded-lg shrink-0 flex items-center space-x-1"
+                              class="opacity-0 group-hover:opacity-100 transition px-2.5 py-1 text-[11px] font-bold text-orange-600 hover:text-white bg-orange-100 hover:bg-orange-600 rounded-lg shrink-0 flex items-center space-x-1"
                               title={`Redo ${stepsForward} step${stepsForward > 1 ? 's' : ''} forward`}
                             >
                               <span>Redo to here</span>
@@ -219,11 +253,11 @@ export default function ActionHistoryModal({
 
                 {/* CURRENT SYSTEM STATE DIVIDER */}
                 <div class="relative py-1 flex items-center space-x-3">
-                  <div class="w-5 h-5 -ml-[23px] rounded-full bg-blue-600 border-2 border-white dark:border-[#161b22] flex items-center justify-center shadow-md">
+                  <div class="w-5 h-5 -ml-[23px] rounded-full btn-premium-primary border-2 border-white dark:border-[#161b22] flex items-center justify-center shadow-md">
                     <div class="w-1.5 h-1.5 rounded-full bg-white"></div>
                   </div>
                   <div class="flex items-center space-x-2">
-                    <span class="text-[11px] font-extrabold uppercase tracking-wider text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 px-2.5 py-0.5 rounded-full border border-blue-200 dark:border-blue-800">
+                    <span class="text-[11px] font-extrabold uppercase tracking-wider text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/60 px-2.5 py-0.5 rounded-full border border-amber-200 dark:border-amber-800">
                       Current State (Live)
                     </span>
                     <span class="text-[11px] font-medium text-slate-400">
@@ -235,7 +269,7 @@ export default function ActionHistoryModal({
                 {/* Undoable Past Actions (Reversed so most recent is closest to current HEAD) */}
                 {undoStack.length > 0 && (
                   <div class="space-y-2">
-                    <div class="flex items-center space-x-2 text-[11px] font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider pl-1">
+                    <div class="flex items-center space-x-2 text-[11px] font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wider pl-1">
                       <RotateCcw class="w-3 h-3" />
                       <span>Undoable Past ({undoStack.length})</span>
                     </div>
@@ -251,8 +285,8 @@ export default function ActionHistoryModal({
                           class={`p-3 rounded-2xl border transition relative group flex items-center justify-between ${
                             revIdx === 0
                               ? isLight 
-                                ? 'bg-blue-50/70 border-blue-200' 
-                                : 'bg-blue-950/30 border-blue-800/60'
+                                ? 'bg-amber-50/70 border-amber-200' 
+                                : 'bg-amber-950/30 border-amber-800/60'
                               : isLight
                               ? 'bg-white border-slate-200 hover:border-slate-300'
                               : 'bg-[#161b22] border-[#30363d] hover:border-slate-700'
@@ -261,7 +295,7 @@ export default function ActionHistoryModal({
                           <div class="flex items-center space-x-3 min-w-0 pr-3">
                             <div class={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 border ${
                               revIdx === 0 
-                                ? 'bg-blue-500/10 border-blue-500/20' 
+                                ? 'bg-amber-500/10 border-amber-500/20' 
                                 : 'bg-slate-100 dark:bg-[#21262d] border-slate-200 dark:border-[#30363d]'
                             }`}>
                               {getActionIcon(action.type)}
@@ -272,7 +306,7 @@ export default function ActionHistoryModal({
                                   {badge.label}
                                 </span>
                                 {revIdx === 0 && (
-                                  <span class="px-1.5 py-0.2 rounded text-[9px] font-extrabold bg-blue-600 text-white uppercase tracking-wider">
+                                  <span class="px-1.5 py-0.2 rounded text-[9px] font-extrabold bg-amber-600 text-white uppercase tracking-wider">
                                     Most Recent
                                   </span>
                                 )}
