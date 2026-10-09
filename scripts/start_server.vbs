@@ -1,2 +1,3 @@
 Set WshShell = CreateObject("WScript.Shell")
-WshShell.Run "cmd /c cd /d ""d:\Designers Task Scheduler"" && node server/index.js", 0, False
+WshShell.CurrentDirectory = "d:\Designers Task Scheduler"
+WshShell.Run "cmd.exe /c ""d:\Designers Task Scheduler\scripts\launch_server.bat""", 0, False
