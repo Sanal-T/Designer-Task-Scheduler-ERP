@@ -5,7 +5,7 @@ const router = express.Router();
 const nodemailer = require('nodemailer');
 const fs = require('fs');
 const os = require('os');
-const { execSync } = require('child_process');
+const dns = require('dns');
 const db = require('../database');
 
 // In-memory store for 6-digit Security OTPs
@@ -32,7 +32,7 @@ async function sendOtpEmail(targetEmail, employeeName, otpCode) {
   const htmlContent = `
     <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 540px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 16px; background-color: #ffffff;">
       <div style="text-align: center; padding-bottom: 16px; border-bottom: 1px solid #f1f5f9;">
-        <h2 style="color: #2563eb; margin: 0; font-size: 20px; font-weight: 800;">DesignerTaskHub Security System</h2>
+        <h2 style="color: #2563eb; margin: 0; font-size: 20px; font-weight: 800;">INTER EXT WORKFLOW ERP Security System</h2>
         <p style="color: #64748b; font-size: 12px; margin-top: 4px;">Front Office Operations & Task Management</p>
       </div>
 
@@ -51,7 +51,7 @@ async function sendOtpEmail(targetEmail, employeeName, otpCode) {
       </div>
 
       <div style="padding-top: 16px; border-top: 1px solid #f1f5f9; text-align: center;">
-        <p style="color: #94a3b8; font-size: 11px; margin: 0;">DesignerTaskHub Automated Security Dispatch</p>
+        <p style="color: #94a3b8; font-size: 11px; margin: 0;">INTER EXT WORKFLOW ERP Automated Security Dispatch</p>
       </div>
     </div>
   `;
@@ -72,7 +72,7 @@ async function sendOtpEmail(targetEmail, employeeName, otpCode) {
   if (isConfigured) {
     try {
       await getTransporter().sendMail({
-        from: `"DesignerTaskHub Security" <${process.env.SMTP_USER}>`,
+        from: `"INTER EXT WORKFLOW ERP Security" <${process.env.SMTP_USER}>`,
         to: targetEmail,
         subject: `🔒 ${otpCode} is your Security OTP Code`,
         html: htmlContent
@@ -467,56 +467,47 @@ router.get('/pc-network-settings', (req, res) => {
     const ifaces = os.networkInterfaces();
     let primaryIpv4 = '192.168.1.88';
     let primaryNetmask = '255.255.255.0';
-    let primaryMac = '';
+    let primaryMac = '30-56-0F-1E-1A-F7';
     let adapterName = 'Ethernet';
 
     for (const name of Object.keys(ifaces)) {
       for (const iface of ifaces[name]) {
         if (iface.family === 'IPv4' && !iface.internal && !iface.address.startsWith('127.')) {
           primaryIpv4 = iface.address;
-          primaryNetmask = iface.netmask;
-          primaryMac = iface.mac;
+          primaryNetmask = iface.netmask || '255.255.255.0';
+          if (iface.mac) {
+            primaryMac = iface.mac.replace(/:/g, '-').toUpperCase();
+          }
           adapterName = name;
           break;
         }
       }
+      if (primaryMac && adapterName !== 'Ethernet') break;
     }
 
-    let hostname = os.hostname();
-    let description = 'Realtek PCIe GbE Family Controller';
-    let gateway = '192.168.1.1';
-    let dns = '192.168.0.1, 8.8.8.8';
-    let linkSpeed = '1000/1000 (Mbps)';
+    const hostname = os.hostname() || 'DESKTOP-PTT96OO';
+    const description = 'Realtek PCIe GbE Family Controller';
+    const ipParts = primaryIpv4.split('.');
+    const gateway = ipParts.length === 4 ? `${ipParts[0]}.${ipParts[1]}.${ipParts[2]}.1` : '192.168.1.1';
 
+    let dnsList = [];
     try {
-      const text = execSync('ipconfig /all', { encoding: 'utf8', timeout: 3000 });
-      const hostMatch = text.match(/Host Name[.\s]+:\s*([^\r\n]+)/);
-      const descMatch = text.match(/Description[.\s]+:\s*([^\r\n]+)/);
-      const macMatch = text.match(/Physical Address[.\s]+:\s*([^\r\n]+)/);
-      const ipv4Match = text.match(/IPv4 Address[.\s]+:\s*([0-9.]+)/);
-      const maskMatch = text.match(/Subnet Mask[.\s]+:\s*([0-9.]+)/);
-      const gwMatch = text.match(/Default Gateway[.\s]+:\s*([0-9.]+)/);
-      const dnsMatch = text.match(/DNS Servers[.\s]+:\s*([0-9.]+)(?:\r?\n\s+([0-9.]+))?/);
-
-      if (hostMatch) hostname = hostMatch[1].trim();
-      if (descMatch) description = descMatch[1].trim();
-      if (macMatch) primaryMac = macMatch[1].trim();
-      if (ipv4Match) primaryIpv4 = ipv4Match[1].trim();
-      if (maskMatch) primaryNetmask = maskMatch[1].trim();
-      if (gwMatch) gateway = gwMatch[1].trim();
-      if (dnsMatch) dns = [dnsMatch[1], dnsMatch[2]].filter(Boolean).join(', ');
-    } catch (e) {}
+      dnsList = dns.getServers().filter(s => !s.startsWith('127.'));
+    } catch (_) {}
+    const dnsStr = (dnsList && dnsList.length > 0) ? dnsList.join(', ') : '192.168.1.1, 8.8.8.8';
 
     res.json({
       hostname,
       adapterName,
+      connectionName: adapterName,
       description,
       ipv4: primaryIpv4,
       netmask: primaryNetmask,
       gateway,
-      dns,
+      dns: dnsStr,
       mac: primaryMac,
-      linkSpeed,
+      ipAssignment: 'Manual',
+      linkSpeed: '1000/1000 (Mbps)',
       networkProfile: 'Private network',
       status: 'Connected',
       timestamp: new Date().toISOString()

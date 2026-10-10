@@ -3,12 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="apple-touch-icon" href="/logo.svg" />
+    <link rel="icon" type="image/png" sizes="128x128" href="/favicon.png" />
+    <link rel="shortcut icon" href="/favicon.ico" />
+    <link rel="apple-touch-icon" href="/logo.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
-    <title>DesignerTaskHub - Task Scheduler & Operations System</title>
+    <title>INTER EXT WORKFLOW ERP - Task Scheduler & Operations System</title>
     <script>
       (function() {
         try {
@@ -48,70 +50,78 @@
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 16px;
+        gap: 18px;
+      }
+
+      /* 3D Float Levitation */
+      @keyframes dthPreFloat {
+        0%, 100% { transform: translateY(0px) scale(1); }
+        50% { transform: translateY(-4px) scale(1.02); }
+      }
+      /* Specular Light Sweep */
+      @keyframes dthPreShimmerSweep {
+        0% { transform: translate(-100%, -100%); opacity: 0; }
+        12% { opacity: 1; }
+        50% { transform: translate(50%, 50%); opacity: 1; }
+        70%, 100% { transform: translate(100%, 100%); opacity: 0; }
+      }
+      /* Radar Pulse Wave */
+      @keyframes dthPreRadar {
+        0% { transform: scale(0.5); opacity: 0.9; }
+        55% { opacity: 0.5; }
+        100% { transform: scale(3.8); opacity: 0; }
+      }
+      /* Beacon Core Heartbeat */
+      @keyframes dthPreCore {
+        0%, 100% { transform: scale(0.9); opacity: 0.75; }
+        50% { transform: scale(1.35); opacity: 1; }
+      }
+      /* Apex Nib Specular Twinkle */
+      @keyframes dthPreSparkle {
+        0%, 75%, 100% { transform: scale(0); opacity: 0; }
+        85% { transform: scale(1.6); opacity: 1; }
+        92% { transform: scale(0.5); opacity: 0.4; }
+      }
+      /* Shimmer Progress Bar */
+      @keyframes dthPreShimmer {
+        0% { left: -50%; width: 30%; }
+        50% { width: 60%; }
+        100% { left: 100%; width: 30%; }
       }
     </style>
   </head>
-  <body class="font-sans antialiased selection:bg-blue-600 selection:text-white min-h-screen">
+  <body class="font-sans antialiased selection:bg-amber-500 selection:text-white min-h-screen">
     <div id="root">
       <div id="dth-initial-preloader">
-        <div style="position:absolute;width:300px;height:300px;border-radius:50%;background:radial-gradient(circle,rgba(37,99,235,0.3) 0%,rgba(6,182,212,0.12) 50%,transparent 70%);filter:blur(40px);"></div>
-        <div id="dth-initial-card">
-          <svg width="68" height="68" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <defs>
-              <linearGradient id="dth-p-stem" x1="20" y1="20" x2="20" y2="80" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#38BDF8"/>
-                <stop offset="45%" stop-color="#2563EB"/>
-                <stop offset="100%" stop-color="#4F46E5"/>
-              </linearGradient>
-              <linearGradient id="dth-p-arc" x1="25" y1="20" x2="85" y2="80" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#60A5FA"/>
-                <stop offset="45%" stop-color="#3B82F6"/>
-                <stop offset="100%" stop-color="#8B5CF6"/>
-              </linearGradient>
-              <linearGradient id="dth-p-check" x1="30" y1="65" x2="80" y2="30" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#00F2FE"/>
-                <stop offset="45%" stop-color="#38BDF8"/>
-                <stop offset="100%" stop-color="#10B981"/>
-              </linearGradient>
-              <filter id="dth-p-glow" x="-30%" y="-30%" width="160%" height="160%">
-                <feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#2563EB" flood-opacity="0.35"/>
-              </filter>
-            </defs>
-            <style>
-              @keyframes dthPreStem { 0% { stroke-dashoffset: 60; opacity: 0; } 30% { opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 1; } }
-              @keyframes dthPreArc { 0% { stroke-dashoffset: 180; opacity: 0; } 20% { opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 1; } }
-              @keyframes dthPreCheck { 0% { stroke-dashoffset: 70; opacity: 0; } 40% { opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 1; } }
-              @keyframes dthPreNode { 0% { transform: scale(0); opacity: 0; } 70% { transform: scale(1.35); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
-              @keyframes dthPrePulse { 0%, 100% { opacity: 0.4; transform: scale(1); } 50% { opacity: 0.95; transform: scale(1.3); } }
-              @keyframes dthPreShimmer { 0% { left: -50%; width: 30%; } 50% { width: 60%; } 100% { left: 100%; width: 30%; } }
-              .p-stem { stroke-dasharray: 60; stroke-dashoffset: 60; animation: dthPreStem 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-              .p-arc { stroke-dasharray: 180; stroke-dashoffset: 180; animation: dthPreArc 1s cubic-bezier(0.16, 1, 0.3, 1) 0.15s forwards; }
-              .p-check { stroke-dasharray: 70; stroke-dashoffset: 70; animation: dthPreCheck 0.75s cubic-bezier(0.16, 1, 0.3, 1) 0.45s forwards; }
-              .p-node { opacity: 0; transform-origin: 76px 34px; animation: dthPreNode 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) 0.75s forwards; }
-              .p-beacon { transform-origin: 76px 34px; animation: dthPrePulse 2.2s ease-in-out infinite 1.1s; }
-            </style>
-            <g filter="url(#dth-p-glow)">
-              <path class="p-stem" d="M 24 24 V 76" stroke="url(#dth-p-stem)" stroke-width="11" stroke-linecap="round"/>
-              <line x1="29.5" y1="37" x2="34" y2="37" stroke="#38BDF8" stroke-width="2.5" stroke-linecap="round"/>
-              <line x1="29.5" y1="50" x2="36" y2="50" stroke="#38BDF8" stroke-width="2.5" stroke-linecap="round"/>
-              <line x1="29.5" y1="63" x2="34" y2="63" stroke="#38BDF8" stroke-width="2.5" stroke-linecap="round"/>
-              <path class="p-arc" d="M 28 24 H 54 C 72 24 82 35 82 50 C 82 65 72 76 54 76 H 28" stroke="url(#dth-p-arc)" stroke-width="10" stroke-linecap="round"/>
-              <path class="p-check" d="M 36 51 L 47 63 L 76 34" stroke="url(#dth-p-check)" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/>
-              <circle cx="47" cy="63" r="2.5" fill="#FFFFFF"/>
-              <g class="p-node">
-                <circle class="p-beacon" cx="76" cy="34" r="6" fill="#38BDF8" opacity="0.55"/>
-                <circle cx="76" cy="34" r="3.5" fill="#FFFFFF"/>
-                <circle cx="76" cy="34" r="1.5" fill="#0284C7"/>
-              </g>
-            </g>
-          </svg>
-          <div style="display:flex;flex-direction:column;align-items:center;gap:8px;">
-            <div style="font-family:'Plus Jakarta Sans',system-ui,sans-serif;font-size:18px;font-weight:900;letter-spacing:-0.5px;">
-              Designer<span style="background:linear-gradient(to right,#38bdf8,#818cf8);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">TaskHub</span>
+        <div style="position:absolute;width:380px;height:380px;border-radius:50%;background:radial-gradient(circle,rgba(255,107,0,0.28) 0%,rgba(255,160,0,0.12) 50%,transparent 70%);filter:blur(40px);"></div>
+        <div id="dth-initial-card" style="position:relative;z-index:10;display:flex;flex-direction:column;align-items:center;gap:16px;">
+          <!-- 3D Transparent Floating Animated Logo Container -->
+          <div style="position:relative;width:80px;height:80px;display:flex;align-items:center;justify-content:center;animation:dthPreFloat 3.2s ease-in-out infinite;">
+            <img 
+              src="/logo.png" 
+              alt="INTER EXT WORKFLOW ERP Official Brand Logo" 
+              width="80" 
+              height="80" 
+              style="width:80px;height:80px;object-fit:contain;pointer-events:none;filter:drop-shadow(0 0 12px rgba(255,107,0,0.5)) drop-shadow(0 2px 5px rgba(0,0,0,0.45));position:relative;z-index:2;" 
+            />
+            <!-- Specular Light Sheen (Masked to 3D Logo) -->
+            <div style="position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:3;-webkit-mask-image:url('/logo.png');mask-image:url('/logo.png');-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center;">
+              <div style="position:absolute;top:-50%;left:-50%;width:200%;height:200%;background:linear-gradient(115deg,transparent 35%,rgba(255,230,180,0.25) 44%,rgba(255,255,255,0.9) 50%,rgba(255,230,180,0.25) 56%,transparent 65%);mix-blend-mode:screen;animation:dthPreShimmerSweep 3.2s cubic-bezier(0.16,1,0.3,1) infinite;"></div>
             </div>
-            <div style="width:112px;height:2.5px;background:rgba(128,128,128,0.25);border-radius:999px;position:relative;overflow:hidden;">
-              <div style="position:absolute;top:0;bottom:0;border-radius:999px;background:linear-gradient(to right,#38bdf8,#818cf8);animation:dthPreShimmer 1.2s infinite ease-in-out;"></div>
+            <!-- Clock Center Radar Pulse Ring -->
+            <div style="position:absolute;top:62.11%;left:48.44%;width:12px;height:12px;margin-top:-6px;margin-left:-6px;border-radius:50%;border:1.5px solid rgba(255,170,0,0.85);box-shadow:0 0 8px rgba(255,110,0,0.7),inset 0 0 5px rgba(255,180,0,0.5);pointer-events:none;z-index:4;animation:dthPreRadar 2.4s ease-out infinite;"></div>
+            <!-- Clock Center Golden Core Node -->
+            <div style="position:absolute;top:62.11%;left:48.44%;width:6px;height:6px;margin-top:-3px;margin-left:-3px;border-radius:50%;background:radial-gradient(circle,#FFF8E1 0%,#FFB300 65%,transparent 100%);box-shadow:0 0 6px #FFA000;pointer-events:none;z-index:5;animation:dthPreCore 1.8s ease-in-out infinite;"></div>
+            <!-- Apex Silver Nib Specular Sparkle -->
+            <div style="position:absolute;top:29.69%;left:48.44%;width:5px;height:5px;margin-top:-2.5px;margin-left:-2.5px;border-radius:50%;background:#FFFFFF;box-shadow:0 0 6px #FFFFFF,0 0 12px #FFD54F;pointer-events:none;z-index:5;animation:dthPreSparkle 3.2s ease-in-out infinite 1.2s;"></div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;align-items:center;gap:8px;">
+            <div style="font-family:'Plus Jakarta Sans',system-ui,sans-serif;font-size:20px;font-weight:900;letter-spacing:-0.5px;">
+              INTER EXT <span style="background:linear-gradient(to right,#f59e0b,#f97316,#ea580c);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">WORKFLOW ERP</span>
+            </div>
+            <div style="width:136px;height:3px;background:rgba(128,128,128,0.25);border-radius:999px;position:relative;overflow:hidden;">
+              <div style="position:absolute;top:0;bottom:0;border-radius:999px;background:linear-gradient(to right,#f59e0b,#f97316);animation:dthPreShimmer 1.2s infinite ease-in-out;"></div>
             </div>
             <span style="font-size:10px;font-weight:800;font-family:monospace;letter-spacing:2px;text-transform:uppercase;color:rgba(128,128,128,0.8);">Operations Hub</span>
           </div>

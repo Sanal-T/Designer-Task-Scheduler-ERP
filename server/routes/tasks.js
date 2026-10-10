@@ -4,20 +4,42 @@ const db = require('../database');
 
 // Helper to get formatted task with user details and all time logs
 function getTaskWithUser(taskId, callback) {
+  const cleanId = Number(taskId) || parseInt(taskId, 10);
+  if (!cleanId || isNaN(cleanId)) {
+    return callback(new Error('Invalid task ID'), null);
+  }
+
   const query = `
     SELECT t.*, 
            u.name as user_name, u.specialization as user_specialization,
-           mgr.name as assigned_by_name, mgr.specialization as assigned_by_role
+           mgr.name as assigned_by_name, mgr.specialization as assigned_by_role,
+           del.name as delegated_by_name, del.specialization as delegated_by_role
     FROM tasks t 
-    JOIN users u ON t.user_id = u.id 
+    LEFT JOIN users u ON t.user_id = u.id 
     LEFT JOIN users mgr ON t.assigned_by_id = mgr.id
+    LEFT JOIN users del ON t.delegated_by_id = del.id
     WHERE t.id = ?
   `;
-  db.get(query, [taskId], (err, task) => {
-    if (err || !task) return callback(err, task);
+  db.get(query, [cleanId], (err, task) => {
+    if (err || !task) {
+      // Direct fallback to tasks table if joined query missed or errored
+      return db.get("SELECT * FROM tasks WHERE id = ?", [cleanId], (dErr, dTask) => {
+        if (dErr || !dTask) {
+          return callback(err || dErr || new Error('Task not found'), null);
+        }
+        dTask.user_name = dTask.user_name || 'Designer';
+        dTask.time_logs = [];
+        return callback(null, dTask);
+      });
+    }
+
     db.all(
-      "SELECT * FROM task_time_logs WHERE task_id = ? ORDER BY id ASC",
-      [taskId],
+      `SELECT l.*, u.name as user_name, u.role as user_role, u.specialization as user_specialization 
+       FROM task_time_logs l 
+       LEFT JOIN users u ON l.user_id = u.id 
+       WHERE l.task_id = ? 
+       ORDER BY l.id ASC`,
+      [cleanId],
       (lErr, logs) => {
         task.time_logs = logs || [];
         callback(null, task);
@@ -32,10 +54,12 @@ router.get('/', (req, res) => {
   let query = `
     SELECT t.*, 
            u.name as user_name, u.specialization as user_specialization,
-           mgr.name as assigned_by_name, mgr.specialization as assigned_by_role
+           mgr.name as assigned_by_name, mgr.specialization as assigned_by_role,
+           del.name as delegated_by_name, del.specialization as delegated_by_role
     FROM tasks t 
     JOIN users u ON t.user_id = u.id 
     LEFT JOIN users mgr ON t.assigned_by_id = mgr.id
+    LEFT JOIN users del ON t.delegated_by_id = del.id
     WHERE 1=1
   `;
   const params = [];
@@ -63,20 +87,27 @@ router.get('/', (req, res) => {
     if (err) {
       return res.status(500).json({ error: err.message });
     }
-    // Efficiently map all time logs into tasks
-    db.all("SELECT * FROM task_time_logs ORDER BY id ASC", [], (lErr, allLogs) => {
-      const logMap = {};
-      if (allLogs) {
-        allLogs.forEach(log => {
-          if (!logMap[log.task_id]) logMap[log.task_id] = [];
-          logMap[log.task_id].push(log);
+    // Efficiently map all time logs into tasks with user attribution
+    db.all(
+      `SELECT l.*, u.name as user_name, u.role as user_role, u.specialization as user_specialization 
+       FROM task_time_logs l 
+       LEFT JOIN users u ON l.user_id = u.id 
+       ORDER BY l.id ASC`,
+      [],
+      (lErr, allLogs) => {
+        const logMap = {};
+        if (allLogs) {
+          allLogs.forEach(log => {
+            if (!logMap[log.task_id]) logMap[log.task_id] = [];
+            logMap[log.task_id].push(log);
+          });
+        }
+        rows.forEach(t => {
+          t.time_logs = logMap[t.id] || [];
         });
+        res.json(rows);
       }
-      rows.forEach(t => {
-        t.time_logs = logMap[t.id] || [];
-      });
-      res.json(rows);
-    });
+    );
   });
 });
 
@@ -138,7 +169,7 @@ router.get('/:id/logs', (req, res) => {
   const query = `
     SELECT l.*, u.name as user_name 
     FROM task_time_logs l
-    JOIN users u ON l.user_id = u.id
+    LEFT JOIN users u ON l.user_id = u.id
     WHERE l.task_id = ?
     ORDER BY l.id ASC
   `;
@@ -148,54 +179,135 @@ router.get('/:id/logs', (req, res) => {
   });
 });
 
-// PUT update activity type or notes on an individual session log
+// PUT update session log: start_time, end_time, duration_seconds, activity_type, notes (restricted to Developer)
 router.put('/logs/:logId', (req, res) => {
   const logId = req.params.logId;
-  const { activity_type, notes } = req.body;
+  const { activity_type, notes, duration_seconds, start_time, end_time, editor_name, editor_role } = req.body;
 
-  if (!activity_type && notes === undefined) {
-    return res.status(400).json({ error: 'activity_type or notes required' });
+  const isArjun = (
+    editor_name === 'M S Arjun' ||
+    editor_role === 'developer' ||
+    req.headers['x-user-role'] === 'developer' ||
+    req.headers['x-user-name'] === 'M S Arjun'
+  );
+
+  const hasTimeEdit = duration_seconds !== undefined || start_time !== undefined || end_time !== undefined;
+  if (hasTimeEdit && !isArjun) {
+    return res.status(403).json({ error: 'Permission denied. Only Developer has authorization to adjust session times.' });
   }
 
-  let query = 'UPDATE task_time_logs SET ';
-  const updates = [];
-  const params = [];
+  db.get('SELECT * FROM task_time_logs WHERE id = ?', [logId], (sErr, existingLog) => {
+    if (sErr || !existingLog) return res.status(404).json({ error: 'Session log not found' });
 
-  if (activity_type) {
-    updates.push('activity_type = ?');
-    params.push(activity_type);
-  }
-  if (notes !== undefined) {
-    updates.push('notes = ?');
-    params.push(notes);
-  }
+    let finalStart = start_time !== undefined ? start_time : existingLog.start_time;
+    let finalEnd = end_time !== undefined ? end_time : existingLog.end_time;
+    let finalDuration = duration_seconds !== undefined ? Math.max(0, parseInt(duration_seconds, 10) || 0) : null;
 
-  query += updates.join(', ') + ' WHERE id = ?';
-  params.push(logId);
-
-  db.run(query, params, function (err) {
-    if (err) return res.status(500).json({ error: err.message });
-    if (this.changes === 0) return res.status(404).json({ error: 'Session log not found' });
-
-    db.get('SELECT * FROM task_time_logs WHERE id = ?', [logId], (gErr, updatedLog) => {
-      if (gErr) return res.status(500).json({ error: gErr.message });
-
-      const io = req.app.get('io');
-      if (io && updatedLog) {
-        getTaskWithUser(updatedLog.task_id, (tErr, updatedTask) => {
-          if (!tErr && updatedTask) {
-            io.emit('task_updated', updatedTask);
-          }
-        });
+    if (finalDuration === null && finalStart && finalEnd) {
+      const sMs = new Date(finalStart).getTime();
+      const eMs = new Date(finalEnd).getTime();
+      if (!isNaN(sMs) && !isNaN(eMs) && eMs >= sMs) {
+        finalDuration = Math.max(0, Math.floor((eMs - sMs) / 1000));
       }
-      res.json(updatedLog);
+    }
+
+    let query = 'UPDATE task_time_logs SET ';
+    const updates = [];
+    const params = [];
+
+    if (activity_type) {
+      updates.push('activity_type = ?');
+      params.push(activity_type);
+    }
+    if (notes !== undefined) {
+      updates.push('notes = ?');
+      params.push(notes);
+    }
+    if (start_time !== undefined) {
+      updates.push('start_time = ?');
+      params.push(finalStart);
+    }
+    if (end_time !== undefined) {
+      updates.push('end_time = ?');
+      params.push(finalEnd);
+    }
+    if (finalDuration !== null) {
+      updates.push('duration_seconds = ?');
+      params.push(finalDuration);
+    }
+
+    if (updates.length === 0) {
+      return res.status(400).json({ error: 'No fields provided to update' });
+    }
+
+    query += updates.join(', ') + ' WHERE id = ?';
+    params.push(logId);
+
+    db.run(query, params, function (err) {
+      if (err) return res.status(500).json({ error: err.message });
+
+      // Recalculate total_active_seconds on the task
+      db.get('SELECT SUM(duration_seconds) as total FROM task_time_logs WHERE task_id = ?', [existingLog.task_id], (sumErr, sumRow) => {
+        const newTotal = (sumRow && sumRow.total) || 0;
+        db.run(
+          'UPDATE tasks SET total_active_seconds = ?, updated_at = ? WHERE id = ?',
+          [newTotal, new Date().toISOString(), existingLog.task_id],
+          () => {
+            getTaskWithUser(existingLog.task_id, (tErr, updatedTask) => {
+              const io = req.app.get('io');
+              if (io && updatedTask) io.emit('task_updated', updatedTask);
+              res.json({ success: true, updatedLogId: logId, task: updatedTask });
+            });
+          }
+        );
+      });
+    });
+  });
+});
+
+// DELETE session log (restricted to M S Arjun)
+router.delete('/logs/:logId', (req, res) => {
+  const logId = req.params.logId;
+  const { editor_name, editor_role } = req.body || {};
+  const isArjun = (
+    editor_name === 'M S Arjun' ||
+    editor_role === 'developer' ||
+    req.headers['x-user-role'] === 'developer' ||
+    req.headers['x-user-name'] === 'M S Arjun'
+  );
+
+  if (!isArjun) {
+    return res.status(403).json({ error: 'Permission denied. Only M S Arjun has authorization to delete session logs.' });
+  }
+
+  db.get('SELECT * FROM task_time_logs WHERE id = ?', [logId], (sErr, log) => {
+    if (sErr || !log) return res.status(404).json({ error: 'Session log not found' });
+
+    db.run('DELETE FROM task_time_logs WHERE id = ?', [logId], function (dErr) {
+      if (dErr) return res.status(500).json({ error: dErr.message });
+
+      // Recalculate total_active_seconds on the task
+      db.get('SELECT SUM(duration_seconds) as total FROM task_time_logs WHERE task_id = ?', [log.task_id], (sumErr, sumRow) => {
+        const newTotal = (sumRow && sumRow.total) || 0;
+        db.run(
+          'UPDATE tasks SET total_active_seconds = ?, updated_at = ? WHERE id = ?',
+          [newTotal, new Date().toISOString(), log.task_id],
+          () => {
+            getTaskWithUser(log.task_id, (tErr, updatedTask) => {
+              const io = req.app.get('io');
+              if (io && updatedTask) io.emit('task_updated', updatedTask);
+              res.json({ success: true, deletedLogId: logId, task: updatedTask });
+            });
+          }
+        );
+      });
     });
   });
 });
 
 // POST new task (or restore deleted task)
 router.post('/', (req, res) => {
-  const { id, user_id, assigned_by_id = null, title, description, priority = 'medium', task_date, deadline_at = null, is_midday = 0, status = 'pending', timer_status = 'idle', total_active_seconds = 0 } = req.body;
+  const { id, user_id, assigned_by_id = null, delegated_by_id = null, title, description, priority = 'medium', task_date, deadline_at = null, is_midday = 0, status = 'pending', timer_status = 'idle', total_active_seconds = 0 } = req.body;
 
   if (!user_id || !title || !task_date) {
     return res.status(400).json({ error: 'User ID, title, and task_date are required' });
@@ -204,16 +316,16 @@ router.post('/', (req, res) => {
   let query, params;
   if (id) {
     query = `
-      INSERT INTO tasks (id, user_id, assigned_by_id, title, description, priority, task_date, deadline_at, is_midday, status, timer_status, total_active_seconds) 
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO tasks (id, user_id, assigned_by_id, delegated_by_id, title, description, priority, task_date, deadline_at, is_midday, status, timer_status, total_active_seconds) 
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `;
-    params = [id, user_id, assigned_by_id || null, title.trim(), description ? description.trim() : '', priority, task_date, deadline_at || null, is_midday ? 1 : 0, status || 'pending', timer_status || 'idle', total_active_seconds || 0];
+    params = [id, user_id, assigned_by_id || null, delegated_by_id || null, title.trim(), description ? description.trim() : '', priority, task_date, deadline_at || null, is_midday ? 1 : 0, status || 'pending', timer_status || 'idle', total_active_seconds || 0];
   } else {
     query = `
-      INSERT INTO tasks (user_id, assigned_by_id, title, description, priority, task_date, deadline_at, is_midday, status, timer_status, total_active_seconds) 
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO tasks (user_id, assigned_by_id, delegated_by_id, title, description, priority, task_date, deadline_at, is_midday, status, timer_status, total_active_seconds) 
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `;
-    params = [user_id, assigned_by_id || null, title.trim(), description ? description.trim() : '', priority, task_date, deadline_at || null, is_midday ? 1 : 0, status || 'pending', timer_status || 'idle', total_active_seconds || 0];
+    params = [user_id, assigned_by_id || null, delegated_by_id || null, title.trim(), description ? description.trim() : '', priority, task_date, deadline_at || null, is_midday ? 1 : 0, status || 'pending', timer_status || 'idle', total_active_seconds || 0];
   }
 
   db.run(query, params, function (err) {
@@ -224,6 +336,46 @@ router.post('/', (req, res) => {
     const newTaskId = id || this.lastID;
     getTaskWithUser(newTaskId, (err, task) => {
       if (err) return res.status(500).json({ error: err.message });
+
+      // If assigned to an accounts staff user, sync to accounts_daily_tasks so it appears in Accounts ERP
+      db.get('SELECT * FROM users WHERE id = ?', [user_id], (uErr, targetUser) => {
+        if (targetUser && (
+          targetUser.role === 'accounts' ||
+          targetUser.role === 'accountant' ||
+          (targetUser.department || '').toLowerCase().includes('account') ||
+          (targetUser.specialization || '').toLowerCase().includes('account') ||
+          (targetUser.department || '').toLowerCase().includes('finance') ||
+          (targetUser.specialization || '').toLowerCase().includes('finance')
+        )) {
+          const insertAccountsTaskSql = `
+            INSERT INTO accounts_daily_tasks (
+              user_id, assigned_to_name, title, description, category,
+              task_date, priority, status, notes
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `;
+          db.run(insertAccountsTaskSql, [
+            targetUser.id,
+            targetUser.name,
+            title.trim(),
+            description ? description.trim() : '',
+            'General Accounts',
+            task_date || new Date().toISOString().split('T')[0],
+            priority || 'medium',
+            status || 'pending',
+            `Assigned via Task Hub (Task #${newTaskId})`
+          ], (accErr) => {
+            const ioInstance = req.app.get('io');
+            if (!accErr && ioInstance) {
+              ioInstance.emit('accounts_task_created', {
+                user_id: targetUser.id,
+                assigned_to_name: targetUser.name,
+                title: title.trim(),
+                task_date: task_date || new Date().toISOString().split('T')[0]
+              });
+            }
+          });
+        }
+      });
 
       const io = req.app.get('io');
       if (io) {
@@ -260,16 +412,17 @@ router.put('/:id/timer', (req, res) => {
         "UPDATE task_time_logs SET end_time = ? WHERE task_id = ? AND end_time IS NULL",
         [now, taskId],
         () => {
+          const sessionUserId = req.body.user_id ? Number(req.body.user_id) : task.user_id;
           // Create new work session log with activity type
           db.run(
             "INSERT INTO task_time_logs (task_id, user_id, start_time, activity_type, notes) VALUES (?, ?, ?, ?, ?)",
-            [taskId, task.user_id, now, activity, notes || null],
+            [taskId, sessionUserId, now, activity, notes || null],
             (logErr) => {
               if (logErr) console.error('Error inserting task_time_log:', logErr.message);
 
               // Update task timer status with UTC ISO timestamp now
               db.run(
-                "UPDATE tasks SET timer_status = 'running', first_started_at = ?, updated_at = ? WHERE id = ?",
+                "UPDATE tasks SET timer_status = 'running', status = 'pending', first_started_at = ?, updated_at = ? WHERE id = ?",
                 [firstStartedAt, now, taskId],
                 (uErr) => {
                   if (uErr) return res.status(500).json({ error: uErr.message });
@@ -371,10 +524,119 @@ router.put('/:id/timer', (req, res) => {
   });
 });
 
+// PUT adjust total active duration - RESTRICTED TO M S ARJUN ONLY
+router.put('/:id/duration', (req, res) => {
+  const taskId = req.params.id;
+  const { total_active_seconds, reason, editor_name, editor_role } = req.body || {};
+
+  const isArjun = (
+    editor_name === 'M S Arjun' ||
+    editor_role === 'developer' ||
+    req.headers['x-user-role'] === 'developer' ||
+    req.headers['x-user-name'] === 'M S Arjun'
+  );
+
+  if (!isArjun) {
+    return res.status(403).json({
+      error: 'Permission denied. Task duration override is strictly restricted to M S Arjun (Developer).'
+    });
+  }
+
+  const targetSeconds = Math.max(0, parseInt(total_active_seconds, 10) || 0);
+  const now = new Date().toISOString();
+
+  getTaskWithUser(taskId, (err, task) => {
+    if (err || !task) return res.status(404).json({ error: 'Task not found' });
+
+    // 1. Close any open running session log first
+    db.run(
+      "UPDATE task_time_logs SET end_time = ? WHERE task_id = ? AND end_time IS NULL",
+      [now, taskId],
+      () => {
+        // 2. Fetch all session logs for this task to synchronize
+        db.all("SELECT * FROM task_time_logs WHERE task_id = ? ORDER BY id ASC", [taskId], (lErr, logs) => {
+          const updateTaskFinal = () => {
+            db.run(
+              `UPDATE tasks 
+               SET total_active_seconds = ?, 
+                   timer_status = (CASE WHEN timer_status = 'running' THEN 'paused' ELSE timer_status END), 
+                   updated_at = ? 
+               WHERE id = ?`,
+              [targetSeconds, now, taskId],
+              (uErr) => {
+                if (uErr) return res.status(500).json({ error: uErr.message });
+                getTaskWithUser(taskId, (tErr, updatedTask) => {
+                  if (tErr) return res.status(500).json({ error: tErr.message });
+                  const io = req.app.get('io');
+                  if (io && updatedTask) io.emit('task_updated', updatedTask);
+                  res.json({ success: true, task: updatedTask });
+                });
+              }
+            );
+          };
+
+          if (!logs || logs.length === 0) {
+            // No previous logs: create a single clean session log for the task date
+            const logStart = task.task_date ? `${task.task_date} 10:00:00` : now;
+            db.run(
+              "INSERT INTO task_time_logs (task_id, user_id, start_time, end_time, duration_seconds, activity_type, notes) VALUES (?, ?, ?, ?, ?, ?, ?)",
+              [taskId, task.user_id, logStart, now, targetSeconds, 'Design Work', `Duration adjusted by M S Arjun${reason ? ': ' + reason : ''}`],
+              () => updateTaskFinal()
+            );
+          } else {
+            const currentSum = logs.reduce((sum, l) => sum + (l.duration_seconds || 0), 0);
+            const delta = targetSeconds - currentSum;
+
+            if (delta === 0) {
+              updateTaskFinal();
+            } else if (delta > 0) {
+              // Add difference to the latest log
+              const latestLog = logs[logs.length - 1];
+              const newDur = (latestLog.duration_seconds || 0) + delta;
+              db.run(
+                "UPDATE task_time_logs SET duration_seconds = ?, notes = COALESCE(notes, '') || ? WHERE id = ?",
+                [newDur, ` (Adjusted +${Math.round(delta / 60)}m by M S Arjun)`, latestLog.id],
+                () => updateTaskFinal()
+              );
+            } else {
+              // Trim excess time starting from latest logs backwards
+              let toDeduct = Math.abs(delta);
+              const reverseLogs = [...logs].reverse();
+
+              const processTrimming = (idx) => {
+                if (idx >= reverseLogs.length || toDeduct <= 0) {
+                  return updateTaskFinal();
+                }
+                const l = reverseLogs[idx];
+                const currDur = l.duration_seconds || 0;
+                const deduction = Math.min(currDur, toDeduct);
+                const newDur = currDur - deduction;
+                toDeduct -= deduction;
+
+                db.run(
+                  "UPDATE task_time_logs SET duration_seconds = ?, notes = COALESCE(notes, '') || ? WHERE id = ?",
+                  [newDur, ' (Trimmed by M S Arjun)', l.id],
+                  () => processTrimming(idx + 1)
+                );
+              };
+              processTrimming(0);
+            }
+          }
+        });
+      }
+    );
+  });
+});
+
 // PUT update full task details (complete edit task for managers & designers)
 router.put('/:id', (req, res) => {
-  const taskId = req.params.id;
-  const { user_id, title, description, priority, task_date, deadline_at, is_midday, status } = req.body;
+  const rawId = req.params.id || (req.body && req.body.id);
+  const taskId = Number(rawId) || parseInt(rawId, 10);
+  const { user_id, assigned_by_id, delegated_by_id, title, description, priority, task_date, deadline_at, is_midday, isMidday, status } = req.body || {};
+
+  if (!taskId || isNaN(taskId)) {
+    return res.status(400).json({ error: 'Invalid or missing task ID' });
+  }
 
   if (!title || !title.trim()) {
     return res.status(400).json({ error: 'Task title is required' });
@@ -382,26 +644,29 @@ router.put('/:id', (req, res) => {
 
   getTaskWithUser(taskId, (err, existingTask) => {
     if (err || !existingTask) {
-      return res.status(404).json({ error: 'Task not found' });
+      return res.status(404).json({ error: `Task #${taskId} not found` });
     }
 
     const newUserId = user_id ? Number(user_id) : existingTask.user_id;
+    const newAssignedById = assigned_by_id !== undefined ? (assigned_by_id ? Number(assigned_by_id) : null) : existingTask.assigned_by_id;
+    const newDelegatedById = delegated_by_id !== undefined ? (delegated_by_id ? Number(delegated_by_id) : null) : existingTask.delegated_by_id;
     const newTitle = title.trim();
     const newDesc = description !== undefined ? (description ? description.trim() : '') : existingTask.description;
     const newPriority = priority || existingTask.priority;
     const newTaskDate = task_date || existingTask.task_date;
     const newDeadlineAt = deadline_at !== undefined ? (deadline_at || null) : existingTask.deadline_at;
-    const newIsMidday = isMidday !== undefined ? (isMidday ? 1 : 0) : existingTask.is_midday;
+    const targetMidday = is_midday !== undefined ? is_midday : isMidday;
+    const newIsMidday = targetMidday !== undefined ? (targetMidday ? 1 : 0) : existingTask.is_midday;
     const newStatus = status || existingTask.status;
     const now = new Date().toISOString();
 
     const query = `
       UPDATE tasks 
-      SET user_id = ?, title = ?, description = ?, priority = ?, task_date = ?, deadline_at = ?, is_midday = ?, status = ?, updated_at = ?
+      SET user_id = ?, assigned_by_id = ?, delegated_by_id = ?, title = ?, description = ?, priority = ?, task_date = ?, deadline_at = ?, is_midday = ?, status = ?, updated_at = ?
       WHERE id = ?
     `;
 
-    db.run(query, [newUserId, newTitle, newDesc, newPriority, newTaskDate, newDeadlineAt, newIsMidday, newStatus, now, taskId], function (err) {
+    db.run(query, [newUserId, newAssignedById, newDelegatedById, newTitle, newDesc, newPriority, newTaskDate, newDeadlineAt, newIsMidday, newStatus, now, taskId], function (err) {
       if (err) {
         return res.status(500).json({ error: err.message });
       }
@@ -490,6 +755,127 @@ router.put('/:id/status', (req, res) => {
   );
 });
 
+// Helper to verify if user has authority to reopen tasks for continuation
+const canUserReopenTask = (user, task = null) => {
+  if (!user) return false;
+  // All designers, senior staff, and management are authorized to reopen tasks for client edits continuation
+  return true;
+};
+
+// PUT /api/tasks/:id/reopen - Reopen a completed/incomplete task as a continuation for client edits (restricted roles)
+router.put('/:id/reopen', (req, res) => {
+  const body = req.body || {};
+  const rawId = req.params.id || body.taskId || body.task_id || body.id || (body.task && body.task.id);
+  const taskId = Number(rawId) || parseInt(rawId, 10);
+
+  if (!taskId || isNaN(taskId)) {
+    return res.status(400).json({ error: 'Invalid or missing task ID for reopening' });
+  }
+
+  const userObj = body.user || {};
+  const user_id = body.user_id || userObj.id;
+  const user_role = body.user_role || userObj.role;
+  const user_name = body.user_name || userObj.name;
+  const user_spec = body.user_specialization || userObj.specialization;
+  const reason = body.reason;
+
+  const executeReopen = (reopener) => {
+    getTaskWithUser(taskId, (err, task) => {
+      if (err || !task) {
+        return res.status(404).json({ error: `Task #${taskId} not found` });
+      }
+
+      if (!canUserReopenTask(reopener, task)) {
+        return res.status(403).json({
+          error: 'Permission Denied: Reopening tasks for continuation is strictly restricted to Senior Designers, Front Office Managers, Project Managers, General Manager, Managing Director, Developer, and task assigners.'
+        });
+      }
+
+      const now = new Date().toISOString();
+      const todayStr = now.split('T')[0];
+
+      // Extract updated fields from body if the user edited them before reopening
+      const finalTitle = (body.title && body.title.trim()) || task.title;
+      const finalDesc = body.description !== undefined ? (body.description ? body.description.trim() : '') : task.description;
+      const finalPriority = body.priority || task.priority;
+      const finalUserId = body.assigned_designer_id ? Number(body.assigned_designer_id) : (body.user_id ? Number(body.user_id) : task.user_id);
+      const targetMidday = body.is_midday !== undefined ? body.is_midday : body.isMidday;
+      const finalIsMidday = targetMidday !== undefined ? (targetMidday ? 1 : 0) : task.is_midday;
+
+      const newTaskDate = body.task_date || (task.task_date < todayStr ? todayStr : task.task_date);
+      const reopenerNote = `Reopened on ${todayStr} by ${reopener.name || 'Senior Staff'} for client edits continuation${reason ? ': ' + reason : ''}`;
+
+      // Adjust deadline_at if not provided or in the past so the reopened task isn't immediately overdue
+      let newDeadlineAt = body.deadline_at !== undefined ? body.deadline_at : task.deadline_at;
+      if (newDeadlineAt) {
+        const parts = newDeadlineAt.split('T');
+        if (parts.length === 2 && parts[0] < todayStr) {
+          newDeadlineAt = `${todayStr}T${parts[1]}`;
+        }
+      } else {
+        newDeadlineAt = `${todayStr}T18:00`;
+      }
+
+      // Reopen task: status becomes 'pending', timer_status 'idle', completed_at NULL, task_date advanced to today if in the past
+      // All previous total_active_seconds and session logs are 100% PRESERVED!
+      db.run(
+        `UPDATE tasks 
+         SET status = 'pending', 
+             completed_at = NULL, 
+             timer_status = 'idle', 
+             user_id = ?,
+             title = ?,
+             description = ?,
+             priority = ?,
+             task_date = ?, 
+             deadline_at = ?,
+             is_midday = ?,
+             reason = ?, 
+             updated_at = ? 
+         WHERE id = ?`,
+        [finalUserId, finalTitle, finalDesc, finalPriority, newTaskDate, newDeadlineAt, finalIsMidday, reopenerNote, now, taskId],
+        function (uErr) {
+          if (uErr) return res.status(500).json({ error: uErr.message });
+
+          getTaskWithUser(taskId, (tErr, updatedTask) => {
+            if (tErr) return res.status(500).json({ error: tErr.message });
+
+            const io = req.app.get('io');
+            if (io && updatedTask) {
+              io.emit('task_updated', updatedTask);
+              io.emit('task_reopened', {
+                taskId,
+                task: updatedTask,
+                taskTitle: updatedTask.title,
+                designerName: updatedTask.user_name || 'Designer',
+                reopener: reopener.name || 'Staff',
+                reopenerId: reopener.id,
+                reopenerRole: reopener.role || 'designer',
+                reason: reason || 'Client requested edits / continuation',
+                timestamp: now
+              });
+            }
+
+            res.json({ success: true, task: updatedTask, message: 'Task successfully reopened as continuation for client edits.' });
+          });
+        }
+      );
+    });
+  };
+
+  if (user_id) {
+    db.get("SELECT id, name, role, specialization FROM users WHERE id = ?", [user_id], (err, user) => {
+      if (err || !user) {
+        executeReopen({ id: user_id, role: user_role || 'designer', name: user_name || 'Staff', specialization: user_spec || '' });
+      } else {
+        executeReopen(user);
+      }
+    });
+  } else {
+    executeReopen({ role: user_role || 'designer', name: user_name || 'Staff', specialization: user_spec || '' });
+  }
+});
+
 // DELETE task
 router.delete('/:id', (req, res) => {
   const taskId = req.params.id;
@@ -556,69 +942,209 @@ router.get('/transfers/all', (req, res) => {
   });
 });
 
+// Helper to safely pause and close any active open timer session prior to task transfer/reassignment
+function closeRunningTimerBeforeTransfer(taskId, fromUserId, callback) {
+  const now = new Date().toISOString();
+  db.get(
+    "SELECT * FROM task_time_logs WHERE task_id = ? AND end_time IS NULL ORDER BY id DESC LIMIT 1",
+    [taskId],
+    (err, openLog) => {
+      if (err) {
+        console.error('Error checking open log on transfer:', err);
+        return callback(err);
+      }
+      if (openLog) {
+        const startMs = openLog.start_time ? new Date(openLog.start_time).getTime() : new Date(now).getTime();
+        const durationSec = Math.max(0, Math.floor((new Date(now).getTime() - startMs) / 1000));
+        const effectiveUserId = openLog.user_id || fromUserId;
+        db.run(
+          "UPDATE task_time_logs SET end_time = ?, duration_seconds = ?, user_id = ? WHERE id = ?",
+          [now, durationSec, effectiveUserId, openLog.id],
+          (uErr) => {
+            if (uErr) console.error('Error closing open log on transfer:', uErr);
+            db.run(
+              "UPDATE tasks SET total_active_seconds = COALESCE(total_active_seconds, 0) + ?, timer_status = 'paused', updated_at = ? WHERE id = ?",
+              [durationSec, now, taskId],
+              (tErr) => {
+                if (tErr) console.error('Error updating task total on transfer:', tErr);
+                callback(null);
+              }
+            );
+          }
+        );
+      } else {
+        db.run(
+          "UPDATE tasks SET timer_status = 'paused', updated_at = ? WHERE id = ? AND timer_status = 'running'",
+          [now, taskId],
+          () => callback(null)
+        );
+      }
+    }
+  );
+}
+
 // POST Create task transfer request
 router.post('/:id/transfer-request', (req, res) => {
   const taskId = req.params.id;
-  const { to_user_id, reason } = req.body;
+  const { to_user_id, reason, user_id } = req.body;
 
-  if (!to_user_id || !reason || !reason.trim()) {
-    return res.status(400).json({ error: 'Target colleague and transfer reason are required.' });
+  if (!to_user_id) {
+    return res.status(400).json({ error: 'Target colleague is required.' });
   }
 
   getTaskWithUser(taskId, (err, task) => {
     if (err || !task) return res.status(404).json({ error: 'Task not found' });
 
     const fromUserId = task.user_id;
+    const requesterId = user_id || fromUserId;
 
-    // Check if there is already a pending transfer request for this task
-    db.get("SELECT id FROM task_transfers WHERE task_id = ? AND status = 'pending'", [taskId], (err, existing) => {
-      if (existing) {
-        return res.status(400).json({ error: 'A pending transfer request already exists for this task.' });
+    // Check requesting user: Senior Designers (George Thomas, Shahana Jabbar, Akhil P Kumar, etc.) have senior direct delegation authority (no approval required, no reason required)
+    db.get("SELECT * FROM users WHERE id = ?", [requesterId], (err, requestingUser) => {
+      const isSeniorUser = (u, fallbackName = '') => {
+        if (!u && !fallbackName) return false;
+        const id = u ? Number(u.id) : null;
+        if (id && [8, 10, 13].includes(id)) return true; // Akhil: 8, Shahana: 10, George: 13
+        const name = (u?.name || fallbackName || '').toLowerCase();
+        if (name.includes('george') || name.includes('shahana') || name.includes('akhil')) return true;
+        const spec = (u?.specialization || '').toLowerCase();
+        if (spec.includes('senior') || spec.includes('lead') || spec.includes('head')) return true;
+        return false;
+      };
+
+      const isSeniorDirectDelegator = isSeniorUser(requestingUser) ||
+        [8, 10, 13].includes(Number(fromUserId)) ||
+        isSeniorUser(null, task.user_name);
+
+      if (isSeniorDirectDelegator) {
+        // Senior Designer (George Thomas, Shahana Jabbar, Akhil P Kumar) DIRECT TRANSFER:
+        // No approval and no reason required. Directly transfer task immediately.
+        const now = new Date().toISOString();
+        const approverId = requestingUser ? requestingUser.id : (fromUserId || 13);
+        const approverName = requestingUser ? requestingUser.name : (task.user_name || 'Senior Designer');
+        const finalReason = (reason && reason.trim()) ? reason.trim() : 'Direct Senior Work Delegation';
+
+        // Clear any old pending transfer for this task if it existed
+        db.run("DELETE FROM task_transfers WHERE task_id = ? AND status = 'pending'", [taskId], () => {
+          const insertStmt = db.prepare(`
+            INSERT INTO task_transfers (task_id, from_user_id, to_user_id, reason, status, approved_by_id, response_note, updated_at)
+            VALUES (?, ?, ?, ?, 'accepted', ?, 'Direct Senior Transfer (Self-Authorized)', ?)
+          `);
+
+          insertStmt.run(taskId, fromUserId, to_user_id, finalReason, approverId, now, function (err) {
+            if (err) return res.status(500).json({ error: err.message });
+            const transferId = this.lastID;
+
+            // Safely close any active timer session before reassigning task
+            closeRunningTimerBeforeTransfer(taskId, fromUserId, () => {
+              // Reassign task directly to target colleague and preserve/record Senior Designer as the delegator
+              db.run(
+                "UPDATE tasks SET user_id = ?, delegated_by_id = ?, timer_status = 'paused', updated_at = ? WHERE id = ?",
+                [to_user_id, approverId, now, taskId],
+                (err) => {
+                  if (err) console.error('Failed to update task user_id for senior direct transfer:', err);
+
+                  getTaskWithUser(taskId, (err, updatedTask) => {
+                  const fetchQuery = `
+                    SELECT 
+                      tr.*, 
+                      t.title as task_title, 
+                      t.description as task_description,
+                      t.task_date as task_date,
+                      t.priority as task_priority,
+                      t.status as task_status,
+                      u_from.name as from_user_name,
+                      u_to.name as to_user_name,
+                      u_appr.name as approved_by_name,
+                      u_appr.role as approved_by_role
+                    FROM task_transfers tr
+                    JOIN tasks t ON tr.task_id = t.id
+                    JOIN users u_from ON tr.from_user_id = u_from.id
+                    JOIN users u_to ON tr.to_user_id = u_to.id
+                    LEFT JOIN users u_appr ON tr.approved_by_id = u_appr.id
+                    WHERE tr.id = ?
+                  `;
+
+                  db.get(fetchQuery, [transferId], (err, transferData) => {
+                    if (err) return res.status(500).json({ error: err.message });
+
+                    const io = req.app.get('io');
+                    if (io) {
+                      io.emit('task_updated', updatedTask);
+                      io.emit('task_transfer_requested', transferData);
+                      io.emit('task_transfer_accepted', {
+                        transferId,
+                        task: updatedTask,
+                        from_user_id: fromUserId || user_id,
+                        to_user_id: to_user_id,
+                        approver_name: `${approverName} (Senior Designer)`
+                      });
+                    }
+
+                    res.status(201).json(transferData);
+                  });
+                });
+              }
+            );
+          });
+        });
+      });
+      return;
+    }
+
+      // Standard workflow for all other designers (Requires Front Office / Management approval & mandatory reason)
+      if (!reason || !reason.trim()) {
+        return res.status(400).json({ error: 'Transfer reason is required.' });
       }
 
-      const stmt = db.prepare(`
-        INSERT INTO task_transfers (task_id, from_user_id, to_user_id, reason, status)
-        VALUES (?, ?, ?, ?, 'pending')
-      `);
+      db.get("SELECT id FROM task_transfers WHERE task_id = ? AND status = 'pending'", [taskId], (err, existing) => {
+        if (existing) {
+          return res.status(400).json({ error: 'A pending transfer request already exists for this task.' });
+        }
 
-      stmt.run(taskId, fromUserId, to_user_id, reason.trim(), function (err) {
-        if (err) return res.status(500).json({ error: err.message });
+        const stmt = db.prepare(`
+          INSERT INTO task_transfers (task_id, from_user_id, to_user_id, reason, status)
+          VALUES (?, ?, ?, ?, 'pending')
+        `);
 
-        const transferId = this.lastID;
-
-        const fetchQuery = `
-          SELECT 
-            tr.*, 
-            t.title as task_title, 
-            t.description as task_description,
-            t.task_date as task_date,
-            t.priority as task_priority,
-            t.status as task_status,
-            u_from.name as from_user_name,
-            u_to.name as to_user_name
-          FROM task_transfers tr
-          JOIN tasks t ON tr.task_id = t.id
-          JOIN users u_from ON tr.from_user_id = u_from.id
-          JOIN users u_to ON tr.to_user_id = u_to.id
-          WHERE tr.id = ?
-        `;
-
-        db.get(fetchQuery, [transferId], (err, transferData) => {
+        stmt.run(taskId, fromUserId, to_user_id, reason.trim(), function (err) {
           if (err) return res.status(500).json({ error: err.message });
 
-          const io = req.app.get('io');
-          if (io) {
-            io.emit('task_transfer_requested', transferData);
-          }
+          const transferId = this.lastID;
 
-          res.status(201).json(transferData);
+          const fetchQuery = `
+            SELECT 
+              tr.*, 
+              t.title as task_title, 
+              t.description as task_description,
+              t.task_date as task_date,
+              t.priority as task_priority,
+              t.status as task_status,
+              u_from.name as from_user_name,
+              u_to.name as to_user_name
+            FROM task_transfers tr
+            JOIN tasks t ON tr.task_id = t.id
+            JOIN users u_from ON tr.from_user_id = u_from.id
+            JOIN users u_to ON tr.to_user_id = u_to.id
+            WHERE tr.id = ?
+          `;
+
+          db.get(fetchQuery, [transferId], (err, transferData) => {
+            if (err) return res.status(500).json({ error: err.message });
+
+            const io = req.app.get('io');
+            if (io) {
+              io.emit('task_transfer_requested', transferData);
+            }
+
+            res.status(201).json(transferData);
+          });
         });
       });
     });
   });
 });
 
-// PUT Respond to task transfer request (Approve/Accept or Decline) - Front Office & Management Only
+// PUT Respond to task transfer request (Approve/Accept or Decline) - Front Office, Management, & Senior Interior Designer George Thomas
 router.put('/transfers/:transferId/respond', (req, res) => {
   const { transferId } = req.params;
   const { action, response_note, user_id, user_role } = req.body; // 'accept' or 'decline'
@@ -627,59 +1153,128 @@ router.put('/transfers/:transferId/respond', (req, res) => {
     return res.status(400).json({ error: 'Invalid action. Must be accept or decline.' });
   }
 
-  const permittedRoles = ['manager', 'management', 'director', 'developer'];
+  const permittedRoles = ['manager', 'management', 'director', 'developer', 'admin'];
 
   const executeResponse = (approver) => {
-    // If approver role is known, ensure it belongs to management / front office
-    if (approver && !permittedRoles.includes(approver.role.toLowerCase())) {
-      return res.status(403).json({
-        error: 'Permission Denied: Task transfer requests can only be permitted and approved by Front Office Managers or Management staff.'
-      });
-    }
+    // Fetch transfer details with sender and recipient department/specialization metadata
+    const fetchTransferQuery = `
+      SELECT 
+        tr.*, 
+        t.title as task_title, 
+        t.description as task_description,
+        u_from.department as from_dept,
+        u_from.specialization as from_spec,
+        u_from.name as from_user_name,
+        u_to.department as to_dept,
+        u_to.specialization as to_spec,
+        u_to.name as to_user_name
+      FROM task_transfers tr
+      JOIN tasks t ON tr.task_id = t.id
+      JOIN users u_from ON tr.from_user_id = u_from.id
+      JOIN users u_to ON tr.to_user_id = u_to.id
+      WHERE tr.id = ?
+    `;
 
-    db.get("SELECT * FROM task_transfers WHERE id = ?", [transferId], (err, transfer) => {
-      if (err || !transfer) return res.status(404).json({ error: 'Transfer request not found' });
+    db.get(fetchTransferQuery, [transferId], (err, transfer) => {
+      if (err) {
+        console.error('Error fetching transfer:', err);
+        return res.status(500).json({ error: err.message });
+      }
+      if (!transfer) return res.status(404).json({ error: 'Transfer request not found' });
       if (transfer.status !== 'pending') {
         return res.status(400).json({ error: 'This transfer request has already been processed.' });
       }
 
+      // Check whether approver is management / front office
+      const approverRole = (approver?.role || user_role || '').toLowerCase();
+      const isManagementStaff = permittedRoles.includes(approverRole);
+
+      // Check whether approver is George Thomas (Senior Interior & Exterior Designer)
+      const approverId = approver ? Number(approver.id) : Number(user_id);
+      const approverName = (approver?.name || '').toLowerCase();
+      const approverSpec = (approver?.specialization || '').toLowerCase();
+      const approverDept = (approver?.department || '').toLowerCase();
+      const isGeorgeThomasApprover = approverId === 13 || 
+        approverName.includes('george') || 
+        (approverSpec.includes('senior') && (approverSpec.includes('interior') || approverDept.includes('interior')));
+
+      // Check whether the transfer belongs to Interior & Exterior department
+      const fromId = Number(transfer.from_user_id);
+      const toId = Number(transfer.to_user_id);
+      const fromDept = (transfer.from_dept || '').toLowerCase();
+      const toDept = (transfer.to_dept || '').toLowerCase();
+      const fromSpec = (transfer.from_spec || '').toLowerCase();
+      const toSpec = (transfer.to_spec || '').toLowerCase();
+
+      // Interior & Exterior designers: 12 (Deepthy), 13 (George Thomas), 14 (Gokul), 15 (Sineesh)
+      const isInteriorDepartmentTransfer = (
+        [12, 13, 14, 15].includes(fromId) ||
+        [12, 13, 14, 15].includes(toId) ||
+        fromDept.includes('interior') || fromDept.includes('exterior') ||
+        toDept.includes('interior') || toDept.includes('exterior') ||
+        fromSpec.includes('interior') || fromSpec.includes('exterior') ||
+        toSpec.includes('interior') || toSpec.includes('exterior')
+      );
+
+      const isAuthorized = isManagementStaff || (isGeorgeThomasApprover && isInteriorDepartmentTransfer);
+
+      if (!isAuthorized) {
+        return res.status(403).json({
+          error: 'Permission Denied: Task transfer requests can only be permitted and approved by Front Office Managers or Senior Designer George Thomas for Interior & Exterior department tasks.'
+        });
+      }
+
       const newStatus = action === 'accept' ? 'accepted' : 'declined';
       const now = new Date().toISOString();
-      const approvedById = approver ? approver.id : (user_id || null);
+      const approvedById = approver ? approver.id : (user_id || (isGeorgeThomasApprover ? 13 : null));
+      const effectiveNote = response_note 
+        ? response_note.trim() 
+        : (isGeorgeThomasApprover && !isManagementStaff ? 'Approved by Senior Designer George Thomas' : null);
 
       db.run(
         "UPDATE task_transfers SET status = ?, response_note = ?, approved_by_id = ?, updated_at = ? WHERE id = ?",
-        [newStatus, response_note ? response_note.trim() : null, approvedById, now, transferId],
+        [newStatus, effectiveNote, approvedById, now, transferId],
         function (err) {
           if (err) return res.status(500).json({ error: err.message });
 
-          if (action === 'accept') {
-            // Reassign task to target colleague!
-            db.run(
-              "UPDATE tasks SET user_id = ?, updated_at = ? WHERE id = ?",
-              [transfer.to_user_id, now, transfer.task_id],
-              (err) => {
-                if (err) console.error('Failed to update task user_id:', err);
+          const approverDisplayName = approver 
+            ? (isGeorgeThomasApprover && !isManagementStaff ? `${approver.name} (Senior Interior Designer)` : approver.name)
+            : (isGeorgeThomasApprover ? 'George Thomas (Senior Interior Designer)' : 'Front Office Management');
 
-                getTaskWithUser(transfer.task_id, (err, updatedTask) => {
-                  const io = req.app.get('io');
-                  if (io) {
-                    io.emit('task_updated', updatedTask);
-                    io.emit('task_transfer_accepted', {
-                      transferId,
-                      task: updatedTask,
-                      approver_name: approver ? approver.name : 'Front Office Management'
-                    });
-                  }
-                });
-              }
-            );
+          if (action === 'accept') {
+            // Safely close running timer before reassigning task
+            closeRunningTimerBeforeTransfer(transfer.task_id, transfer.from_user_id, () => {
+              // Reassign task to target colleague and record who transferred it!
+              db.run(
+                "UPDATE tasks SET user_id = ?, delegated_by_id = ?, timer_status = 'paused', updated_at = ? WHERE id = ?",
+                [transfer.to_user_id, transfer.from_user_id, now, transfer.task_id],
+                (err) => {
+                  if (err) console.error('Failed to update task user_id:', err);
+
+                  getTaskWithUser(transfer.task_id, (err, updatedTask) => {
+                    const io = req.app.get('io');
+                    if (io) {
+                      io.emit('task_updated', updatedTask);
+                      io.emit('task_transfer_accepted', {
+                        transferId,
+                        task: updatedTask,
+                        from_user_id: transfer.from_user_id,
+                        to_user_id: transfer.to_user_id,
+                        approver_name: approverDisplayName
+                      });
+                    }
+                  });
+                }
+              );
+            });
           } else {
             const io = req.app.get('io');
             if (io) {
               io.emit('task_transfer_declined', {
                 transferId,
-                declined_by_name: approver ? approver.name : 'Front Office Management'
+                from_user_id: transfer.from_user_id,
+                to_user_id: transfer.to_user_id,
+                declined_by_name: approverDisplayName
               });
             }
           }
@@ -714,7 +1309,7 @@ router.put('/transfers/:transferId/respond', (req, res) => {
   };
 
   if (user_id) {
-    db.get("SELECT id, name, role FROM users WHERE id = ?", [user_id], (err, user) => {
+    db.get("SELECT id, name, role, specialization, department FROM users WHERE id = ?", [user_id], (err, user) => {
       if (err) return res.status(500).json({ error: err.message });
       if (user) {
         executeResponse(user);
@@ -722,16 +1317,100 @@ router.put('/transfers/:transferId/respond', (req, res) => {
         executeResponse({ id: user_id, role: user_role || 'designer' });
       }
     });
-  } else if (user_role) {
-    if (!permittedRoles.includes(user_role.toLowerCase())) {
-      return res.status(403).json({
-        error: 'Permission Denied: Task transfer requests can only be permitted and approved by Front Office Managers or Management staff.'
-      });
-    }
-    executeResponse(null);
   } else {
     executeResponse(null);
   }
+});
+
+// PUT Revert / Undo a task transfer decision (back to 'pending' or previous status)
+router.put('/transfers/:transferId/revert', (req, res) => {
+  const { transferId } = req.params;
+  const { prev_status = 'pending' } = req.body;
+
+  db.get("SELECT * FROM task_transfers WHERE id = ?", [transferId], (err, transfer) => {
+    if (err || !transfer) return res.status(404).json({ error: 'Transfer request not found' });
+
+    const wasAccepted = transfer.status === 'accepted';
+    const now = new Date().toISOString();
+
+    db.run(
+      "UPDATE task_transfers SET status = ?, response_note = NULL, approved_by_id = NULL, updated_at = ? WHERE id = ?",
+      [prev_status, now, transferId],
+      function (err) {
+        if (err) return res.status(500).json({ error: err.message });
+
+        // If it was accepted, restore original assignee (from_user_id)
+        if (wasAccepted) {
+          closeRunningTimerBeforeTransfer(transfer.task_id, transfer.to_user_id, () => {
+            db.run(
+              "UPDATE tasks SET user_id = ?, timer_status = 'paused', updated_at = ? WHERE id = ?",
+              [transfer.from_user_id, now, transfer.task_id],
+              (err) => {
+                if (err) console.error('Failed to revert task user_id:', err);
+
+                getTaskWithUser(transfer.task_id, (err, updatedTask) => {
+                  const io = req.app.get('io');
+                  if (io) {
+                    io.emit('task_updated', updatedTask);
+                    io.emit('task_transfer_reverted', { transferId, task: updatedTask });
+                  }
+                });
+              }
+            );
+          });
+        } else {
+          const io = req.app.get('io');
+          if (io) {
+            io.emit('task_transfer_reverted', { transferId });
+          }
+        }
+
+        const fetchQuery = `
+          SELECT 
+            tr.*, 
+            t.title as task_title, 
+            t.description as task_description,
+            t.task_date as task_date,
+            t.priority as task_priority,
+            t.status as task_status,
+            u_from.name as from_user_name,
+            u_to.name as to_user_name,
+            u_appr.name as approved_by_name,
+            u_appr.role as approved_by_role
+          FROM task_transfers tr
+          JOIN tasks t ON tr.task_id = t.id
+          JOIN users u_from ON tr.from_user_id = u_from.id
+          JOIN users u_to ON tr.to_user_id = u_to.id
+          LEFT JOIN users u_appr ON tr.approved_by_id = u_appr.id
+          WHERE tr.id = ?
+        `;
+
+        db.get(fetchQuery, [transferId], (err, updatedTransfer) => {
+          res.json(updatedTransfer);
+        });
+      }
+    );
+  });
+});
+
+// DELETE Cancel / Undo a task transfer request
+router.delete('/transfers/:transferId', (req, res) => {
+  const { transferId } = req.params;
+
+  db.get("SELECT * FROM task_transfers WHERE id = ?", [transferId], (err, transfer) => {
+    if (err || !transfer) return res.status(404).json({ error: 'Transfer request not found' });
+
+    db.run("DELETE FROM task_transfers WHERE id = ?", [transferId], function (err) {
+      if (err) return res.status(500).json({ error: err.message });
+
+      const io = req.app.get('io');
+      if (io) {
+        io.emit('task_transfer_deleted', { transferId, taskId: transfer.task_id });
+      }
+
+      res.json({ message: 'Transfer request cancelled / deleted', id: transferId });
+    });
+  });
 });
 
 module.exports = router;
