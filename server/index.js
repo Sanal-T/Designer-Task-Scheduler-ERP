@@ -9,6 +9,7 @@ const usersRouter = require('./routes/users');
 const tasksRouter = require('./routes/tasks');
 const authRouter = require('./routes/auth');
 const workTypesRouter = require('./routes/workTypes');
+const accountsRouter = require('./routes/accounts');
 
 const app = express();
 const server = http.createServer(app);
@@ -37,6 +38,7 @@ app.use('/api/users', usersRouter);
 app.use('/api/tasks', tasksRouter);
 app.use('/api/auth', authRouter);
 app.use('/api/work-types', workTypesRouter);
+app.use('/api/accounts', accountsRouter);
 
 // System Health Check Endpoint
 app.get('/api/health', (req, res) => {
@@ -61,6 +63,14 @@ io.on('connection', (socket) => {
     console.log(`Client disconnected: ${socket.id}`);
   });
 });
+
+// Serve uploaded attachments & files (images, CAD, PDF, docs, archives, etc.)
+const fs = require('fs');
+const uploadsPath = path.join(__dirname, 'uploads');
+if (!fs.existsSync(uploadsPath)) {
+  fs.mkdirSync(uploadsPath, { recursive: true });
+}
+app.use('/uploads', express.static(uploadsPath));
 
 // Serve frontend static assets if built
 const clientBuildPath = path.join(__dirname, '../client/dist');
