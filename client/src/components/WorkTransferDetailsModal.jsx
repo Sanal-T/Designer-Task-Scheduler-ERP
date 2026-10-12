@@ -20,7 +20,30 @@ export default function WorkTransferDetailsModal({
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
   const isLight = theme === 'light';
-  const isManagementStaff = currentUser && ['manager', 'management', 'director', 'developer'].includes(currentUser.role?.toLowerCase());
+  const isManagementStaff = currentUser && ['manager', 'management', 'director', 'developer', 'admin'].includes(currentUser.role?.toLowerCase());
+
+  // George Thomas (Senior Interior & Exterior Designer) authorization for Interior & Exterior transfers
+  const isGeorgeThomas = Boolean(
+    currentUser && (
+      Number(currentUser.id) === 13 ||
+      (currentUser.name || '').toLowerCase().includes('george')
+    )
+  );
+
+  const isInteriorTransfer = Boolean(
+    transfer && (
+      [12, 13, 14, 15].includes(Number(transfer.from_user_id)) ||
+      [12, 13, 14, 15].includes(Number(transfer.to_user_id)) ||
+      (transfer.from_dept && transfer.from_dept.toLowerCase().includes('interior')) ||
+      (transfer.to_dept && transfer.to_dept.toLowerCase().includes('interior')) ||
+      (transfer.from_spec && transfer.from_spec.toLowerCase().includes('interior')) ||
+      (transfer.to_spec && transfer.to_spec.toLowerCase().includes('interior')) ||
+      (task?.department && task.department.toLowerCase().includes('interior')) ||
+      (task?.user_specialization && task.user_specialization.toLowerCase().includes('interior'))
+    )
+  );
+
+  const canApproveTransfer = isManagementStaff || (isGeorgeThomas && isInteriorTransfer);
 
   // Merge transfer fields with task fields if available
   const projectTitle = task?.title || transfer.task_title || `Task #${transfer.task_id}`;
@@ -134,7 +157,7 @@ export default function WorkTransferDetailsModal({
           </div>
 
           <div className="flex items-center space-x-3 pt-0.5">
-            <div className="h-10 w-10 rounded-2xl bg-purple-500/10 border border-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
+            <div className="h-10 w-10 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
               <Share2 className="w-5 h-5" />
             </div>
             <div>
@@ -150,10 +173,10 @@ export default function WorkTransferDetailsModal({
 
         {/* 1. The Delegation Flow (From Designer -> To Designer) */}
         <div className={`p-4 rounded-2xl border space-y-3 ${
-          isLight ? 'bg-purple-50/50 border-purple-200/80 text-purple-950' : 'bg-purple-950/20 border-purple-800/40 text-purple-200'
+          isLight ? 'bg-amber-50/50 border-amber-200/80 text-amber-950' : 'bg-amber-950/20 border-amber-800/40 text-amber-200'
         }`}>
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs font-bold border-b pb-2 border-purple-200/60 dark:border-purple-800/30">
-            <span className="flex items-center space-x-1.5 text-purple-600 dark:text-purple-400 font-extrabold uppercase text-[11px] tracking-wider">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs font-bold border-b pb-2 border-amber-200/60 dark:border-amber-800/30">
+            <span className="flex items-center space-x-1.5 text-amber-600 dark:text-amber-400 font-extrabold uppercase text-[11px] tracking-wider">
               <ArrowRightLeft className="w-4 h-4" />
               <span>Delegation Journey</span>
             </span>
@@ -167,13 +190,13 @@ export default function WorkTransferDetailsModal({
             
             {/* Initiating Designer */}
             <div className={`flex-1 w-full p-3 rounded-xl border ${
-              isLight ? 'bg-white border-purple-100 shadow-sm' : 'bg-[#161b22] border-[#30363d]'
+              isLight ? 'bg-white border-amber-100 shadow-sm' : 'bg-[#161b22] border-[#30363d]'
             }`}>
               <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">
                 Initiating Designer (From)
               </div>
               <div className="flex items-center space-x-2.5">
-                <div className="h-8 w-8 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center font-extrabold text-xs shrink-0">
+                <div className="h-8 w-8 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center font-extrabold text-xs shrink-0">
                   <User className="w-4 h-4" />
                 </div>
                 <div className="min-w-0 flex-1">
@@ -189,20 +212,20 @@ export default function WorkTransferDetailsModal({
 
             {/* Transfer Direction Indicator */}
             <div className="shrink-0 flex items-center justify-center">
-              <div className="w-8 h-8 rounded-full bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center border border-purple-500/20 shadow-sm">
+              <div className="w-8 h-8 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center border border-amber-500/20 shadow-sm">
                 <ArrowRightLeft className="w-4 h-4" />
               </div>
             </div>
 
             {/* Target Designer */}
             <div className={`flex-1 w-full p-3 rounded-xl border ${
-              isLight ? 'bg-white border-purple-100 shadow-sm' : 'bg-[#161b22] border-[#30363d]'
+              isLight ? 'bg-white border-amber-100 shadow-sm' : 'bg-[#161b22] border-[#30363d]'
             }`}>
               <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">
                 Target Colleague (To)
               </div>
               <div className="flex items-center space-x-2.5">
-                <div className="h-8 w-8 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center font-extrabold text-xs shrink-0">
+                <div className="h-8 w-8 rounded-xl bg-orange-500/10 border border-orange-500/20 text-orange-600 dark:text-orange-400 flex items-center justify-center font-extrabold text-xs shrink-0">
                   <User className="w-4 h-4" />
                 </div>
                 <div className="min-w-0 flex-1">
@@ -219,9 +242,9 @@ export default function WorkTransferDetailsModal({
 
           {/* Stated Reason */}
           <div className={`p-3 rounded-xl border text-xs ${
-            isLight ? 'bg-white/90 border-purple-100 text-purple-950 shadow-sm' : 'bg-[#0d1117] border-purple-900/40 text-purple-200 shadow-inner'
+            isLight ? 'bg-white/90 border-amber-100 text-amber-950 shadow-sm' : 'bg-[#0d1117] border-amber-900/40 text-amber-200 shadow-inner'
           }`}>
-            <span className="font-extrabold text-purple-600 dark:text-purple-400 block mb-1">
+            <span className="font-extrabold text-amber-600 dark:text-amber-400 block mb-1">
               Delegation Reason Stated by Designer:
             </span>
             <p className="italic text-slate-700 dark:text-slate-300 font-medium leading-relaxed">
@@ -232,11 +255,11 @@ export default function WorkTransferDetailsModal({
           {/* Approver & Response Note if present */}
           {(transfer.approved_by_name || transfer.response_note) && (
             <div className={`p-3 rounded-xl border text-xs space-y-1.5 ${
-              isLight ? 'bg-white/90 border-purple-100 text-purple-950 shadow-sm' : 'bg-[#161b22] border-[#30363d] text-slate-300'
+              isLight ? 'bg-white/90 border-amber-100 text-amber-950 shadow-sm' : 'bg-[#161b22] border-[#30363d] text-slate-300'
             }`}>
               {transfer.approved_by_name && (
                 <div className="flex items-center space-x-1.5 font-bold">
-                  <ShieldCheck className="w-4 h-4 text-purple-600 dark:text-purple-400 shrink-0" />
+                  <ShieldCheck className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
                   <span>
                     {transfer.status === 'accepted' ? 'Permitted & Authorized by: ' : 'Reviewed by: '}
                     <strong className="text-slate-900 dark:text-white">{transfer.approved_by_name}</strong>
@@ -261,8 +284,8 @@ export default function WorkTransferDetailsModal({
           isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#161b22] border-[#30363d]'
         }`}>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b pb-2.5 border-slate-200 dark:border-[#30363d]">
-            <div className="flex items-center space-x-1.5 text-[11px] font-extrabold uppercase tracking-wider text-blue-600 dark:text-blue-400">
-              <FileText className="w-4 h-4 text-blue-500" />
+            <div className="flex items-center space-x-1.5 text-[11px] font-extrabold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+              <FileText className="w-4 h-4 text-amber-500" />
               <span>Project & Work Specifications</span>
             </div>
 
@@ -279,7 +302,7 @@ export default function WorkTransferDetailsModal({
                   ? 'bg-rose-500/10 text-rose-600 border-rose-500/20'
                   : priority === 'low'
                   ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20'
-                  : 'bg-blue-500/10 text-blue-600 border-blue-500/20'
+                  : 'bg-amber-500/10 text-amber-600 border-amber-500/20'
               }`}>
                 {priority.toUpperCase()} PRIORITY
               </span>
@@ -317,7 +340,7 @@ export default function WorkTransferDetailsModal({
               </span>
               <div>
                 <div className="flex items-center space-x-1.5 font-bold text-xs text-slate-900 dark:text-white">
-                  <ShieldCheck className="w-3.5 h-3.5 text-purple-500 shrink-0" />
+                  <ShieldCheck className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                   <span className="leading-tight">{managerName}</span>
                 </div>
                 <div className="text-[10px] text-slate-400 mt-0.5 leading-tight">{managerRole}</div>
@@ -333,7 +356,7 @@ export default function WorkTransferDetailsModal({
               </span>
               <div>
                 <div className="flex items-center space-x-1.5 font-bold text-xs text-slate-900 dark:text-white">
-                  <Calendar className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                  <Calendar className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                   <span>{scheduledDate}</span>
                 </div>
                 <div className="text-[10px] text-slate-400 mt-0.5">Execution target</div>
@@ -370,8 +393,8 @@ export default function WorkTransferDetailsModal({
                 Logged Work Time
               </span>
               <div>
-                <div className="flex items-center space-x-1.5 font-bold text-xs text-blue-600 dark:text-blue-400 font-mono">
-                  <Clock className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                <div className="flex items-center space-x-1.5 font-bold text-xs text-amber-600 dark:text-amber-400 font-mono">
+                  <Clock className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                   <span>{formatSeconds(activeSeconds)}</span>
                 </div>
                 <div className="text-[10px] text-slate-400 mt-0.5">Tracked work time</div>
@@ -384,36 +407,46 @@ export default function WorkTransferDetailsModal({
         {/* 3. Management Authorization Action Block */}
         {transfer.status === 'pending' && (
           <div className={`p-4 rounded-2xl border space-y-3 ${
-            isLight ? 'bg-purple-50/50 border-purple-200 text-purple-950' : 'bg-purple-950/20 border-purple-800/40 text-purple-200'
+            isLight ? 'bg-amber-50/50 border-amber-200 text-amber-950' : 'bg-amber-950/20 border-amber-800/40 text-amber-200'
           }`}>
-            <div className="flex items-center justify-between gap-2 border-b pb-2 border-purple-200/60 dark:border-purple-800/40">
-              <div className="flex items-center space-x-2 font-extrabold text-xs text-purple-700 dark:text-purple-400 uppercase tracking-wider">
+            <div className="flex items-center justify-between gap-2 border-b pb-2 border-amber-200/60 dark:border-amber-800/40">
+              <div className="flex items-center space-x-2 font-extrabold text-xs text-amber-700 dark:text-amber-400 uppercase tracking-wider">
                 <ShieldCheck className="w-4 h-4" />
-                <span>Front Office & Management Authorization</span>
+                <span>{isGeorgeThomas && !isManagementStaff ? 'Senior Designer Transfer Approval' : 'Front Office & Management Authorization'}</span>
               </div>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
                 Action Required
               </span>
             </div>
 
-            {isManagementStaff ? (
+            {canApproveTransfer ? (
               <div className="space-y-3">
                 <p className="text-xs font-medium text-slate-600 dark:text-slate-300 leading-relaxed">
-                  As Front Office / Management staff, you have authorization to permit this work transfer from{' '}
-                  <strong className="text-slate-900 dark:text-white">{transfer.from_user_name}</strong> to{' '}
-                  <strong className="text-slate-900 dark:text-white">{transfer.to_user_name}</strong>, or decline it.
+                  {isGeorgeThomas && !isManagementStaff ? (
+                    <span>
+                      As <strong>Senior Interior & Exterior Designer</strong>, you have direct authorization to approve this work transfer from{' '}
+                      <strong className="text-slate-900 dark:text-white">{transfer.from_user_name}</strong> to{' '}
+                      <strong className="text-slate-900 dark:text-white">{transfer.to_user_name}</strong>, or decline it.
+                    </span>
+                  ) : (
+                    <span>
+                      As Front Office / Management staff, you have authorization to permit this work transfer from{' '}
+                      <strong className="text-slate-900 dark:text-white">{transfer.from_user_name}</strong> to{' '}
+                      <strong className="text-slate-900 dark:text-white">{transfer.to_user_name}</strong>, or decline it.
+                    </span>
+                  )}
                 </p>
 
                 <div>
                   <label className={`block text-[11px] font-bold mb-1 ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
-                    Management Response Note (Optional):
+                    {isGeorgeThomas && !isManagementStaff ? 'Senior Decision / Handover Note (Optional):' : 'Management Response Note (Optional):'}
                   </label>
                   <input
                     type="text"
                     value={responseNote}
                     onChange={(e) => setResponseNote(e.target.value)}
                     placeholder="Add instructions, handover note, or decision reason..."
-                    className={`w-full p-2.5 rounded-xl border text-xs font-medium focus:outline-none focus:ring-2 focus:ring-purple-500/40 ${
+                    className={`w-full p-2.5 rounded-xl border text-xs font-medium focus:outline-none focus:ring-2 focus:ring-amber-500/40 ${
                       isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-[#0d1117] border-[#30363d] text-white'
                     }`}
                   />
@@ -425,7 +458,13 @@ export default function WorkTransferDetailsModal({
                     onClick={async () => {
                       if (!onRespondTransfer) return;
                       setIsSubmitting(true);
-                      await onRespondTransfer(transfer.id, 'decline', responseNote);
+                      await onRespondTransfer(
+                        transfer.id, 
+                        'decline', 
+                        responseNote || (isGeorgeThomas && !isManagementStaff ? 'Declined by Senior Designer George Thomas' : null),
+                        currentUser?.id,
+                        currentUser?.role
+                      );
                       setIsSubmitting(false);
                       onClose();
                     }}
@@ -440,19 +479,25 @@ export default function WorkTransferDetailsModal({
                     onClick={async () => {
                       if (!onRespondTransfer) return;
                       setIsSubmitting(true);
-                      await onRespondTransfer(transfer.id, 'accept', responseNote);
+                      await onRespondTransfer(
+                        transfer.id, 
+                        'accept', 
+                        responseNote || (isGeorgeThomas && !isManagementStaff ? 'Approved by Senior Designer George Thomas' : null),
+                        currentUser?.id,
+                        currentUser?.role
+                      );
                       setIsSubmitting(false);
                       onClose();
                     }}
                     className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-xl text-xs font-bold transition shadow-sm active:scale-95 flex items-center space-x-1.5"
                   >
                     <CheckCircle2 className="w-4 h-4" />
-                    <span>Approve & Permit Transfer</span>
+                    <span>{isGeorgeThomas && !isManagementStaff ? 'Approve & Reassign (Senior)' : 'Approve & Permit Transfer'}</span>
                   </button>
                 </div>
               </div>
             ) : (
-              <div className="p-3 bg-white/70 dark:bg-[#161b22]/70 rounded-xl border border-purple-200/50 dark:border-purple-800/30 text-xs text-slate-600 dark:text-slate-300 leading-relaxed font-medium">
+              <div className="p-3 bg-white/70 dark:bg-[#161b22]/70 rounded-xl border border-amber-200/50 dark:border-amber-800/30 text-xs text-slate-600 dark:text-slate-300 leading-relaxed font-medium">
                 <span className="font-bold text-amber-600 dark:text-amber-400">Authorization Policy: </span>
                 Task transfers cannot be accepted directly by designers. This request is currently awaiting Front Office Managers or Management staff review and permission.
               </div>
@@ -461,12 +506,12 @@ export default function WorkTransferDetailsModal({
         )}
 
         {/* Modal Footer Controls */}
-        <div className="border-t pt-4 border-slate-200 dark:border-[#30363d] flex items-center justify-between gap-3">
+        <div className="border-t pt-4 border-slate-200 dark:border-[#30363d] flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
           <div className="text-xs text-slate-400 font-medium">
             Audit status: <strong className="text-slate-700 dark:text-slate-200 capitalize">{transfer.status}</strong>
           </div>
 
-          <div className="flex items-center space-x-2.5">
+          <div className="flex items-center space-x-2.5 w-full sm:w-auto justify-end flex-wrap gap-2">
             {onOpenTaskDetails && (
               <button
                 onClick={() => {
@@ -492,14 +537,14 @@ export default function WorkTransferDetailsModal({
                     : 'bg-[#161b22] hover:bg-[#30363d] text-[#c9d1d9] border-[#30363d]'
                 }`}
               >
-                <Eye className="w-3.5 h-3.5 text-blue-500" />
+                <Eye className="w-3.5 h-3.5 text-amber-500" />
                 <span>Open Live Task Details</span>
               </button>
             )}
 
             <button
               onClick={onClose}
-              className="px-5 py-2 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold rounded-xl shadow transition active:scale-95"
+              className="px-5 py-2 btn-premium-primary text-white text-xs font-bold rounded-xl shadow transition active:scale-95"
             >
               Close
             </button>
