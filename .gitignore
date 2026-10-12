@@ -8,6 +8,11 @@ client/dist/
 # Environment & SQLite Local Database
 .env
 *.sqlite-journal
+*.backup_*
+
+# User Uploads
+server/uploads/*
+!server/uploads/.gitkeep
 
 # OS & IDE Files
 .DS_Store
