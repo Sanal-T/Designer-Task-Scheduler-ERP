@@ -8,11 +8,28 @@ import {
 } from 'lucide-react';
 import AnimatedModal from './AnimatedModal';
 import ConfirmModal from './ConfirmModal';
+import FuseButton from './FuseButton';
 import StaffTimeAnalytics from './StaffTimeAnalytics';
 import { exportAoaToExcel } from '../utils/excelExport';
 
 export default function DeveloperPortal({ 
-  currentUser = null, designers = [], managers = [], director = null, developer = null, tasks = [], onOpenEditDesignerModal, onOpenEditManagerModal, onOpenAddDesignerModal, theme 
+  currentUser = null,
+  designers = [],
+  managers = [],
+  director = null,
+  developer = null,
+  tasks = [],
+  onOpenEditDesignerModal,
+  onOpenEditManagerModal,
+  onOpenAddDesignerModal,
+  onDeleteTask,
+  theme,
+  onUndo,
+  onRedo,
+  canUndo = false,
+  canRedo = false,
+  onOpenHistory,
+  historyCount = 0
 }) {
   const isLight = theme === 'light';
   
@@ -382,28 +399,33 @@ export default function DeveloperPortal({
   const totalActiveSecondsAll = tasks.reduce((acc, t) => acc + getTaskActiveSeconds(t), 0);
 
   return (
-    <div class="w-full px-6 lg:px-10 py-6 space-y-6 animate-slide-up">
+    <div className="w-full max-w-full overflow-x-hidden px-3.5 sm:px-6 lg:px-8 pt-4 sm:pt-6 pb-12 space-y-4 sm:space-y-6 animate-fade-slide">
       
       {/* Developer Hero Header */}
-      <div class={`relative overflow-hidden rounded-3xl p-6 lg:p-8 border shadow-lg transition-all ${
+      <div class={`p-4 sm:p-6 lg:p-8 rounded-3xl border shadow-xl relative overflow-hidden transition-all ${
         isLight
-          ? 'bg-gradient-to-br from-purple-50/70 via-white to-indigo-50/40 text-slate-900 border-purple-200/80 shadow-purple-200/40'
-          : 'bg-gradient-to-br from-[#161b22] via-[#0d1117] to-[#161b22] text-[#e6edf3] border-[#30363d] shadow-black/40'
+          ? 'bg-gradient-to-br from-white via-amber-50/25 to-slate-50 text-slate-900 border-slate-200/90 shadow-slate-200/50'
+          : 'bg-gradient-to-br from-[#161b22] via-[#1c2128] to-[#0d1117] text-white border-[#30363d] shadow-black/40'
       }`}>
-        <div class="absolute -right-20 -top-20 w-80 h-80 bg-purple-500/10 rounded-full blur-3xl pointer-events-none"></div>
-        <div class="absolute -left-20 -bottom-20 w-80 h-80 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none"></div>
+        {/* Subtle Decorative Ambient Glow */}
+        <div class={`absolute -top-24 -right-24 w-96 h-96 rounded-full blur-3xl pointer-events-none ${
+          isLight ? 'bg-amber-400/15' : 'bg-amber-500/15'
+        }`} />
+        <div class={`absolute -bottom-24 -left-24 w-96 h-96 rounded-full blur-3xl pointer-events-none ${
+          isLight ? 'bg-amber-400/15' : 'bg-amber-500/10'
+        }`} />
 
         <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div>
             <div class={`inline-flex items-center space-x-2 px-3.5 py-1 rounded-full text-xs font-heading font-bold mb-3 border backdrop-blur-md ${
               isLight
-                ? 'bg-purple-100/80 text-purple-800 border-purple-200'
-                : 'bg-purple-950/40 text-purple-300 border-purple-800/40'
+                ? 'bg-amber-100/80 text-amber-800 border-amber-200'
+                : 'bg-amber-950/40 text-amber-300 border-amber-800/40'
             }`}>
-              <Code class="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
+              <Code class="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
               <span>Developer Super-Admin Mode</span>
             </div>
-            <h2 class={`text-2xl lg:text-3xl font-heading font-black tracking-tight ${
+            <h2 class={`text-xl sm:text-2xl lg:text-3xl font-heading font-black tracking-tight ${
               isLight ? 'text-slate-900' : 'text-white'
             }`}>
               Developer Control & System Console
@@ -411,14 +433,14 @@ export default function DeveloperPortal({
             <p class={`text-xs sm:text-sm mt-1 font-normal max-w-2xl leading-relaxed ${
               isLight ? 'text-slate-600' : 'text-slate-300'
             }`}>
-              Logged in as <span class={`font-extrabold ${isLight ? 'text-purple-700' : 'text-purple-300'}`}>{currentUser?.name || developer?.name || 'M S Arjun'}</span> &bull; Nodemailer Gmail SMTP, Security OTP Engines, and System Work Time Analytics.
+              Logged in as <span class={`font-extrabold ${isLight ? 'text-amber-700' : 'text-amber-300'}`}>{currentUser?.name || developer?.name || 'M S Arjun'}</span> &bull; Nodemailer Gmail SMTP, Security OTP Engines, and System Work Time Analytics.
             </p>
           </div>
 
-          <div class="flex items-center space-x-3 shrink-0">
+          <div class="flex flex-wrap items-center gap-2 sm:gap-3 shrink-0">
             <button
               onClick={onOpenAddDesignerModal}
-              class="px-4 py-2.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white text-xs font-heading font-bold rounded-xl shadow-lg shadow-purple-500/25 flex items-center space-x-2 transition active:scale-95"
+              class="px-4 py-2 sm:py-2.5 btn-premium-primary text-white text-xs font-heading font-bold rounded-xl shadow-lg shadow-amber-500/25 flex items-center justify-center space-x-2 transition active:scale-95 cursor-pointer w-full sm:w-auto"
             >
               <Plus class="w-4 h-4" />
               <span>Add Profile</span>
@@ -430,7 +452,7 @@ export default function DeveloperPortal({
       {/* Developer Metrics Overview */}
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         
-        <div class={`group p-5 rounded-2xl border transition-all card-interactive hover:shadow-xl ${
+        <div class={`group p-5 rounded-[22px] border transition-all ios-card-interactive hover:shadow-xl ${
           isLight ? 'bg-white border-slate-200 hover:border-blue-400' : 'bg-[#161b22] border-[#30363d] hover:border-blue-500'
         }`}>
           <div class="flex items-center justify-between mb-2">
@@ -448,10 +470,10 @@ export default function DeveloperPortal({
 
         <div 
           onClick={() => setActiveTab('security')}
-          class={`group p-5 rounded-2xl border transition-all cursor-pointer card-interactive hover:shadow-xl ${
+          class={`group p-5 rounded-[22px] border transition-all cursor-pointer ios-card-interactive hover:shadow-xl ${
             securityStats.failedAttempts > 0 
               ? 'bg-rose-500/10 border-rose-500/30 hover:border-rose-500' 
-              : isLight ? 'bg-white border-slate-200 hover:border-purple-400' : 'bg-[#161b22] border-[#30363d] hover:border-purple-500'
+              : isLight ? 'bg-white border-slate-200 hover:border-amber-400' : 'bg-[#161b22] border-[#30363d] hover:border-amber-500'
           }`}
           title="Click to view IP Security & Intrusion Audit"
         >
@@ -462,7 +484,7 @@ export default function DeveloperPortal({
             <div class={`w-9 h-9 rounded-xl border flex items-center justify-center transition-transform group-hover:scale-110 ${
               securityStats.failedAttempts > 0 
                 ? 'bg-rose-500/20 border-rose-500/40 text-rose-500' 
-                : 'bg-purple-500/10 border-purple-500/20 text-purple-500'
+                : 'bg-amber-500/10 border border-amber-500/20 text-amber-500'
             }`}>
               <ShieldAlert class="w-4 h-4" />
             </div>
@@ -482,12 +504,12 @@ export default function DeveloperPortal({
           <p class="text-[11px] text-slate-400 mt-2 font-medium">Logged stations & intrusion tracking &rarr;</p>
         </div>
 
-        <div class={`group p-5 rounded-2xl border transition-all card-interactive hover:shadow-xl ${
-          isLight ? 'bg-white border-slate-200 hover:border-purple-400' : 'bg-[#161b22] border-[#30363d] hover:border-purple-500'
+        <div class={`group p-5 rounded-[22px] border transition-all ios-card-interactive hover:shadow-xl ${
+          isLight ? 'bg-white border-slate-200 hover:border-amber-400' : 'bg-[#161b22] border-[#30363d] hover:border-amber-500'
         }`}>
           <div class="flex items-center justify-between mb-2">
             <span class={`text-xs font-bold uppercase tracking-wider ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>Gmail SMTP Engine</span>
-            <div class="w-9 h-9 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-500 flex items-center justify-center transition-transform group-hover:scale-110">
+            <div class="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-500 flex items-center justify-center transition-transform group-hover:scale-110">
               <Mail class="w-4 h-4" />
             </div>
           </div>
@@ -504,7 +526,7 @@ export default function DeveloperPortal({
 
         <div 
           onClick={() => setActiveTab('time-report')}
-          class={`group p-5 rounded-2xl border transition-all cursor-pointer card-interactive hover:border-emerald-500 hover:shadow-xl ${
+          class={`group p-5 rounded-[22px] border transition-all cursor-pointer ios-card-interactive hover:border-emerald-500 hover:shadow-xl ${
             isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
           }`}
           title="Click to view Staff Time Analytics & Leaderboard"
@@ -524,7 +546,7 @@ export default function DeveloperPortal({
           <p class="text-[11px] text-slate-400 mt-2 font-medium">Staff time analytics &rarr;</p>
         </div>
 
-        <div class={`group p-5 rounded-2xl border transition-all card-interactive hover:shadow-xl ${
+        <div class={`group p-5 rounded-[22px] border transition-all ios-card-interactive hover:shadow-xl ${
           isLight ? 'bg-white border-slate-200 hover:border-amber-400' : 'bg-[#161b22] border-[#30363d] hover:border-amber-500'
         }`}>
           <div class="flex items-center justify-between mb-2">
@@ -543,34 +565,32 @@ export default function DeveloperPortal({
       </div>
 
       {/* Toolbar & Multi-Page Sub-Route Navigation */}
-      <div class={`p-3 rounded-2xl border flex flex-col sm:flex-row items-center justify-between gap-4 glass-panel ${
+      <div class={`p-3.5 rounded-[24px] border flex flex-col sm:flex-row items-center justify-between gap-4 ios-card ${
         isLight ? 'bg-white/80 border-slate-200/80 shadow-sm' : 'bg-[#161b22]/80 border-[#30363d]/80 shadow-md'
       }`}>
-        <div class={`p-1 rounded-xl border flex items-center space-x-1 overflow-x-auto ${
-          isLight ? 'bg-slate-100/80 border-slate-200/80' : 'bg-[#0d1117]/80 border-[#30363d]'
-        }`}>
+        <div class="segmented-pill-track flex items-center gap-1.5 overflow-x-auto p-1.5 pr-4 rounded-2xl w-full max-w-full">
           <button
             onClick={() => setActiveTab('directory')}
-            class={`px-4 py-2 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap ${
+            class={`ios-btn-spring shrink-0 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer select-none ${
               activeTab === 'directory'
-                ? 'bg-purple-600 text-white shadow-md shadow-purple-500/25'
-                : isLight ? 'text-slate-600 hover:text-slate-900 hover:bg-white/80' : 'text-[#8b949e] hover:text-white hover:bg-[#21262d]'
+                ? 'ios-tab-active'
+                : 'ios-tab-inactive'
             }`}
           >
-            <Users class="w-4 h-4" />
-            <span>Full User Directory</span>
+            <Users class="w-4 h-4 shrink-0 text-amber-500" />
+            <span><span class="hidden sm:inline">Full </span>User Directory</span>
           </button>
 
           <button
             onClick={() => setActiveTab('security')}
-            class={`px-4 py-2 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap ${
+            class={`ios-btn-spring shrink-0 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer select-none ${
               activeTab === 'security'
-                ? 'bg-purple-600 text-white shadow-md shadow-purple-500/25'
-                : isLight ? 'text-slate-600 hover:text-slate-900 hover:bg-white/80' : 'text-[#8b949e] hover:text-white hover:bg-[#21262d]'
+                ? 'ios-tab-active'
+                : 'ios-tab-inactive'
             }`}
           >
-            <ShieldAlert class="w-4 h-4 text-purple-400" />
-            <span>IP & Security Audit</span>
+            <ShieldAlert class="w-4 h-4 text-amber-500 shrink-0" />
+            <span>Security Audit</span>
             {securityStats.failedAttempts > 0 && (
               <span class="px-1.5 py-0.2 rounded-full text-[10px] font-extrabold bg-rose-500 text-white animate-pulse">
                 {securityStats.failedAttempts}
@@ -580,60 +600,63 @@ export default function DeveloperPortal({
 
           <button
             onClick={() => setActiveTab('smtp')}
-            class={`px-4 py-2 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap ${
+            class={`ios-btn-spring shrink-0 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer select-none ${
               activeTab === 'smtp'
-                ? 'bg-purple-600 text-white shadow-md shadow-purple-500/25'
-                : isLight ? 'text-slate-600 hover:text-slate-900 hover:bg-white/80' : 'text-[#8b949e] hover:text-white hover:bg-[#21262d]'
+                ? 'ios-tab-active'
+                : 'ios-tab-inactive'
             }`}
           >
-            <Mail class="w-4 h-4" />
-            <span>Gmail SMTP OTP Config</span>
+            <Mail class="w-4 h-4 shrink-0 text-amber-500" />
+            <span>SMTP Config</span>
           </button>
 
           <button
             onClick={() => setActiveTab('time-report')}
-            class={`px-4 py-2 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap ${
+            class={`ios-btn-spring shrink-0 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer select-none ${
               activeTab === 'time-report'
-                ? 'bg-purple-600 text-white shadow-md shadow-purple-500/25'
-                : isLight ? 'text-slate-600 hover:text-slate-900 hover:bg-white/80' : 'text-[#8b949e] hover:text-white hover:bg-[#21262d]'
+                ? 'ios-tab-active'
+                : 'ios-tab-inactive'
             }`}
           >
-            <Clock class="w-4 h-4" />
-            <span>Staff Time Analytics</span>
+            <Clock class="w-4 h-4 shrink-0 text-amber-500" />
+            <span>Staff Time<span class="hidden sm:inline"> Analytics</span></span>
           </button>
 
           <button
             onClick={() => setActiveTab('system')}
-            class={`px-4 py-2 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap ${
+            class={`ios-btn-spring shrink-0 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer select-none ${
               activeTab === 'system'
-                ? 'bg-purple-600 text-white shadow-md shadow-purple-500/25'
-                : isLight ? 'text-slate-600 hover:text-slate-900 hover:bg-white/80' : 'text-[#8b949e] hover:text-white hover:bg-[#21262d]'
+                ? 'ios-tab-active'
+                : 'ios-tab-inactive'
             }`}
           >
-            <Terminal class="w-4 h-4" />
-            <span>System Environment & Diagnostics</span>
+            <Terminal class="w-4 h-4 shrink-0 text-amber-500" />
+            <span>System Diagnostics</span>
           </button>
         </div>
 
-        {activeTab === 'directory' && (
-          <div class="flex items-center space-x-2">
-            <span class={`text-xs font-heading font-bold ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>Role Filter:</span>
-            <select
-              value={filterRole}
-              onChange={(e) => setFilterRole(e.target.value)}
-              class={`border rounded-xl px-3 py-1.5 text-xs font-semibold focus:outline-none ${
-                isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3]'
-              }`}
-            >
-              <option value="all">All Accounts ({allUsers.length})</option>
-              <option value="director">Managing Director</option>
-              <option value="manager">Front Office Managers</option>
-              <option value="management">Management & Operations</option>
-              <option value="designer">Designers</option>
-              <option value="developer">Developer Admin</option>
-            </select>
-          </div>
-        )}
+        <div class="flex items-center space-x-2 shrink-0">
+
+          {activeTab === 'directory' && (
+            <div class="flex items-center space-x-2">
+              <span class={`text-xs font-heading font-bold ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>Role Filter:</span>
+              <select
+                value={filterRole}
+                onChange={(e) => setFilterRole(e.target.value)}
+                class={`border rounded-xl px-3 py-1.5 text-xs font-semibold focus:outline-none ${
+                  isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3]'
+                }`}
+              >
+                <option value="all">All Accounts ({allUsers.length})</option>
+                <option value="director">Managing Director</option>
+                <option value="manager">Front Office Managers</option>
+                <option value="management">Management & Operations</option>
+                <option value="designer">Designers</option>
+                <option value="developer">Developer Admin</option>
+              </select>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* 1. DIRECTORY TAB */}
@@ -642,30 +665,30 @@ export default function DeveloperPortal({
           {filteredUsers.map((u) => (
             <div
               key={u.id}
-              class={`p-5 rounded-2xl border transition-all card-interactive flex flex-col justify-between ${
+              class={`p-5 rounded-[24px] border transition-all ios-card-interactive flex flex-col justify-between ${
                 isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
               }`}
             >
               <div class="space-y-3">
                 <div class="flex items-center justify-between">
-                  <div class={`h-10 w-10 rounded-xl flex items-center justify-center font-bold text-sm border ${
+                  <div class={`h-11 w-11 rounded-2xl flex items-center justify-center font-bold text-sm border shadow-sm ${
                     u.role === 'director'
-                      ? 'bg-blue-600 text-white border-blue-500'
+                      ? 'bg-amber-500 text-slate-950 border-amber-400 font-extrabold'
                       : u.role === 'manager' || u.role === 'management' 
-                      ? 'bg-indigo-600 text-white border-indigo-500' 
+                      ? 'bg-orange-500 text-white border-orange-400 font-extrabold' 
                       : u.role === 'developer'
-                      ? 'bg-purple-600 text-white border-purple-500'
+                      ? 'bg-amber-600 text-white border-amber-500 font-extrabold'
                       : 'bg-emerald-600/20 text-emerald-400 border-emerald-500/30'
                   }`}>
                     {u.role === 'director' ? <Building2 class="w-5 h-5" /> : u.role === 'manager' || u.role === 'management' ? <ShieldCheck class="w-5 h-5" /> : u.role === 'developer' ? <Code class="w-5 h-5" /> : u.name.charAt(0)}
                   </div>
                   <span class={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider ${
                     u.role === 'director'
-                      ? 'bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300 border border-blue-200 dark:border-blue-800'
+                      ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30'
                       : u.role === 'manager' || u.role === 'management'
-                      ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800'
+                      ? 'bg-orange-500/10 text-orange-700 dark:text-orange-300 border border-orange-500/30'
                       : u.role === 'developer'
-                      ? 'bg-purple-50 text-purple-700 dark:bg-purple-950 dark:text-purple-300 border border-purple-200 dark:border-purple-800'
+                      ? 'bg-amber-600/10 text-amber-700 dark:text-amber-300 border border-amber-600/30'
                       : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
                   }`}>
                     {u.role}
@@ -695,7 +718,7 @@ export default function DeveloperPortal({
                       onOpenEditDesignerModal(u);
                     }
                   }}
-                  class="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-bold flex items-center space-x-1.5 shadow-sm transition active:scale-95"
+                  class="ios-btn-spring px-3 py-1.5 btn-premium-primary text-white rounded-xl font-bold flex items-center space-x-1.5 shadow-sm transition cursor-pointer"
                 >
                   <Edit3 class="w-3.5 h-3.5" />
                   <span>Edit Profile</span>
@@ -710,11 +733,19 @@ export default function DeveloperPortal({
       {activeTab === 'security' && (
         <div class="space-y-5 animate-fade-in">
           {/* Top Security Banner */}
-          <div class={`p-6 rounded-3xl border flex flex-col md:flex-row md:items-center justify-between gap-4 ${
-            isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+          <div class={`p-6 rounded-3xl border shadow-xl relative overflow-hidden transition-all flex flex-col md:flex-row md:items-center justify-between gap-4 ${
+            isLight
+              ? 'bg-gradient-to-br from-white via-amber-50/25 to-slate-50 text-slate-900 border-slate-200/90 shadow-slate-200/50'
+              : 'bg-gradient-to-br from-[#161b22] via-[#1c2128] to-[#0d1117] text-white border-[#30363d] shadow-black/40'
           }`}>
-            <div class="flex items-center space-x-3.5">
-              <div class="h-12 w-12 rounded-2xl bg-gradient-to-br from-purple-600 via-indigo-600 to-blue-600 text-white flex items-center justify-center shadow-lg shadow-purple-500/20 shrink-0">
+            <div class={`absolute -top-24 -right-24 w-96 h-96 rounded-full blur-3xl pointer-events-none ${
+              isLight ? 'bg-amber-400/15' : 'bg-amber-500/15'
+            }`} />
+            <div class={`absolute -bottom-24 -left-24 w-96 h-96 rounded-full blur-3xl pointer-events-none ${
+              isLight ? 'bg-amber-400/15' : 'bg-amber-500/10'
+            }`} />
+            <div class="relative z-10 flex items-center space-x-3.5">
+              <div class="h-12 w-12 rounded-2xl bg-gradient-to-br from-amber-500 via-orange-500 to-amber-600 text-white flex items-center justify-center shadow-lg shadow-amber-500/20 shrink-0">
                 <ShieldAlert class="w-6 h-6" />
               </div>
               <div>
@@ -733,7 +764,7 @@ export default function DeveloperPortal({
               </div>
             </div>
 
-            <div class="flex items-center space-x-2 shrink-0">
+            <div class="relative z-10 flex items-center space-x-2 shrink-0">
               <button
                 onClick={() => {
                   const header = ['Log ID', 'Status', 'Date', 'Time', 'Target Account', 'Role', 'IP Address', 'Device & OS', 'Security Remarks'];
@@ -777,7 +808,7 @@ export default function DeveloperPortal({
               <button
                 onClick={fetchSecurityLogs}
                 disabled={securityLoading}
-                class="px-3.5 py-2 rounded-xl text-xs font-bold bg-purple-600 hover:bg-purple-500 text-white flex items-center space-x-1.5 shadow-md shadow-purple-500/20 transition active:scale-95 disabled:opacity-50"
+                class="px-3.5 py-2 rounded-xl text-xs font-bold btn-premium-primary text-white flex items-center space-x-1.5 shadow-md shadow-amber-500/20 transition active:scale-95 disabled:opacity-50 cursor-pointer"
                 title="Refresh Live Logs"
               >
                 <RefreshCw class={`w-3.5 h-3.5 ${securityLoading ? 'animate-spin' : ''}`} />
@@ -792,7 +823,7 @@ export default function DeveloperPortal({
           }`}>
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-[#30363d]">
               <div class="flex items-center space-x-3">
-                <div class="w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-500 flex items-center justify-center shrink-0">
+                <div class="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-500 flex items-center justify-center shrink-0">
                   <Network class="w-5 h-5" />
                 </div>
                 <div>
@@ -1004,10 +1035,10 @@ export default function DeveloperPortal({
           {/* Active Workstations Online Strip */}
           {activeWorkstations.length > 0 && (
             <div class={`p-4 rounded-2xl border space-y-3 ${
-              isLight ? 'bg-purple-50/50 border-purple-200' : 'bg-[#1f6feb]/10 border-purple-800/30'
+              isLight ? 'bg-amber-50/50 border-amber-200' : 'bg-[#241a0d]/40 border-amber-800/30'
             }`}>
               <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <h4 class={`text-xs font-extrabold uppercase tracking-wider flex items-center space-x-1.5 ${isLight ? 'text-purple-900' : 'text-purple-300'}`}>
+                <h4 class={`text-xs font-extrabold uppercase tracking-wider flex items-center space-x-1.5 ${isLight ? 'text-amber-900' : 'text-amber-300'}`}>
                   <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
                   <span>Currently Active Online Workstations ({activeWorkstations.length})</span>
                 </h4>
@@ -1039,7 +1070,7 @@ export default function DeveloperPortal({
 
                   return (
                     <div key={user.id} class={`p-3 rounded-xl border flex items-center justify-between text-xs transition ${
-                      isLight ? 'bg-white border-slate-200 hover:border-purple-300' : 'bg-[#161b22] border-[#30363d] hover:border-purple-700/60'
+                      isLight ? 'bg-white border-slate-200 hover:border-amber-300' : 'bg-[#161b22] border-[#30363d] hover:border-amber-700/60'
                     }`}>
                       <div class="overflow-hidden pr-2">
                         <div class="font-bold flex items-center space-x-1.5 truncate">
@@ -1052,7 +1083,7 @@ export default function DeveloperPortal({
                             </span>
                           )}
                         </div>
-                        <div class="text-[11px] font-mono text-purple-600 dark:text-purple-400 mt-1 flex items-center space-x-1">
+                        <div class="text-[11px] font-mono text-amber-600 dark:text-amber-400 mt-1 flex items-center space-x-1">
                           <span>IP: {user.last_login_ip || '192.168.1.88'}</span>
                         </div>
                         <div class="text-[10px] text-slate-400 truncate max-w-[200px] mt-0.5">
@@ -1103,9 +1134,9 @@ export default function DeveloperPortal({
               }`}>
                 <button
                   onClick={() => setSecurityFilter('all')}
-                  class={`px-3 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap ${
+                  class={`px-3 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap cursor-pointer ${
                     securityFilter === 'all'
-                      ? 'bg-purple-600 text-white shadow'
+                      ? 'btn-premium-primary text-white shadow'
                       : isLight ? 'text-slate-600 hover:text-slate-900' : 'text-slate-400 hover:text-white'
                   }`}
                 >
@@ -1141,7 +1172,7 @@ export default function DeveloperPortal({
                 isLight ? 'bg-slate-100 border-slate-200' : 'bg-[#0d1117] border-[#30363d]'
               }`}>
                 <div class="flex items-center space-x-1.5 px-2 text-xs font-bold text-slate-500 dark:text-slate-400">
-                  <Calendar class="w-3.5 h-3.5 text-purple-500" />
+                  <Calendar class="w-3.5 h-3.5 text-amber-500" />
                   <span>Date:</span>
                 </div>
 
@@ -1150,7 +1181,7 @@ export default function DeveloperPortal({
                   onChange={(e) => setSecurityDate(e.target.value)}
                   class={`px-2.5 py-1.5 rounded-lg text-xs font-bold border-0 focus:outline-none transition cursor-pointer ${
                     securityDate !== 'all'
-                      ? 'bg-purple-600 text-white shadow-xs'
+                      ? 'btn-premium-primary text-white shadow-xs'
                       : isLight ? 'bg-white text-slate-700' : 'bg-[#21262d] text-slate-200'
                   }`}
                 >
@@ -1180,7 +1211,7 @@ export default function DeveloperPortal({
                 {securityDate !== 'all' && (
                   <button
                     onClick={() => setSecurityDate('all')}
-                    class="px-2 py-1 text-[11px] font-bold text-purple-600 dark:text-purple-400 hover:underline"
+                    class="px-2 py-1 text-[11px] font-bold text-amber-600 dark:text-amber-400 hover:underline cursor-pointer"
                     title="Reset to All Dates"
                   >
                     Reset
@@ -1199,8 +1230,8 @@ export default function DeveloperPortal({
                 placeholder="Search IP, name, device..."
                 class={`w-full pl-9 pr-3 py-2 text-xs font-semibold rounded-xl border focus:outline-none transition ${
                   isLight
-                    ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-purple-600'
-                    : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-purple-500'
+                    ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-amber-500'
+                    : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-amber-500'
                 }`}
               />
             </div>
@@ -1228,7 +1259,7 @@ export default function DeveloperPortal({
                   {securityLoading ? (
                     <tr>
                       <td colSpan="6" class="py-12 text-center text-slate-400">
-                        <RefreshCw class="w-5 h-5 mx-auto animate-spin text-purple-500 mb-2" />
+                        <RefreshCw class="w-5 h-5 mx-auto animate-spin text-amber-500 mb-2" />
                         <span>Loading IP security audit records...</span>
                       </td>
                     </tr>
@@ -1256,7 +1287,7 @@ export default function DeveloperPortal({
                             <td colSpan="6" class="py-2.5 px-4">
                               <div class="flex items-center justify-between">
                                 <div class="flex items-center space-x-2.5">
-                                  <div class="p-1 rounded-md bg-purple-600 text-white shadow-xs">
+                                  <div class="p-1 rounded-md bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-xs">
                                     <Calendar class="w-3.5 h-3.5" />
                                   </div>
                                   <div class="flex items-center space-x-2">
@@ -1330,7 +1361,7 @@ export default function DeveloperPortal({
 
                                 <td class="py-3 px-4 whitespace-nowrap">
                                   <div class="flex items-center space-x-2">
-                                    <span class="font-mono font-bold text-purple-600 dark:text-purple-400">
+                                    <span class="font-mono font-bold text-amber-600 dark:text-amber-400">
                                       {log.ip_address}
                                     </span>
                                     <button
@@ -1358,7 +1389,7 @@ export default function DeveloperPortal({
 
                                 <td class="py-3 px-4 whitespace-nowrap" title={fullDateDisplay}>
                                   <div class="text-slate-900 dark:text-white font-mono font-bold text-xs flex items-center space-x-1.5">
-                                    <Clock class="w-3.5 h-3.5 text-purple-500 shrink-0" />
+                                    <Clock class="w-3.5 h-3.5 text-amber-500 shrink-0" />
                                     <span>{timeDisplay}</span>
                                   </div>
                                 </td>
@@ -1406,35 +1437,30 @@ export default function DeveloperPortal({
 
             <div class="p-3 border-t border-slate-200 dark:border-[#30363d] flex items-center justify-between text-xs text-slate-400">
               <div>
-                Showing <span class="font-bold text-slate-900 dark:text-white">{securityLogs.length}</span> audit logs across <span class="font-bold text-purple-500">{dateGroups.length}</span> date{dateGroups.length !== 1 ? 's' : ''}
+                Showing <span class="font-bold text-slate-900 dark:text-white">{securityLogs.length}</span> audit logs across <span class="font-bold text-amber-500">{dateGroups.length}</span> date{dateGroups.length !== 1 ? 's' : ''}
               </div>
 
-              <button
-                onClick={async () => {
-                  if (!confirmClearLogs) {
-                    setConfirmClearLogs(true);
-                    return;
-                  }
+              <FuseButton
+                preset="clear"
+                size="xs"
+                label="Clear Logs"
+                undoLabel="Undo Clear"
+                doneLabel="Logs Cleared"
+                color={isLight ? '#e11d48' : '#fb7185'}
+                background={isLight ? '#fff1f2' : 'rgba(225, 29, 72, 0.15)'}
+                fuseColor="#f43f5e"
+                radius={8}
+                undoWindow={3500}
+                commitOn="fuseEnd"
+                onCommit={async () => {
                   try {
                     await fetch('/api/auth/login-logs', { method: 'DELETE' });
-                    setConfirmClearLogs(false);
                     fetchSecurityLogs();
                   } catch (e) {
                     console.error('Error clearing logs:', e);
                   }
                 }}
-                class={`px-3 py-1 rounded-xl text-xs font-bold border transition flex items-center space-x-1 ${
-                  confirmClearLogs
-                    ? 'bg-rose-600 text-white border-rose-600'
-                    : isLight
-                    ? 'border-slate-200 text-slate-500 hover:text-rose-600 hover:border-rose-300'
-                    : 'border-[#30363d] text-slate-400 hover:text-rose-400 hover:border-rose-900'
-                }`}
-                title="Clear all recorded login logs"
-              >
-                <Trash2 class="w-3.5 h-3.5" />
-                <span>{confirmClearLogs ? 'Confirm Delete All?' : 'Clear Logs'}</span>
-              </button>
+              />
             </div>
           </div>
         </div>
@@ -1446,7 +1472,7 @@ export default function DeveloperPortal({
           isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
         }`}>
           <div class="flex items-center space-x-3.5">
-            <div class="h-11 w-11 rounded-2xl bg-purple-500/10 border border-purple-500/20 text-purple-500 flex items-center justify-center shrink-0">
+            <div class="h-11 w-11 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-500 flex items-center justify-center shrink-0">
               <Mail class="w-6 h-6" />
             </div>
             <div>
@@ -1476,7 +1502,7 @@ export default function DeveloperPortal({
           <form onSubmit={handleSaveSmtp} class="space-y-4">
             <div>
               <label class={`block text-xs font-bold mb-1.5 uppercase tracking-wider ${isLight ? 'text-slate-700' : 'text-[#c9d1d9]'}`}>
-                Company Gmail Address (SMTP User) <span class="text-purple-500">*</span>
+                Company Gmail Address (SMTP User) <span class="text-amber-500">*</span>
               </label>
               <input
                 type="email"
@@ -1485,15 +1511,15 @@ export default function DeveloperPortal({
                 placeholder="e.g. company.security@gmail.com"
                 class={`w-full border rounded-xl px-4 py-3 text-sm font-semibold focus:outline-none transition ${
                   isLight
-                    ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-purple-600'
-                    : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-purple-500'
+                    ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-amber-500'
+                    : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-amber-500'
                 }`}
               />
             </div>
 
             <div>
               <label class={`block text-xs font-bold mb-1.5 uppercase tracking-wider ${isLight ? 'text-slate-700' : 'text-[#c9d1d9]'}`}>
-                Gmail 16-Letter App Password (SMTP Pass) <span class="text-purple-500">*</span>
+                Gmail 16-Letter App Password (SMTP Pass) <span class="text-amber-500">*</span>
               </label>
               <div class="relative">
                 <input
@@ -1503,8 +1529,8 @@ export default function DeveloperPortal({
                   placeholder="Enter 16-character Gmail App Password (abcd efgh ijkl mnop)"
                   class={`w-full border rounded-xl pl-4 pr-10 py-3 text-sm font-mono font-bold focus:outline-none transition ${
                     isLight
-                      ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-purple-600'
-                      : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-purple-500'
+                      ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-amber-500'
+                      : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-amber-500'
                   }`}
                 />
                 <button
@@ -1519,16 +1545,16 @@ export default function DeveloperPortal({
             </div>
 
             <div class={`p-4 rounded-2xl border text-xs space-y-2 font-medium ${
-              isLight ? 'bg-purple-50/60 border-purple-200 text-purple-950' : 'bg-[#1f6feb]/10 border-purple-800/30 text-purple-300'
+              isLight ? 'bg-amber-50/60 border-amber-200 text-amber-950' : 'bg-amber-500/10 border-amber-500/30 text-amber-300'
             }`}>
               <div class="font-extrabold flex items-center space-x-1.5">
-                <Key class="w-4 h-4 text-purple-500" />
+                <Key class="w-4 h-4 text-amber-500" />
                 <span>How to generate a Gmail 16-Letter App Password:</span>
               </div>
               <ol class="list-decimal list-inside space-y-1 text-[11px] pl-1 opacity-90">
                 <li>Go to Google Account &rarr; Security &rarr; Enable 2-Step Verification.</li>
                 <li>Search for <span class="font-bold">"App passwords"</span> in Google Account search.</li>
-                <li>Create an app named <span class="font-bold">"DesignerTaskHub"</span> and copy the generated 16-letter code.</li>
+                <li>Create an app named <span class="font-bold">"INTER EXT WORKFLOW ERP"</span> and copy the generated 16-letter code.</li>
               </ol>
             </div>
 
@@ -1536,7 +1562,7 @@ export default function DeveloperPortal({
               <button
                 type="submit"
                 disabled={smtpLoading}
-                class="px-6 py-3 bg-purple-600 hover:bg-purple-500 text-white font-extrabold text-xs rounded-xl shadow-md flex items-center space-x-2 transition active:scale-95 disabled:opacity-50"
+                class="px-6 py-3 btn-premium-primary text-white font-extrabold text-xs rounded-xl shadow-md flex items-center space-x-2 transition active:scale-95 disabled:opacity-50 cursor-pointer"
               >
                 <Send class="w-4 h-4" />
                 <span>{smtpLoading ? 'Verifying Gmail SMTP...' : 'Save & Send Test OTP Email'}</span>
@@ -1548,7 +1574,7 @@ export default function DeveloperPortal({
 
       {/* 3. STAFF TIME ANALYTICS & LEADERBOARD TAB */}
       {activeTab === 'time-report' && (
-        <StaffTimeAnalytics designers={designers} tasks={tasks} theme={theme} />
+        <StaffTimeAnalytics designers={designers} tasks={tasks} theme={theme} currentUser={currentUser} onDeleteTask={onDeleteTask} />
       )}
 
       {/* 4. SYSTEM TAB */}
@@ -1566,23 +1592,23 @@ export default function DeveloperPortal({
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
             <div class={`p-4 rounded-xl border ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'}`}>
               <h4 class="font-bold text-sm mb-1">Backend Server Entry Point</h4>
-              <code class="text-xs text-blue-500 font-mono">d:\Designers Task Scheduler\server\index.js</code>
+              <code class="text-xs text-amber-500 font-mono">d:\Designers Task Scheduler\server\index.js</code>
             </div>
 
             <div class={`p-4 rounded-xl border ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'}`}>
               <h4 class="font-bold text-sm mb-1">SQLite Database Location</h4>
-              <code class="text-xs text-purple-400 font-mono">d:\Designers Task Scheduler\server\database.sqlite</code>
+              <code class="text-xs text-amber-500 font-mono">d:\Designers Task Scheduler\server\database.sqlite</code>
             </div>
 
             <div class={`p-4 rounded-xl border ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'}`}>
               <div class="flex items-center justify-between mb-1">
                 <h4 class="font-bold text-sm">Host Machine IPv4 Address</h4>
-                <span class="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-500 font-bold border border-blue-500/20 font-mono">
+                <span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-500 font-bold border border-amber-500/20 font-mono">
                   {pcNetwork?.ipAssignment || 'Manual'}
                 </span>
               </div>
               <div class="flex items-center justify-between">
-                <code class="text-sm text-blue-500 font-mono font-bold">{pcNetwork?.ipv4 || '192.168.1.88'}</code>
+                <code class="text-sm text-amber-500 font-mono font-bold">{pcNetwork?.ipv4 || '192.168.1.88'}</code>
                 <span class="text-xs text-slate-400 font-mono">{pcNetwork?.adapterName || 'Ethernet'}</span>
               </div>
               <div class="text-[10px] text-slate-400 mt-1">Subnet: {pcNetwork?.netmask || '255.255.255.0'} &bull; Gateway: {pcNetwork?.gateway || '192.168.1.1'}</div>
@@ -1603,7 +1629,7 @@ export default function DeveloperPortal({
           {({ handleClose }) => (
             <>
               <div class="flex items-center space-x-3.5 mb-5">
-                <div class="h-11 w-11 rounded-2xl bg-purple-500/10 border border-purple-500/20 text-purple-500 flex items-center justify-center shrink-0">
+                <div class="h-11 w-11 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-500 flex items-center justify-center shrink-0">
                   <History class="w-6 h-6" />
                 </div>
                 <div>
@@ -1615,7 +1641,7 @@ export default function DeveloperPortal({
               </div>
 
               {logsLoading ? (
-                <div class="py-12 text-center text-xs font-bold text-purple-500">Loading session history logs...</div>
+                <div class="py-12 text-center text-xs font-bold text-amber-500">Loading session history logs...</div>
               ) : taskLogs.length === 0 ? (
                 <div class="py-12 text-center text-xs text-slate-400 font-semibold">No work sessions logged yet for this task.</div>
               ) : (
@@ -1630,7 +1656,7 @@ export default function DeveloperPortal({
                           {formatClockTime(log.start_time)} &rarr; {log.end_time ? formatClockTime(log.end_time) : 'Active'}
                         </span>
                       </div>
-                      <span class="font-extrabold text-purple-500 bg-purple-500/10 px-2.5 py-1 rounded-lg border border-purple-500/20">
+                      <span class="font-extrabold text-amber-500 bg-amber-500/10 px-2.5 py-1 rounded-lg border border-amber-500/20">
                         {formatSeconds(log.duration_seconds || 0)}
                       </span>
                     </div>
@@ -1641,7 +1667,7 @@ export default function DeveloperPortal({
               <div class="pt-4 border-t border-slate-200 dark:border-[#30363d] flex justify-end mt-4">
                 <button
                   onClick={handleClose}
-                  class="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-xl font-bold text-xs shadow-sm transition"
+                  class="px-4 py-2 btn-premium-primary text-white rounded-xl font-bold text-xs shadow-sm transition cursor-pointer"
                 >
                   Close Timeline
                 </button>
