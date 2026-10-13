@@ -1,19 +1,38 @@
 import React, { useState, useEffect } from 'react';
 import { 
   Trophy, Medal, Award, Crown, TrendingUp, BarChart3, Clock, Calendar, 
-  Users, CheckCircle2, AlertTriangle, Download, Search, Play, Flame, Sparkles, Filter, ChevronDown, ChevronUp, Layers, Compass, Palette, Briefcase, FileSpreadsheet, ListChecks, XCircle
+  Users, CheckCircle2, AlertTriangle, Download, Search, Play, Flame, Sparkles, Filter, ChevronDown, ChevronUp, Layers, Compass, Palette, Briefcase, FileSpreadsheet, ListChecks, XCircle, Edit3
 } from 'lucide-react';
+import TaskDetailsModal from './TaskDetailsModal';
 import {
   formatIndianTime,
   formatIndianReportDate,
   formatDurationBrief,
   formatDurationExact,
-  getTaskDetailedSessions
+  getTaskDetailedSessions,
+  getPersonDeduplicatedActiveSeconds,
+  getIndianDateString,
+  getUserAssociatedTasks,
+  getTaskActiveSecondsForUser,
+  isBreakActivity,
+  isBreakTask
 } from '../utils/timeUtils';
 import { exportAoaToExcel } from '../utils/excelExport';
 
-export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, onOpenTimeTrackerModal }) {
+export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, onOpenTimeTrackerModal, currentUser = null, onDeleteTask }) {
   const isLight = theme === 'light';
+
+  // Strict check: Duration editing and session management is authorized exclusively for M S Arjun
+  const isArjun = Boolean(
+    currentUser && (
+      currentUser.name === 'M S Arjun' ||
+      currentUser.email === 'arjunmstdpa@gmail.com' ||
+      currentUser.role === 'developer' ||
+      Number(currentUser.id) === 18
+    )
+  );
+
+  const [selectedTaskForDetails, setSelectedTaskForDetails] = useState(null);
   const getLocalDateString = (d = new Date()) => {
     const year = d.getFullYear();
     const month = String(d.getMonth() + 1).padStart(2, '0');
@@ -167,9 +186,73 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
 
   const currentMonthPrefix = todayStr.substring(0, 7);
   const weekRange = getWeekRange();
+  const monthRange = (() => {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = d.getMonth();
+    const firstDay = new Date(y, m, 1);
+    const lastDay = new Date(y, m + 1, 0);
+    return {
+      start: getLocalDateString(firstDay),
+      end: getLocalDateString(lastDay)
+    };
+  })();
 
-  // Filter tasks based on selected date period
+  // Helper to determine if a specific calendar date (YYYY-MM-DD) falls inside the active filter period
+  const isDateInPeriod = (dateStr) => {
+    if (!dateStr) return false;
+    if (period === 'today') return dateStr === todayStr;
+    if (period === 'week') return dateStr >= weekRange.start && dateStr <= weekRange.end;
+    if (period === 'month') return dateStr >= monthRange.start && dateStr <= monthRange.end;
+    if (period === 'custom') return dateStr >= customStartDate && dateStr <= customEndDate;
+    return true; // 'all'
+  };
+
+  // Helper to determine if a specific session timestamp falls inside the active filter period
+  const isSessionInPeriod = (session) => {
+    if (period === 'all') return true;
+    if (!session || !session.startTime) return false;
+    const d = getIndianDateString(session.startTime);
+    return isDateInPeriod(d);
+  };
+
+  // Calculate task active seconds scoped strictly to the active period
+  const getTaskActiveSecondsForPeriod = (task) => {
+    if (!task) return 0;
+    if (period === 'all') return getTaskActiveSeconds(task);
+
+    const logs = Array.isArray(task.time_logs)
+      ? task.time_logs
+      : (typeof task.time_logs === 'string' ? (() => { try { return JSON.parse(task.time_logs); } catch (e) { return []; } })() : []);
+
+    if (logs.length > 0) {
+      let total = 0;
+      logs.forEach(log => {
+        if (!log.start_time) return;
+        const logD = parseUtcDate(log.start_time);
+        if (!logD || isNaN(logD.getTime())) return;
+        const dStr = getIndianDateString(logD);
+        if (isDateInPeriod(dStr)) {
+          let dur = log.duration_seconds || 0;
+          if (!log.end_time && task.timer_status === 'running') {
+            dur += Math.max(0, Math.floor((Date.now() - logD.getTime()) / 1000));
+          }
+          total += dur;
+        }
+      });
+      return total;
+    }
+
+    const taskD = task.task_date || (task.created_at ? task.created_at.split(' ')[0].split('T')[0] : null);
+    if (taskD && isDateInPeriod(taskD)) {
+      return getTaskActiveSeconds(task);
+    }
+    return 0;
+  };
+
+  // Filter tasks based on selected date period (Excluding non-task meal/tea breaks)
   const periodFilteredTasks = tasks.filter((t) => {
+    if (!t || isBreakTask(t)) return false;
     if (period === 'today') {
       const hasLogsToday = (t.time_logs || []).some(log => {
         if (!log.start_time) return false;
@@ -218,18 +301,25 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
     .map((user) => {
       const category = getDesignerCategory(user);
       const categoryLabel = getCategoryLabel(user);
-      const userTasks = periodFilteredTasks.filter((t) => t.user_id === user.id);
-      const totalSeconds = userTasks.reduce((acc, t) => {
-        if (period === 'today') {
-          return acc + getTaskActiveSecondsForDate(t, todayStr);
-        }
-        return acc + getTaskActiveSeconds(t);
-      }, 0);
-      const completedCount = userTasks.filter((t) => t.status === 'completed').length;
-      const pendingCount = userTasks.filter((t) => t.status === 'pending').length;
-      const incompleteCount = userTasks.filter((t) => t.status === 'incomplete').length;
-      const runningTask = userTasks.find((t) => t.timer_status === 'running');
-      const completionRate = userTasks.length > 0 ? Math.round((completedCount / userTasks.length) * 100) : 0;
+      const userTasks = getUserAssociatedTasks(periodFilteredTasks, user.id);
+      let totalSeconds = 0;
+      if (period === 'today') {
+        totalSeconds = getPersonDeduplicatedActiveSeconds(userTasks, { startDate: todayStr, endDate: todayStr, userId: user.id });
+      } else if (period === 'week') {
+        totalSeconds = getPersonDeduplicatedActiveSeconds(userTasks, { startDate: weekRange.start, endDate: weekRange.end, userId: user.id });
+      } else if (period === 'month') {
+        totalSeconds = getPersonDeduplicatedActiveSeconds(userTasks, { startDate: monthRange.start, endDate: monthRange.end, userId: user.id });
+      } else if (period === 'custom') {
+        totalSeconds = getPersonDeduplicatedActiveSeconds(userTasks, { startDate: customStartDate, endDate: customEndDate, userId: user.id });
+      } else {
+        totalSeconds = getPersonDeduplicatedActiveSeconds(userTasks, { userId: user.id });
+      }
+      const assignedTasks = userTasks.filter((t) => Number(t.user_id) === Number(user.id));
+      const completedCount = assignedTasks.filter((t) => t.status === 'completed').length;
+      const pendingCount = assignedTasks.filter((t) => t.status === 'pending').length;
+      const incompleteCount = assignedTasks.filter((t) => t.status === 'incomplete').length;
+      const runningTask = userTasks.find((t) => Number(t.user_id) === Number(user.id) && t.timer_status === 'running');
+      const completionRate = assignedTasks.length > 0 ? Math.round((completedCount / assignedTasks.length) * 100) : 0;
       const avgSecPerTask = userTasks.length > 0 ? Math.round(totalSeconds / userTasks.length) : 0;
 
       return {
@@ -315,7 +405,7 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
   const exportDesignerTimesheetExcel = (stat) => {
     if (!stat || !stat.user) return;
     const headers = ['# ID', 'Date (IST)', 'Designer', 'Task / Client Name', 'Department', 'Activity / Work Type', 'Start Time (IST)', 'End Time (IST)', 'Duration', 'Duration Seconds', 'Status'];
-    const sessions = stat.userTasks.flatMap(t => {
+    const allSessions = stat.userTasks.flatMap(t => {
       const taskSessions = getTaskDetailedSessions(t);
       if (taskSessions.length > 0) return taskSessions;
       const active = getTaskActiveSeconds(t);
@@ -328,14 +418,18 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
           endTime: t.completed_at || (t.timer_status === 'running' ? null : 'Paused'),
           durationSeconds: active,
           isLive: t.timer_status === 'running',
-          activityType: t.title.toLowerCase().includes('meeting') ? 'Boss Meeting' : t.title.toLowerCase().includes('lunch') ? 'Lunch Break' : '2D Drawing'
+          activityType: t.title.toLowerCase().includes('site visit') ? 'Site Visit' : t.title.toLowerCase().includes('workshop') ? 'Workshop' : t.title.toLowerCase().includes('meeting') ? 'Boss Meeting' : t.title.toLowerCase().includes('lunch') ? 'Lunch Break' : '2D Drawing'
         }];
       }
       return [];
-    }).sort((a, b) => {
-      if (a.startTime && b.startTime) return new Date(a.startTime) - new Date(b.startTime);
-      return 0;
     });
+
+    const sessions = allSessions
+      .filter(isSessionInPeriod)
+      .sort((a, b) => {
+        if (a.startTime && b.startTime) return new Date(a.startTime) - new Date(b.startTime);
+        return 0;
+      });
 
     const rows = sessions.map((s, idx) => {
       const dateStr = s.startTime ? formatIndianReportDate(s.startTime) : 'N/A';
@@ -359,7 +453,7 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
       ];
     });
 
-    exportAoaToExcel(`Timesheet_Ledger_${stat.user.name.replace(/\s+/g, '_')}_${todayStr}.xlsx`, 'Timesheet Ledger', [headers, ...rows]);
+    exportAoaToExcel(`Timesheet_Ledger_${stat.user.name.replace(/\s+/g, '_')}_${period}_${todayStr}.xlsx`, 'Timesheet Ledger', [headers, ...rows]);
   };
 
   // Backward compatible alias
@@ -368,8 +462,8 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
   // Render Employee Section Component
   const renderEmployeeSection = (sectionTitle, sectionSubtitle, icon, statsList, sectionTotalSeconds, topWorker, badgeColorClass) => {
     return (
-      <div class={`rounded-2xl border p-6 space-y-6 glass-panel transition-all ${
-        isLight ? 'bg-white/90 border-slate-200/90 shadow-sm' : 'bg-[#161b22]/90 border-[#30363d]/90 shadow-md'
+      <div class={`rounded-[26px] border p-6 space-y-6 ios-glass transition-all ${
+        isLight ? 'border-slate-200/90 shadow-sm' : 'border-[#30363d]/90 shadow-md'
       }`}>
         
         {/* Section Header Banner */}
@@ -383,7 +477,7 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
                 <h3 class={`font-extrabold text-lg ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
                   {sectionTitle}
                 </h3>
-                <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-500/10 text-blue-500 border border-blue-500/20">
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
                   {statsList.length} Designers
                 </span>
               </div>
@@ -398,7 +492,7 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
               isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
             }`}>
               <span class="text-[10px] uppercase font-bold text-slate-400 block">Section Total Hours</span>
-              <span class="text-sm font-extrabold text-blue-600 dark:text-blue-400 flex items-center justify-end gap-1.5"><Clock class="w-3.5 h-3.5 text-blue-500" /> {formatSeconds(sectionTotalSeconds)}</span>
+              <span class="text-sm font-extrabold text-amber-600 dark:text-amber-400 flex items-center justify-end gap-1.5"><Clock class="w-3.5 h-3.5 text-amber-500" /> {formatSeconds(sectionTotalSeconds)}</span>
             </div>
           </div>
         </div>
@@ -422,20 +516,20 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
                 <div
                   key={stat.user.id}
                   onClick={() => setExpandedUserId(isExpanded ? null : stat.user.id)}
-                  class={`p-5 rounded-2xl border transition-all duration-200 card-interactive flex flex-col space-y-4 cursor-pointer select-none ${
+                  class={`p-5 rounded-[24px] border transition-all duration-200 ios-card-interactive flex flex-col space-y-4 cursor-pointer select-none ${
                     isLight 
-                      ? 'bg-slate-50/70 border-slate-200 shadow-sm hover:bg-white hover:border-blue-400 hover:shadow-md' 
-                      : 'bg-[#21262d]/70 border-[#30363d] shadow-md hover:bg-[#21262d] hover:border-blue-500/50 hover:shadow-lg'
+                      ? 'bg-slate-50/70 border-slate-200 shadow-sm hover:bg-white hover:border-amber-400 hover:shadow-md' 
+                      : 'bg-[#21262d]/70 border-[#30363d] shadow-md hover:bg-[#21262d] hover:border-amber-500/50 hover:shadow-lg'
                   } ${stat.runningTask ? 'ring-2 ring-emerald-500/40 glow-emerald' : ''} ${
-                    isExpanded ? (isLight ? 'bg-white border-blue-300 ring-1 ring-blue-400/30 shadow-md' : 'bg-[#21262d] border-blue-500/40 ring-1 ring-blue-500/30 shadow-lg') : ''
+                    isExpanded ? (isLight ? 'bg-white border-amber-300 ring-1 ring-amber-400/30 shadow-md' : 'bg-[#21262d] border-amber-500/40 ring-1 ring-amber-500/30 shadow-lg') : ''
                   }`}
                   title={isExpanded ? 'Click anywhere to collapse task breakdown' : 'Click anywhere to expand task breakdown'}
                 >
-                  <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                  <div class="grid grid-cols-1 md:grid-cols-[1fr_minmax(280px,440px)_1fr] items-center gap-4">
                     
                     {/* Left: Rank Badge + Avatar + Name */}
-                    <div class="flex items-center space-x-4">
-                      <div class={`h-9 w-9 rounded-xl flex items-center justify-center font-extrabold text-xs border transition ${
+                    <div class="flex items-center space-x-3 sm:space-x-4 min-w-0">
+                      <div class={`h-9 w-9 shrink-0 rounded-xl flex items-center justify-center font-extrabold text-xs border transition ${
                         rankNum === 1
                           ? 'bg-amber-500 text-amber-950 border-amber-400 shadow-sm'
                           : rankNum === 2
@@ -447,34 +541,34 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
                         #{rankNum}
                       </div>
 
-                      <div class="h-11 w-11 rounded-2xl bg-blue-500/10 text-blue-600 dark:text-blue-400 font-extrabold text-base flex items-center justify-center border border-blue-500/20">
+                      <div class="h-11 w-11 shrink-0 rounded-2xl bg-amber-500/10 text-amber-600 dark:text-amber-400 font-extrabold text-base flex items-center justify-center border border-amber-500/20">
                         {stat.user.name.charAt(0)}
                       </div>
 
-                      <div>
+                      <div class="min-w-0">
                         <div class="flex items-center space-x-2">
-                          <h4 class={`font-extrabold text-base transition ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
+                          <h4 class={`font-extrabold text-base truncate transition ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
                             {stat.user.name}
                           </h4>
                           {stat.runningTask && (
-                            <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500 text-white animate-pulse flex items-center space-x-1">
+                            <span class="px-2 py-0.5 shrink-0 rounded-full text-[10px] font-extrabold bg-emerald-500 text-white animate-pulse flex items-center space-x-1">
                               <span class="w-1.5 h-1.5 rounded-full bg-white"></span>
                               <span>Live Working</span>
                             </span>
                           )}
                         </div>
-                        <p class="text-xs font-semibold text-slate-500 dark:text-[#8b949e] mt-0.5">
-                          <span class="text-blue-600 dark:text-blue-400 font-bold">{stat.categoryLabel}</span>
+                        <p class="text-xs font-semibold text-slate-500 dark:text-[#8b949e] mt-0.5 truncate">
+                          <span class="text-amber-600 dark:text-amber-400 font-bold">{stat.categoryLabel}</span>
                         </p>
                       </div>
                     </div>
 
-                    {/* Middle: Work Duration Meter & Stats */}
-                    <div class="flex-1 max-w-md space-y-1.5">
+                    {/* Middle: Work Duration Meter & Stats (Fixed perfectly in the middle) */}
+                    <div class="w-full max-w-md mx-auto space-y-1.5">
                       <div class="flex items-center justify-between text-xs font-bold">
                         <span class="text-slate-500 dark:text-slate-400">Active Work Hours</span>
-                        <span class="font-mono text-blue-600 dark:text-blue-400 font-extrabold text-base flex items-center gap-1.5">
-                          <Clock class="w-4 h-4 text-blue-500" /> {formatSeconds(stat.totalSeconds)}
+                        <span class="font-mono text-amber-600 dark:text-amber-400 font-extrabold text-base flex items-center gap-1.5">
+                          <Clock class="w-4 h-4 text-amber-500" /> {formatSeconds(stat.totalSeconds)}
                         </span>
                       </div>
 
@@ -482,7 +576,7 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
                         isLight ? 'bg-slate-200/80 border border-slate-300/40' : 'bg-[#21262d] border border-[#30363d]/70'
                       }`}>
                         <div
-                          class="bg-gradient-to-r from-blue-600 to-indigo-500 h-full rounded-full transition-all duration-500"
+                          class="bg-gradient-to-r from-amber-500 to-orange-500 h-full rounded-full transition-all duration-500"
                           style={{ width: `${relPct}%` }}
                         ></div>
                       </div>
@@ -494,7 +588,7 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
                     </div>
 
                     {/* Right: Metrics Pills & Expand Tasks Indicator */}
-                    <div class="flex items-center space-x-3">
+                    <div class="flex items-center justify-between md:justify-end space-x-3 shrink-0">
                       <div class="text-right space-y-0.5">
                         <div class="text-xs font-bold text-emerald-500 flex items-center justify-end gap-1">
                           <CheckCircle2 class="w-3.5 h-3.5 text-emerald-500" /> {stat.completedCount} / {stat.totalTasksCount} Done ({stat.completionRate}%)
@@ -505,9 +599,9 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
                       </div>
 
                       <div
-                        class={`p-2.5 rounded-xl border transition-all duration-200 flex items-center justify-center ${
+                        class={`p-2.5 rounded-xl border transition-all duration-200 flex items-center justify-center shrink-0 ${
                           isExpanded
-                            ? 'bg-blue-500 text-white border-blue-600 shadow-sm'
+                            ? 'btn-premium-primary text-white border-amber-600 shadow-sm'
                             : isLight 
                             ? 'bg-white hover:bg-slate-100 border-slate-200 text-slate-500' 
                             : 'bg-[#161b22] hover:bg-[#30363d] border-[#30363d] text-slate-400'
@@ -521,30 +615,47 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
 
                   {/* Expandable Task Breakdown & Timesheet Ledger for Employee */}
                   {isExpanded && (() => {
-                    const userSessions = stat.userTasks.flatMap(t => {
+                    const allRawSessions = stat.userTasks.flatMap(t => {
                       const taskSessions = getTaskDetailedSessions(t);
-                      if (taskSessions.length > 0) return taskSessions;
-                      const active = getTaskActiveSeconds(t);
-                      if (active > 0 || t.first_started_at) {
+                      if (taskSessions.length > 0) {
+                        return taskSessions.filter(s => Number(s.userId) === Number(stat.user.id));
+                      }
+                      const active = getTaskActiveSecondsForUser(t, stat.user.id);
+                      if (active > 0 || (Number(t.user_id) === Number(stat.user.id) && t.first_started_at)) {
                         return [{
                           sessionNumber: 1,
                           id: t.id,
                           taskId: t.id,
-                          userId: t.user_id,
+                          userId: stat.user.id,
+                          userName: stat.user.name,
                           taskTitle: t.title,
                           startTime: t.first_started_at || t.task_date,
                           endTime: t.completed_at || (t.timer_status === 'running' ? null : (t.timer_status === 'paused' ? 'Paused' : null)),
                           durationSeconds: active,
-                          isLive: t.timer_status === 'running',
-                          activityType: t.title.toLowerCase().includes('meeting') ? 'Boss Meeting' : t.title.toLowerCase().includes('lunch') ? 'Lunch Break' : '2D Drawing',
+                          isLive: t.timer_status === 'running' && Number(t.user_id) === Number(stat.user.id),
+                          activityType: t.title.toLowerCase().includes('site visit') ? 'Site Visit' : t.title.toLowerCase().includes('workshop') ? 'Workshop' : t.title.toLowerCase().includes('meeting') ? 'Boss Meeting' : t.title.toLowerCase().includes('lunch') ? 'Lunch Break' : '2D Drawing',
                           notes: ''
                         }];
                       }
                       return [];
-                    }).sort((a, b) => {
-                      if (a.startTime && b.startTime) return new Date(a.startTime) - new Date(b.startTime);
-                      return 0;
                     });
+
+                    const userSessions = allRawSessions
+                      .filter(isSessionInPeriod)
+                      .sort((a, b) => {
+                        if (a.startTime && b.startTime) return new Date(a.startTime) - new Date(b.startTime);
+                        return 0;
+                      });
+
+                    // Filter tasks for the Task Cards subtab: only tasks with sessions, work, or schedule in this period
+                    const displayedTasks = period === 'all'
+                      ? stat.userTasks
+                      : stat.userTasks.filter(t => {
+                          const taskSessions = getTaskDetailedSessions(t);
+                          if (taskSessions.some(isSessionInPeriod)) return true;
+                          if (getTaskActiveSecondsForPeriod(t) > 0) return true;
+                          return isDateInPeriod(t.task_date);
+                        });
 
                     const currentSubTab = expandedSubTab[stat.user.id] || 'ledger';
                     const totalSessionSecs = userSessions.reduce((sum, s) => sum + (s.durationSeconds || 0), 0);
@@ -562,7 +673,7 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
                               onClick={() => setExpandedSubTab(prev => ({ ...prev, [stat.user.id]: 'ledger' }))}
                               class={`px-3 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 ${
                                 currentSubTab === 'ledger'
-                                  ? 'bg-amber-500 text-slate-950 font-black shadow-sm'
+                                    ? 'bg-amber-500 text-slate-950 font-black shadow-sm'
                                   : isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700' : 'bg-[#161b22] hover:bg-[#30363d] text-slate-300'
                               }`}
                             >
@@ -576,20 +687,20 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
                             <button
                               type="button"
                               onClick={() => setExpandedSubTab(prev => ({ ...prev, [stat.user.id]: 'tasks' }))}
-                              class={`px-3 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 ${
+                              class={`px-3 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer ${
                                 currentSubTab === 'tasks'
-                                  ? 'bg-blue-600 text-white font-extrabold shadow-sm'
+                                  ? 'btn-premium-primary text-white font-extrabold shadow-sm'
                                   : isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700' : 'bg-[#161b22] hover:bg-[#30363d] text-slate-300'
                               }`}
                             >
                               <ListChecks class="w-3.5 h-3.5" />
-                              <span>Task Cards ({stat.userTasks.length})</span>
+                              <span>Task Cards ({displayedTasks.length})</span>
                             </button>
                           </div>
 
                           <div class="flex items-center space-x-2">
                             <span class="text-[11px] font-mono font-bold text-slate-400 hidden md:inline">
-                              Total: <strong class="text-blue-600 dark:text-blue-400">{formatDurationExact(totalSessionSecs)}</strong>
+                              Total: <strong class="text-amber-600 dark:text-amber-400">{formatDurationExact(totalSessionSecs)}</strong>
                             </span>
                             <button
                               type="button"
@@ -632,7 +743,13 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
                                   {userSessions.length === 0 ? (
                                     <tr>
                                       <td colSpan={8} class="py-6 text-center text-slate-400 italic">
-                                        No session intervals logged for this designer.
+                                        {period === 'today'
+                                          ? 'No work sessions logged for today yet.'
+                                          : period === 'week'
+                                          ? 'No work sessions logged for this week.'
+                                          : period === 'month'
+                                          ? 'No work sessions logged for this month.'
+                                          : 'No session intervals logged for this timeframe.'}
                                       </td>
                                     </tr>
                                   ) : (
@@ -654,20 +771,35 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
                                             {dateStr}
                                           </td>
                                           <td class="py-2 px-3">
-                                            <div class="font-extrabold text-xs line-clamp-1">{s.taskTitle}</div>
+                                            <div class="font-extrabold text-xs line-clamp-1">
+                                              {isBreakActivity(s.activityType, s.taskTitle) ? (
+                                                <span className="inline-flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
+                                                  <span>🍽️</span>
+                                                  <span>Lunch Break</span>
+                                                </span>
+                                              ) : (
+                                                s.taskTitle
+                                              )}
+                                            </div>
                                           </td>
                                           <td class="py-2 px-3 whitespace-nowrap">
-                                            <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20">
-                                              {s.activityType || 'Design Work'}
+                                            <span class={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                              isBreakActivity(s.activityType, s.taskTitle)
+                                                ? 'bg-amber-500/20 text-amber-800 dark:text-amber-200 border border-amber-500/30 font-extrabold'
+                                                : 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20'
+                                            }`}>
+                                              {isBreakActivity(s.activityType, s.taskTitle) ? '🍽️ Meal Break' : (s.activityType || 'Design Work')}
                                             </span>
                                           </td>
-                                          <td class="py-2 px-3 whitespace-nowrap font-mono font-bold text-xs text-blue-600 dark:text-blue-400">
+                                          <td class="py-2 px-3 whitespace-nowrap font-mono font-bold text-xs text-amber-600 dark:text-amber-400">
                                             {startTimeStr}
                                           </td>
                                           <td class="py-2 px-3 whitespace-nowrap font-mono font-bold text-xs">
                                             {isLive ? (
-                                              <span class="px-2 py-0.5 rounded text-[10px] font-black bg-emerald-500 text-white animate-pulse">
-                                                ● Live Working
+                                              <span class={`px-2 py-0.5 rounded text-[10px] font-black text-white animate-pulse ${
+                                                isBreakActivity(s.activityType, s.taskTitle) ? 'bg-amber-500' : 'bg-emerald-500'
+                                              }`}>
+                                                {isBreakActivity(s.activityType, s.taskTitle) ? '● On Lunch Break' : '● Live Working'}
                                               </span>
                                             ) : (
                                               <span class={endTimeStr === 'Paused' ? 'text-amber-500' : 'text-slate-700 dark:text-slate-300'}>
@@ -681,12 +813,18 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
                                           <td class="py-2 px-3 text-center whitespace-nowrap">
                                             <span class={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border ${
                                               isLive
-                                                ? 'bg-emerald-500/20 text-emerald-600 border-emerald-500/40'
+                                                ? (isBreakActivity(s.activityType, s.taskTitle) ? 'bg-amber-500/20 text-amber-600 border-amber-500/40' : 'bg-emerald-500/20 text-emerald-600 border-emerald-500/40')
+                                                : isBreakActivity(s.activityType, s.taskTitle)
+                                                ? 'bg-slate-100 dark:bg-[#21262d] text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-[#30363d]'
                                                 : s.endTime && s.endTime !== 'Paused'
                                                 ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20'
                                                 : 'bg-amber-500/10 text-amber-600 border-amber-500/20'
                                             }`}>
-                                              {isLive ? 'Live' : (s.endTime && s.endTime !== 'Paused' ? 'Delivered' : 'Paused')}
+                                              {isLive
+                                                ? (isBreakActivity(s.activityType, s.taskTitle) ? 'On Break' : 'Live')
+                                                : isBreakActivity(s.activityType, s.taskTitle)
+                                                ? (s.endTime === 'Paused' ? 'Break Paused' : 'Break Concluded')
+                                                : (s.endTime && s.endTime !== 'Paused' ? 'Delivered' : 'Paused')}
                                             </span>
                                           </td>
                                         </tr>
@@ -714,28 +852,48 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
                           </div>
                         ) : (
                           /* Task Cards View */
-                          stat.userTasks.length === 0 ? (
-                            <div class="text-xs text-slate-400 italic py-2">No tasks logged for this timeframe.</div>
+                          displayedTasks.length === 0 ? (
+                            <div class="text-xs text-slate-400 italic py-2">
+                              {period === 'today'
+                                ? 'No tasks with activity logged for today.'
+                                : period === 'week'
+                                ? 'No tasks with activity logged for this week.'
+                                : period === 'month'
+                                ? 'No tasks with activity logged for this month.'
+                                : 'No tasks logged for this timeframe.'}
+                            </div>
                           ) : (
                             <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-                              {stat.userTasks.map((t) => (
+                              {displayedTasks.map((t) => (
                                 <div
                                   key={t.id}
+                                  onClick={() => isArjun && setSelectedTaskForDetails(t)}
                                   class={`p-3 rounded-xl border text-xs space-y-1.5 transition ${
-                                    isLight ? 'bg-white border-slate-200 hover:border-blue-300' : 'bg-[#161b22] border-[#30363d] hover:border-blue-500/40'
+                                    isArjun ? 'cursor-pointer hover:border-amber-500 hover:shadow-sm' : ''
+                                  } ${
+                                    isLight ? 'bg-white border-slate-200 hover:border-amber-400' : 'bg-[#161b22] border-[#30363d] hover:border-amber-500/40'
                                   }`}
+                                  title={isArjun ? 'Click to inspect or adjust logged duration (M S Arjun Exclusive)' : undefined}
                                 >
                                   <div class="flex items-center justify-between font-bold">
                                     <span class="truncate max-w-[150px]">{t.title}</span>
-                                    <span class={`px-2 py-0.5 rounded text-[10px] uppercase font-extrabold ${
-                                      t.status === 'completed' ? 'bg-emerald-500/10 text-emerald-500' : 'bg-amber-500/10 text-amber-500'
-                                    }`}>
-                                      {t.status}
-                                    </span>
+                                    <div class="flex items-center space-x-1.5">
+                                      {isArjun && (
+                                        <span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-amber-500 text-amber-950 flex items-center space-x-0.5 shadow-xs">
+                                          <Edit3 class="w-2.5 h-2.5" />
+                                          <span>Adjust</span>
+                                        </span>
+                                      )}
+                                      <span class={`px-2 py-0.5 rounded text-[10px] uppercase font-extrabold ${
+                                        t.status === 'completed' ? 'bg-emerald-500/10 text-emerald-500' : 'bg-amber-500/10 text-amber-500'
+                                      }`}>
+                                        {t.status}
+                                      </span>
+                                    </div>
                                   </div>
                                   <div class="flex items-center justify-between text-[11px] text-slate-400 font-mono">
                                     <span class="flex items-center gap-1"><Calendar class="w-3 h-3 text-slate-400" /> {t.task_date}</span>
-                                    <span class="text-blue-500 font-bold flex items-center gap-1"><Clock class="w-3 h-3" /> {formatDurationExact(getTaskActiveSeconds(t))}</span>
+                                    <span class="text-amber-500 font-bold flex items-center gap-1"><Clock class="w-3 h-3" /> {formatDurationExact(getTaskActiveSecondsForPeriod(t))}</span>
                                   </div>
                                 </div>
                               ))}
@@ -763,74 +921,89 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
       <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
         
         {/* Total Team Logged Hours Card */}
-        <div class={`p-5 rounded-2xl border transition-all glass-card stat-card-gradient stat-card-purple ${
-          isLight ? 'bg-white/90 border-slate-200/90 shadow-sm' : 'bg-[#161b22]/90 border-[#30363d]/90 shadow-md'
+        <div class={`p-5 sm:p-6 rounded-3xl border shadow-xl relative overflow-hidden transition-all ios-card-interactive ${
+          isLight
+            ? 'bg-gradient-to-br from-white via-amber-50/25 to-slate-50 text-slate-900 border-slate-200/90 shadow-slate-200/50'
+            : 'bg-gradient-to-br from-[#161b22] via-[#1c2128] to-[#0d1117] text-white border-[#30363d] shadow-black/40'
         }`}>
-          <div class="flex items-center justify-between">
+          <div class={`absolute -top-16 -right-16 w-60 h-60 rounded-full blur-3xl pointer-events-none ${
+            isLight ? 'bg-amber-400/15' : 'bg-amber-500/15'
+          }`} />
+          <div class="relative z-10 flex items-center justify-between">
             <span class={`text-xs font-bold uppercase tracking-wider ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>
               Total Active Work Time
             </span>
-            <div class="p-2.5 rounded-xl bg-purple-500/10 text-purple-500">
+            <div class="p-2.5 rounded-2xl bg-amber-500/10 text-amber-500 shadow-sm">
               <Clock class="w-5 h-5" />
             </div>
           </div>
-          <div class="mt-3 flex items-baseline justify-between">
+          <div class="relative z-10 mt-3 flex items-baseline justify-between">
             <div class={`text-2xl font-mono font-extrabold ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
               {formatSeconds(overallTotalSeconds)}
             </div>
-            <span class="text-xs font-bold text-purple-500 bg-purple-500/10 px-2 py-0.5 rounded-full">
+            <span class="text-xs font-bold text-amber-600 dark:text-amber-400 bg-amber-500/10 px-2.5 py-1 rounded-full border border-amber-500/20">
               {formatDecimalHours(overallTotalSeconds)}
             </span>
           </div>
-          <p class="text-[11px] text-slate-400 mt-2 font-medium">Cumulative hours logged across all designers</p>
+          <p class="relative z-10 text-[11px] text-slate-400 mt-2 font-medium">Cumulative hours logged across all designers</p>
         </div>
 
         {/* Signage Team Total Hours */}
-        <div class={`p-5 rounded-2xl border transition-all glass-card stat-card-gradient stat-card-blue ${
-          isLight ? 'bg-white/90 border-slate-200/90 shadow-sm' : 'bg-[#161b22]/90 border-[#30363d]/90 shadow-md'
+        <div class={`p-5 sm:p-6 rounded-3xl border shadow-xl relative overflow-hidden transition-all ios-card-interactive ${
+          isLight
+            ? 'bg-gradient-to-br from-white via-orange-50/25 to-slate-50 text-slate-900 border-slate-200/90 shadow-slate-200/50'
+            : 'bg-gradient-to-br from-[#161b22] via-[#1c2128] to-[#0d1117] text-white border-[#30363d] shadow-black/40'
         }`}>
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider flex items-center space-x-1.5">
+          <div class={`absolute -top-16 -right-16 w-60 h-60 rounded-full blur-3xl pointer-events-none ${
+            isLight ? 'bg-orange-400/15' : 'bg-orange-500/15'
+          }`} />
+          <div class="relative z-10 flex items-center justify-between">
+            <span class="text-xs font-bold text-orange-600 dark:text-orange-400 uppercase tracking-wider flex items-center space-x-1.5">
               <Palette class="w-4 h-4" />
               <span>Signage Designers</span>
             </span>
-            <div class="p-2.5 rounded-xl bg-blue-500/10 text-blue-500">
+            <div class="p-2.5 rounded-2xl bg-orange-500/10 text-orange-500 shadow-sm">
               <Sparkles class="w-5 h-5" />
             </div>
           </div>
-          <div class="mt-3 flex items-baseline justify-between">
+          <div class="relative z-10 mt-3 flex items-baseline justify-between">
             <div class={`text-xl font-mono font-extrabold ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
               {formatSeconds(signageTotalSeconds)}
             </div>
-            <span class="text-xs font-bold text-blue-500 bg-blue-500/10 px-2 py-0.5 rounded-full">
+            <span class="text-xs font-bold text-orange-600 dark:text-orange-400 bg-orange-500/10 px-2.5 py-1 rounded-full border border-orange-500/20">
               {signageStaffStats.length} Staff
             </span>
           </div>
-          <p class="text-[11px] text-slate-400 mt-2 font-medium">Top Worker: {topSignageWorker ? topSignageWorker.user.name : 'None'}</p>
+          <p class="relative z-10 text-[11px] text-slate-400 mt-2 font-medium">Top Worker: {topSignageWorker ? topSignageWorker.user.name : 'None'}</p>
         </div>
 
         {/* Interior & Exterior Team Total Hours */}
-        <div class={`p-5 rounded-2xl border transition-all glass-card stat-card-gradient stat-card-amber ${
-          isLight ? 'bg-white/90 border-slate-200/90 shadow-sm' : 'bg-[#161b22]/90 border-[#30363d]/90 shadow-md'
+        <div class={`p-5 sm:p-6 rounded-3xl border shadow-xl relative overflow-hidden transition-all ios-card-interactive ${
+          isLight
+            ? 'bg-gradient-to-br from-white via-amber-50/25 to-slate-50 text-slate-900 border-slate-200/90 shadow-slate-200/50'
+            : 'bg-gradient-to-br from-[#161b22] via-[#1c2128] to-[#0d1117] text-white border-[#30363d] shadow-black/40'
         }`}>
-          <div class="flex items-center justify-between">
+          <div class={`absolute -top-16 -right-16 w-60 h-60 rounded-full blur-3xl pointer-events-none ${
+            isLight ? 'bg-amber-400/15' : 'bg-amber-500/15'
+          }`} />
+          <div class="relative z-10 flex items-center justify-between">
             <span class="text-xs font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wider flex items-center space-x-1.5">
               <Compass class="w-4 h-4" />
               <span>Interior & Exterior Designers</span>
             </span>
-            <div class="p-2.5 rounded-xl bg-amber-500/10 text-amber-500">
+            <div class="p-2.5 rounded-2xl bg-amber-500/10 text-amber-500 shadow-sm">
               <Crown class="w-5 h-5" />
             </div>
           </div>
-          <div class="mt-3 flex items-baseline justify-between">
+          <div class="relative z-10 mt-3 flex items-baseline justify-between">
             <div class={`text-xl font-mono font-extrabold ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
               {formatSeconds(interiorTotalSeconds)}
             </div>
-            <span class="text-xs font-bold text-amber-500 bg-amber-500/10 px-2 py-0.5 rounded-full">
+            <span class="text-xs font-bold text-amber-500 bg-amber-500/10 px-2.5 py-1 rounded-full border border-amber-500/20">
               {interiorStaffStats.length} Staff
             </span>
           </div>
-          <p class="text-[11px] text-slate-400 mt-2 font-medium">Top Worker: {topInteriorWorker ? topInteriorWorker.user.name : 'None'}</p>
+          <p class="relative z-10 text-[11px] text-slate-400 mt-2 font-medium">Top Worker: {topInteriorWorker ? topInteriorWorker.user.name : 'None'}</p>
         </div>
 
       </div>
@@ -842,22 +1015,23 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
         
         {/* Tier 1: High-Level Scopes (Time Period & Category Section) */}
         <div class="flex flex-wrap items-center justify-between gap-3 w-full">
-          {/* Time Period Filter Tabs (Luxury Segmented Track) */}
-          <div class="shrink-0">
-            <div class="segmented-pill-track flex items-center gap-1 p-1 rounded-2xl">
+          {/* Time Period Filter Tabs & Custom Date Dropdown */}
+          <div class="flex flex-wrap items-center gap-2 max-w-full">
+            {/* Standard Period Preset Pills */}
+            <div class="segmented-pill-track flex items-center gap-1 p-1 rounded-2xl shrink-0">
               <button
                 type="button"
                 onClick={() => {
                   setPeriod('today');
                   setIsCustomPopoverOpen(false);
                 }}
-                class={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 ${
+                class={`ios-btn-spring px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 select-none ${
                   period === 'today'
-                    ? 'btn-premium-primary shadow-sm'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    ? 'ios-tab-active'
+                    : 'ios-tab-inactive'
                 }`}
               >
-                <Calendar class="w-3.5 h-3.5" />
+                <Calendar class="w-3.5 h-3.5 text-amber-500" />
                 <span>Today</span>
               </button>
 
@@ -867,13 +1041,13 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
                   setPeriod('week');
                   setIsCustomPopoverOpen(false);
                 }}
-                class={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 ${
+                class={`ios-btn-spring px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 select-none ${
                   period === 'week'
-                    ? 'btn-premium-primary shadow-sm'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    ? 'ios-tab-active'
+                    : 'ios-tab-inactive'
                 }`}
               >
-                <Clock class="w-3.5 h-3.5" />
+                <Clock class="w-3.5 h-3.5 text-amber-500" />
                 <span>This Week</span>
               </button>
 
@@ -883,13 +1057,13 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
                   setPeriod('month');
                   setIsCustomPopoverOpen(false);
                 }}
-                class={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 ${
+                class={`ios-btn-spring px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 select-none ${
                   period === 'month'
-                    ? 'btn-premium-primary shadow-sm'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    ? 'ios-tab-active'
+                    : 'ios-tab-inactive'
                 }`}
               >
-                <BarChart3 class="w-3.5 h-3.5" />
+                <BarChart3 class="w-3.5 h-3.5 text-amber-500" />
                 <span>This Month</span>
               </button>
 
@@ -899,198 +1073,201 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
                   setPeriod('all');
                   setIsCustomPopoverOpen(false);
                 }}
-                class={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 ${
+                class={`ios-btn-spring px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 select-none ${
                   period === 'all'
-                    ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-sm shadow-purple-500/25'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    ? 'ios-tab-active'
+                    : 'ios-tab-inactive'
                 }`}
               >
-                <Sparkles class="w-3.5 h-3.5" />
+                <Sparkles class="w-3.5 h-3.5 text-amber-500" />
                 <span>All Time</span>
               </button>
+            </div>
 
-              <div class="relative">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPeriod('custom');
-                    setIsCustomPopoverOpen(prev => !prev);
-                  }}
-                  class={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 ${
-                    period === 'custom'
-                      ? 'bg-purple-600 text-white shadow-sm'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                  title="Click to pick custom date range"
-                >
-                  <Filter class="w-3.5 h-3.5" />
-                  <span>{period === 'custom' ? formatRangeLabel(customStartDate, customEndDate) : 'Custom Range'}</span>
-                  <ChevronDown class={`w-3 h-3 transition-transform ${isCustomPopoverOpen ? 'rotate-180' : ''}`} />
-                </button>
+            {/* Standalone Custom Date Range Dropdown Button (OUTSIDE the segmented pill track) */}
+            <div class="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setPeriod('custom');
+                  setIsCustomPopoverOpen(prev => !prev);
+                }}
+                class={`ios-btn-spring px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center space-x-1.5 cursor-pointer border shadow-xs ${
+                  period === 'custom'
+                    ? 'btn-premium-primary text-white border-amber-500 shadow-amber-500/25'
+                    : isLight
+                    ? 'bg-slate-100 hover:bg-slate-200/80 text-slate-700 border-slate-200'
+                    : 'bg-[#21262d] hover:bg-[#30363d] text-slate-300 border-[#30363d]'
+                }`}
+                title="Click to pick custom date range"
+              >
+                <Filter class={`w-3.5 h-3.5 ${period === 'custom' ? 'text-white' : 'text-amber-500'}`} />
+                <span>{period === 'custom' ? formatRangeLabel(customStartDate, customEndDate) : 'Custom Range'}</span>
+                <ChevronDown class={`w-3.5 h-3.5 transition-transform duration-200 ${isCustomPopoverOpen ? 'rotate-180' : ''}`} />
+              </button>
 
-                {/* Floating Custom Date Range Popover */}
-                {isCustomPopoverOpen && (
-                  <>
-                    <div 
-                      class="fixed inset-0 z-40" 
-                      onClick={() => setIsCustomPopoverOpen(false)} 
-                    />
-                    <div class={`absolute left-0 top-full mt-2 z-50 p-4 rounded-2xl border shadow-2xl w-80 animate-modal-enter ${
-                      isLight ? 'bg-white border-slate-200 text-slate-900 shadow-slate-900/15' : 'bg-[#161b22] border-[#30363d] text-[#e6edf3] shadow-black/50'
-                    }`}>
-                      <div class="flex items-center justify-between pb-2.5 border-b border-slate-200 dark:border-[#30363d]">
-                        <div class="flex items-center space-x-2">
-                          <Calendar class="w-4 h-4 text-purple-500" />
-                          <span class="text-xs font-extrabold uppercase tracking-wider">Custom Date Range</span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setIsCustomPopoverOpen(false)}
-                          class="text-slate-400 hover:text-slate-600 dark:hover:text-white text-sm font-bold leading-none p-1"
-                        >
-                          &times;
-                        </button>
+              {/* Floating Custom Date Range Popover */}
+              {isCustomPopoverOpen && (
+                <>
+                  <div 
+                    class="fixed inset-0 z-40" 
+                    onClick={() => setIsCustomPopoverOpen(false)} 
+                  />
+                  <div class={`absolute left-0 top-full mt-2 z-50 p-4 rounded-2xl border shadow-2xl w-[calc(100vw-32px)] max-w-xs sm:w-80 animate-modal-enter ${
+                    isLight ? 'bg-white border-slate-200 text-slate-900 shadow-slate-900/15' : 'bg-[#161b22] border-[#30363d] text-[#e6edf3] shadow-black/50'
+                  }`}>
+                    <div class="flex items-center justify-between pb-2.5 border-b border-slate-200 dark:border-[#30363d]">
+                      <div class="flex items-center space-x-2">
+                        <Calendar class="w-4 h-4 text-amber-500" />
+                        <span class="text-xs font-extrabold uppercase tracking-wider">Custom Date Range</span>
                       </div>
+                      <button
+                        type="button"
+                        onClick={() => setIsCustomPopoverOpen(false)}
+                        class="text-slate-400 hover:text-slate-600 dark:hover:text-white text-sm font-bold leading-none p-1"
+                      >
+                        &times;
+                      </button>
+                    </div>
 
-                      <div class="grid grid-cols-2 gap-3 py-3">
-                        <div>
-                          <label class="block text-[10px] font-extrabold uppercase text-slate-400 mb-1">From Date</label>
-                          <input
-                            type="date"
-                            value={customStartDate}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setCustomStartDate(val);
-                              if (val && customEndDate && val > customEndDate) {
-                                setCustomEndDate(val);
-                              }
-                              setPeriod('custom');
-                            }}
-                            class={`w-full px-2.5 py-1.5 text-xs font-semibold rounded-xl border focus:outline-none transition ${
-                              isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-slate-100'
-                            }`}
-                          />
-                        </div>
-                        <div>
-                          <label class="block text-[10px] font-extrabold uppercase text-slate-400 mb-1">To Date</label>
-                          <input
-                            type="date"
-                            value={customEndDate}
-                            onChange={(e) => {
-                              const val = e.target.value;
+                    <div class="grid grid-cols-2 gap-3 py-3">
+                      <div>
+                        <label class="block text-[10px] font-extrabold uppercase text-slate-400 mb-1">From Date</label>
+                        <input
+                          type="date"
+                          value={customStartDate}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setCustomStartDate(val);
+                            if (val && customEndDate && val > customEndDate) {
                               setCustomEndDate(val);
-                              if (val && customStartDate && val < customStartDate) {
-                                setCustomStartDate(val);
-                              }
-                              setPeriod('custom');
-                            }}
-                            class={`w-full px-2.5 py-1.5 text-xs font-semibold rounded-xl border focus:outline-none transition ${
-                              isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-slate-100'
-                            }`}
-                          />
-                        </div>
+                            }
+                            setPeriod('custom');
+                          }}
+                          class={`w-full px-2.5 py-1.5 text-xs font-semibold rounded-xl border focus:outline-none transition ${
+                            isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-slate-100'
+                          }`}
+                        />
                       </div>
-
-                      {/* Quick Presets */}
-                      <div class="pt-2 border-t border-slate-200 dark:border-[#30363d] space-y-2">
-                        <span class="text-[10px] font-extrabold uppercase text-slate-400 block">Quick Presets</span>
-                        <div class="flex flex-wrap gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setCustomStartDate(todayStr);
-                              setCustomEndDate(todayStr);
-                              setPeriod('custom');
-                              setIsCustomPopoverOpen(false);
-                            }}
-                            class={`px-2 py-1 rounded-lg text-[11px] font-bold border transition ${
-                              isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200' : 'bg-[#21262d] hover:bg-[#30363d] text-slate-300 border-[#30363d]'
-                            }`}
-                          >
-                            Today
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const y = new Date();
-                              y.setDate(y.getDate() - 1);
-                              const yStr = getLocalDateString(y);
-                              setCustomStartDate(yStr);
-                              setCustomEndDate(yStr);
-                              setPeriod('custom');
-                              setIsCustomPopoverOpen(false);
-                            }}
-                            class={`px-2 py-1 rounded-lg text-[11px] font-bold border transition ${
-                              isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200' : 'bg-[#21262d] hover:bg-[#30363d] text-slate-300 border-[#30363d]'
-                            }`}
-                          >
-                            Yesterday
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const past7 = new Date();
-                              past7.setDate(past7.getDate() - 6);
-                              setCustomStartDate(getLocalDateString(past7));
-                              setCustomEndDate(todayStr);
-                              setPeriod('custom');
-                              setIsCustomPopoverOpen(false);
-                            }}
-                            class={`px-2 py-1 rounded-lg text-[11px] font-bold border transition ${
-                              isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200' : 'bg-[#21262d] hover:bg-[#30363d] text-slate-300 border-[#30363d]'
-                            }`}
-                          >
-                            Last 7 Days
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const past30 = new Date();
-                              past30.setDate(past30.getDate() - 29);
-                              setCustomStartDate(getLocalDateString(past30));
-                              setCustomEndDate(todayStr);
-                              setPeriod('custom');
-                              setIsCustomPopoverOpen(false);
-                            }}
-                            class={`px-2 py-1 rounded-lg text-[11px] font-bold border transition ${
-                              isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200' : 'bg-[#21262d] hover:bg-[#30363d] text-slate-300 border-[#30363d]'
-                            }`}
-                          >
-                            Last 30 Days
-                          </button>
-                        </div>
+                      <div>
+                        <label class="block text-[10px] font-extrabold uppercase text-slate-400 mb-1">To Date</label>
+                        <input
+                          type="date"
+                          value={customEndDate}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setCustomEndDate(val);
+                            if (val && customStartDate && val < customStartDate) {
+                              setCustomStartDate(val);
+                            }
+                            setPeriod('custom');
+                          }}
+                          class={`w-full px-2.5 py-1.5 text-xs font-semibold rounded-xl border focus:outline-none transition ${
+                            isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-slate-100'
+                          }`}
+                        />
                       </div>
+                    </div>
 
-                      <div class="pt-3 flex justify-end">
+                    {/* Quick Presets */}
+                    <div class="pt-2 border-t border-slate-200 dark:border-[#30363d] space-y-2">
+                      <span class="text-[10px] font-extrabold uppercase text-slate-400 block">Quick Presets</span>
+                      <div class="flex flex-wrap gap-1.5">
                         <button
                           type="button"
                           onClick={() => {
-                            if (customStartDate && customEndDate && customStartDate > customEndDate) {
-                              setCustomEndDate(customStartDate);
-                            }
+                            setCustomStartDate(todayStr);
+                            setCustomEndDate(todayStr);
+                            setPeriod('custom');
                             setIsCustomPopoverOpen(false);
                           }}
-                          class="w-full py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-xs font-extrabold shadow-sm transition active:scale-95"
+                          class={`ios-btn-spring px-2 py-1 rounded-lg text-[11px] font-bold border transition ${
+                            isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200' : 'bg-[#21262d] hover:bg-[#30363d] text-slate-300 border-[#30363d]'
+                          }`}
                         >
-                          Apply Range
+                          Today
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const y = new Date();
+                            y.setDate(y.getDate() - 1);
+                            const yStr = getLocalDateString(y);
+                            setCustomStartDate(yStr);
+                            setCustomEndDate(yStr);
+                            setPeriod('custom');
+                            setIsCustomPopoverOpen(false);
+                          }}
+                          class={`ios-btn-spring px-2 py-1 rounded-lg text-[11px] font-bold border transition ${
+                            isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200' : 'bg-[#21262d] hover:bg-[#30363d] text-slate-300 border-[#30363d]'
+                          }`}
+                        >
+                          Yesterday
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const past7 = new Date();
+                            past7.setDate(past7.getDate() - 6);
+                            setCustomStartDate(getLocalDateString(past7));
+                            setCustomEndDate(todayStr);
+                            setPeriod('custom');
+                            setIsCustomPopoverOpen(false);
+                          }}
+                          class={`ios-btn-spring px-2 py-1 rounded-lg text-[11px] font-bold border transition ${
+                            isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200' : 'bg-[#21262d] hover:bg-[#30363d] text-slate-300 border-[#30363d]'
+                          }`}
+                        >
+                          Last 7 Days
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const past30 = new Date();
+                            past30.setDate(past30.getDate() - 29);
+                            setCustomStartDate(getLocalDateString(past30));
+                            setCustomEndDate(todayStr);
+                            setPeriod('custom');
+                            setIsCustomPopoverOpen(false);
+                          }}
+                          class={`ios-btn-spring px-2 py-1 rounded-lg text-[11px] font-bold border transition ${
+                            isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200' : 'bg-[#21262d] hover:bg-[#30363d] text-slate-300 border-[#30363d]'
+                          }`}
+                        >
+                          Last 30 Days
                         </button>
                       </div>
                     </div>
-                  </>
-                )}
-              </div>
+
+                    <div class="pt-3 flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (customStartDate && customEndDate && customStartDate > customEndDate) {
+                            setCustomEndDate(customStartDate);
+                          }
+                          setIsCustomPopoverOpen(false);
+                        }}
+                        class="w-full py-2 btn-premium-primary text-white rounded-xl text-xs font-extrabold shadow-sm transition active:scale-95 cursor-pointer ios-btn-spring"
+                      >
+                        Apply Range
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           </div>
 
           {/* Category Section Filter Pills (Luxury Segmented Track) */}
-          <div class="segmented-pill-track flex items-center gap-1 p-1 rounded-2xl shrink-0">
+          <div class="segmented-pill-track flex items-center gap-1 p-1 pr-3 rounded-2xl max-w-full overflow-x-auto">
             <button
               type="button"
               onClick={() => setCategoryFilter('all')}
-              class={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              class={`ios-btn-spring px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer select-none ${
                 categoryFilter === 'all'
-                  ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-sm shadow-purple-500/25'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  ? 'ios-tab-active'
+                  : 'ios-tab-inactive'
               }`}
             >
               All Sections
@@ -1098,10 +1275,10 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
             <button
               type="button"
               onClick={() => setCategoryFilter('signage')}
-              class={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              class={`ios-btn-spring px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer select-none ${
                 categoryFilter === 'signage'
-                  ? 'btn-premium-primary shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  ? 'ios-tab-active'
+                  : 'ios-tab-inactive'
               }`}
             >
               Signage
@@ -1109,10 +1286,10 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
             <button
               type="button"
               onClick={() => setCategoryFilter('interior')}
-              class={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              class={`ios-btn-spring px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer select-none ${
                 categoryFilter === 'interior'
-                  ? 'bg-gradient-to-r from-amber-500 to-amber-600 text-white shadow-sm shadow-amber-500/25'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  ? 'ios-tab-active'
+                  : 'ios-tab-inactive'
               }`}
             >
               Interior & Exterior
@@ -1136,7 +1313,7 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 class={`w-full pl-9 pr-8 py-1.5 rounded-xl border text-xs font-semibold focus:outline-none transition ${
-                  isLight ? 'bg-slate-50 border-slate-200 text-slate-900 focus:bg-white focus:border-blue-400' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-blue-500'
+                  isLight ? 'bg-slate-50 border-slate-200 text-slate-900 focus:bg-white focus:border-amber-500' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-amber-500'
                 }`}
               />
               {searchQuery && (
@@ -1159,7 +1336,7 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
                 onChange={(e) => setSelectedDesignerId(e.target.value)}
                 class={`px-3 py-1.5 rounded-xl border text-xs font-bold focus:outline-none transition cursor-pointer max-w-[190px] sm:max-w-xs truncate ${
                   selectedDesignerId !== 'all'
-                    ? 'ring-2 ring-blue-500 border-blue-500 bg-blue-50 text-blue-900 dark:bg-blue-950/80 dark:text-blue-200'
+                    ? 'ring-2 ring-amber-500 border-amber-500 bg-amber-50 text-amber-900 dark:bg-amber-950/80 dark:text-amber-200'
                     : isLight ? 'bg-slate-50 border-slate-200 text-slate-800' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3]'
                 }`}
                 title="Isolate leaderboard & timesheet for single designer"
@@ -1181,9 +1358,9 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
               <button
                 type="button"
                 onClick={() => setViewStyle('cards')}
-                class={`px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1 ${
+                class={`px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1 cursor-pointer ${
                   viewStyle === 'cards'
-                    ? 'bg-blue-600 text-white shadow-sm'
+                    ? 'btn-premium-primary text-white shadow-sm'
                     : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
                 }`}
                 title="Cards View"
@@ -1193,9 +1370,9 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
               <button
                 type="button"
                 onClick={() => setViewStyle('table')}
-                class={`px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1 ${
+                class={`px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1 cursor-pointer ${
                   viewStyle === 'table'
-                    ? 'bg-blue-600 text-white shadow-sm'
+                    ? 'btn-premium-primary text-white shadow-sm'
                     : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
                 }`}
                 title="Audit Table View"
@@ -1244,11 +1421,11 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
           {(categoryFilter === 'all' || categoryFilter === 'signage') && renderEmployeeSection(
             'Signage Designers',
             'Graphic Design & Signage Task Operations',
-            <Palette class="w-6 h-6 text-blue-500" />,
+            <Palette class="w-6 h-6 text-orange-500" />,
             signageStaffStats,
             signageTotalSeconds,
             topSignageWorker,
-            isLight ? 'bg-blue-50 border-blue-200 text-blue-600' : 'bg-[#21262d] border-[#30363d] text-blue-400'
+            isLight ? 'bg-orange-50 border-orange-200 text-orange-600' : 'bg-[#21262d] border-[#30363d] text-orange-400'
           )}
 
           {/* SECTION 2: Interior & Exterior Designers */}
@@ -1415,6 +1592,17 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
             </div>
           )}
         </div>
+      )}
+
+      {/* Task Details & Duration Adjustment Modal (M S Arjun Exclusive) */}
+      {selectedTaskForDetails && (
+        <TaskDetailsModal
+          task={selectedTaskForDetails}
+          currentUser={currentUser}
+          onDeleteTask={onDeleteTask}
+          onClose={() => setSelectedTaskForDetails(null)}
+          theme={theme}
+        />
       )}
 
     </div>
