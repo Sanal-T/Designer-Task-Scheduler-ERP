@@ -4,14 +4,15 @@ import {
   Users, Plus, Calendar, CheckCircle2, Clock, AlertTriangle, 
   Trash2, UserPlus, Flame, Search, Layers, TrendingUp,
   LayoutGrid, Kanban, ShieldCheck, Edit3, Settings, Mail, Coffee, Play, Pause, Square, History, FileText, Download, Share2, Eye, Palette, Ruler, XCircle, Briefcase, FileSpreadsheet, ChevronDown, ChevronUp, Bell,
-  ChevronLeft, ChevronRight, Zap
+  ChevronLeft, ChevronRight, Zap, RotateCcw
 } from 'lucide-react';
 import AnimatedModal from './AnimatedModal';
 import TaskDetailsModal from './TaskDetailsModal';
 import StaffTimeAnalytics from './StaffTimeAnalytics';
 import WorkTransferDetailsModal from './WorkTransferDetailsModal';
 import DesignTimeTrackerDailyReportModal from './DesignTimeTrackerDailyReportModal';
-import { getTaskDeadlineInfo, getEffectiveDeadline } from '../utils/timeUtils';
+import { getTaskDeadlineInfo, getEffectiveDeadline, getPersonDeduplicatedActiveSeconds, getUserAssociatedTasks, isBreakTask, isBreakActivity } from '../utils/timeUtils';
+import { isSeniorDesigner } from './DesignerPopup';
 
 export default function ManagerDashboard({ 
   currentUser = null,
@@ -28,6 +29,7 @@ export default function ManagerDashboard({
   setSelectedDate, 
   theme, 
   onUpdateTaskStatus, 
+  onReopenTask,
   onRespondTransfer, 
   onUndo, 
   onRedo, 
@@ -38,17 +40,29 @@ export default function ManagerDashboard({
   onExportCsv 
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
-  const viewMode = searchParams.get('tab') || 'roster';
+  const isShyamMurali = (currentUser?.name || '').trim().toLowerCase() === 'shyam murali';
+  const rawViewMode = searchParams.get('tab');
+  const viewMode = isShyamMurali ? 'pipeline' : (rawViewMode || 'roster');
 
   // Details Modal State
   const [selectedDetailsTask, setSelectedDetailsTask] = useState(null);
   const [selectedDetailsTransfer, setSelectedDetailsTransfer] = useState(null);
 
   const setViewMode = (modeName) => {
+    if (isShyamMurali) {
+      setSearchParams({ tab: 'pipeline' }, { replace: true });
+      return;
+    }
     setSearchParams({ tab: modeName }, { replace: true });
   };
 
-  const [selectedDeptFilter, setSelectedDeptFilter] = useState('all'); // 'all' | 'signage' | 'interior'
+  useEffect(() => {
+    if (isShyamMurali && searchParams.get('tab') !== 'pipeline') {
+      setSearchParams({ tab: 'pipeline' }, { replace: true });
+    }
+  }, [isShyamMurali, searchParams]);
+
+  const [selectedDeptFilter, setSelectedDeptFilter] = useState(isShyamMurali ? 'interior' : 'all'); // 'all' | 'signage' | 'interior'
   const [selectedDesignerFilter, setSelectedDesignerFilter] = useState('all');
   const [selectedManagerFilter, setSelectedManagerFilter] = useState('all');
   const [selectedStatusFilter, setSelectedStatusFilter] = useState('all');
@@ -63,7 +77,7 @@ export default function ManagerDashboard({
   const [isTimeTrackerModalOpen, setIsTimeTrackerModalOpen] = useState(false);
   const [timeTrackerInitialDesignerId, setTimeTrackerInitialDesignerId] = useState('all');
   const [timeTrackerInitialDateScope, setTimeTrackerInitialDateScope] = useState('today');
-  const [, setTick] = useState(0);
+  const [tick, setTick] = useState(0);
 
   // Helper: Categorize user into department
   const getDesignerDepartment = (user) => {
@@ -105,6 +119,7 @@ export default function ManagerDashboard({
   const [dragOverColumnStatus, setDragOverColumnStatus] = useState(null);
 
   const handleDragStart = (e, taskId) => {
+    if (isShyamMurali) return;
     e.dataTransfer.setData('text/plain', String(taskId));
     e.dataTransfer.effectAllowed = 'move';
     setDraggedTaskId(taskId);
@@ -116,6 +131,7 @@ export default function ManagerDashboard({
   };
 
   const handleDragOver = (e, status) => {
+    if (isShyamMurali) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
     if (dragOverColumnStatus !== status) {
@@ -124,6 +140,7 @@ export default function ManagerDashboard({
   };
 
   const handleDragLeave = (e, status) => {
+    if (isShyamMurali) return;
     e.preventDefault();
     if (dragOverColumnStatus === status) {
       setDragOverColumnStatus(null);
@@ -131,6 +148,7 @@ export default function ManagerDashboard({
   };
 
   const handleDrop = (e, targetStatus) => {
+    if (isShyamMurali) return;
     e.preventDefault();
     setDragOverColumnStatus(null);
     const taskIdStr = e.dataTransfer.getData('text/plain');
@@ -144,6 +162,12 @@ export default function ManagerDashboard({
 
     if (targetStatus === 'incomplete') {
       onUpdateTaskStatus(taskId, 'incomplete', 'Incomplete / Blocked by Manager');
+    } else if (targetStatus === 'pending' && task.status === 'completed') {
+      if (onReopenTask) {
+        onReopenTask(taskId, 'Reopened from Pipeline drag & drop');
+      } else {
+        onUpdateTaskStatus(taskId, 'pending');
+      }
     } else {
       onUpdateTaskStatus(taskId, targetStatus);
     }
@@ -173,15 +197,82 @@ export default function ManagerDashboard({
   };
   const todayStr = getLocalDateString();
 
+  // Multi-Mode Date Filtering: 'single' | 'range' | 'all'
+  const [dateFilterMode, setDateFilterMode] = useState('single');
+  const [dateRangeStart, setDateRangeStart] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 7);
+    return d.toISOString().split('T')[0];
+  });
+  const [dateRangeEnd, setDateRangeEnd] = useState(() => getLocalDateString());
+
   // 1-sec Ticker interval for live active timers on manager screen
   useEffect(() => {
     const timer = setInterval(() => setTick(t => t + 1), 1000);
     return () => clearInterval(timer);
   }, []);
 
-  // Helper function: check if task belongs to selectedDate (scheduled today, completed today, has session logs today, or carried-over uncompleted)
+  // Helper function: check if task belongs to active date filter (Single Date, Date Range, or All Time)
   const isTaskForSelectedDate = (t) => {
     if (!t) return false;
+
+    // 1. All Dates (All Time) -> include all tasks
+    if (dateFilterMode === 'all') {
+      return true;
+    }
+
+    // 2. Date Range Mode -> check if scheduled, completed, logged, or active within [dateRangeStart, dateRangeEnd]
+    if (dateFilterMode === 'range') {
+      const start = dateRangeStart || '1970-01-01';
+      const end = dateRangeEnd || '2099-12-31';
+      const minDate = start <= end ? start : end;
+      const maxDate = start <= end ? end : start;
+
+      // Scheduled date within range
+      if (t.task_date && t.task_date >= minDate && t.task_date <= maxDate) {
+        return true;
+      }
+
+      // Completed within range
+      if (t.completed_at) {
+        const compD = parseUtcDate(t.completed_at);
+        if (compD && !isNaN(compD.getTime())) {
+          const compDateStr = getLocalDateString(compD);
+          if (compDateStr >= minDate && compDateStr <= maxDate) {
+            return true;
+          }
+        }
+      }
+
+      // Time session logs within range
+      const hasLogsInRange = (t.time_logs || []).some(log => {
+        if (!log.start_time) return false;
+        const logD = parseUtcDate(log.start_time);
+        if (logD && !isNaN(logD.getTime())) {
+          const logDateStr = getLocalDateString(logD);
+          return logDateStr >= minDate && logDateStr <= maxDate;
+        }
+        return false;
+      });
+      if (hasLogsInRange) return true;
+
+      // Carried-over uncompleted tasks: scheduled on or prior to maxDate and still pending/incomplete
+      if (t.status !== 'completed' && t.task_date && t.task_date <= maxDate) {
+        return true;
+      }
+
+      // Tasks without deadline created on or prior to maxDate
+      const hasNoDeadline = !t.deadline_at || String(t.deadline_at).trim() === '';
+      const taskCreationDate = t.created_at ? getLocalDateString(parseUtcDate(t.created_at)) : t.task_date;
+      const taskStartDate = (t.task_date && t.task_date < taskCreationDate) ? t.task_date : taskCreationDate;
+      if (hasNoDeadline && t.status !== 'completed' && taskStartDate <= maxDate) {
+        return true;
+      }
+
+      return false;
+    }
+
+    // 3. Single Date Mode (default)
     if (!selectedDate) return true;
     let completedOnSelectedDate = false;
     if (t.completed_at) {
@@ -195,6 +286,18 @@ export default function ManagerDashboard({
       const logD = parseUtcDate(log.start_time);
       return logD && !isNaN(logD.getTime()) && getLocalDateString(logD) === selectedDate;
     });
+
+    const hasNoDeadline = !t.deadline_at || String(t.deadline_at).trim() === '';
+    const taskCreationDate = t.created_at ? getLocalDateString(parseUtcDate(t.created_at)) : t.task_date;
+    const taskStartDate = (t.task_date && t.task_date < taskCreationDate) ? t.task_date : taskCreationDate;
+
+    // If task has no deadline: it stays on all days from creation/start date until completed!
+    if (hasNoDeadline && t.status !== 'completed') {
+      if (selectedDate >= taskStartDate) {
+        return true;
+      }
+    }
+
     return (
       t.task_date === selectedDate ||
       completedOnSelectedDate ||
@@ -215,19 +318,44 @@ export default function ManagerDashboard({
     return m.role === 'management' || spec.includes('project');
   });
 
+  // Comprehensive list of all dispatchers (Managers, Management Staff & Senior Designers who assign tasks)
+  const allDispatchers = useMemo(() => {
+    const list = [...(managers || [])];
+    (designers || []).forEach(d => {
+      const isSenior = isSeniorDesigner(d) || (tasks || []).some(t => !isBreakTask(t) && Number(t.assigned_by_id) === Number(d.id));
+      if (isSenior && !list.some(m => Number(m.id) === Number(d.id))) {
+        list.push({
+          id: d.id,
+          name: d.name,
+          role: 'senior_designer',
+          specialization: d.specialization || 'Senior Designer'
+        });
+      }
+    });
+    return list;
+  }, [managers, designers, tasks]);
+
   const frontOfficeDispatches = (tasks || []).filter(t => 
-    frontOfficeManagers.some(f => String(f.id) === String(t.assigned_by_id) || (t.assigned_by_role || '').toLowerCase().includes('front office'))
+    !isBreakTask(t) && (frontOfficeManagers.some(f => String(f.id) === String(t.assigned_by_id) || (t.assigned_by_role || '').toLowerCase().includes('front office')))
   );
   const frontOfficeCompleted = frontOfficeDispatches.filter(t => t.status === 'completed').length;
   const frontOfficeRate = frontOfficeDispatches.length > 0 ? Math.round((frontOfficeCompleted / frontOfficeDispatches.length) * 100) : 0;
 
+  // Effective department filter: for Shyam Murali profile, lock strictly to 'interior'
+  const effectiveDeptFilter = isShyamMurali ? 'interior' : selectedDeptFilter;
+
+  const isTaskInterior = (t) => {
+    const taskDesigner = (designers || []).find(d => Number(d.id) === Number(t.user_id));
+    return Boolean(taskDesigner && getDesignerDepartment(taskDesigner) === 'interior');
+  };
+
   // Filter tasks: include tasks scheduled for selectedDate, completed today, OR uncompleted tasks carried over from prior dates
   const filteredTasks = (tasks || []).filter((t) => {
-    if (!t) return false;
+    if (!t || isBreakTask(t)) return false;
     if (!isTaskForSelectedDate(t)) return false;
-    if (selectedDeptFilter !== 'all') {
+    if (effectiveDeptFilter !== 'all') {
       const taskDesigner = (designers || []).find(d => Number(d.id) === Number(t.user_id));
-      if (!taskDesigner || getDesignerDepartment(taskDesigner) !== selectedDeptFilter) return false;
+      if (!taskDesigner || getDesignerDepartment(taskDesigner) !== effectiveDeptFilter) return false;
     }
     if (selectedDesignerFilter !== 'all' && t.user_id !== Number(selectedDesignerFilter)) return false;
     if (selectedManagerFilter !== 'all' && String(t.assigned_by_id) !== String(selectedManagerFilter)) return false;
@@ -252,7 +380,11 @@ export default function ManagerDashboard({
   });
 
   // Statistics for selected date (including carried-over uncompleted tasks)
-  const dateTasks = (tasks || []).filter(isTaskForSelectedDate);
+  const dateTasks = (tasks || []).filter(t => {
+    if (!isTaskForSelectedDate(t)) return false;
+    if (isShyamMurali && !isTaskInterior(t)) return false;
+    return true;
+  });
   const totalCount = dateTasks.length;
   const completedCount = dateTasks.filter(t => t.status === 'completed').length;
   const pendingCount = dateTasks.filter(t => t.status === 'pending').length;
@@ -263,6 +395,7 @@ export default function ManagerDashboard({
   // Manager Operational Deadline & Overdue Monitoring
   const allActiveTasksWithDeadlines = (tasks || [])
     .filter(t => t && t.status !== 'completed')
+    .filter(t => !isShyamMurali || isTaskInterior(t))
     .map(t => ({ task: t, info: getTaskDeadlineInfo(t) }))
     .filter(item => item.info);
 
@@ -295,7 +428,27 @@ export default function ManagerDashboard({
   const getDeadlineBadge = (task) => {
     if (!task) return null;
     const dlInfo = getTaskDeadlineInfo(task);
-    if (!dlInfo) return null;
+    if (!dlInfo) {
+      if (task.status === 'completed') {
+        return (
+          <span class="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold inline-flex items-center space-x-1 whitespace-nowrap shrink-0 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+            <CheckCircle2 class="w-3 h-3 text-emerald-500 shrink-0" />
+            <span>Delivered</span>
+          </span>
+        );
+      }
+      return (
+        <span 
+          class={`px-2 py-0.5 rounded-md text-[10px] font-mono inline-flex items-center space-x-1 whitespace-nowrap shrink-0 border ${
+            isLight ? 'bg-slate-100 text-slate-500 border-slate-200 font-medium' : 'bg-slate-800 text-slate-400 border-slate-700 font-medium'
+          }`}
+          title="No deadline specified - task remains active until completed"
+        >
+          <Clock class="w-3 h-3 text-slate-400 shrink-0" />
+          <span>No Deadline</span>
+        </span>
+      );
+    }
     
     const { formattedDeadline, countdownText, urgency, isOverdue, isCompleted } = dlInfo;
     if (isCompleted || task.status === 'completed') {
@@ -311,7 +464,7 @@ export default function ManagerDashboard({
       overdue: 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/40 ring-1 ring-rose-500/20 font-black',
       critical: 'bg-orange-500/15 text-orange-700 dark:text-orange-400 border-orange-500/40 font-black',
       warning: 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/40 font-bold',
-      notice: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/25 font-bold',
+      notice: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/25 font-bold',
       normal: isLight ? 'bg-slate-100 text-slate-700 border-slate-200 font-bold' : 'bg-slate-800 text-slate-300 border-slate-700 font-bold'
     };
 
@@ -323,7 +476,7 @@ export default function ManagerDashboard({
         {isOverdue ? (
           <AlertTriangle class="w-3 h-3 text-rose-500 shrink-0 animate-pulse" />
         ) : (
-          <Clock class={`w-3 h-3 shrink-0 ${urgency === 'warning' || urgency === 'critical' ? 'text-amber-500 animate-pulse' : 'text-blue-500'}`} />
+          <Clock class={`w-3 h-3 shrink-0 ${urgency === 'warning' || urgency === 'critical' ? 'text-amber-500 animate-pulse' : 'text-amber-500'}`} />
         )}
         <span>{countdownText}</span>
         <span class="opacity-75 text-[9px] hidden sm:inline">• {formattedDeadline}</span>
@@ -456,70 +609,227 @@ export default function ManagerDashboard({
     }
   };
 
-  // Overall Report Metrics
-  const totalActiveSecondsAll = filteredTasks.reduce((acc, t) => acc + getTaskActiveSeconds(t), 0);
-  const todayActiveSecondsAll = filteredTasks.reduce((acc, t) => acc + getTaskActiveSecondsForDate(t, todayStr), 0);
+  // Overall Report Metrics (Deduplicated per designer to eliminate duplicate summation across concurrent tasks)
+  const totalActiveSecondsAll = useMemo(() => {
+    let sum = 0;
+    designers.forEach((d) => {
+      const uTasks = getUserAssociatedTasks(filteredTasks, d.id);
+      sum += getPersonDeduplicatedActiveSeconds(uTasks, { userId: d.id });
+    });
+    return sum;
+  }, [filteredTasks, designers, tick]);
+
+  const todayActiveSecondsAll = useMemo(() => {
+    let sum = 0;
+    if (dateFilterMode === 'all') {
+      designers.forEach((d) => {
+        const uTasks = getUserAssociatedTasks(filteredTasks, d.id);
+        sum += getPersonDeduplicatedActiveSeconds(uTasks, { userId: d.id });
+      });
+    } else if (dateFilterMode === 'range') {
+      designers.forEach((d) => {
+        const uTasks = getUserAssociatedTasks(filteredTasks, d.id);
+        sum += getPersonDeduplicatedActiveSeconds(uTasks, { startDate: dateRangeStart, endDate: dateRangeEnd, userId: d.id });
+      });
+    } else {
+      designers.forEach((d) => {
+        const uTasks = getUserAssociatedTasks(filteredTasks, d.id);
+        sum += getPersonDeduplicatedActiveSeconds(uTasks, { startDate: selectedDate || todayStr, endDate: selectedDate || todayStr, userId: d.id });
+      });
+    }
+    return sum;
+  }, [filteredTasks, designers, dateFilterMode, dateRangeStart, dateRangeEnd, selectedDate, todayStr, tick]);
+
   const runningTimersCount = filteredTasks.filter(t => t.timer_status === 'running').length;
 
+  const renderDateFilter = () => (
+    <div className={`flex flex-wrap items-center gap-2 border px-3 py-1.5 rounded-xl transition-all shadow-xs ${
+      isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3]'
+    }`}>
+      <div className="flex items-center space-x-1.5 shrink-0">
+        <Calendar className="w-4 h-4 text-amber-500 shrink-0" />
+        <select
+          value={dateFilterMode}
+          onChange={(e) => setDateFilterMode(e.target.value)}
+          className={`bg-transparent text-xs font-bold focus:outline-none cursor-pointer pr-1 border-r ${
+            isLight ? 'text-slate-800 border-slate-300' : 'text-[#e6edf3] border-[#30363d]'
+          }`}
+          title="Date Filter Mode"
+        >
+          <option value="single" className={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>
+            Single Date
+          </option>
+          <option value="range" className={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>
+            Date Range
+          </option>
+          <option value="all" className={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>
+            All Dates (All Time)
+          </option>
+        </select>
+      </div>
+
+      {/* 1. Single Date Mode */}
+      {dateFilterMode === 'single' && (
+        <div className="flex items-center space-x-2 shrink-0">
+          <input
+            type="date"
+            value={selectedDate}
+            onChange={(e) => setSelectedDate(e.target.value)}
+            className={`bg-transparent text-xs font-semibold focus:outline-none cursor-pointer ${
+              isLight ? 'text-slate-900' : 'text-[#e6edf3]'
+            }`}
+            title="Pick date"
+          />
+          {selectedDate !== todayStr && (
+            <button
+              type="button"
+              onClick={() => setSelectedDate(todayStr)}
+              className="text-[11px] font-bold text-amber-600 dark:text-amber-400 hover:underline border-l pl-2 border-slate-300 dark:border-slate-700 cursor-pointer shrink-0"
+              title="Jump to Today"
+            >
+              Today
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* 2. Date Range Mode */}
+      {dateFilterMode === 'range' && (
+        <div className="flex items-center space-x-1.5 shrink-0">
+          <input
+            type="date"
+            value={dateRangeStart}
+            onChange={(e) => setDateRangeStart(e.target.value)}
+            className={`bg-transparent text-xs font-semibold focus:outline-none cursor-pointer ${
+              isLight ? 'text-slate-900' : 'text-[#e6edf3]'
+            }`}
+            title="From Date"
+          />
+          <span className="text-xs text-slate-400 font-bold px-0.5">to</span>
+          <input
+            type="date"
+            value={dateRangeEnd}
+            onChange={(e) => setDateRangeEnd(e.target.value)}
+            className={`bg-transparent text-xs font-semibold focus:outline-none cursor-pointer ${
+              isLight ? 'text-slate-900' : 'text-[#e6edf3]'
+            }`}
+            title="To Date"
+          />
+          <button
+            type="button"
+            onClick={() => {
+              setDateRangeStart(todayStr);
+              setDateRangeEnd(todayStr);
+            }}
+            className="text-[11px] font-bold text-amber-600 dark:text-amber-400 hover:underline border-l pl-2 border-slate-300 dark:border-slate-700 cursor-pointer shrink-0"
+            title="Set Range to Today"
+          >
+            Today
+          </button>
+        </div>
+      )}
+
+      {/* 3. All Dates (All Time) Mode */}
+      {dateFilterMode === 'all' && (
+        <div className="flex items-center space-x-2 shrink-0">
+          <span className="px-2 py-0.5 rounded-lg text-[10px] font-black uppercase tracking-wider bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+            All Time
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setDateFilterMode('single');
+              setSelectedDate(todayStr);
+            }}
+            className="text-[11px] font-bold text-amber-600 dark:text-amber-400 hover:underline border-l pl-2 border-slate-300 dark:border-slate-700 cursor-pointer shrink-0"
+            title="Switch back to Today"
+          >
+            Reset to Today
+          </button>
+        </div>
+      )}
+    </div>
+  );
+
   return (
-    <div class="w-full px-6 lg:px-8 pt-6 pb-12 space-y-6 animate-slide-up">
+    <div class="w-full max-w-full overflow-x-hidden px-3.5 sm:px-6 lg:px-8 pt-4 sm:pt-6 pb-12 space-y-4 sm:space-y-6 animate-slide-up">
       
       {/* Manager Hero Header */}
-      <div class={`relative overflow-hidden rounded-3xl p-6 lg:p-8 border shadow-lg transition-all ${
+      <div class={`p-4 sm:p-6 lg:p-8 rounded-3xl border shadow-xl relative overflow-hidden transition-all ${
         isLight
-          ? 'bg-gradient-to-br from-white via-blue-50/20 to-slate-50 text-slate-900 border-slate-200/90 shadow-slate-200/50'
-          : 'bg-gradient-to-br from-[#161b22] via-[#0d1117] to-[#161b22] text-[#e6edf3] border-[#30363d] shadow-black/40'
+          ? 'bg-gradient-to-br from-white via-amber-50/25 to-slate-50 text-slate-900 border-slate-200/90 shadow-slate-200/50'
+          : 'bg-gradient-to-br from-[#161b22] via-[#1c2128] to-[#0d1117] text-white border-[#30363d] shadow-black/40'
       }`}>
-        <div class="absolute -right-20 -top-20 w-80 h-80 bg-blue-500/10 rounded-full blur-3xl pointer-events-none"></div>
-        <div class="absolute -left-20 -bottom-20 w-80 h-80 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none"></div>
+        {/* Subtle Decorative Ambient Glow */}
+        <div class={`absolute -top-24 -right-24 w-96 h-96 rounded-full blur-3xl pointer-events-none ${
+          isLight ? 'bg-amber-400/15' : 'bg-amber-500/15'
+        }`} />
+        <div class={`absolute -bottom-24 -left-24 w-96 h-96 rounded-full blur-3xl pointer-events-none ${
+          isLight ? 'bg-amber-400/15' : 'bg-amber-500/10'
+        }`} />
 
         <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div>
-            {isProjectManager ? (
+            {isShyamMurali ? (
               <div class={`inline-flex items-center space-x-2 px-3.5 py-1 rounded-full text-xs font-heading font-bold mb-3 border backdrop-blur-md ${
                 isLight
-                  ? 'bg-purple-50 text-purple-700 border-purple-200 shadow-sm'
-                  : 'bg-purple-950/40 text-purple-300 border-purple-800/40 shadow-sm'
+                  ? 'bg-amber-50 text-amber-800 border-amber-200 shadow-sm'
+                  : 'bg-amber-950/40 text-amber-300 border-amber-800/40 shadow-sm'
               }`}>
-                <Briefcase class="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
-                <span>Management Section • Project Management & Front Office Oversight</span>
+                <Briefcase class="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                <span>{currentUser?.name} • Material Cost Management • Interior & Exterior Pipeline</span>
+              </div>
+            ) : isProjectManager ? (
+              <div class={`inline-flex items-center space-x-2 px-3.5 py-1 rounded-full text-xs font-heading font-bold mb-3 border backdrop-blur-md ${
+                isLight
+                  ? 'bg-amber-50 text-amber-800 border-amber-200 shadow-sm'
+                  : 'bg-amber-950/40 text-amber-300 border-amber-800/40 shadow-sm'
+              }`}>
+                <Briefcase class="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                <span>Management Section • {currentUser?.specialization || 'Management'} & Operations Oversight</span>
               </div>
             ) : (
               <div class={`inline-flex items-center space-x-2 px-3.5 py-1 rounded-full text-xs font-heading font-bold mb-3 border backdrop-blur-md ${
                 isLight
-                  ? 'bg-blue-50/80 text-blue-700 border-blue-200/80 shadow-sm'
-                  : 'bg-blue-950/40 text-blue-300 border-blue-800/40 shadow-sm'
+                  ? 'bg-amber-50/80 text-amber-800 border-amber-200/80 shadow-sm'
+                  : 'bg-amber-950/40 text-amber-300 border-amber-800/40 shadow-sm'
               }`}>
-                <ShieldCheck class="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                <ShieldCheck class="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                 <span>Front Office Team Management & Dispatch</span>
               </div>
             )}
-            <h2 class="text-2xl lg:text-3xl font-heading font-black tracking-tight">
-              {isProjectManager ? 'Project Management & Front Office Control' : 'Designer Roster & Task Management'}
+            <h2 class="text-xl sm:text-2xl lg:text-3xl font-heading font-black tracking-tight">
+              {isShyamMurali
+                ? 'Interior & Exterior Task Pipeline'
+                : isProjectManager
+                ? (currentUser?.specialization ? `${currentUser.specialization} & Operations Control` : 'Management & Front Office Control')
+                : 'Designer Roster & Task Management'}
             </h2>
             <p class="text-xs sm:text-sm text-slate-500 dark:text-[#8b949e] mt-1 font-normal max-w-2xl">
-              {isProjectManager 
-                ? 'Executive supervision over Front Office task dispatches, design allocations, deadline compliance, and workflow execution.'
+              {isShyamMurali
+                ? 'Comprehensive task pipeline and delivery tracking for the Interior & Exterior design team.'
+                : isProjectManager 
+                ? `Executive supervision by ${currentUser?.specialization || 'Management'} over Front Office task dispatches, design allocations, deadline compliance, and workflow execution.`
                 : 'Manage designer profiles under your team (add, edit, delete), assign daily tasks, push mid-day emergency jobs, and track live work hours.'}
             </p>
 
-            {isProjectManager && (
-              <div class="mt-4 flex flex-wrap items-center gap-3 pt-3 border-t border-slate-200/60 dark:border-[#30363d]/60">
+            {isProjectManager && !isShyamMurali && (
+              <div class="mt-4 flex flex-wrap items-center gap-2 sm:gap-3 pt-3 border-t border-slate-200/60 dark:border-[#30363d]/60">
                 <div class={`px-3 py-1 rounded-xl border text-xs font-semibold flex items-center space-x-1.5 ${
-                  isLight ? 'bg-purple-50/70 border-purple-200 text-purple-800' : 'bg-purple-950/30 border-purple-800/50 text-purple-300'
+                  isLight ? 'bg-amber-50/70 border-amber-200 text-amber-800' : 'bg-amber-950/30 border-amber-800/50 text-amber-300'
                 }`}>
-                  <ShieldCheck class="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
+                  <ShieldCheck class="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                   <span>Front Office Team: <strong>{frontOfficeManagers.length} Managers</strong></span>
                 </div>
                 <div class={`px-3 py-1 rounded-xl border text-xs font-semibold flex items-center space-x-1.5 ${
-                  isLight ? 'bg-blue-50/70 border-blue-200 text-blue-800' : 'bg-blue-950/30 border-blue-800/50 text-blue-300'
+                  isLight ? 'bg-orange-50/70 border-orange-200 text-orange-800' : 'bg-orange-950/30 border-orange-800/50 text-orange-300'
                 }`}>
-                  <Layers class="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                  <Layers class="w-3.5 h-3.5 text-orange-600 dark:text-orange-400" />
                   <span>FO Dispatches: <strong>{frontOfficeDispatches.length} Tasks</strong> ({frontOfficeCompleted} done • {frontOfficeRate}%)</span>
                 </div>
                 <button
                   onClick={() => setViewMode('frontoffice')}
-                  class="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline flex items-center space-x-1 ml-1"
+                  class="text-xs font-bold text-amber-600 dark:text-amber-400 hover:underline flex items-center space-x-1 ml-1 cursor-pointer"
                 >
                   <span>Front Office Oversight &rarr;</span>
                 </button>
@@ -527,35 +837,41 @@ export default function ManagerDashboard({
             )}
           </div>
 
-          <div class="flex items-center space-x-3 shrink-0 flex-wrap gap-y-2">
-            <button
-              onClick={() => {
-                setTimeTrackerInitialDesignerId('all');
-                setTimeTrackerInitialDateScope('today');
-                setIsTimeTrackerModalOpen(true);
-              }}
-              class="px-4 py-2.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 text-xs font-heading font-black rounded-xl shadow-lg shadow-amber-500/20 flex items-center space-x-2 transition active:scale-95 cursor-pointer"
-              title="Open Design Time Tracker Daily Report (Daily Report, Timesheets & Matrix)"
-            >
-              <Clock class="w-4 h-4 text-slate-950" />
-              <span>Daily Time Report</span>
-            </button>
+          <div class="flex flex-wrap items-center gap-2 sm:gap-3 shrink-0">
 
-            <button
-              onClick={onOpenAddDesignerModal}
-              class={`px-4 py-2.5 rounded-xl border text-xs font-heading font-bold transition flex items-center space-x-2 shadow-sm cursor-pointer ${
-                isLight 
-                  ? 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700' 
-                  : 'bg-[#21262d] hover:bg-[#30363d] border-[#30363d] text-[#c9d1d9]'
-              }`}
-            >
-              <UserPlus class="w-4 h-4" />
-              <span>Add Profile</span>
-            </button>
+
+            {!isShyamMurali && (
+              <button
+                onClick={() => {
+                  setTimeTrackerInitialDesignerId('all');
+                  setTimeTrackerInitialDateScope('today');
+                  setIsTimeTrackerModalOpen(true);
+                }}
+                class="px-3.5 sm:px-4 py-2 sm:py-2.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 text-xs font-heading font-black rounded-xl shadow-lg shadow-amber-500/20 flex items-center justify-center space-x-2 transition active:scale-95 cursor-pointer flex-1 sm:flex-initial"
+                title="Open Design Time Tracker Daily Report (Daily Report, Timesheets & Matrix)"
+              >
+                <Clock class="w-4 h-4 text-slate-950" />
+                <span>Daily Time Report</span>
+              </button>
+            )}
+
+            {!isShyamMurali && (
+              <button
+                onClick={onOpenAddDesignerModal}
+                class={`px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl border text-xs font-heading font-bold transition flex items-center justify-center space-x-2 shadow-sm cursor-pointer flex-1 sm:flex-initial ${
+                  isLight 
+                    ? 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700' 
+                    : 'bg-[#21262d] hover:bg-[#30363d] border-[#30363d] text-[#c9d1d9]'
+                }`}
+              >
+                <UserPlus class="w-4 h-4" />
+                <span>Add Profile</span>
+              </button>
+            )}
 
             <button
               onClick={() => onOpenTaskModal()}
-              class="px-4 py-2.5 btn-premium-primary text-xs font-heading font-bold rounded-xl flex items-center space-x-2 transition active:scale-95 cursor-pointer"
+              class="px-3.5 sm:px-4 py-2 sm:py-2.5 btn-premium-primary text-xs font-heading font-bold rounded-xl flex items-center justify-center space-x-2 transition active:scale-95 cursor-pointer w-full sm:w-auto"
             >
               <Plus class="w-4 h-4" />
               <span>Assign New Task</span>
@@ -571,26 +887,26 @@ export default function ManagerDashboard({
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
         {/* Total Scheduled Card */}
         <div 
-          onClick={() => { setViewMode('roster'); setSelectedDeadlineFilter('all'); }}
+          onClick={() => { setViewMode(isShyamMurali ? 'pipeline' : 'roster'); setSelectedDeadlineFilter('all'); }}
           class={`group p-5 rounded-2xl border transition-all cursor-pointer glass-card stat-card-gradient hover:border-blue-400 hover:shadow-xl ${
             isLight ? 'bg-white/90 border-slate-200/90 shadow-sm' : 'bg-[#161b22]/90 border-[#30363d]/90 shadow-md'
           }`}
-          title="Click to view Designer Roster & Profiles"
+          title={isShyamMurali ? "Click to view Task Pipeline" : "Click to view Designer Roster & Profiles"}
         >
           <div class="flex items-center justify-between mb-2">
             <span class={`text-xs font-bold uppercase tracking-wider ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>Total Scheduled</span>
-            <div class="w-9 h-9 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center transition-transform group-hover:scale-110">
+            <div class="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center transition-transform group-hover:scale-110">
               <Layers class="w-4 h-4" />
             </div>
           </div>
           <div class="mt-2 flex items-baseline justify-between">
             <div class={`text-3xl font-heading font-black tracking-tight ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>{totalCount}</div>
-            <span class="text-xs font-bold text-blue-600 dark:text-blue-400 bg-blue-500/10 border border-blue-500/20 px-2 py-0.5 rounded-full">{completionPct}% Done</span>
+            <span class="text-xs font-bold text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-full">{completionPct}% Done</span>
           </div>
           <div class={`w-full h-2 rounded-full mt-3 overflow-hidden transition-colors ${
             isLight ? 'bg-slate-200/80 border border-slate-300/40' : 'bg-[#21262d] border border-[#30363d]/70'
           }`}>
-            <div class="bg-gradient-to-r from-blue-600 to-indigo-500 h-full rounded-full transition-all duration-500" style={{ width: `${completionPct}%` }}></div>
+            <div class="bg-gradient-to-r from-amber-500 to-orange-500 h-full rounded-full transition-all duration-500" style={{ width: `${completionPct}%` }}></div>
           </div>
         </div>
 
@@ -667,22 +983,22 @@ export default function ManagerDashboard({
               setViewMode('pipeline');
             }
           }}
-          class={`group p-5 rounded-2xl border transition-all glass-card stat-card-gradient hover:shadow-xl cursor-pointer ${
+          class={`group p-5 rounded-[24px] border transition-all ios-card-interactive hover:shadow-xl cursor-pointer ${
             overdueTasks.length > 0
-              ? (isLight ? 'bg-rose-50/80 border-rose-300 hover:border-rose-400 shadow-rose-500/10 ring-1 ring-rose-300/40' : 'bg-rose-950/30 border-rose-800/60 hover:border-rose-600 shadow-rose-900/20')
+              ? (isLight ? 'bg-rose-50/90 border-rose-300 hover:border-rose-400 shadow-rose-500/10 ring-1 ring-rose-300/40' : 'bg-rose-950/40 border-rose-800/60 hover:border-rose-600 shadow-rose-900/20')
               : approachingTasks.length > 0
-              ? (isLight ? 'bg-amber-50/80 border-amber-300 hover:border-amber-400 shadow-amber-500/10 ring-1 ring-amber-300/40' : 'bg-amber-950/30 border-amber-800/60 hover:border-amber-600 shadow-amber-900/20')
-              : (isLight ? 'bg-white/90 border-slate-200/90 shadow-sm hover:border-blue-400' : 'bg-[#161b22]/90 border-[#30363d]/90 shadow-md hover:border-blue-500')
+              ? (isLight ? 'bg-amber-50/90 border-amber-300 hover:border-amber-400 shadow-amber-500/10 ring-1 ring-amber-300/40' : 'bg-amber-950/40 border-amber-800/60 hover:border-amber-600 shadow-amber-900/20')
+              : (isLight ? 'bg-white/95 border-slate-200 shadow-sm hover:border-amber-400' : 'bg-[#161b22]/95 border-[#30363d] shadow-md hover:border-amber-500')
           }`}
           title={overdueTasks.length > 0 ? "Click to audit all overdue deliverables" : "Deadline monitoring"}
         >
           <div class="flex items-center justify-between mb-2">
             <span class={`text-xs font-bold uppercase tracking-wider ${
-              overdueTasks.length > 0 ? 'text-rose-600 dark:text-rose-400' : approachingTasks.length > 0 ? 'text-amber-600 dark:text-amber-400' : isLight ? 'text-slate-500' : 'text-[#8b949e]'
+              overdueTasks.length > 0 ? 'text-rose-600 dark:text-rose-400' : approachingTasks.length > 0 ? 'text-amber-600 dark:text-amber-400' : isLight ? 'text-slate-600' : 'text-[#8b949e]'
             }`}>
               Deadline Watch
             </span>
-            <div className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-transform group-hover:scale-110 ${
+            <div className={`w-9 h-9 rounded-2xl border flex items-center justify-center transition-transform group-hover:scale-110 ${
               overdueTasks.length > 0
                 ? 'bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-400 animate-pulse'
                 : approachingTasks.length > 0
@@ -726,8 +1042,8 @@ export default function ManagerDashboard({
             setTimeTrackerInitialDateScope('today');
             setIsTimeTrackerModalOpen(true);
           }}
-          class={`group p-5 rounded-2xl border transition-all cursor-pointer glass-card stat-card-gradient stat-card-amber hover:border-amber-400 hover:shadow-xl ${
-            isLight ? 'bg-white/90 border-slate-200/90 shadow-sm' : 'bg-[#161b22]/90 border-[#30363d]/90 shadow-md'
+          class={`group p-5 rounded-[24px] border transition-all cursor-pointer ios-card-interactive hover:border-amber-400 hover:shadow-xl ${
+            isLight ? 'bg-white/95 border-slate-200 shadow-sm' : 'bg-[#161b22]/95 border-[#30363d] shadow-md'
           }`}
           title="Click to view Design Time Tracker Daily Report (Daily Report, Timesheets & Matrix)"
         >
@@ -742,7 +1058,15 @@ export default function ManagerDashboard({
             <span class="text-xs font-bold text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-full">Report &rarr;</span>
           </div>
           <div class="text-[11px] font-bold text-amber-600 dark:text-amber-400 mt-2 flex items-center justify-between">
-            <span>Today's Hours</span>
+            <span>
+              {dateFilterMode === 'all' 
+                ? 'All-Time Hours' 
+                : dateFilterMode === 'range' 
+                ? 'Range Hours' 
+                : selectedDate === todayStr 
+                ? "Today's Hours" 
+                : `${selectedDate} Hours`}
+            </span>
             <span class="text-[10px] text-slate-400 font-mono font-medium">({formatHours(todayActiveSecondsAll)})</span>
           </div>
         </div>
@@ -889,7 +1213,7 @@ export default function ManagerDashboard({
                             <span className="text-slate-300 dark:text-slate-600 hidden sm:inline">&bull;</span>
                             <div className="flex items-center space-x-1.5">
                               <span className="text-slate-400 font-medium">Dispatched By:</span>
-                              <strong className="text-purple-600 dark:text-purple-400 font-extrabold flex items-center space-x-1">
+                              <strong className="text-amber-600 dark:text-amber-400 font-extrabold flex items-center space-x-1">
                                 <ShieldCheck className="w-3.5 h-3.5" />
                                 <span>{task.assigned_by_name || 'Manager'}</span>
                               </strong>
@@ -1000,126 +1324,145 @@ export default function ManagerDashboard({
       <div class={`p-3 rounded-2xl border flex flex-col lg:flex-row items-center justify-between gap-4 glass-panel ${
         isLight ? 'bg-white/80 border-slate-200/80 shadow-sm' : 'bg-[#161b22]/80 border-white/10 shadow-md'
       }`}>
-        <div class="segmented-pill-track flex flex-wrap items-center gap-1.5 p-1.5 rounded-2xl">
+        <div className="segmented-pill-track flex flex-wrap items-center gap-1.5 p-1.5 pr-3 rounded-2xl max-w-full overflow-x-auto">
           {/* Roster View */}
-          <button
-            onClick={() => setViewMode('roster')}
-            class={`flex items-center space-x-1.5 px-3.5 py-2 rounded-xl text-xs font-heading font-bold transition-all cursor-pointer ${
-              viewMode === 'roster'
-                ? 'btn-premium-primary shadow-md'
-                : isLight ? 'text-slate-600 hover:text-slate-900 hover:bg-white/70' : 'text-[#8b949e] hover:text-white hover:bg-white/5'
-            }`}
-          >
-            <Users class="w-3.5 h-3.5" />
-            <span>Designers</span>
-          </button>
+          {!isShyamMurali && (
+            <button
+              onClick={() => setViewMode('roster')}
+              className={`shrink-0 flex items-center space-x-1.5 px-3.5 sm:px-4 py-2 rounded-xl text-xs font-heading font-bold transition-all cursor-pointer ios-btn-spring select-none ${
+                viewMode === 'roster'
+                  ? 'ios-tab-active'
+                  : 'ios-tab-inactive'
+              }`}
+            >
+              <Users className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+              <span>Designers</span>
+            </button>
+          )}
 
           {/* Front Office Oversight Tab */}
-          <button
-            onClick={() => setViewMode('frontoffice')}
-            class={`flex items-center space-x-1.5 px-3.5 py-2 rounded-xl text-xs font-heading font-bold transition-all cursor-pointer ${
-              viewMode === 'frontoffice'
-                ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-md shadow-purple-500/25'
-                : isLight ? 'text-slate-600 hover:text-slate-900 hover:bg-white/70' : 'text-[#8b949e] hover:text-white hover:bg-white/5'
-            }`}
-          >
-            <ShieldCheck class="w-3.5 h-3.5 text-purple-400" />
-            <span>Front Office Team</span>
-            <span class={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold ${
-              viewMode === 'frontoffice'
-                ? 'bg-white/20 text-white'
-                : 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20'
-            }`}>
-              {frontOfficeManagers.length}
-            </span>
-          </button>
+          {!isShyamMurali && (
+            <button
+              onClick={() => setViewMode('frontoffice')}
+              className={`shrink-0 flex items-center space-x-1.5 px-3.5 sm:px-4 py-2 rounded-xl text-xs font-heading font-bold transition-all cursor-pointer ios-btn-spring select-none ${
+                viewMode === 'frontoffice'
+                  ? 'ios-tab-active'
+                  : 'ios-tab-inactive'
+              }`}
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+              <span><span className="hidden sm:inline">Front Office </span>Team</span>
+              <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold ${
+                viewMode === 'frontoffice'
+                  ? 'bg-amber-500/20 text-amber-600 dark:text-amber-300'
+                  : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20'
+              }`}>
+                {frontOfficeManagers.length}
+              </span>
+            </button>
+          )}
 
           {/* Grid View */}
-          <button
-            onClick={() => setViewMode('grid')}
-            class={`flex items-center space-x-1.5 px-3.5 py-2 rounded-xl text-xs font-heading font-bold transition-all cursor-pointer ${
-              viewMode === 'grid'
-                ? 'btn-premium-primary shadow-md'
-                : isLight ? 'text-slate-600 hover:text-slate-900 hover:bg-white/70' : 'text-[#8b949e] hover:text-white hover:bg-white/5'
-            }`}
-          >
-            <LayoutGrid class="w-3.5 h-3.5" />
-            <span>Grid View</span>
-          </button>
+          {!isShyamMurali && (
+            <button
+              onClick={() => setViewMode('grid')}
+              className={`shrink-0 flex items-center space-x-1.5 px-3.5 sm:px-4 py-2 rounded-xl text-xs font-heading font-bold transition-all cursor-pointer ios-btn-spring select-none ${
+                viewMode === 'grid'
+                  ? 'ios-tab-active'
+                  : 'ios-tab-inactive'
+              }`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+              <span>Grid View</span>
+            </button>
+          )}
 
           {/* Task Pipeline */}
           <button
             onClick={() => setViewMode('pipeline')}
-            class={`flex items-center space-x-1.5 px-3.5 py-2 rounded-xl text-xs font-heading font-bold transition-all cursor-pointer ${
+            className={`shrink-0 flex items-center space-x-1.5 px-3.5 sm:px-4 py-2 rounded-xl text-xs font-heading font-bold transition-all cursor-pointer ios-btn-spring select-none ${
               viewMode === 'pipeline' || viewMode === 'kanban'
-                ? 'btn-premium-primary shadow-md'
-                : isLight ? 'text-slate-600 hover:text-slate-900 hover:bg-white/70' : 'text-[#8b949e] hover:text-white hover:bg-white/5'
+                ? 'ios-tab-active'
+                : 'ios-tab-inactive'
             }`}
           >
-            <Layers class="w-3.5 h-3.5" />
-            <span>Task Pipeline</span>
+            <Layers className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+            <span>Pipeline</span>
           </button>
 
           {/* Work Time & Duration Report Tab */}
-          <button
-            onClick={() => setViewMode('time-report')}
-            class={`flex items-center space-x-1.5 px-3.5 py-2 rounded-xl text-xs font-heading font-bold transition-all cursor-pointer ${
-              viewMode === 'time-report'
-                ? 'btn-premium-primary shadow-md'
-                : isLight ? 'text-slate-600 hover:text-slate-900 hover:bg-white/70' : 'text-[#8b949e] hover:text-white hover:bg-white/5'
-            }`}
-          >
-            <Clock class="w-3.5 h-3.5" />
-            <span>Staff Time Analytics</span>
-            {runningTimersCount > 0 && (
-              <span class="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500 text-white font-black animate-pulse">
-                {runningTimersCount}
-              </span>
-            )}
-          </button>
+          {!isShyamMurali && (
+            <button
+              onClick={() => setViewMode('time-report')}
+              className={`shrink-0 flex items-center space-x-1.5 px-3.5 sm:px-4 py-2 rounded-xl text-xs font-heading font-bold transition-all cursor-pointer ios-btn-spring select-none ${
+                viewMode === 'time-report'
+                  ? 'ios-tab-active'
+                  : 'ios-tab-inactive'
+              }`}
+            >
+              <Clock className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+              <span>Staff Time<span className="hidden sm:inline"> Analytics</span></span>
+              {runningTimersCount > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500 text-white font-black animate-pulse">
+                  {runningTimersCount}
+                </span>
+              )}
+            </button>
+          )}
 
           {/* Work Transfer & Delegation Audit Tab */}
-          <button
-            onClick={() => setViewMode('transfers')}
-            class={`flex items-center space-x-1.5 px-3.5 py-2 rounded-xl text-xs font-heading font-bold transition-all cursor-pointer ${
-              viewMode === 'transfers'
-                ? 'btn-premium-primary shadow-md'
-                : isLight ? 'text-slate-600 hover:text-slate-900 hover:bg-white/70' : 'text-[#8b949e] hover:text-white hover:bg-white/5'
-            }`}
-          >
-            <Share2 class="w-3.5 h-3.5" />
-            <span>Work Transfer Audit</span>
-            {taskTransfers.filter(t => t.status === 'pending').length > 0 && (
-              <span class="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-amber-500 text-white font-black animate-pulse">
-                {taskTransfers.filter(t => t.status === 'pending').length}
-              </span>
-            )}
-          </button>
+          {!isShyamMurali && (
+            <button
+              onClick={() => setViewMode('transfers')}
+              className={`shrink-0 flex items-center space-x-1.5 px-3.5 sm:px-4 py-2 rounded-xl text-xs font-heading font-bold transition-all cursor-pointer ios-btn-spring select-none ${
+                viewMode === 'transfers'
+                  ? 'ios-tab-active'
+                  : 'ios-tab-inactive'
+              }`}
+            >
+              <Share2 className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+              <span>Work Transfers</span>
+              {taskTransfers.filter(t => t.status === 'pending').length > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-amber-500 text-white font-black animate-pulse">
+                  {taskTransfers.filter(t => t.status === 'pending').length}
+                </span>
+              )}
+            </button>
+          )}
         </div>
 
         <div class="flex items-center space-x-2">
           {/* Open Design Time Tracker Daily Report Modal */}
-          <button
-            onClick={() => {
-              setTimeTrackerInitialDesignerId('all');
-              setTimeTrackerInitialDateScope('today');
-              setIsTimeTrackerModalOpen(true);
-            }}
-            class={`px-3 py-1.5 rounded-xl border text-xs font-bold transition flex items-center space-x-1.5 shadow-sm active:scale-95 cursor-pointer ${
-              isLight
-                ? 'bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-900'
-                : 'bg-amber-950/40 hover:bg-amber-900/60 border-amber-800 text-amber-300'
-            }`}
-            title="Open Design Time Tracker Daily Report (Daily Report, Timesheets & Matrix)"
-          >
-            <Clock class="w-3.5 h-3.5 text-amber-500 shrink-0" />
-            <span class="font-extrabold">Time Tracker</span>
-          </button>
+          {!isShyamMurali && (
+            <button
+              onClick={() => {
+                setTimeTrackerInitialDesignerId('all');
+                setTimeTrackerInitialDateScope('today');
+                setIsTimeTrackerModalOpen(true);
+              }}
+              class={`px-3 py-1.5 rounded-xl border text-xs font-bold transition flex items-center space-x-1.5 shadow-sm active:scale-95 cursor-pointer ${
+                isLight
+                  ? 'bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-900'
+                  : 'bg-amber-950/40 hover:bg-amber-900/60 border-amber-800 text-amber-300'
+              }`}
+              title="Open Design Time Tracker Daily Report (Daily Report, Timesheets & Matrix)"
+            >
+              <Clock class="w-3.5 h-3.5 text-amber-500 shrink-0" />
+              <span class="font-extrabold">Time Tracker</span>
+            </button>
+          )}
 
           {/* Export Excel Production Schedule */}
           {onExportCsv && viewMode !== 'time-report' && viewMode !== 'transfers' && (
             <button
-              onClick={onExportCsv}
+              onClick={() => {
+                const filename = dateFilterMode === 'all'
+                  ? 'Production_Schedule_All_Time.xlsx'
+                  : dateFilterMode === 'range'
+                  ? `Production_Schedule_${dateRangeStart}_to_${dateRangeEnd}.xlsx`
+                  : `Production_Schedule_${selectedDate}.xlsx`;
+                onExportCsv(filteredTasks, filename);
+              }}
               class={`px-3 py-1.5 rounded-xl border text-xs font-bold transition flex items-center space-x-1.5 shadow-sm active:scale-95 cursor-pointer ${
                 isLight
                   ? 'bg-white hover:bg-slate-50 border-slate-200 text-slate-700 hover:text-slate-900'
@@ -1190,8 +1533,8 @@ export default function ManagerDashboard({
           return (
             <div
               key={designer.id}
-              class={`rounded-2xl border shadow-sm p-5 space-y-4 transition-all card-interactive flex flex-col justify-between ${
-                isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+              class={`rounded-[24px] border shadow-sm p-5 space-y-4 transition-all ios-card-interactive flex flex-col justify-between ${
+                isLight ? 'bg-white/95 border-slate-200' : 'bg-[#161b22]/95 border-[#30363d]'
               }`}
             >
               {/* Designer Card Header */}
@@ -1263,7 +1606,8 @@ export default function ManagerDashboard({
 
               {/* Designer Active Working Time Bar */}
               {(() => {
-                const designerTodaySecs = designerTasks.reduce((acc, t) => acc + getTaskActiveSecondsForDate(t, todayStr), 0);
+                const designerAssociatedTasks = getUserAssociatedTasks(filteredTasks, designer.id);
+                const designerTodaySecs = getPersonDeduplicatedActiveSeconds(designerAssociatedTasks, { startDate: todayStr, endDate: todayStr, userId: designer.id });
                 return (
                   <div 
                     onClick={(e) => {
@@ -1308,20 +1652,22 @@ export default function ManagerDashboard({
                   <div class={`text-center py-6 rounded-xl border border-dashed text-xs ${
                     isLight ? 'border-slate-200 text-slate-400' : 'border-[#30363d] text-slate-500'
                   }`}>
-                    No tasks assigned for {selectedDate || 'selected date'}
+                    No tasks assigned for {dateFilterMode === 'all' ? 'All Time' : dateFilterMode === 'range' ? `${dateRangeStart} to ${dateRangeEnd}` : (selectedDate || 'selected date')}
                   </div>
                 ) : (
                   <div class="space-y-2 max-h-52 overflow-y-auto pr-1">
                     {designerTasks.map((t) => (
                       <div
                         key={t.id}
-                        class={`p-3 rounded-xl border text-xs space-y-1.5 transition ${
-                          isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+                        onClick={() => setSelectedDetailsTask(t)}
+                        class={`p-3 rounded-xl border text-xs space-y-1.5 transition cursor-pointer hover:border-amber-500/50 hover:shadow-sm ${
+                          isLight ? 'bg-slate-50 border-slate-200 hover:bg-amber-50/20' : 'bg-[#21262d] border-[#30363d] hover:bg-[#272d37]'
                         }`}
+                        title="Click to view full task details"
                       >
                         <div class="flex items-start justify-between gap-2">
                           <div class="space-y-1 min-w-0 flex-1">
-                            <span class={`font-bold block truncate ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
+                            <span class={`font-bold block truncate hover:text-amber-600 dark:hover:text-amber-400 ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
                               {t.title}
                             </span>
                             {getDeadlineBadge(t) && (
@@ -1330,11 +1676,28 @@ export default function ManagerDashboard({
                               </div>
                             )}
                           </div>
-                          <div class="flex items-center space-x-1.5 shrink-0 pt-0.5">
+                          <div class="flex items-center space-x-1 shrink-0 pt-0.5" onClick={(e) => e.stopPropagation()}>
                             {getPriorityBadge(t.priority)}
+                            {onOpenTaskModal && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onOpenTaskModal(t.user_id, t);
+                                }}
+                                class="text-slate-400 hover:text-amber-500 hover:bg-amber-500/10 transition p-1 rounded-lg"
+                                title="Edit task specifications, priority, deadline, or assigned designer"
+                              >
+                                <Edit3 class="w-3.5 h-3.5" />
+                              </button>
+                            )}
                             <button
-                              onClick={() => onDeleteTask(t.id)}
-                              class="text-slate-400 hover:text-rose-500 transition p-0.5"
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onDeleteTask(t.id);
+                              }}
+                              class="text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition p-1 rounded-lg"
                               title="Delete task"
                             >
                               <Trash2 class="w-3.5 h-3.5" />
@@ -1388,6 +1751,7 @@ export default function ManagerDashboard({
                     Clear
                   </button>
                 )}
+                {renderDateFilter()}
               </div>
 
               <div class="flex items-center space-x-3 text-xs font-semibold text-slate-500">
@@ -1444,35 +1808,35 @@ export default function ManagerDashboard({
             <div class="space-y-4">
               <div class="flex items-center justify-between border-b pb-3 border-slate-200 dark:border-[#30363d]">
                 <div class="flex items-center space-x-2">
-                  <span class="px-3 py-1 rounded-full text-xs font-extrabold bg-purple-600 text-white uppercase tracking-wider flex items-center gap-1.5 shadow-sm">
-                    <Briefcase class="w-3.5 h-3.5" /> Executive Project Management (Management Section)
+                  <span class="px-3 py-1 rounded-full text-xs font-extrabold bg-amber-500 text-slate-950 uppercase tracking-wider flex items-center gap-1.5 shadow-sm">
+                    <Briefcase class="w-3.5 h-3.5" /> Executive & Operations Management (Management Section)
                   </span>
                   <span class="text-xs font-bold text-slate-500 dark:text-slate-400">
-                    ({filteredManagementStaff.length} Project Managers)
+                    ({filteredManagementStaff.length} Managers)
                   </span>
                 </div>
               </div>
               <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
                 {filteredManagementStaff.length === 0 ? (
                   <div class="col-span-full p-6 text-center text-xs font-semibold text-slate-400 border border-dashed rounded-xl border-slate-300 dark:border-slate-700">
-                    No Management Project Managers registered yet.
+                    No Executive Management staff registered yet.
                   </div>
                 ) : (
                   filteredManagementStaff.map((mgr) => {
-                    const assignedTasks = (tasks || []).filter(t => String(t.assigned_by_id) === String(mgr.id));
+                    const assignedTasks = (tasks || []).filter(t => !isBreakTask(t) && String(t.assigned_by_id) === String(mgr.id));
                     const completedTasks = assignedTasks.filter(t => t.status === 'completed').length;
                     const completionRate = assignedTasks.length > 0 ? Math.round((completedTasks / assignedTasks.length) * 100) : 0;
 
                     return (
                       <div
                         key={mgr.id}
-                        class={`rounded-2xl border shadow-sm p-5 space-y-4 transition-all card-interactive flex flex-col justify-between border-purple-500/30 ${
-                          isLight ? 'bg-gradient-to-br from-white via-purple-50/15 to-white border-purple-200 shadow-sm' : 'bg-gradient-to-br from-[#161b22] via-[#1b1528] to-[#161b22] border-purple-800/40 shadow-md'
+                        class={`rounded-[24px] border shadow-sm p-5 space-y-4 transition-all ios-card-interactive flex flex-col justify-between border-amber-500/30 ${
+                          isLight ? 'bg-gradient-to-br from-white via-amber-50/15 to-white border-amber-200/80 shadow-sm' : 'bg-gradient-to-br from-[#161b22] via-[#241a0d]/40 to-[#161b22] border-amber-900/40 shadow-md'
                         }`}
                       >
                         <div class="flex items-start justify-between">
                           <div class="flex items-center space-x-3">
-                            <div class="h-11 w-11 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center font-extrabold text-sm shrink-0">
+                            <div class="h-11 w-11 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center font-extrabold text-sm shrink-0">
                               <Briefcase class="w-5 h-5" />
                             </div>
                             <div>
@@ -1483,15 +1847,15 @@ export default function ManagerDashboard({
                                 {onOpenEditManagerModal && (
                                   <button
                                     onClick={() => onOpenEditManagerModal(mgr)}
-                                    class="text-slate-400 hover:text-purple-500 transition p-0.5"
+                                    class="text-slate-400 hover:text-amber-500 transition p-0.5"
                                     title="Edit Manager Profile"
                                   >
                                     <Edit3 class="w-3.5 h-3.5" />
                                   </button>
                                 )}
                               </div>
-                              <p class="text-[11px] text-purple-600 dark:text-purple-400 font-extrabold mt-0.5">
-                                {mgr.specialization || 'Project Manager'}
+                              <p class="text-[11px] text-amber-600 dark:text-amber-400 font-extrabold mt-0.5">
+                                {mgr.specialization || 'Management Lead'}
                               </p>
                               <div class="flex items-center space-x-1 text-[11px] text-slate-400 mt-0.5">
                                 <Mail class="w-3 h-3 text-slate-400" />
@@ -1500,20 +1864,20 @@ export default function ManagerDashboard({
                             </div>
                           </div>
 
-                          <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20">
+                          <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
                             Management Tier
                           </span>
                         </div>
 
                         {/* Front Office Oversight Banner */}
                         <div class={`p-2.5 rounded-xl border text-xs font-semibold flex items-center justify-between ${
-                          isLight ? 'bg-purple-50/70 border-purple-200 text-purple-900' : 'bg-purple-950/40 border-purple-800/40 text-purple-200'
+                          isLight ? 'bg-amber-50/70 border-amber-200 text-amber-900' : 'bg-amber-950/40 border-amber-800/40 text-amber-200'
                         }`}>
                           <div class="flex items-center space-x-1.5">
-                            <ShieldCheck class="w-4 h-4 text-purple-500" />
+                            <ShieldCheck class="w-4 h-4 text-amber-500" />
                             <span>Front Office Oversight</span>
                           </div>
-                          <span class="text-[11px] font-bold text-purple-600 dark:text-purple-300">
+                          <span class="text-[11px] font-bold text-amber-600 dark:text-amber-300">
                             {frontOfficeManagers.length} FO Managers Supervised
                           </span>
                         </div>
@@ -1524,7 +1888,7 @@ export default function ManagerDashboard({
                             isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
                           }`}>
                             <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Dispatched</span>
-                            <span class="text-base font-extrabold text-blue-500">{assignedTasks.length}</span>
+                            <span class="text-base font-extrabold text-amber-500">{assignedTasks.length}</span>
                           </div>
                           <div class={`p-2.5 rounded-xl border text-center ${
                             isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
@@ -1541,10 +1905,20 @@ export default function ManagerDashboard({
                               setSelectedManagerFilter(String(mgr.id));
                               setViewMode('grid');
                             }}
-                            class="text-purple-600 dark:text-purple-400 hover:underline font-bold flex items-center space-x-1"
+                            class="text-orange-600 dark:text-orange-400 hover:underline font-bold flex items-center space-x-1"
                           >
                             <span>Filter In Grid &rarr;</span>
                           </button>
+                          {onOpenTaskModal && (
+                            <button
+                              onClick={() => onOpenTaskModal(mgr.id)}
+                              class="px-2.5 py-1 rounded-xl bg-amber-500/10 hover:bg-amber-500 hover:text-slate-950 text-amber-600 dark:text-amber-400 border border-amber-500/20 font-bold transition flex items-center space-x-1 active:scale-95 cursor-pointer"
+                              title={`Assign task directly to ${mgr.name}`}
+                            >
+                              <Plus class="w-3.5 h-3.5" />
+                              <span>Assign Task</span>
+                            </button>
+                          )}
                         </div>
                       </div>
                     );
@@ -1557,7 +1931,7 @@ export default function ManagerDashboard({
             <div class="space-y-4">
               <div class="flex items-center justify-between border-b pb-3 border-slate-200 dark:border-[#30363d]">
                 <div class="flex items-center space-x-2">
-                  <span class="px-3 py-1 rounded-full text-xs font-extrabold bg-blue-600 text-white uppercase tracking-wider flex items-center gap-1.5 shadow-sm">
+                  <span class="px-3 py-1 rounded-full text-xs font-extrabold bg-amber-500 text-slate-950 uppercase tracking-wider flex items-center gap-1.5 shadow-sm">
                     <ShieldCheck class="w-3.5 h-3.5" /> Front Office Managers
                   </span>
                   <span class="text-xs font-bold text-slate-500 dark:text-slate-400">
@@ -1572,7 +1946,7 @@ export default function ManagerDashboard({
                   </div>
                 ) : (
                   filteredFrontOfficeManagers.map((m) => {
-                    const managerDispatches = (tasks || []).filter(t => String(t.assigned_by_id) === String(m.id));
+                    const managerDispatches = (tasks || []).filter(t => !isBreakTask(t) && String(t.assigned_by_id) === String(m.id));
                     const completedDispatches = managerDispatches.filter(t => t.status === 'completed').length;
                     const managerRate = managerDispatches.length > 0 ? Math.round((completedDispatches / managerDispatches.length) * 100) : 0;
 
@@ -1649,7 +2023,7 @@ export default function ManagerDashboard({
                             onClick={() => {
                               setViewMode('frontoffice');
                             }}
-                            class="text-purple-600 dark:text-purple-400 hover:underline font-bold flex items-center space-x-1"
+                            class="text-amber-600 dark:text-amber-400 hover:underline font-bold flex items-center space-x-1"
                           >
                             <span>FO Oversight &rarr;</span>
                           </button>
@@ -1668,14 +2042,22 @@ export default function ManagerDashboard({
       {viewMode === 'frontoffice' && (
         <div class="space-y-6 animate-fade-slide">
           {/* Header Card */}
-          <div class={`p-6 rounded-3xl border shadow-sm ${
-            isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+          <div class={`p-6 rounded-3xl border shadow-xl relative overflow-hidden transition-all ${
+            isLight
+              ? 'bg-gradient-to-br from-white via-amber-50/25 to-slate-50 text-slate-900 border-slate-200/90 shadow-slate-200/50'
+              : 'bg-gradient-to-br from-[#161b22] via-[#1c2128] to-[#0d1117] text-white border-[#30363d] shadow-black/40'
           }`}>
-            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div class={`absolute -top-24 -right-24 w-96 h-96 rounded-full blur-3xl pointer-events-none ${
+              isLight ? 'bg-amber-400/15' : 'bg-amber-500/15'
+            }`} />
+            <div class={`absolute -bottom-24 -left-24 w-96 h-96 rounded-full blur-3xl pointer-events-none ${
+              isLight ? 'bg-amber-400/15' : 'bg-amber-500/10'
+            }`} />
+            <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div>
                 <div class="flex items-center space-x-2">
-                  <span class="px-3 py-1 rounded-full text-xs font-extrabold bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 uppercase tracking-wider flex items-center gap-1.5">
-                    <ShieldCheck class="w-3.5 h-3.5" /> Front Office Operations Oversight
+                  <span class="px-3 py-1 rounded-full text-xs font-extrabold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 uppercase tracking-wider flex items-center gap-1.5">
+                    <ShieldCheck class="w-3.5 h-3.5 text-amber-500" /> Front Office Operations Oversight
                   </span>
                   <span class="text-xs text-slate-400 font-semibold">
                     Supervised by Executive Project Management
@@ -1692,24 +2074,24 @@ export default function ManagerDashboard({
               <div class="flex items-center space-x-2 shrink-0">
                 <button
                   onClick={() => onOpenTaskModal()}
-                  class="px-4 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-bold rounded-xl shadow-md flex items-center space-x-1.5 transition active:scale-95"
+                  class="px-4 py-2 btn-premium-primary text-white text-xs font-bold rounded-xl shadow-md flex items-center space-x-1.5 transition active:scale-95 cursor-pointer"
                 >
                   <Plus class="w-4 h-4" />
-                  <span>Dispatch New Task</span>
+                  <span>Assign Task</span>
                 </button>
               </div>
             </div>
 
             {/* Front Office Summary KPI Cards */}
-            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mt-6">
+            <div class="relative z-10 grid grid-cols-2 lg:grid-cols-4 gap-4 mt-6">
               <div class={`p-4 rounded-2xl border ${isLight ? 'bg-slate-50/80 border-slate-200' : 'bg-[#21262d]/80 border-[#30363d]'}`}>
                 <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Front Office Managers</span>
-                <span class="text-2xl font-black text-purple-600 dark:text-purple-400 mt-1 block">{frontOfficeManagers.length}</span>
+                <span class="text-2xl font-black text-amber-600 dark:text-amber-400 mt-1 block">{frontOfficeManagers.length}</span>
                 <span class="text-[10px] text-slate-400 font-medium">Covering All Design Shifts</span>
               </div>
               <div class={`p-4 rounded-2xl border ${isLight ? 'bg-slate-50/80 border-slate-200' : 'bg-[#21262d]/80 border-[#30363d]'}`}>
                 <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Total Dispatches</span>
-                <span class="text-2xl font-black text-blue-600 dark:text-blue-400 mt-1 block">{frontOfficeDispatches.length}</span>
+                <span class="text-2xl font-black mt-1 block">{frontOfficeDispatches.length}</span>
                 <span class="text-[10px] text-slate-400 font-medium">Assigned by Front Office</span>
               </div>
               <div class={`p-4 rounded-2xl border ${isLight ? 'bg-slate-50/80 border-slate-200' : 'bg-[#21262d]/80 border-[#30363d]'}`}>
@@ -1728,7 +2110,7 @@ export default function ManagerDashboard({
           {/* Front Office Managers Deep-Dive Cards */}
           <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
             {frontOfficeManagers.map((fom) => {
-              const fomTasks = (tasks || []).filter(t => String(t.assigned_by_id) === String(fom.id));
+              const fomTasks = (tasks || []).filter(t => !isBreakTask(t) && String(t.assigned_by_id) === String(fom.id));
               const fomCompleted = fomTasks.filter(t => t.status === 'completed').length;
               const fomPending = fomTasks.filter(t => t.status === 'pending').length;
               const fomIncomplete = fomTasks.filter(t => t.status === 'incomplete').length;
@@ -1738,7 +2120,7 @@ export default function ManagerDashboard({
               return (
                 <div
                   key={fom.id}
-                  class={`p-6 rounded-3xl border shadow-sm flex flex-col justify-between transition-all hover:border-purple-400/60 ${
+                  class={`p-6 rounded-3xl border shadow-sm flex flex-col justify-between transition-all hover:border-amber-400/60 ${
                     isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
                   }`}
                 >
@@ -1746,14 +2128,14 @@ export default function ManagerDashboard({
                     {/* Header */}
                     <div class="flex items-start justify-between">
                       <div class="flex items-center space-x-3">
-                        <div class="h-12 w-12 rounded-2xl bg-purple-500/10 border border-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center font-extrabold text-base shrink-0">
+                        <div class="h-12 w-12 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center font-extrabold text-base shrink-0">
                           <ShieldCheck class="w-6 h-6" />
                         </div>
                         <div>
                           <h4 class={`font-extrabold text-base ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
                             {fom.name}
                           </h4>
-                          <p class="text-xs text-purple-600 dark:text-purple-400 font-bold mt-0.5">
+                          <p class="text-xs text-amber-600 dark:text-amber-400 font-bold mt-0.5">
                             {fom.specialization || 'Front Office Manager'}
                           </p>
                           <div class="flex items-center space-x-1 text-[11px] text-slate-400 mt-1">
@@ -1766,7 +2148,7 @@ export default function ManagerDashboard({
                       {onOpenEditManagerModal && (
                         <button
                           onClick={() => onOpenEditManagerModal(fom)}
-                          class="p-1.5 text-slate-400 hover:text-purple-500 transition rounded-lg"
+                          class="p-1.5 text-slate-400 hover:text-amber-500 transition rounded-lg"
                           title="Edit Profile"
                         >
                           <Edit3 class="w-4 h-4" />
@@ -1792,7 +2174,7 @@ export default function ManagerDashboard({
                         isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
                       }`}>
                         <span class="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Success</span>
-                        <span class="text-sm font-extrabold text-purple-500">{fomRate}%</span>
+                        <span class="text-sm font-extrabold text-amber-500">{fomRate}%</span>
                       </div>
                     </div>
 
@@ -1811,7 +2193,7 @@ export default function ManagerDashboard({
                             <div
                               key={t.id}
                               onClick={() => setSelectedDetailsTask(t)}
-                              class={`p-2.5 rounded-xl border text-xs flex items-center justify-between cursor-pointer transition hover:border-purple-400 ${
+                              class={`p-2.5 rounded-xl border text-xs flex items-center justify-between cursor-pointer transition hover:border-amber-400 ${
                                 isLight ? 'bg-slate-50/70 border-slate-200' : 'bg-[#21262d]/60 border-[#30363d]'
                               }`}
                             >
@@ -1863,7 +2245,7 @@ export default function ManagerDashboard({
                 </h4>
                 <p class="text-xs text-slate-400">Chronological audit of all tasks dispatched by Front Office Managers.</p>
               </div>
-              <span class="px-3 py-1 bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 rounded-xl text-xs font-extrabold">
+              <span class="px-3 py-1 bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 rounded-xl text-xs font-extrabold">
                 {frontOfficeDispatches.length} Total Records
               </span>
             </div>
@@ -1900,10 +2282,10 @@ export default function ManagerDashboard({
                           {t.description && <span class="text-[11px] text-slate-400 font-normal line-clamp-1">{t.description}</span>}
                         </td>
                         <td class="p-3.5">
-                          <span class="font-extrabold text-purple-600 dark:text-purple-400 block">{t.assigned_by_name || 'Front Office'}</span>
+                          <span class="font-extrabold text-amber-600 dark:text-amber-400 block">{t.assigned_by_name || 'Front Office'}</span>
                           <span class="text-[10px] text-slate-400 font-medium">{t.assigned_by_role || 'Front Office Manager'}</span>
                         </td>
-                        <td class="p-3.5 font-bold text-blue-600 dark:text-blue-400">
+                        <td class="p-3.5 font-bold">
                           {t.user_name || 'Unassigned'}
                         </td>
                         <td class="p-3.5">
@@ -1962,27 +2344,7 @@ export default function ManagerDashboard({
           }`}>
             <div class="flex flex-wrap items-center gap-3">
               {/* Date Selector */}
-              <div class={`flex items-center space-x-2 border px-3.5 py-1.5 rounded-xl ${
-                isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
-              }`}>
-                <Calendar class="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                <input
-                  type="date"
-                  value={selectedDate}
-                  onChange={(e) => setSelectedDate(e.target.value)}
-                  class={`bg-transparent text-xs font-semibold focus:outline-none ${
-                    isLight ? 'text-slate-900' : 'text-[#e6edf3]'
-                  }`}
-                />
-                {selectedDate !== todayStr && (
-                  <button
-                    onClick={() => setSelectedDate(todayStr)}
-                    class="text-[11px] font-bold text-blue-500 hover:underline border-l pl-2 border-slate-300 dark:border-slate-700"
-                  >
-                    Today
-                  </button>
-                )}
-              </div>
+              {renderDateFilter()}
 
               {/* Department Filter */}
               <select
@@ -1996,8 +2358,8 @@ export default function ManagerDashboard({
                 }`}
               >
                 <option value="all">All Departments</option>
-                <option value="signage">🎨 Signage Department</option>
-                <option value="interior">📐 Interior & Exterior</option>
+                <option value="signage">Signage Department</option>
+                <option value="interior">Interior & Exterior</option>
               </select>
 
               {/* Designer Filter */}
@@ -2009,14 +2371,14 @@ export default function ManagerDashboard({
                 }`}
               >
                 <option value="all">All Designers</option>
-                <optgroup label="🎨 Signage Designers">
+                <optgroup label="Signage Designers">
                   {designers
                     .filter(d => getDesignerDepartment(d) === 'signage')
                     .map(d => (
                       <option key={d.id} value={d.id}>{d.name}</option>
                     ))}
                 </optgroup>
-                <optgroup label="📐 Interior & Exterior Designers">
+                <optgroup label="Interior & Exterior Designers">
                   {designers
                     .filter(d => getDesignerDepartment(d) === 'interior')
                     .map(d => (
@@ -2025,7 +2387,7 @@ export default function ManagerDashboard({
                 </optgroup>
               </select>
 
-              {/* Assigner / Front Office Manager Filter */}
+              {/* Assigner / Front Office Manager & Senior Designer Filter */}
               <select
                 value={selectedManagerFilter}
                 onChange={(e) => setSelectedManagerFilter(e.target.value)}
@@ -2033,10 +2395,21 @@ export default function ManagerDashboard({
                   isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3]'
                 }`}
               >
-                <option value="all">All Dispatchers / Managers</option>
-                {managers.map(m => (
-                  <option key={m.id} value={m.id}>{m.name} ({m.specialization || m.role})</option>
-                ))}
+                <option value="all">All Dispatchers & Seniors</option>
+                <optgroup label="Management & Front Office">
+                  {allDispatchers
+                    .filter(m => m.role !== 'senior_designer')
+                    .map(m => (
+                      <option key={`mgr-${m.id}`} value={m.id}>{m.name} ({m.specialization || m.role})</option>
+                    ))}
+                </optgroup>
+                <optgroup label="Senior Designers (Task Assigners)">
+                  {allDispatchers
+                    .filter(m => m.role === 'senior_designer')
+                    .map(m => (
+                      <option key={`sen-${m.id}`} value={m.id}>{m.name} ({m.specialization || 'Senior Designer'})</option>
+                    ))}
+                </optgroup>
               </select>
 
               {/* Status Filter */}
@@ -2064,9 +2437,9 @@ export default function ManagerDashboard({
                 }`}
               >
                 <option value="all">All Deadlines</option>
-                <option value="urgent">🚨 All Urgent ({urgentTasks.length})</option>
-                <option value="overdue">⚠️ Overdue Only ({overdueTasks.length})</option>
-                <option value="approaching">⏳ Due &lt; 2.5h ({approachingTasks.length})</option>
+                <option value="urgent">All Urgent ({urgentTasks.length})</option>
+                <option value="overdue">Overdue Only ({overdueTasks.length})</option>
+                <option value="approaching">Due &lt; 2.5h ({approachingTasks.length})</option>
               </select>
             </div>
 
@@ -2120,9 +2493,16 @@ export default function ManagerDashboard({
                         <div class="h-7 w-7 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 font-extrabold text-xs flex items-center justify-center border border-blue-500/20 shrink-0">
                           {t.user_name ? t.user_name.charAt(0) : 'D'}
                         </div>
-                        <span class="text-xs font-bold text-slate-700 dark:text-slate-300 truncate">
-                          {t.user_name || 'Unassigned'}
-                        </span>
+                        <div class="min-w-0">
+                          <span class="text-xs font-bold text-slate-700 dark:text-slate-300 truncate block">
+                            {t.user_name || 'Unassigned'}
+                          </span>
+                          {t.assigned_by_name && (
+                            <span class="text-[10px] font-semibold text-amber-600 dark:text-amber-400 truncate block">
+                              By: {t.assigned_by_name}
+                            </span>
+                          )}
+                        </div>
                       </div>
                       <div class="flex items-center space-x-1.5 shrink-0">
                         {getPriorityBadge(t.priority)}
@@ -2206,11 +2586,29 @@ export default function ManagerDashboard({
                             </button>
                           ) : (
                             <button
-                              onClick={() => onUpdateTaskStatus(t.id, 'pending')}
-                              class="px-2 py-1 bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 hover:bg-amber-600 hover:text-white transition rounded-lg text-xs font-bold"
-                              title="Reopen task"
+                              onClick={() => {
+                                if (onReopenTask) {
+                                  onReopenTask(t, 'Reopened by Manager for continuation');
+                                } else {
+                                  onUpdateTaskStatus(t.id, 'pending');
+                                  if (onOpenTaskModal) onOpenTaskModal(t.user_id, t);
+                                }
+                              }}
+                              className="px-2 py-1 bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 hover:bg-amber-600 hover:text-white transition rounded-lg text-xs font-bold cursor-pointer"
+                              title="Reopen task for continuation & edit deadline"
                             >
                               Reopen
+                            </button>
+                          )}
+
+                          {onOpenTaskModal && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenTaskModal(t.user_id, t)}
+                              class="p-1 text-slate-400 hover:text-amber-500 hover:bg-amber-500/10 transition rounded-lg"
+                              title="Edit task specifications, priority, deadline, or assigned designer"
+                            >
+                              <Edit3 class="w-3.5 h-3.5" />
                             </button>
                           )}
 
@@ -2241,43 +2639,31 @@ export default function ManagerDashboard({
           }`}>
             <div class="flex flex-wrap items-center gap-3">
               {/* Date Selector */}
-              <div class={`flex items-center space-x-2 border px-3.5 py-1.5 rounded-xl ${
-                isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
-              }`}>
-                <Calendar class="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                <input
-                  type="date"
-                  value={selectedDate}
-                  onChange={(e) => setSelectedDate(e.target.value)}
-                  class={`bg-transparent text-xs font-semibold focus:outline-none ${
-                    isLight ? 'text-slate-900' : 'text-[#e6edf3]'
-                  }`}
-                />
-                {selectedDate !== todayStr && (
-                  <button
-                    onClick={() => setSelectedDate(todayStr)}
-                    class="text-[11px] font-bold text-blue-500 hover:underline border-l pl-2 border-slate-300 dark:border-slate-700"
-                  >
-                    Today
-                  </button>
-                )}
-              </div>
+              {renderDateFilter()}
 
               {/* Department Filter */}
-              <select
-                value={selectedDeptFilter}
-                onChange={(e) => {
-                  setSelectedDeptFilter(e.target.value);
-                  setSelectedDesignerFilter('all');
-                }}
-                class={`border rounded-xl px-3 py-1.5 text-xs font-semibold focus:outline-none ${
-                  isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3]'
-                }`}
-              >
-                <option value="all">All Departments</option>
-                <option value="signage">🎨 Signage Department</option>
-                <option value="interior">📐 Interior & Exterior</option>
-              </select>
+              {isShyamMurali ? (
+                <div class={`border rounded-xl px-3 py-1.5 text-xs font-bold flex items-center space-x-1.5 ${
+                  isLight ? 'bg-amber-50 border-amber-300 text-amber-900' : 'bg-amber-950/40 border-amber-800 text-amber-300'
+                }`}>
+                  <span>Interior & Exterior</span>
+                </div>
+              ) : (
+                <select
+                  value={selectedDeptFilter}
+                  onChange={(e) => {
+                    setSelectedDeptFilter(e.target.value);
+                    setSelectedDesignerFilter('all');
+                  }}
+                  class={`border rounded-xl px-3 py-1.5 text-xs font-semibold focus:outline-none ${
+                    isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3]'
+                  }`}
+                >
+                  <option value="all">All Departments</option>
+                  <option value="signage">Signage Department</option>
+                  <option value="interior">Interior & Exterior</option>
+                </select>
+              )}
 
               {/* Designer Filter */}
               <select
@@ -2287,24 +2673,34 @@ export default function ManagerDashboard({
                   isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3]'
                 }`}
               >
-                <option value="all">All Designers</option>
-                <optgroup label="🎨 Signage Designers">
-                  {designers
-                    .filter(d => getDesignerDepartment(d) === 'signage')
-                    .map(d => (
-                      <option key={d.id} value={d.id}>{d.name}</option>
-                    ))}
-                </optgroup>
-                <optgroup label="📐 Interior & Exterior Designers">
-                  {designers
+                <option value="all">{isShyamMurali ? 'All Interior & Exterior Designers' : 'All Designers'}</option>
+                {!isShyamMurali && (
+                  <optgroup label="Signage Designers">
+                    {designers
+                      .filter(d => getDesignerDepartment(d) === 'signage')
+                      .map(d => (
+                        <option key={d.id} value={d.id}>{d.name}</option>
+                      ))}
+                  </optgroup>
+                )}
+                {isShyamMurali ? (
+                  designers
                     .filter(d => getDesignerDepartment(d) === 'interior')
                     .map(d => (
                       <option key={d.id} value={d.id}>{d.name}</option>
-                    ))}
-                </optgroup>
+                    ))
+                ) : (
+                  <optgroup label="Interior & Exterior Designers">
+                    {designers
+                      .filter(d => getDesignerDepartment(d) === 'interior')
+                      .map(d => (
+                        <option key={d.id} value={d.id}>{d.name}</option>
+                      ))}
+                  </optgroup>
+                )}
               </select>
 
-              {/* Assigner / Front Office Manager Filter */}
+              {/* Assigner / Front Office Manager & Senior Designer Filter */}
               <select
                 value={selectedManagerFilter}
                 onChange={(e) => setSelectedManagerFilter(e.target.value)}
@@ -2312,10 +2708,21 @@ export default function ManagerDashboard({
                   isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3]'
                 }`}
               >
-                <option value="all">All Dispatchers / Managers</option>
-                {managers.map(m => (
-                  <option key={m.id} value={m.id}>{m.name} ({m.specialization || m.role})</option>
-                ))}
+                <option value="all">All Dispatchers & Seniors</option>
+                <optgroup label="Management & Front Office">
+                  {allDispatchers
+                    .filter(m => m.role !== 'senior_designer')
+                    .map(m => (
+                      <option key={`mgr-pipe-${m.id}`} value={m.id}>{m.name} ({m.specialization || m.role})</option>
+                    ))}
+                </optgroup>
+                <optgroup label="Senior Designers (Task Assigners)">
+                  {allDispatchers
+                    .filter(m => m.role === 'senior_designer')
+                    .map(m => (
+                      <option key={`sen-pipe-${m.id}`} value={m.id}>{m.name} ({m.specialization || 'Senior Designer'})</option>
+                    ))}
+                </optgroup>
               </select>
 
               {/* Deadline Urgency Filter */}
@@ -2329,9 +2736,9 @@ export default function ManagerDashboard({
                 }`}
               >
                 <option value="all">All Deadlines</option>
-                <option value="urgent">🚨 All Urgent ({urgentTasks.length})</option>
-                <option value="overdue">⚠️ Overdue Only ({overdueTasks.length})</option>
-                <option value="approaching">⏳ Due &lt; 2.5h ({approachingTasks.length})</option>
+                <option value="urgent">All Urgent ({urgentTasks.length})</option>
+                <option value="overdue">Overdue Only ({overdueTasks.length})</option>
+                <option value="approaching">Due &lt; 2.5h ({approachingTasks.length})</option>
               </select>
             </div>
 
@@ -2353,9 +2760,9 @@ export default function ManagerDashboard({
           <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
           {/* PENDING COLUMN */}
           <div 
-            onDragOver={(e) => handleDragOver(e, 'pending')}
-            onDragLeave={(e) => handleDragLeave(e, 'pending')}
-            onDrop={(e) => handleDrop(e, 'pending')}
+            onDragOver={!isShyamMurali ? (e) => handleDragOver(e, 'pending') : undefined}
+            onDragLeave={!isShyamMurali ? (e) => handleDragLeave(e, 'pending') : undefined}
+            onDrop={!isShyamMurali ? (e) => handleDrop(e, 'pending') : undefined}
             class={`rounded-2xl p-5 border transition-all duration-200 ${
               dragOverColumnStatus === 'pending'
                 ? 'ring-2 ring-amber-500/80 border-amber-400 bg-amber-500/10 shadow-lg scale-[1.01]'
@@ -2365,7 +2772,7 @@ export default function ManagerDashboard({
             <div class="flex items-center justify-between pb-3 mb-4 border-b border-slate-200 dark:border-[#30363d]">
               <span class="font-bold text-amber-600 dark:text-amber-400 text-xs uppercase tracking-wider flex items-center space-x-2">
                 <span>Pending ({pendingTasksList.length})</span>
-                {dragOverColumnStatus === 'pending' && (
+                {dragOverColumnStatus === 'pending' && !isShyamMurali && (
                   <span class="text-[10px] font-semibold text-amber-500 animate-pulse">(Drop here)</span>
                 )}
               </span>
@@ -2374,17 +2781,17 @@ export default function ManagerDashboard({
             <div class="space-y-3 min-h-[160px]">
               {pendingTasksList.length === 0 ? (
                 <div class="p-6 text-center text-xs font-semibold text-slate-400 border border-dashed rounded-xl border-slate-300 dark:border-slate-700">
-                  Drop tasks here to mark as Pending
+                  {isShyamMurali ? 'No Pending Tasks' : 'Drop tasks here to mark as Pending'}
                 </div>
               ) : (
                 pendingTasksList.map(task => (
                   <div 
                     key={task.id} 
-                    draggable
-                    onDragStart={(e) => handleDragStart(e, task.id)}
-                    onDragEnd={handleDragEnd}
+                    draggable={!isShyamMurali}
+                    onDragStart={!isShyamMurali ? (e) => handleDragStart(e, task.id) : undefined}
+                    onDragEnd={!isShyamMurali ? handleDragEnd : undefined}
                     onClick={() => setSelectedDetailsTask(task)}
-                    class={`p-4 rounded-xl border shadow-sm space-y-2 card-interactive transition cursor-grab active:cursor-grabbing ${
+                    class={`p-4 rounded-xl border shadow-sm space-y-2 card-interactive transition ${isShyamMurali ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'} ${
                       draggedTaskId === task.id ? 'opacity-40 scale-95 border-amber-500 ring-2 ring-amber-500/50' : ''
                     } ${isLight ? 'bg-white border-slate-200 hover:border-amber-400' : 'bg-[#21262d] border-[#30363d] hover:border-amber-500/60'}`}
                   >
@@ -2400,6 +2807,29 @@ export default function ManagerDashboard({
                       </div>
                     )}
                     <h4 class={`font-bold text-sm ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>{task.title}</h4>
+                    {task.assigned_by_name && (
+                      <div class="flex items-center space-x-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        <span class="opacity-75">By:</span>
+                        <span class="font-bold text-amber-600 dark:text-amber-400 truncate">{task.assigned_by_name}</span>
+                        {task.assigned_by_role && (
+                          <span class="text-[10px] opacity-75 truncate">({task.assigned_by_role})</span>
+                        )}
+                      </div>
+                    )}
+                    {task.reason && (
+                      <div className={`p-2 rounded-lg border text-[11px] font-medium flex items-start space-x-1.5 ${
+                        task.reason.startsWith('Reopened on')
+                          ? isLight ? 'bg-amber-50/90 border-amber-300/80 text-amber-900' : 'bg-amber-950/40 border-amber-600/40 text-amber-200'
+                          : isLight ? 'bg-rose-50 border-rose-200 text-rose-900' : 'bg-rose-950/40 border-rose-800 text-rose-200'
+                      }`}>
+                        {task.reason.startsWith('Reopened on') ? (
+                          <RotateCcw className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                        ) : (
+                          <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+                        )}
+                        <span className="line-clamp-2 italic leading-snug">{task.reason}</span>
+                      </div>
+                    )}
                     <div class="flex items-center justify-between pt-2 text-[11px] text-slate-400 dark:text-[#8b949e] font-medium">
                       <span class="font-mono text-blue-500 font-bold flex items-center gap-1"><Clock class="w-3 h-3 text-blue-500" /> {formatSeconds(getTaskActiveSeconds(task))}</span>
                       <button onClick={(e) => { e.stopPropagation(); onUpdateTaskStatus(task.id, 'completed'); }} class="px-2.5 py-1 bg-emerald-50 text-emerald-700 dark:bg-[#121d17] dark:text-emerald-300 rounded-lg font-bold hover:bg-emerald-600 hover:text-white transition">Complete</button>
@@ -2412,9 +2842,9 @@ export default function ManagerDashboard({
 
           {/* COMPLETED COLUMN */}
           <div 
-            onDragOver={(e) => handleDragOver(e, 'completed')}
-            onDragLeave={(e) => handleDragLeave(e, 'completed')}
-            onDrop={(e) => handleDrop(e, 'completed')}
+            onDragOver={!isShyamMurali ? (e) => handleDragOver(e, 'completed') : undefined}
+            onDragLeave={!isShyamMurali ? (e) => handleDragLeave(e, 'completed') : undefined}
+            onDrop={!isShyamMurali ? (e) => handleDrop(e, 'completed') : undefined}
             class={`rounded-2xl p-5 border transition-all duration-200 ${
               dragOverColumnStatus === 'completed'
                 ? 'ring-2 ring-emerald-500/80 border-emerald-400 bg-emerald-500/10 shadow-lg scale-[1.01]'
@@ -2424,7 +2854,7 @@ export default function ManagerDashboard({
             <div class="flex items-center justify-between pb-3 mb-4 border-b border-slate-200 dark:border-[#30363d]">
               <span class="font-bold text-emerald-600 dark:text-emerald-400 text-xs uppercase tracking-wider flex items-center space-x-2">
                 <span>Completed ({completedTasksList.length})</span>
-                {dragOverColumnStatus === 'completed' && (
+                {dragOverColumnStatus === 'completed' && !isShyamMurali && (
                   <span class="text-[10px] font-semibold text-emerald-500 animate-pulse">(Drop here)</span>
                 )}
               </span>
@@ -2433,17 +2863,17 @@ export default function ManagerDashboard({
             <div class="space-y-3 min-h-[160px]">
               {completedTasksList.length === 0 ? (
                 <div class="p-6 text-center text-xs font-semibold text-slate-400 border border-dashed rounded-xl border-slate-300 dark:border-slate-700">
-                  Drop tasks here to mark as Completed
+                  {isShyamMurali ? 'No Completed Tasks' : 'Drop tasks here to mark as Completed'}
                 </div>
               ) : (
                 completedTasksList.map(task => (
                   <div 
                     key={task.id} 
-                    draggable
-                    onDragStart={(e) => handleDragStart(e, task.id)}
-                    onDragEnd={handleDragEnd}
+                    draggable={!isShyamMurali}
+                    onDragStart={!isShyamMurali ? (e) => handleDragStart(e, task.id) : undefined}
+                    onDragEnd={!isShyamMurali ? handleDragEnd : undefined}
                     onClick={() => setSelectedDetailsTask(task)}
-                    class={`p-4 rounded-xl border shadow-sm space-y-2 card-interactive transition cursor-grab active:cursor-grabbing ${
+                    class={`p-4 rounded-xl border shadow-sm space-y-2 card-interactive transition ${isShyamMurali ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'} ${
                       draggedTaskId === task.id ? 'opacity-40 scale-95 border-emerald-500 ring-2 ring-emerald-500/50' : ''
                     } ${isLight ? 'bg-emerald-50/50 border-emerald-200 hover:border-emerald-400' : 'bg-[#121d17] border-emerald-800/40 hover:border-emerald-600'}`}
                   >
@@ -2459,9 +2889,31 @@ export default function ManagerDashboard({
                       </div>
                     )}
                     <h4 class={`font-bold text-sm ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>{task.title}</h4>
+                    {task.assigned_by_name && (
+                      <div class="flex items-center space-x-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        <span class="opacity-75">By:</span>
+                        <span class="font-bold text-emerald-600 dark:text-emerald-400 truncate">{task.assigned_by_name}</span>
+                        {task.assigned_by_role && (
+                          <span class="text-[10px] opacity-75 truncate">({task.assigned_by_role})</span>
+                        )}
+                      </div>
+                    )}
                     <div class="flex items-center justify-between pt-2 text-[11px] text-slate-400 dark:text-[#8b949e] font-medium">
                       <span class="font-mono text-emerald-500 font-bold flex items-center gap-1"><Clock class="w-3 h-3 text-emerald-500" /> {formatSeconds(getTaskActiveSeconds(task))}</span>
-                      <span class="font-bold text-emerald-600">Finished</span>
+                      <div class="flex items-center space-x-1.5" onClick={(e) => e.stopPropagation()}>
+                        {onReopenTask && (
+                          <button
+                            type="button"
+                            onClick={() => onReopenTask(task, 'Reopened from Pipeline completed list')}
+                            className="px-2 py-0.5 rounded-lg text-[10px] font-black uppercase tracking-wider bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 hover:bg-amber-500 hover:text-slate-950 transition active:scale-95 cursor-pointer flex items-center space-x-1"
+                            title="Reopen completed task for client edits continuation"
+                          >
+                            <RotateCcw className="w-2.5 h-2.5" />
+                            <span>Reopen</span>
+                          </button>
+                        )}
+                        <span class="font-bold text-emerald-600">Finished</span>
+                      </div>
                     </div>
                   </div>
                 ))
@@ -2471,9 +2923,9 @@ export default function ManagerDashboard({
 
           {/* INCOMPLETE / BLOCKED COLUMN */}
           <div 
-            onDragOver={(e) => handleDragOver(e, 'incomplete')}
-            onDragLeave={(e) => handleDragLeave(e, 'incomplete')}
-            onDrop={(e) => handleDrop(e, 'incomplete')}
+            onDragOver={!isShyamMurali ? (e) => handleDragOver(e, 'incomplete') : undefined}
+            onDragLeave={!isShyamMurali ? (e) => handleDragLeave(e, 'incomplete') : undefined}
+            onDrop={!isShyamMurali ? (e) => handleDrop(e, 'incomplete') : undefined}
             class={`rounded-2xl p-5 border transition-all duration-200 ${
               dragOverColumnStatus === 'incomplete'
                 ? 'ring-2 ring-rose-500/80 border-rose-400 bg-rose-500/10 shadow-lg scale-[1.01]'
@@ -2483,7 +2935,7 @@ export default function ManagerDashboard({
             <div class="flex items-center justify-between pb-3 mb-4 border-b border-slate-200 dark:border-[#30363d]">
               <span class="font-bold text-rose-600 dark:text-rose-400 text-xs uppercase tracking-wider flex items-center space-x-2">
                 <span>Incomplete / Blocked ({incompleteTasksList.length})</span>
-                {dragOverColumnStatus === 'incomplete' && (
+                {dragOverColumnStatus === 'incomplete' && !isShyamMurali && (
                   <span class="text-[10px] font-semibold text-rose-500 animate-pulse">(Drop here)</span>
                 )}
               </span>
@@ -2492,17 +2944,17 @@ export default function ManagerDashboard({
             <div class="space-y-3 min-h-[160px]">
               {incompleteTasksList.length === 0 ? (
                 <div class="p-6 text-center text-xs font-semibold text-slate-400 border border-dashed rounded-xl border-slate-300 dark:border-slate-700">
-                  Drop tasks here to mark as Incomplete/Blocked
+                  {isShyamMurali ? 'No Incomplete or Blocked Tasks' : 'Drop tasks here to mark as Incomplete/Blocked'}
                 </div>
               ) : (
                 incompleteTasksList.map(task => (
                   <div 
                     key={task.id} 
-                    draggable
-                    onDragStart={(e) => handleDragStart(e, task.id)}
-                    onDragEnd={handleDragEnd}
+                    draggable={!isShyamMurali}
+                    onDragStart={!isShyamMurali ? (e) => handleDragStart(e, task.id) : undefined}
+                    onDragEnd={!isShyamMurali ? handleDragEnd : undefined}
                     onClick={() => setSelectedDetailsTask(task)}
-                    class={`p-4 rounded-xl border shadow-sm space-y-2 card-interactive transition cursor-grab active:cursor-grabbing ${
+                    class={`p-4 rounded-xl border shadow-sm space-y-2 card-interactive transition ${isShyamMurali ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'} ${
                       draggedTaskId === task.id ? 'opacity-40 scale-95 border-rose-500 ring-2 ring-rose-500/50' : ''
                     } ${isLight ? 'bg-rose-50/50 border-rose-200 hover:border-rose-400' : 'bg-[#231517] border-rose-800/40 hover:border-rose-600'}`}
                   >
@@ -2518,9 +2970,35 @@ export default function ManagerDashboard({
                       </div>
                     )}
                     <h4 class={`font-bold text-sm ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>{task.title}</h4>
+                    {task.assigned_by_name && (
+                      <div class="flex items-center space-x-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        <span class="opacity-75">By:</span>
+                        <span class="font-bold text-rose-600 dark:text-rose-400 truncate">{task.assigned_by_name}</span>
+                        {task.assigned_by_role && (
+                          <span class="text-[10px] opacity-75 truncate">({task.assigned_by_role})</span>
+                        )}
+                      </div>
+                    )}
                     {task.reason && (
                       <p class="text-xs text-rose-600 dark:text-rose-300 italic font-medium">"{task.reason}"</p>
                     )}
+                    <div class="flex items-center justify-between pt-2 text-[11px] text-slate-400 dark:text-[#8b949e] font-medium">
+                      <span class="font-mono text-rose-500 font-bold flex items-center gap-1"><Clock class="w-3 h-3 text-rose-500" /> {formatSeconds(getTaskActiveSeconds(task))}</span>
+                      <div class="flex items-center space-x-1.5" onClick={(e) => e.stopPropagation()}>
+                        {onReopenTask && (
+                          <button
+                            type="button"
+                            onClick={() => onReopenTask(task, 'Reopened from Pipeline incomplete list')}
+                            className="px-2 py-0.5 rounded-lg text-[10px] font-black uppercase tracking-wider bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 hover:bg-amber-500 hover:text-slate-950 transition active:scale-95 cursor-pointer flex items-center space-x-1"
+                            title="Reopen task to continue work"
+                          >
+                            <RotateCcw className="w-2.5 h-2.5" />
+                            <span>Reopen</span>
+                          </button>
+                        )}
+                        <span class="font-bold text-rose-600">Blocked</span>
+                      </div>
+                    </div>
                   </div>
                 ))
               )}
@@ -2537,6 +3015,8 @@ export default function ManagerDashboard({
             designers={designers} 
             tasks={tasks} 
             theme={theme} 
+            currentUser={currentUser}
+            onDeleteTask={onDeleteTask}
             onOpenTimeTrackerModal={() => {
               setTimeTrackerInitialDesignerId('all');
               setTimeTrackerInitialDateScope('today');
@@ -2549,13 +3029,21 @@ export default function ManagerDashboard({
       {/* 5. WORK TRANSFER AUDIT VIEW */}
       {viewMode === 'transfers' && (
         <div class="space-y-6 animate-fade-slide">
-          <div class={`p-6 rounded-2xl border ${
-            isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+          <div class={`p-6 rounded-3xl border shadow-xl relative overflow-hidden transition-all ${
+            isLight
+              ? 'bg-gradient-to-br from-white via-amber-50/25 to-slate-50 text-slate-900 border-slate-200/90 shadow-slate-200/50'
+              : 'bg-gradient-to-br from-[#161b22] via-[#1c2128] to-[#0d1117] text-white border-[#30363d] shadow-black/40'
           }`}>
-            <div class="flex items-center justify-between mb-6">
+            <div class={`absolute -top-24 -right-24 w-96 h-96 rounded-full blur-3xl pointer-events-none ${
+              isLight ? 'bg-amber-400/15' : 'bg-amber-500/15'
+            }`} />
+            <div class={`absolute -bottom-24 -left-24 w-96 h-96 rounded-full blur-3xl pointer-events-none ${
+              isLight ? 'bg-amber-400/15' : 'bg-amber-500/10'
+            }`} />
+            <div class="relative z-10 flex items-center justify-between mb-6">
               <div>
                 <h3 class={`text-xl font-extrabold flex items-center space-x-2 ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
-                  <Share2 class="w-5 h-5 text-purple-600 dark:text-purple-400" />
+                  <Share2 class="w-5 h-5 text-amber-500" />
                   <span>Designer Work Transfer & Peer Delegation Audit Log</span>
                 </h3>
                 <p class="text-xs text-slate-400 mt-1 font-medium">
@@ -2564,13 +3052,13 @@ export default function ManagerDashboard({
               </div>
 
               <div class="flex items-center space-x-2">
-                <span class="px-3 py-1 bg-purple-500/10 text-purple-500 border border-purple-500/20 text-xs font-bold rounded-xl">
+                <span class="px-3 py-1 bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 text-xs font-bold rounded-xl">
                   Total Requests: {taskTransfers.length}
                 </span>
               </div>
             </div>
 
-            <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-[#30363d]">
+            <div class="relative z-10 overflow-x-auto rounded-xl border border-slate-200 dark:border-[#30363d]">
               <table class="w-full text-left text-xs">
                 <thead class={`border-b text-[11px] font-extrabold uppercase tracking-wider ${
                   isLight ? 'bg-slate-100 text-slate-600 border-slate-200' : 'bg-[#21262d] text-[#8b949e] border-[#30363d]'
@@ -2597,19 +3085,19 @@ export default function ManagerDashboard({
                       <tr key={tr.id} class={`hover:bg-slate-50 dark:hover:bg-[#21262d]/50 transition ${
                         isLight ? 'text-slate-900' : 'text-[#e6edf3]'
                       }`}>
-                        <td class="p-4 font-bold text-blue-600 dark:text-blue-400">
+                        <td class="p-4 font-bold text-amber-600 dark:text-amber-400">
                           {tr.from_user_name}
                         </td>
-                        <td class="p-4 font-bold text-purple-600 dark:text-purple-400">
+                        <td class="p-4 font-bold text-orange-600 dark:text-orange-400">
                           {tr.to_user_name}
                         </td>
                         <td class="p-4">
                           <div 
                             onClick={() => setSelectedDetailsTransfer(tr)}
-                            class="font-extrabold cursor-pointer hover:text-purple-500 transition flex items-center space-x-1.5"
+                            class="font-extrabold cursor-pointer hover:text-amber-500 transition flex items-center space-x-1.5"
                           >
                             <span>{tr.task_title}</span>
-                            <Eye class="w-3.5 h-3.5 text-purple-500" />
+                            <Eye class="w-3.5 h-3.5 text-amber-500" />
                           </div>
                           {tr.task_description && (
                             <div class="text-[11px] text-slate-500 dark:text-slate-400 font-medium line-clamp-1 mt-0.5">
@@ -2675,7 +3163,7 @@ export default function ManagerDashboard({
                             )}
                             <button
                               onClick={() => setSelectedDetailsTransfer(tr)}
-                              class="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold shadow-sm transition inline-flex items-center space-x-1.5 active:scale-95"
+                              class="px-3 py-1.5 rounded-xl btn-premium-primary text-white text-xs font-bold shadow-sm transition inline-flex items-center space-x-1.5 active:scale-95 cursor-pointer"
                               title="View complete project & transfer audit details"
                             >
                               <Eye class="w-3.5 h-3.5" />
@@ -2699,7 +3187,7 @@ export default function ManagerDashboard({
           {({ handleClose }) => (
             <>
               <div class="flex items-center space-x-3.5 mb-5">
-                <div class="h-11 w-11 rounded-2xl bg-purple-500/10 border border-purple-500/20 text-purple-500 flex items-center justify-center shrink-0">
+                <div class="h-11 w-11 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-500 flex items-center justify-center shrink-0">
                   <History class="w-6 h-6" />
                 </div>
                 <div>
@@ -2711,7 +3199,7 @@ export default function ManagerDashboard({
               </div>
 
               {logsLoading ? (
-                <div class="py-12 text-center text-xs font-bold text-purple-500">Loading session history logs...</div>
+                <div class="py-12 text-center text-xs font-bold text-amber-500">Loading session history logs...</div>
               ) : taskLogs.length === 0 ? (
                 <div class="py-12 text-center text-xs text-slate-400 font-semibold">No work sessions logged yet for this task.</div>
               ) : (
@@ -2726,7 +3214,7 @@ export default function ManagerDashboard({
                           {formatClockTime(log.start_time)} &rarr; {log.end_time ? `Paused at ${formatClockTime(log.end_time)}` : 'Live Working'}
                         </span>
                       </div>
-                      <span class="font-extrabold text-purple-500 bg-purple-500/10 px-2.5 py-1 rounded-lg border border-purple-500/20">
+                      <span class="font-extrabold text-amber-500 bg-amber-500/10 px-2.5 py-1 rounded-lg border border-amber-500/20">
                         {formatSeconds(log.duration_seconds || 0)}
                       </span>
                     </div>
@@ -2737,7 +3225,7 @@ export default function ManagerDashboard({
               <div class="pt-4 border-t border-slate-200 dark:border-[#30363d] flex justify-end mt-4">
                 <button
                   onClick={handleClose}
-                  class="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-xl font-bold text-xs shadow-sm transition"
+                  class="px-4 py-2 btn-premium-primary text-white rounded-xl font-bold text-xs shadow-sm transition cursor-pointer"
                 >
                   Close Timeline
                 </button>
@@ -2755,9 +3243,12 @@ export default function ManagerDashboard({
           onRespondTransfer={onRespondTransfer}
           onClose={() => setSelectedDetailsTask(null)}
           onUpdateTaskStatus={onUpdateTaskStatus}
+          onReopenTask={onReopenTask}
+          onDeleteTask={onDeleteTask}
           onEditTask={(task) => {
             setSelectedDetailsTask(null);
-            if (onOpenTaskModal) onOpenTaskModal(null, task);
+            setIsTimeTrackerModalOpen(false);
+            if (onOpenTaskModal) onOpenTaskModal(task.user_id, task);
           }}
           theme={theme}
         />
@@ -2916,7 +3407,7 @@ export default function ManagerDashboard({
                           <div className="text-[10px] text-slate-400">{task.user_specialization || 'Designer'}</div>
                         </td>
                         <td className="p-3">
-                          <div className="font-bold text-purple-600 dark:text-purple-400 flex items-center space-x-1">
+                          <div className="font-bold text-amber-600 dark:text-amber-400 flex items-center space-x-1">
                             <ShieldCheck className="w-3 h-3" />
                             <span>{task.assigned_by_name || 'Manager'}</span>
                           </div>
