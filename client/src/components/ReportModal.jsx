@@ -62,7 +62,7 @@ export default function ReportModal({ task, onClose, onMinimize, onSubmit, theme
               {error && <p class="text-xs text-rose-600 dark:text-rose-400 font-bold mt-1.5">{error}</p>}
             </div>
 
-            <div class={`flex items-center justify-end space-x-3 pt-4 border-t ${
+            <div class={`flex items-center justify-end flex-wrap gap-2.5 sm:gap-3 pt-4 border-t ${
               isLight ? 'border-slate-200' : 'border-[#30363d]'
             }`}>
               <button
