@@ -127,14 +127,14 @@ export const getTaskDetailedSessions = (task, targetDateStr = null) => {
 
   return logs
     .filter(log => {
-      if (!log.start_time) return false;
-      if (!targetDateStr) return true;
+      if (!log || !log.start_time) return false;
+      if (!targetDateStr || targetDateStr === 'all') return true;
       const logD = parseUtcDate(log.start_time);
       if (!logD || isNaN(logD.getTime())) return false;
       return getIndianDateString(logD) === targetDateStr;
     })
     .map((log, index) => {
-      const isLive = !log.end_time && task.timer_status === 'running';
+      const isLive = !log.end_time && task.timer_status === 'running' && (log.user_id ? Number(log.user_id) === Number(task.user_id) : true);
       let duration = log.duration_seconds || 0;
       if (isLive) {
         const startMs = parseUtcDate(log.start_time)?.getTime() || Date.now();
@@ -144,7 +144,8 @@ export const getTaskDetailedSessions = (task, targetDateStr = null) => {
         sessionNumber: index + 1,
         id: log.id,
         taskId: task.id,
-        userId: task.user_id,
+        userId: log.user_id !== undefined && log.user_id !== null ? log.user_id : task.user_id,
+        userName: log.user_name || task.user_name || 'Designer',
         taskTitle: task.title,
         startTime: log.start_time,
         endTime: log.end_time,
@@ -156,26 +157,15 @@ export const getTaskDetailedSessions = (task, targetDateStr = null) => {
     });
 };
 
-// Resolves effective deadline Date object for any task (with smart defaults for daily & mid-day tasks)
+// Resolves effective deadline Date object for any task (returns null if deadline is not specified)
 export const getEffectiveDeadline = (task) => {
   if (!task) return null;
   if (task.deadline_at) {
     const raw = String(task.deadline_at).trim();
-    const d = new Date(raw.includes('T') ? raw : raw.replace(' ', 'T'));
-    if (!isNaN(d.getTime())) return d;
-  }
-  // If no explicit deadline_at, derive from task_date or created_at
-  const dateStr = task.task_date || (task.created_at ? task.created_at.split(' ')[0].split('T')[0] : null);
-  if (!dateStr) return null;
-  const parts = String(dateStr).split('-');
-  if (parts.length === 3) {
-    const year = parseInt(parts[0], 10);
-    const month = parseInt(parts[1], 10) - 1;
-    const day = parseInt(parts[2], 10);
-    // Midday tasks default to 1:30 PM (13:30), standard tasks default to 6:00 PM (18:00)
-    const hours = task.is_midday === 1 ? 13 : 18;
-    const minutes = task.is_midday === 1 ? 30 : 0;
-    return new Date(year, month, day, hours, minutes, 0);
+    if (raw) {
+      const d = new Date(raw.includes('T') ? raw : raw.replace(' ', 'T'));
+      if (!isNaN(d.getTime())) return d;
+    }
   }
   return null;
 };
@@ -272,4 +262,294 @@ export const getTaskDeadlineInfo = (task) => {
     urgency,
     diffMs
   };
+};
+
+/**
+ * Merges an array of [startMs, endMs] intervals into disjoint, non-overlapping intervals
+ * and returns the total active seconds.
+ */
+export const mergeTimeIntervals = (intervals = []) => {
+  if (!Array.isArray(intervals) || intervals.length === 0) return 0;
+
+  // Filter valid intervals
+  const valid = intervals.filter(
+    (item) => Array.isArray(item) && !isNaN(item[0]) && !isNaN(item[1]) && item[1] > item[0]
+  );
+  if (valid.length === 0) return 0;
+
+  // Sort by startMs ascending, then endMs descending
+  valid.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+
+  const merged = [];
+  for (let i = 0; i < valid.length; i++) {
+    const [start, end] = valid[i];
+    if (merged.length === 0) {
+      merged.push([start, end]);
+    } else {
+      const prev = merged[merged.length - 1];
+      if (start <= prev[1]) {
+        // Overlapping or contiguous intervals: merge!
+        prev[1] = Math.max(prev[1], end);
+      } else {
+        merged.push([start, end]);
+      }
+    }
+  }
+
+  const totalMs = merged.reduce((sum, [s, e]) => sum + (e - s), 0);
+  return Math.max(0, Math.floor(totalMs / 1000));
+};
+
+/**
+ * Returns all tasks that are assigned to this user OR that this user has worked on / logged time on,
+ * even if the task was subsequently transferred to another colleague.
+ */
+export const getUserAssociatedTasks = (tasks = [], userId) => {
+  if (!Array.isArray(tasks) || userId === undefined || userId === null) return [];
+  const uId = Number(userId);
+  return tasks.filter((t) => {
+    if (!t) return false;
+    if (Number(t.user_id) === uId) return true;
+    let logs = [];
+    if (Array.isArray(t.time_logs)) {
+      logs = t.time_logs;
+    } else if (typeof t.time_logs === 'string') {
+      try { logs = JSON.parse(t.time_logs); } catch (e) { logs = []; }
+    }
+    if (logs.some((l) => l && Number(l.user_id) === uId)) return true;
+    return false;
+  });
+};
+
+/**
+ * Calculates active seconds logged by a specific designer on a task.
+ * Excludes time logged by previous or subsequent colleagues if the task was transferred.
+ */
+export const getTaskActiveSecondsForUser = (task, userId, targetDateStr = null) => {
+  if (!task || userId === undefined || userId === null) return 0;
+  const uId = Number(userId);
+
+  let logs = [];
+  if (Array.isArray(task.time_logs)) {
+    logs = task.time_logs;
+  } else if (typeof task.time_logs === 'string') {
+    try { logs = JSON.parse(task.time_logs); } catch (e) { logs = []; }
+  }
+
+  if (logs.length > 0) {
+    let total = 0;
+    logs.forEach((log) => {
+      if (!log || !log.start_time) return;
+      const logUserId = log.user_id !== undefined && log.user_id !== null 
+        ? Number(log.user_id) 
+        : (task.delegated_by_id ? null : Number(task.user_id));
+      if (logUserId !== uId) return;
+
+      if (targetDateStr && targetDateStr !== 'all') {
+        const logD = parseUtcDate(log.start_time);
+        if (!logD || isNaN(logD.getTime()) || getIndianDateString(logD) !== targetDateStr) return;
+      }
+
+      let dur = log.duration_seconds || 0;
+      if (!log.end_time && task.timer_status === 'running' && Number(task.user_id) === uId) {
+        const startMs = parseUtcDate(log.start_time)?.getTime() || Date.now();
+        dur = Math.max(0, Math.floor((Date.now() - startMs) / 1000));
+      }
+      total += dur;
+    });
+    return total;
+  }
+
+  // Fallback if no granular logs: only credit if currently assigned to uId and not transferred from someone else
+  if (Number(task.user_id) === uId) {
+    if (targetDateStr && targetDateStr !== 'all') {
+      const taskD = task.task_date || (task.created_at ? task.created_at.split(' ')[0].split('T')[0] : null);
+      if (taskD !== targetDateStr) return 0;
+    }
+    let total = task.total_active_seconds || 0;
+    if (task.timer_status === 'running' && task.updated_at) {
+      const upD = parseUtcDate(task.updated_at);
+      if (upD && !isNaN(upD.getTime())) {
+        total += Math.max(0, Math.floor((Date.now() - upD.getTime()) / 1000));
+      }
+    }
+    return total;
+  }
+
+  return 0;
+};
+
+/**
+ * Calculates deduplicated active seconds for a designer across multiple tasks.
+ * Prevents 2x / duplicate summation when an employee runs or resumes multiple tasks concurrently.
+ * Accurately isolates work time to the specific user if options.userId is provided,
+ * preventing transferred task work from incorrectly crediting the new assignee.
+ * 
+ * @param {Array} tasks - Array of tasks for the designer
+ * @param {Object} options - { startDate, endDate, date, targetDate, userId } (YYYY-MM-DD)
+ * @returns {number} Deduplicated active seconds
+ */
+export const getPersonDeduplicatedActiveSeconds = (tasks = [], options = {}) => {
+  if (!Array.isArray(tasks) || tasks.length === 0) return 0;
+
+  const targetStartDate = options.startDate || options.date || options.targetDate || null;
+  const targetEndDate = options.endDate || options.date || options.targetDate || null;
+  const targetUserId = options.userId !== undefined && options.userId !== null ? Number(options.userId) : null;
+
+  let rangeStartMs = null;
+  let rangeEndMs = null;
+
+  if (targetStartDate) {
+    const parts = String(targetStartDate).split('-');
+    if (parts.length === 3) {
+      rangeStartMs = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10), 0, 0, 0, 0).getTime();
+    }
+  }
+
+  if (targetEndDate) {
+    const parts = String(targetEndDate).split('-');
+    if (parts.length === 3) {
+      rangeEndMs = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10), 23, 59, 59, 999).getTime();
+    }
+  }
+
+  const rawIntervals = [];
+
+  tasks.forEach((task) => {
+    if (!task) return;
+
+    let logs = [];
+    if (Array.isArray(task.time_logs)) {
+      logs = task.time_logs;
+    } else if (typeof task.time_logs === 'string') {
+      try { logs = JSON.parse(task.time_logs); } catch (e) { logs = []; }
+    }
+
+    if (logs.length > 0) {
+      let hasLiveLog = false;
+      logs.forEach((log) => {
+        if (!log || !log.start_time) return;
+
+        // If targetUserId is specified, only include sessions worked by targetUserId
+        if (targetUserId !== null) {
+          const logUid = log.user_id !== undefined && log.user_id !== null
+            ? Number(log.user_id)
+            : (task.delegated_by_id ? null : Number(task.user_id));
+          if (logUid !== targetUserId) return;
+        }
+
+        // Skip Lunch Break from productivity calculation (meetings, workshop, site visit & design tasks remain included)
+        const isLunch = (
+          (log.activity_type && log.activity_type.toLowerCase().includes('lunch')) ||
+          (task.title && task.title.toLowerCase().includes('lunch'))
+        );
+        if (isLunch) return;
+
+        const startD = parseUtcDate(log.start_time);
+        if (!startD || isNaN(startD.getTime())) return;
+        const startMs = startD.getTime();
+
+        let endMs;
+        if (log.end_time) {
+          const endD = parseUtcDate(log.end_time);
+          endMs = (endD && !isNaN(endD.getTime())) ? endD.getTime() : (startMs + (log.duration_seconds || 0) * 1000);
+        } else if (task.timer_status === 'running' && (targetUserId === null || Number(task.user_id) === targetUserId)) {
+          hasLiveLog = true;
+          endMs = Date.now();
+        } else {
+          endMs = startMs + (log.duration_seconds || 0) * 1000;
+        }
+
+        if (endMs > startMs) {
+          rawIntervals.push([startMs, endMs]);
+        }
+      });
+
+      if (task.timer_status === 'running' && !hasLiveLog && (targetUserId === null || Number(task.user_id) === targetUserId)) {
+        const isLunchTask = task.title && task.title.toLowerCase().includes('lunch');
+        if (!isLunchTask) {
+          let liveStart = task.updated_at ? parseUtcDate(task.updated_at)?.getTime() : null;
+          if (!liveStart && task.first_started_at) {
+            liveStart = parseUtcDate(task.first_started_at)?.getTime();
+          }
+          if (liveStart && Date.now() > liveStart) {
+            rawIntervals.push([liveStart, Date.now()]);
+          }
+        }
+      }
+    } else {
+      // Fallback for tasks with total_active_seconds but no granular logs
+      if (targetUserId !== null && Number(task.user_id) !== targetUserId) return;
+      const isLunchTask = task.title && task.title.toLowerCase().includes('lunch');
+      if (isLunchTask) return;
+
+      let totalSec = task.total_active_seconds || 0;
+      if (task.timer_status === 'running' && task.updated_at && (targetUserId === null || Number(task.user_id) === targetUserId)) {
+        const upD = parseUtcDate(task.updated_at);
+        if (upD && !isNaN(upD.getTime())) {
+          totalSec += Math.max(0, Math.floor((Date.now() - upD.getTime()) / 1000));
+        }
+      }
+
+      if (totalSec > 0) {
+        let startMs = null;
+        if (task.first_started_at) {
+          const fsD = parseUtcDate(task.first_started_at);
+          if (fsD && !isNaN(fsD.getTime())) startMs = fsD.getTime();
+        }
+        if (!startMs && task.task_date) {
+          const parts = String(task.task_date).split('-');
+          if (parts.length === 3) {
+            startMs = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10), 9, 0, 0, 0).getTime();
+          }
+        }
+        if (startMs) {
+          rawIntervals.push([startMs, startMs + totalSec * 1000]);
+        }
+      }
+    }
+  });
+
+  // Clip intervals if date range boundaries exist
+  let intervalsToMerge = rawIntervals;
+  if (rangeStartMs !== null || rangeEndMs !== null) {
+    intervalsToMerge = [];
+    rawIntervals.forEach(([s, e]) => {
+      const clippedS = rangeStartMs !== null ? Math.max(s, rangeStartMs) : s;
+      const clippedE = rangeEndMs !== null ? Math.min(e, rangeEndMs) : e;
+      if (clippedE > clippedS) {
+        intervalsToMerge.push([clippedS, clippedE]);
+      }
+    });
+  }
+
+  return mergeTimeIntervals(intervalsToMerge);
+};
+
+/**
+ * Checks whether an activity or task title is a break/meal intermission (Lunch Break, Tea Break, etc.)
+ * Breaks are non-task rest periods: they have no priority, are not client deliverables, and must never show 'Delivered'.
+ */
+export const isBreakActivity = (activityType = '', title = '') => {
+  const str = `${activityType || ''} ${title || ''}`.toLowerCase().trim();
+  return (
+    str.includes('lunch') ||
+    str.includes('tea break') ||
+    str.includes('coffee break') ||
+    str.includes('meal break') ||
+    str.includes('rest break') ||
+    str === 'break' ||
+    str.startsWith('break ') ||
+    str.endsWith(' break')
+  );
+};
+
+export const isBreakTask = (taskOrTitle) => {
+  if (!taskOrTitle) return false;
+  if (typeof taskOrTitle === 'string') {
+    return isBreakActivity('', taskOrTitle);
+  }
+  const title = taskOrTitle.title || taskOrTitle.taskTitle || taskOrTitle.task_title || '';
+  const act = taskOrTitle.activity_type || taskOrTitle.activityType || '';
+  return isBreakActivity(act, title);
 };
