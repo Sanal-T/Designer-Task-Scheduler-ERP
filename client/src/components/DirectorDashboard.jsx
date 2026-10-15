@@ -6,13 +6,15 @@ import {
   Search, Filter, Plus, UserPlus, RefreshCw, Eye, ArrowRightLeft, 
   BarChart3, Layers, FileText, ChevronLeft, ChevronRight, Sparkles, TrendingUp, Mail, Edit3, Edit,
   X, ExternalLink, Zap, Calendar, XCircle, Briefcase, Printer, Download, Table, LayoutList,
-  Palette, Ruler, Coffee, FileSpreadsheet
+  Palette, Ruler, Coffee, FileSpreadsheet, Trophy
 } from 'lucide-react';
 import TaskDetailsModal from './TaskDetailsModal';
 import WorkTransferDetailsModal from './WorkTransferDetailsModal';
+import DesignerLeaderboard from './DesignerLeaderboard';
+import StaffTimeAnalytics from './StaffTimeAnalytics';
 import { useScrollLock } from '../utils/scrollLock';
 import { useEscapeKey } from '../utils/escapeStack';
-import { formatIndianTime, formatIndianReportDate, formatDurationBrief, getTaskDeadlineInfo } from '../utils/timeUtils';
+import { formatIndianTime, formatIndianReportDate, formatDurationBrief, getTaskDeadlineInfo, getPersonDeduplicatedActiveSeconds, getUserAssociatedTasks, isBreakActivity, isBreakTask } from '../utils/timeUtils';
 import { exportAoaToExcel } from '../utils/excelExport';
 
 const getDesignerDepartment = (user) => {
@@ -65,7 +67,10 @@ function formatDurationExact(seconds) {
   const hrs = Math.floor(safeSec / 3600);
   const mins = Math.floor((safeSec % 3600) / 60);
   const secs = safeSec % 60;
-  return `${hrs}h ${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s`;
+  if (hrs > 0) {
+    return `${hrs}h ${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s`;
+  }
+  return `${mins}m ${String(secs).padStart(2, '0')}s`;
 }
 
 function formatTime12h(dateStr) {
@@ -132,9 +137,20 @@ function isTaskForDate(task, dateStr) {
   if (!task) return false;
   if (!dateStr || dateStr === 'all') return true;
 
+  // 0. Tasks without deadline: stay active across all days from creation/start date until completed!
+  const hasNoDeadline = !task.deadline_at || String(task.deadline_at).trim() === '';
+  const taskCreationDate = task.created_at ? getLocalDateString(parseUtcDate(task.created_at)) : task.task_date;
+  const taskStartDate = (task.task_date && task.task_date < taskCreationDate) ? task.task_date : taskCreationDate;
+
+  if (hasNoDeadline && task.status !== 'completed') {
+    if (dateStr >= taskStartDate) {
+      return true;
+    }
+  }
+
   // 1. Has session logs on dateStr
   const hasLogsOnDate = (task.time_logs || []).some(log => {
-    if (!log.start_time) return false;
+    if (!log || !log.start_time) return false;
     const logD = parseUtcDate(log.start_time);
     return logD && !isNaN(logD.getTime()) && getLocalDateString(logD) === dateStr;
   });
@@ -206,7 +222,7 @@ function renderPracticalDeadlineBadge(task, isLight) {
     return (
       <span className="text-slate-400 font-medium text-xs flex items-center">
         <Clock className="w-3 h-3 mr-1 opacity-40 shrink-0" />
-        <span>Standard Delivery</span>
+        <span>No Deadline</span>
       </span>
     );
   }
@@ -467,8 +483,16 @@ export default function DirectorDashboard({
   setSelectedDate,
   theme,
   onUpdateTaskStatus,
+  onReopenTask,
+  onDeleteTask,
   onRespondTransfer,
-  onExportCsv
+  onExportCsv,
+  onUndo,
+  onRedo,
+  canUndo = false,
+  canRedo = false,
+  onOpenHistory,
+  historyCount = 0
 }) {
   const isLight = theme === 'light';
 
@@ -478,7 +502,7 @@ export default function DirectorDashboard({
   // Multi-Page URL Navigation & SearchParams State (Preserves exact section on F5 Refresh!)
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const activeTab = searchParams.get('tab') || (searchParams.get('deadline') === 'overdue' ? 'matrix' : 'analytics'); // 'analytics' | 'matrix' | 'managers' | 'roster' | 'transfers'
+  const activeTab = searchParams.get('tab') || (searchParams.get('deadline') === 'overdue' ? 'matrix' : 'analytics'); // 'analytics' | 'matrix' | 'time-report' | 'leaderboard' | 'managers' | 'roster' | 'transfers'
   const selectedStatusFilter = searchParams.get('status') || 'all';
   const selectedPriorityFilter = searchParams.get('priority') || 'all';
   const selectedManagerFilter = searchParams.get('manager') || 'all';
@@ -495,12 +519,40 @@ export default function DirectorDashboard({
   const [modalSelectedDate, setModalSelectedDate] = useState(() => getLocalDateString());
   const [selectedTransferAudit, setSelectedTransferAudit] = useState(null);
   const [transferStatusFilter, setTransferStatusFilter] = useState('all'); // 'all' | 'pending' | 'accepted' | 'declined'
-  const [, setTick] = useState(0);
+  const [dispatcherFilterTab, setDispatcherFilterTab] = useState('all'); // 'all' | 'active'
+  const [dispatcherViewMode, setDispatcherViewMode] = useState('grid'); // 'grid' | 'table'
+  const [tick, setTick] = useState(0);
 
-  // Org-wide Overdue & Deadline Monitoring
+  // Live running timers count for Staff Time Analytics notification pill
+  const runningTimersCount = useMemo(() => {
+    return (tasks || []).filter(t => t && t.timer_status === 'running').length;
+  }, [tasks, tick]);
+
+  // Comprehensive list of all dispatchers (Managers, Management Staff & Senior Designers who assign tasks)
+  const allDispatchers = useMemo(() => {
+    const list = [...(managers || [])];
+    (designers || []).forEach(d => {
+      const name = (d.name || '').toLowerCase();
+      const spec = (d.specialization || '').toLowerCase();
+      const isSenior = name.includes('george') || name.includes('shahana') || name.includes('akhil') ||
+                       spec.includes('senior') || spec.includes('lead') || spec.includes('head') ||
+                       (tasks || []).some(t => !isBreakTask(t) && Number(t.assigned_by_id) === Number(d.id));
+      if (isSenior && !list.some(m => Number(m.id) === Number(d.id))) {
+        list.push({
+          id: d.id,
+          name: d.name,
+          role: 'senior_designer',
+          specialization: d.specialization || 'Senior Designer'
+        });
+      }
+    });
+    return list;
+  }, [managers, designers, tasks]);
+
+  // Org-wide Overdue & Deadline Monitoring (Excluding meal/tea breaks)
   const allActiveTasksWithDeadlines = useMemo(() => {
     return (tasks || [])
-      .filter(t => t && t.status !== 'completed')
+      .filter(t => t && t.status !== 'completed' && !isBreakTask(t))
       .map(t => ({ task: t, info: getTaskDeadlineInfo(t) }))
       .filter(item => item.info);
   }, [tasks]);
@@ -686,7 +738,7 @@ export default function DirectorDashboard({
       } else if (targetDateForModal) {
         if (!isTaskForDate(t, targetDateForModal)) return false;
       }
-
+      if (f.excludeCompleted && t.status === 'completed') return false;
       if (!f.isOverdue && f.status && t.status !== f.status) return false;
       if (f.priority) {
         if (f.priority === 'high') {
@@ -771,19 +823,20 @@ export default function DirectorDashboard({
             date: sDate,
             rawDate: s.start_time,
             designerName,
-            clientName: t.title,
+            clientName: isBreakActivity(s.activity_type, t.title) ? 'Lunch Break (Meal Intermission)' : (t.client_name || t.client || t.title),
             category: deptLabel,
-            activityType: s.activity_type || (t.title.toLowerCase().includes('meeting') ? 'Boss Meeting' : t.title.toLowerCase().includes('lunch') ? 'Lunch Break' : '2D Drawing'),
+            activityType: isBreakActivity(s.activity_type, t.title) ? 'Lunch Break' : (s.activity_type || (t.title.toLowerCase().includes('site visit') ? 'Site Visit' : t.title.toLowerCase().includes('workshop') ? 'Workshop' : t.title.toLowerCase().includes('meeting') ? 'Boss Meeting' : '2D Drawing')),
             startTime: formatTime12h(s.start_time),
             endTime: isLive ? 'Live Working' : (s.end_time ? formatTime12h(s.end_time) : 'Paused'),
             durationStr: formatDurationExact(sDur),
             durationSecs: sDur,
-            status: isLive ? 'Live Working' : (s.end_time ? (t.status === 'completed' ? 'Delivered' : 'Paused') : 'Paused')
+            status: isLive ? 'Live Working' : (s.end_time ? (isBreakActivity(s.activity_type, t.title) ? 'Break Concluded' : (t.status === 'completed' ? 'Delivered' : 'Paused')) : 'Paused')
           });
         });
       } else {
         const activeSecs = targetDateForModal ? getTaskActiveSecondsForDate(t, targetDateForModal) : getTaskActiveSeconds(t);
         const isLive = t.timer_status === 'running';
+        const isBreak = isBreakTask(t);
         if (activeSecs > 0 || isLive) {
           rows.push({
             id: t.id,
@@ -791,14 +844,14 @@ export default function DirectorDashboard({
             date: formatReportDate(t.task_date),
             rawDate: t.first_started_at || t.task_date,
             designerName,
-            clientName: t.title,
+            clientName: isBreak ? 'Lunch Break (Meal Intermission)' : (t.client_name || t.client || t.title),
             category: deptLabel,
-            activityType: t.title.toLowerCase().includes('meeting') ? 'Boss Meeting' : t.title.toLowerCase().includes('lunch') ? 'Lunch Break' : '2D Drawing',
+            activityType: isBreak ? 'Lunch Break' : (t.title.toLowerCase().includes('site visit') ? 'Site Visit' : t.title.toLowerCase().includes('workshop') ? 'Workshop' : t.title.toLowerCase().includes('meeting') ? 'Boss Meeting' : '2D Drawing'),
             startTime: t.first_started_at ? formatTime12h(t.first_started_at) : 'N/A',
-            endTime: t.completed_at ? formatTime12h(t.completed_at) : (isLive ? 'Live Working' : (t.timer_status === 'paused' ? 'Paused' : 'Queued')),
+            endTime: t.completed_at ? (isBreak ? 'Break Concluded' : formatTime12h(t.completed_at)) : (isLive ? 'Live Working' : (t.timer_status === 'paused' ? 'Paused' : 'Queued')),
             durationStr: formatDurationExact(activeSecs),
             durationSecs: activeSecs,
-            status: t.status === 'completed' ? 'Delivered' : (isLive ? 'Live Working' : (t.timer_status === 'paused' ? 'Paused' : 'Queued'))
+            status: isBreak ? (isLive ? 'Live Working' : 'Break Concluded') : (t.status === 'completed' ? 'Delivered' : (isLive ? 'Live Working' : (t.timer_status === 'paused' ? 'Paused' : 'Queued')))
           });
         }
       }
@@ -837,10 +890,13 @@ export default function DirectorDashboard({
       entry.tasks.push(task);
       const activeSecs = dateScope ? getTaskActiveSecondsForDate(task, dateScope) : getTaskActiveSeconds(task);
       entry.totalActiveSeconds += activeSecs;
-      if (task.status === 'completed') {
-        entry.completedCount += 1;
-      } else {
-        entry.pendingCount += 1;
+      // Do not count meal/tea breaks as delivered projects
+      if (!isBreakTask(task)) {
+        if (task.status === 'completed') {
+          entry.completedCount += 1;
+        } else {
+          entry.pendingCount += 1;
+        }
       }
     });
 
@@ -899,10 +955,13 @@ export default function DirectorDashboard({
         group.tasks.push(task);
         const secs = getTaskActiveSecondsForDate(task, dStr);
         group.totalActiveSeconds += secs;
-        if (task.status === 'completed') {
-          group.completedCount += 1;
-        } else {
-          group.pendingCount += 1;
+        // Do not count meal/tea breaks as delivered projects
+        if (!isBreakTask(task)) {
+          if (task.status === 'completed') {
+            group.completedCount += 1;
+          } else {
+            group.pendingCount += 1;
+          }
         }
       });
     });
@@ -1123,154 +1182,69 @@ export default function DirectorDashboard({
     const summaryBlock = [
       ['DESIGN TIME TRACKER DAILY REPORT'],
       ['Report Period:', reportDateFormatted, '', 'Generated At (IST):', nowFormatted],
-      [
-        'Workers Logged:', reportWorkersLogged,
-        'Tasks Completed:', reportTasksCompleted,
-        'Tasks Pending:', reportTasksPending,
-        'Total Time Logged:', `${formatDurationExact(reportTotalSeconds)} (${formatHours(reportTotalSeconds)})`
-      ],
-      [] // Blank spacing row
+      ['Workers Logged on Shift:', reportWorkersLogged, '', 'Tasks Completed (Delivered):', reportTasksCompleted],
+      ['Tasks Pending / In Progress:', reportTasksPending, '', 'Total Working Time Logged:', `${formatDurationExact(reportTotalSeconds)} (${formatHours(reportTotalSeconds)})`],
+      []
     ];
 
     const headers = [
-      '#',
-      'Date (IST)',
-      'Designer Name',
-      'Specialization / Department',
-      'Task / Client Name',
-      'Description / Scope',
-      'Priority & Tags',
-      'Status',
-      'Start Time (IST)',
-      'End Time (IST)',
-      'Duration',
-      'Start & Pause Timestamps (Detailed Work & Break Sessions)'
+      '#', 'Date (IST)', 'Designer Name', 'Department / Specialization', 'Task / Client Name',
+      'Client', 'Session / Activity', 'Priority', 'Start Time (IST)', 'End Time (IST)',
+      'Duration', 'Status'
     ];
 
     const rows = [];
-    const dateGroupsToExport = modalDateScope === 'all'
-      ? dateWiseGroups
-      : [{
-          date: targetDateForModal,
-          groupedDesigners
-        }];
+    let rowNum = 1;
 
-    let rowNumber = 1;
-    dateGroupsToExport.forEach(dGroup => {
-      dGroup.groupedDesigners.forEach(group => {
-        const dObj = designers.find(d => String(d.id) === String(group.designerId));
-        const dept = getDesignerDepartment(dObj || { specialization: group.specialization });
-        const deptLabel = dept === 'interior' ? 'Interior & Exterior' : 'Signage';
+    const processGroupForExport = (group, dateScope) => {
+      const entries = getDesignerChronologicalEntries(group, dateScope);
+      entries.forEach(entry => {
+        const isBreak = isBreakActivity(entry.activityType, entry.taskTitle);
+        rows.push([
+          rowNum++,
+          dateScope || entry.task.task_date || 'N/A',
+          group.designerName,
+          group.specialization,
+          isBreak ? 'Lunch Break' : entry.taskTitle,
+          isBreak ? 'N/A' : (entry.clientName || 'N/A'),
+          isBreak ? 'Meal Intermission' : (entry.activityType || (entry.totalSessionsForTask > 1 ? `Session #${entry.sessionIndex}` : 'General Work')),
+          isBreak ? 'N/A' : (entry.task.priority || 'medium').toUpperCase(),
+          entry.startTime,
+          entry.endTime,
+          entry.durationStr,
+          isBreak
+            ? (entry.isLive ? 'On Lunch Break' : (entry.status === 'paused' ? 'Break Paused' : 'Break Concluded'))
+            : (entry.isLive ? 'Live Working' : (entry.status === 'completed' ? 'Delivered' : (entry.status === 'paused' ? 'Paused' : 'Queued')))
+        ]);
+      });
 
-        group.tasks.forEach(t => {
-          const sessionsForDate = getTaskSessionsForDate(t, dGroup.date);
-          const activeSecs = dGroup.date ? getTaskActiveSecondsForDate(t, dGroup.date) : getTaskActiveSeconds(t);
-          const carriedOver = isTaskCarriedOver(t, dGroup.date);
+      // Designer Subtotal row
+      rows.push([
+        '', '', `SUBTOTAL FOR ${group.designerName}:`, '', '', '',
+        `${entries.length} sessions`, '', '', 'Total Logged:',
+        formatDurationExact(group.totalActiveSeconds),
+        `${group.completedCount} delivered`
+      ]);
+      rows.push([]); // blank separator line
+    };
 
-          let startTime = 'N/A';
-          let endTime = 'N/A';
-          let statusDisplay = 'Queued';
-
-          if (sessionsForDate.length > 0) {
-            startTime = formatTime12h(sessionsForDate[0].start_time);
-            const lastSession = sessionsForDate[sessionsForDate.length - 1];
-            if (!lastSession.end_time && t.timer_status === 'running') {
-              endTime = 'Live Working';
-              statusDisplay = 'Live Working';
-            } else if (lastSession.end_time) {
-              endTime = formatTime12h(lastSession.end_time);
-              statusDisplay = t.status === 'completed' ? 'Delivered' : (t.timer_status === 'paused' ? 'Paused' : 'Paused');
-            } else {
-              endTime = 'Paused';
-              statusDisplay = 'Paused';
-            }
-          } else {
-            if (t.first_started_at && !carriedOver) {
-              startTime = formatTime12h(t.first_started_at);
-            }
-            if (t.status === 'completed' && t.completed_at) {
-              endTime = formatTime12h(t.completed_at);
-              statusDisplay = 'Delivered';
-            } else if (t.timer_status === 'running') {
-              endTime = 'Live Working';
-              statusDisplay = 'Live Working';
-            } else if (t.timer_status === 'paused') {
-              endTime = 'Paused';
-              statusDisplay = 'Paused';
-            } else if (t.status === 'incomplete') {
-              endTime = 'Incomplete';
-              statusDisplay = `Incomplete${t.reason ? ' (' + t.reason + ')' : ''}`;
-            } else if (t.status === 'completed') {
-              endTime = 'Completed';
-              statusDisplay = 'Delivered';
-            } else if (carriedOver) {
-              endTime = 'Carried Over';
-              statusDisplay = `Carried Over (${formatReportDate(t.task_date)})`;
-            } else {
-              endTime = 'Queued';
-              statusDisplay = 'Queued';
-            }
-          }
-
-          if (t.status === 'completed') {
-            statusDisplay = 'Delivered';
-          } else if (t.status === 'incomplete') {
-            statusDisplay = `Incomplete${t.reason ? ' (' + t.reason + ')' : ''}`;
-          }
-
-          const durationStr = activeSecs > 0 ? formatDurationExact(activeSecs) : '0h 00m 00s';
-
-          // Tags matching card on screen
-          const tagsList = [];
-          if (t.priority) tagsList.push(`${t.priority.toUpperCase()} PRIORITY`);
-          if (t.is_midday === 1) tagsList.push('Urgent Mid-day');
-          if (carriedOver) tagsList.push(`Carried Over (${formatReportDate(t.task_date)})`);
-          const tagsStr = tagsList.join(' • ');
-
-          // Granular session breakdown matching on-screen timestamp badges
-          const sessionBreakdownStr = sessionsForDate.length > 0
-            ? sessionsForDate.map((s, idx) => {
-                const isLive = !s.end_time && t.timer_status === 'running';
-                const sDur = s.duration_seconds || (isLive ? Math.max(0, Math.floor((Date.now() - new Date(s.start_time).getTime()) / 1000)) : 0);
-                const pauseTime = isLive ? 'Live Working' : (s.end_time ? `Paused at ${formatTime12h(s.end_time)}` : 'Paused');
-                const actLabel = s.activity_type ? ` [${s.activity_type}]` : '';
-                return `#${idx + 1}${actLabel}: ${formatTime12h(s.start_time)} -> ${pauseTime} (${formatDurationExact(sDur)})`;
-              }).join(' | ')
-            : 'No granular sessions logged';
-
-          const recordDate = dGroup.date ? formatReportDate(dGroup.date) : (t.task_date ? formatReportDate(t.task_date) : 'N/A');
-
-          rows.push([
-            rowNumber++,
-            recordDate,
-            group.designerName || '',
-            `${group.specialization || 'Graphic Designer'} (${deptLabel})`,
-            t.title || '',
-            (t.description || '').replace(/\r?\n/g, ' '),
-            tagsStr,
-            statusDisplay,
-            startTime,
-            endTime,
-            durationStr,
-            sessionBreakdownStr
-          ]);
+    if (modalDateScope === 'all') {
+      dateWiseGroups.forEach(dGroup => {
+        rows.push([`=== WORK DATE: ${dGroup.dateFormatted || dGroup.date} ===`]);
+        dGroup.groupedDesigners.forEach(group => {
+          processGroupForExport(group, dGroup.date);
         });
       });
-    });
+    } else {
+      groupedDesigners.forEach(group => {
+        processGroupForExport(group, targetDateForModal);
+      });
+    }
 
     const footerRow = [
-      '',
-      '',
-      'TOTAL TIME LOGGED:',
-      '',
-      '',
-      '',
-      '',
-      '',
-      '',
-      '',
+      '', '', 'GRAND TOTAL WORK TIME:', '', '', '', '', '', '', '',
       formatDurationExact(reportTotalSeconds),
-      `${reportTasksCompleted} Completed • ${reportTasksPending} Pending • ${reportWorkersLogged} Active Designers Logged`
+      `${reportWorkersLogged} designers on shift`
     ];
 
     const filename = `Design_Time_Tracker_Daily_Report_${scopeName}.xlsx`;
@@ -1343,237 +1317,131 @@ export default function DirectorDashboard({
         </table>
       `;
     } else if (modalReportMode === 'daily-report') {
-      let sectionsHtml = '';
+      const renderPrintDesignerSections = (groups, dateScope) => {
+        if (!groups || groups.length === 0) {
+          return '<tr><td colspan="5" style="text-align: center; padding: 24px; color: #64748b;">No work records found for this selection.</td></tr>';
+        }
 
-      if (modalDateScope === 'all') {
-        if (dateWiseGroups.length === 0) {
-          sectionsHtml = `
-            <div style="text-align: center; padding: 32px; color: #94a3b8; font-weight: 500;">
-              No designer task records found across all dates.
-            </div>
-          `;
-        } else {
-          dateWiseGroups.forEach(dGroup => {
-            let tableRowsHtml = '';
-            dGroup.groupedDesigners.forEach(group => {
-              group.tasks.forEach((task, tIndex) => {
-                const sessionsForDate = getTaskSessionsForDate(task, dGroup.date);
-                const activeSecs = getTaskActiveSecondsForDate(task, dGroup.date);
-                let startTime = 'N/A';
-                let endTimeDisplay = 'N/A';
+        let html = '';
+        groups.forEach(group => {
+          const entries = getDesignerChronologicalEntries(group, dateScope);
+          if (entries.length === 0) return;
 
-                if (sessionsForDate.length > 0) {
-                  startTime = formatTime12h(sessionsForDate[0].start_time);
-                  const lastSession = sessionsForDate[sessionsForDate.length - 1];
-                  if (!lastSession.end_time && task.timer_status === 'running') {
-                    endTimeDisplay = 'Live Working';
-                  } else if (lastSession.end_time) {
-                    endTimeDisplay = formatTime12h(lastSession.end_time);
-                  } else {
-                    endTimeDisplay = 'Paused';
-                  }
-                } else {
-                  if (task.first_started_at) startTime = formatTime12h(task.first_started_at);
-                  if (task.status === 'completed' && task.completed_at) {
-                    endTimeDisplay = formatTime12h(task.completed_at);
-                  } else if (task.timer_status === 'running') {
-                    endTimeDisplay = 'Live Working';
-                  } else if (task.timer_status === 'paused') {
-                    endTimeDisplay = 'Paused';
-                  } else if (task.status === 'completed') {
-                    endTimeDisplay = 'Completed';
-                  }
-                }
-
-                const durationStr = activeSecs > 0 ? formatDurationExact(activeSecs) : '0m 00s';
-
-                let badgesHtml = '';
-                if (task.is_midday === 1) badgesHtml += '<span class="badge badge-urgent">URGENT MID-DAY</span>';
-                if (task.priority === 'high') badgesHtml += '<span class="badge badge-high">HIGH</span>';
-                else if (task.priority === 'low') badgesHtml += '<span class="badge badge-low">LOW</span>';
-                else badgesHtml += '<span class="badge badge-medium">MEDIUM</span>';
-                if (task.status === 'completed') badgesHtml += '<span class="badge badge-delivered">DELIVERED</span>';
-
-                let sessionsPrintHtml = '';
-                if (sessionsForDate.length > 0) {
-                  sessionsPrintHtml = `
-                    <div style="margin-top: 4px; padding-top: 3px; border-top: 1px dashed #cbd5e1; font-size: 10px; font-family: monospace; color: #475569;">
-                      <span style="font-family: sans-serif; font-weight: bold; color: #1e40af; font-size: 9px; text-transform: uppercase;">Work Sessions & Pauses (${sessionsForDate.length}):</span><br/>
-                      ${sessionsForDate.map((s, sIdx) => {
-                        const isLive = !s.end_time && task.timer_status === 'running';
-                        const sDur = s.duration_seconds || (isLive ? Math.max(0, Math.floor((Date.now() - new Date(s.start_time).getTime()) / 1000)) : 0);
-                        const pauseStr = isLive ? '<span style="color: #16a34a; font-weight: bold;">Live Working</span>' : (s.end_time ? `Paused at <strong>${formatTime12h(s.end_time)}</strong>` : 'Paused');
-                        return `<span style="display: inline-block; margin-right: 6px; margin-top: 2px; background: #f8fafc; border: 1px solid #e2e8f0; padding: 2px 6px; border-radius: 4px;">#${sIdx + 1}: <strong>${formatTime12h(s.start_time)}</strong> &rarr; ${pauseStr} <span style="color: #2563eb; font-weight: bold;">(${formatDurationExact(sDur)})</span></span>`;
-                      }).join(' ')}
-                    </div>
-                  `;
-                }
-
-                const designerCellHtml = tIndex === 0 ? `
-                  <td rowspan="${group.tasks.length}" class="designer-cell">
-                    <div style="font-weight: 800; color: #1e40af; font-size: 13px;">${group.designerName}</div>
-                    <div class="designer-sub">${group.specialization}</div>
-                    <div class="designer-time">Logged: ${formatDurationExact(group.totalActiveSeconds)}</div>
-                    <div class="designer-sub" style="margin-top: 3px;">${group.completedCount} of ${group.tasks.length} completed</div>
-                  </td>
-                ` : '';
-
-                tableRowsHtml += `
-                  <tr>
-                    ${designerCellHtml}
-                    <td>
-                      <div class="task-title">${task.title || 'Untitled Task'}</div>
-                      ${task.description ? `<div class="task-desc">${task.description}</div>` : ''}
-                      <div style="margin-top: 3px;">${badgesHtml}</div>
-                      ${sessionsPrintHtml}
-                    </td>
-                    <td class="time-cell">${startTime}</td>
-                    <td class="time-cell">${endTimeDisplay}</td>
-                    <td class="duration-cell">${durationStr}</td>
-                  </tr>
-                `;
-              });
-            });
-
-            sectionsHtml += `
-              <div style="margin-top: 18px; margin-bottom: 8px; page-break-inside: avoid;">
-                <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-left: 4px solid #2563eb; padding: 8px 12px; border-radius: 6px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                  <strong style="color: #1e3a8a; font-size: 13px;">📅 ${dGroup.dateFormatted || formatReportDate(dGroup.date)}</strong>
-                  <span style="font-size: 11px; color: #1e40af; font-weight: bold;">
-                    Total: ${formatDurationExact(dGroup.totalActiveSeconds)} • ${dGroup.groupedDesigners.length} Designers • ${dGroup.completedCount} Completed
-                  </span>
+          entries.forEach((entry, eIdx) => {
+            const isFirst = eIdx === 0;
+            const designerCell = isFirst ? `
+              <td rowspan="${entries.length}" style="vertical-align: top; background: #f8fafc; font-weight: bold; border-right: 2px solid #cbd5e1; padding: 10px 8px; width: 140px;">
+                <div style="font-size: 13px; font-weight: 900; color: #1e40af;">${group.designerName}</div>
+                <div style="font-size: 10px; color: #64748b; font-weight: normal; margin-top: 2px;">${group.specialization}</div>
+                <div style="margin-top: 6px; padding: 3px 6px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 4px; font-family: monospace; font-size: 11px; font-weight: bold; color: #1e40af; width: fit-content;">
+                  Logged: ${formatDurationExact(group.totalActiveSeconds)}
                 </div>
-                <table>
-                  <thead>
-                    <tr>
-                      <th style="width: 140px;">Designer Name</th>
-                      <th>Task / Client Name</th>
-                      <th style="width: 90px;">Start Time</th>
-                      <th style="width: 90px;">End Time</th>
-                      <th style="width: 95px;">Duration</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    ${tableRowsHtml}
-                  </tbody>
-                </table>
-              </div>
+                <div style="font-size: 9px; color: #64748b; margin-top: 4px;">
+                  ${entries.length} sessions &bull; ${group.completedCount} delivered
+                </div>
+              </td>
+            ` : '';
+
+            const isBreak = isBreakActivity(entry.activityType, entry.taskTitle);
+            const liveStr = isBreak
+              ? (entry.isLive ? '<span style="color: #d97706; font-weight: bold;">On Lunch Break</span>' : entry.endTime)
+              : (entry.isLive ? '<span style="color: #16a34a; font-weight: bold;">Live Working</span>' : entry.endTime);
+
+            html += `
+              <tr style="${eIdx === entries.length - 1 ? 'border-bottom: 2px solid #cbd5e1;' : 'border-bottom: 1px solid #e2e8f0;'}">
+                ${designerCell}
+                <td style="padding: 8px;">
+                  <div style="font-weight: 800; font-size: 11.5px; color: #0f172a;">${isBreak ? '🍽️ Lunch Break' : entry.taskTitle}</div>
+                  ${!isBreak && entry.clientName ? `<div style="font-size: 10px; color: #2563eb; font-weight: bold; margin-top: 1px;">Client: ${entry.clientName}</div>` : ''}
+                  <div style="margin-top: 3px; font-size: 9px;">
+                    ${isBreak ? `
+                      <span style="background: #fef3c7; padding: 1px 5px; border-radius: 3px; border: 1px solid #fde68a; color: #92400e; font-weight: bold; margin-right: 4px;">🍽️ Meal Break</span>
+                      <span style="color: #64748b; font-weight: bold;">${entry.isLive ? 'On Lunch Break' : 'Break Concluded'}</span>
+                    ` : `
+                      ${entry.totalSessionsForTask > 1 ? `<span style="background: #f1f5f9; padding: 1px 4px; border-radius: 3px; border: 1px solid #cbd5e1; font-weight: bold; margin-right: 4px;">Session #${entry.sessionIndex}</span>` : ''}
+                      ${entry.activityType ? `<span style="background: #eff6ff; padding: 1px 5px; border-radius: 3px; border: 1px solid #bfdbfe; color: #1e40af; font-weight: bold; margin-right: 4px;">${entry.activityType}</span>` : ''}
+                      <span style="background: #f8fafc; padding: 1px 4px; border-radius: 3px; border: 1px solid #cbd5e1; text-transform: uppercase; font-weight: bold;">${entry.task.priority || 'MEDIUM'}</span>
+                      ${entry.status === 'completed' ? '<span style="color: #16a34a; font-weight: bold; margin-left: 4px;">✓ Delivered</span>' : ''}
+                    `}
+                  </div>
+                </td>
+                <td style="font-family: monospace; font-size: 11px; font-weight: bold; padding: 8px; white-space: nowrap;">${entry.startTime}</td>
+                <td style="font-family: monospace; font-size: 11px; font-weight: bold; padding: 8px; white-space: nowrap;">${liveStr}</td>
+                <td style="font-family: monospace; font-size: 11px; font-weight: 900; padding: 8px; white-space: nowrap; text-align: right; color: #0f172a;">${entry.durationStr}</td>
+              </tr>
             `;
           });
-        }
-      } else {
-        // Single-date view
-        let tableRowsHtml = '';
-        if (groupedDesigners.length === 0) {
-          tableRowsHtml = `
-            <tr>
-              <td colspan="5" style="text-align: center; padding: 24px; color: #94a3b8; font-weight: 500;">
-                No designer task records found for ${reportDateFormatted}.
+
+          // Subtotal row for print
+          html += `
+            <tr style="background: #f0fdf4; font-weight: bold; border-bottom: 2px solid #2563eb;">
+              <td colspan="2" style="padding: 6px 8px; font-size: 10.5px; color: #1e3a8a;">
+                Subtotal &bull; ${group.designerName} (${entries.length} sessions &bull; ${group.completedCount} delivered)
+              </td>
+              <td colspan="2" style="text-align: right; padding: 6px 8px; font-size: 10px; text-transform: uppercase; color: #1e40af;">
+                Total Time:
+              </td>
+              <td style="padding: 6px 8px; font-family: monospace; font-weight: 900; font-size: 12px; text-align: right; color: #1e40af;">
+                ${formatDurationExact(group.totalActiveSeconds)}
               </td>
             </tr>
           `;
-        } else {
-          groupedDesigners.forEach(group => {
-            group.tasks.forEach((task, tIndex) => {
-              const sessionsForDate = getTaskSessionsForDate(task, targetDateForModal);
-              const activeSecs = targetDateForModal
-                ? getTaskActiveSecondsForDate(task, targetDateForModal)
-                : getTaskActiveSeconds(task);
+        });
 
-              let startTime = 'N/A';
-              let endTimeDisplay = 'N/A';
+        return html;
+      };
 
-              if (sessionsForDate.length > 0) {
-                startTime = formatTime12h(sessionsForDate[0].start_time);
-                const lastSession = sessionsForDate[sessionsForDate.length - 1];
-                if (!lastSession.end_time && task.timer_status === 'running') {
-                  endTimeDisplay = 'Live Working';
-                } else if (lastSession.end_time) {
-                  endTimeDisplay = formatTime12h(lastSession.end_time);
-                } else {
-                  endTimeDisplay = 'Paused';
-                }
-              } else {
-                if (task.first_started_at) startTime = formatTime12h(task.first_started_at);
-                if (task.status === 'completed' && task.completed_at) {
-                  endTimeDisplay = formatTime12h(task.completed_at);
-                } else if (task.timer_status === 'running') {
-                  endTimeDisplay = 'Live Working';
-                } else if (task.timer_status === 'paused') {
-                  endTimeDisplay = 'Paused';
-                } else if (task.status === 'completed') {
-                  endTimeDisplay = 'Completed';
-                }
-              }
-
-              const durationStr = activeSecs > 0 ? formatDurationExact(activeSecs) : '0m 00s';
-
-              let badgesHtml = '';
-              if (task.is_midday === 1) badgesHtml += '<span class="badge badge-urgent">URGENT MID-DAY</span>';
-              if (task.priority === 'high') badgesHtml += '<span class="badge badge-high">HIGH</span>';
-              else if (task.priority === 'low') badgesHtml += '<span class="badge badge-low">LOW</span>';
-              else badgesHtml += '<span class="badge badge-medium">MEDIUM</span>';
-              if (task.status === 'completed') badgesHtml += '<span class="badge badge-delivered">DELIVERED</span>';
-
-              let sessionsPrintHtml = '';
-              if (sessionsForDate.length > 0) {
-                sessionsPrintHtml = `
-                  <div style="margin-top: 4px; padding-top: 3px; border-top: 1px dashed #cbd5e1; font-size: 10px; font-family: monospace; color: #475569;">
-                    <span style="font-family: sans-serif; font-weight: bold; color: #1e40af; font-size: 9px; text-transform: uppercase;">Work Sessions & Pauses (${sessionsForDate.length}):</span><br/>
-                    ${sessionsForDate.map((s, sIdx) => {
-                      const isLive = !s.end_time && task.timer_status === 'running';
-                      const sDur = s.duration_seconds || (isLive ? Math.max(0, Math.floor((Date.now() - new Date(s.start_time).getTime()) / 1000)) : 0);
-                      const pauseStr = isLive ? '<span style="color: #16a34a; font-weight: bold;">Live Working</span>' : (s.end_time ? `Paused at <strong>${formatTime12h(s.end_time)}</strong>` : 'Paused');
-                      return `<span style="display: inline-block; margin-right: 6px; margin-top: 2px; background: #f8fafc; border: 1px solid #e2e8f0; padding: 2px 6px; border-radius: 4px;">#${sIdx + 1}: <strong>${formatTime12h(s.start_time)}</strong> &rarr; ${pauseStr} <span style="color: #2563eb; font-weight: bold;">(${formatDurationExact(sDur)})</span></span>`;
-                    }).join(' ')}
-                  </div>
-                `;
-              }
-
-              const designerCellHtml = tIndex === 0 ? `
-                <td rowspan="${group.tasks.length}" class="designer-cell">
-                  <div style="font-weight: 800; color: #1e40af; font-size: 13px;">${group.designerName}</div>
-                  <div class="designer-sub">${group.specialization}</div>
-                  <div class="designer-time">Logged: ${formatDurationExact(group.totalActiveSeconds)}</div>
-                  <div class="designer-sub" style="margin-top: 3px;">${group.completedCount} of ${group.tasks.length} completed</div>
-                </td>
-              ` : '';
-
-              tableRowsHtml += `
-                <tr>
-                  ${designerCellHtml}
-                  <td>
-                    <div class="task-title">${task.title || 'Untitled Task'}</div>
-                    ${task.description ? `<div class="task-desc">${task.description}</div>` : ''}
-                    <div style="margin-top: 3px;">${badgesHtml}</div>
-                    ${sessionsPrintHtml}
-                  </td>
-                  <td class="time-cell">${startTime}</td>
-                  <td class="time-cell">${endTimeDisplay}</td>
-                  <td class="duration-cell">${durationStr}</td>
-                </tr>
-              `;
-            });
-          });
-        }
-
-        sectionsHtml = `
-          <div class="section-header" style="margin-top: 14px;">
-            <span>Designers Detailed Tasks (${groupedDesigners.length} Designers - ${modalTasks.length} Dispatches)</span>
-          </div>
+      let tableSectionsHtml = '';
+      if (modalDateScope === 'all') {
+        dateWiseGroups.forEach(dGroup => {
+          tableSectionsHtml += `
+            <div style="margin-top: 18px; margin-bottom: 8px; page-break-inside: avoid;">
+              <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-left: 4px solid #2563eb; padding: 8px 12px; border-radius: 6px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                <strong style="color: #1e3a8a; font-size: 13px;">📅 ${dGroup.dateFormatted || formatReportDate(dGroup.date)}</strong>
+                <span style="font-size: 11px; color: #1e40af; font-weight: bold;">
+                  Total: ${formatDurationExact(dGroup.totalActiveSeconds)} • ${dGroup.groupedDesigners.length} Designers • ${dGroup.completedCount} Delivered
+                </span>
+              </div>
+              <table>
+                <thead>
+                  <tr>
+                    <th style="width: 140px;">Designer Name</th>
+                    <th>Task / Client Name</th>
+                    <th style="width: 95px;">Start Time</th>
+                    <th style="width: 95px;">End Time</th>
+                    <th style="width: 85px; text-align: right;">Duration</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${renderPrintDesignerSections(dGroup.groupedDesigners, dGroup.date)}
+                </tbody>
+              </table>
+            </div>
+          `;
+        });
+      } else {
+        tableSectionsHtml = `
           <table>
             <thead>
               <tr>
                 <th style="width: 140px;">Designer Name</th>
                 <th>Task / Client Name</th>
-                <th style="width: 90px;">Start Time</th>
-                <th style="width: 90px;">End Time</th>
-                <th style="width: 95px;">Duration</th>
+                <th style="width: 95px;">Start Time</th>
+                <th style="width: 95px;">End Time</th>
+                <th style="width: 85px; text-align: right;">Duration</th>
               </tr>
             </thead>
             <tbody>
-              ${tableRowsHtml}
+              ${renderPrintDesignerSections(groupedDesigners, targetDateForModal)}
             </tbody>
+            <tfoot>
+              <tr style="background: #f8fafc; font-weight: 900; border-top: 2px solid #0f172a;">
+                <td style="padding: 10px 8px; font-size: 12px;">GRAND TOTAL</td>
+                <td style="padding: 10px 8px; font-size: 11px; color: #64748b;">${reportWorkersLogged} Designers Logged • ${modalTasks.length} Dispatches</td>
+                <td colspan="2" style="text-align: right; padding: 10px 8px; font-size: 11px; text-transform: uppercase;">Cumulative Work Time:</td>
+                <td style="padding: 10px 8px; text-align: right; font-family: monospace; font-size: 14px; color: #1e40af; white-space: nowrap;">${formatDurationExact(reportTotalSeconds)}</td>
+              </tr>
+            </tfoot>
           </table>
         `;
       }
@@ -1583,7 +1451,6 @@ export default function DirectorDashboard({
           <h1>Design Time Tracker Daily Report</h1>
           <div class="date-line">${reportDateFormatted}</div>
         </div>
-
         <div class="kpi-grid">
           <div class="kpi-card blue">
             <div class="kpi-label">Workers Logged</div>
@@ -1606,8 +1473,7 @@ export default function DirectorDashboard({
             <div class="kpi-sub">${formatHours(reportTotalSeconds)} cumulative</div>
           </div>
         </div>
-
-        ${sectionsHtml}
+        ${tableSectionsHtml}
       `;
     } else {
       let tableRowsHtml = '';
@@ -1969,20 +1835,38 @@ export default function DirectorDashboard({
     }, { replace: true });
   };
 
-  // Calculate High-level Executive KPI Metrics
-  const totalTasksCount = tasks.length;
-  const completedTasksCount = tasks.filter((t) => t.status === 'completed').length;
-  const pendingTasksCount = tasks.filter((t) => t.status === 'pending').length;
-  const incompleteTasksCount = tasks.filter((t) => t.status === 'incomplete').length;
-  const urgentTasksCount = tasks.filter((t) => t.is_midday === 1 || t.priority === 'high').length;
-
+  // Calculate High-level Executive KPI Metrics (Breaks are non-task meal intermissions)
+  const totalTasksCount = tasks.filter(t => !isBreakTask(t)).length;
+  const completedTasksCount = tasks.filter((t) => !isBreakTask(t) && t.status === 'completed').length;
+  const pendingTasksCount = tasks.filter((t) => !isBreakTask(t) && t.status === 'pending').length;
+  const incompleteTasksCount = tasks.filter((t) => !isBreakTask(t) && t.status === 'incomplete').length;
+  const urgentTasksCount = tasks.filter((t) => !isBreakTask(t) && (t.is_midday === 1 || t.priority === 'high') && t.status !== 'completed').length;
   const overallCompletionRate = totalTasksCount > 0 ? Math.round((completedTasksCount / totalTasksCount) * 100) : 0;
-  const totalOrganizationActiveSeconds = tasks.reduce((sum, t) => sum + getTaskActiveSeconds(t), 0);
-  const todayOrganizationActiveSeconds = tasks.reduce((sum, t) => sum + getTaskActiveSecondsForDate(t, getLocalDateString()), 0);
+
+  const totalOrganizationActiveSeconds = useMemo(() => {
+    let sum = 0;
+    designers.forEach((d) => {
+      const uTasks = getUserAssociatedTasks(tasks, d.id);
+      sum += getPersonDeduplicatedActiveSeconds(uTasks, { userId: d.id });
+    });
+    return sum;
+  }, [tasks, designers, tick]);
+
+  const todayOrganizationActiveSeconds = useMemo(() => {
+    const todayStr = getLocalDateString();
+    let sum = 0;
+    designers.forEach((d) => {
+      const uTasks = getUserAssociatedTasks(tasks, d.id);
+      sum += getPersonDeduplicatedActiveSeconds(uTasks, { startDate: todayStr, endDate: todayStr, userId: d.id });
+    });
+    return sum;
+  }, [tasks, designers, tick]);
 
   // Filter Tasks for the "Who Assigned What to Whom" Audit Matrix
   const filteredTasks = useMemo(() => {
     const list = tasks.filter((t) => {
+      // Exclude breaks from the task assignment audit matrix
+      if (isBreakTask(t)) return false;
       // Manager filter (by assigned_by_id or assigned_by_name)
       if (selectedManagerFilter !== 'all') {
         if (selectedManagerFilter === 'unassigned') {
@@ -2061,401 +1945,558 @@ export default function DirectorDashboard({
     return list;
   }, [tasks, selectedManagerFilter, selectedDesignerFilter, selectedStatusFilter, selectedPriorityFilter, selectedDeadlineFilter, searchTerm]);
 
+  // Extract and sort work session entries for each designer chronologically
+  const getDesignerChronologicalEntries = (group, dateScope = null) => {
+    if (!group || !group.tasks || group.tasks.length === 0) return [];
+    const entries = [];
+
+    group.tasks.forEach((task) => {
+      const sessionsForDate = getTaskSessionsForDate(task, dateScope);
+      const activeSecs = dateScope
+        ? getTaskActiveSecondsForDate(task, dateScope)
+        : getTaskActiveSeconds(task);
+      const carriedOver = isTaskCarriedOver(task, dateScope);
+
+      if (sessionsForDate.length > 0) {
+        sessionsForDate.forEach((s, sIdx) => {
+          const isLive = !s.end_time && task.timer_status === 'running';
+          const sDur = s.duration_seconds || (isLive && s.start_time ? Math.max(0, Math.floor((Date.now() - new Date(s.start_time).getTime()) / 1000)) : 0);
+          
+          entries.push({
+            id: s.id ? `sess-${s.id}` : `${task.id}-session-${sIdx + 1}`,
+            task,
+            session: s,
+            sessionIndex: sIdx + 1,
+            totalSessionsForTask: sessionsForDate.length,
+            taskTitle: task.title || 'Untitled Task',
+            clientName: task.client_name || task.client || '',
+            activityType: s.activity_type || '',
+            startTime: s.start_time ? formatTime12h(s.start_time) : '—',
+            rawStartTime: s.start_time,
+            endTime: isLive ? 'Live Working' : (s.end_time ? formatTime12h(s.end_time) : 'Paused'),
+            rawEndTime: s.end_time,
+            isLive,
+            durationSecs: sDur,
+            durationStr: formatDurationExact(sDur),
+            status: isLive ? 'running' : (s.end_time ? (task.status === 'completed' ? 'completed' : 'paused') : 'paused'),
+            carriedOver
+          });
+        });
+      } else {
+        const isLive = task.timer_status === 'running';
+        let startTime = '—';
+        let rawStartTime = task.first_started_at || task.created_at;
+        if (task.first_started_at && !carriedOver) {
+          startTime = formatTime12h(task.first_started_at);
+        }
+        
+        let endTime = '—';
+        if (isLive) {
+          endTime = 'Live Working';
+        } else if (task.status === 'completed' && task.completed_at) {
+          endTime = formatTime12h(task.completed_at);
+        } else if (task.timer_status === 'paused') {
+          endTime = 'Paused';
+        } else if (task.status === 'incomplete') {
+          endTime = 'Incomplete';
+        } else if (carriedOver) {
+          endTime = 'Carried Over';
+        } else {
+          endTime = 'Queued';
+        }
+        const hasLoggedHoursOnly = Boolean(analyticsModalConfig?.filter?.hasLoggedHours);
+        if (hasLoggedHoursOnly && activeSecs <= 0 && !isLive) {
+          return;
+        }
+
+        entries.push({
+          id: `task-${task.id}`,
+          task,
+          session: null,
+          sessionIndex: 1,
+          totalSessionsForTask: 1,
+          taskTitle: task.title || 'Untitled Task',
+          clientName: task.client_name || task.client || '',
+          activityType: '',
+          startTime,
+          rawStartTime,
+          endTime,
+          rawEndTime: task.completed_at,
+          isLive,
+          durationSecs: activeSecs,
+          durationStr: activeSecs > 0 ? formatDurationExact(activeSecs) : '0m 00s',
+          status: isLive ? 'running' : task.status,
+          carriedOver
+        });
+      }
+    });
+
+    // Sort chronologically: earlier start time first (e.g. 9:15 AM before 10:16 AM, etc.)
+    entries.sort((a, b) => {
+      const timeA = a.rawStartTime ? new Date(a.rawStartTime).getTime() : Infinity;
+      const timeB = b.rawStartTime ? new Date(b.rawStartTime).getTime() : Infinity;
+      if (timeA !== timeB) return timeA - timeB;
+      return (a.task.id || 0) - (b.task.id || 0);
+    });
+
+    return entries;
+  };
+
   const renderDesignerRows = (groups, dateScope = targetDateForModal) => {
     if (!groups || groups.length === 0) {
       return (
         <tr>
-          <td colSpan={6} className="py-8 text-center text-slate-400 font-medium">
+          <td colSpan={6} className="py-12 text-center text-slate-400 font-medium">
             No designer work logs recorded for this selection.
           </td>
         </tr>
       );
     }
 
-    return groups.map((group) => {
-      return group.tasks.map((task, tIndex) => {
-        const sessionsForDate = getTaskSessionsForDate(task, dateScope);
-        const activeSecs = dateScope
-          ? getTaskActiveSecondsForDate(task, dateScope)
-          : getTaskActiveSeconds(task);
-        const carriedOver = isTaskCarriedOver(task, dateScope);
+    return groups.map((group, gIdx) => {
+      const entries = getDesignerChronologicalEntries(group, dateScope);
+      const isDesignerLive = entries.some(e => e.isLive);
+      const isSignage = !((group.specialization || '').toLowerCase().includes('interior') || (group.specialization || '').toLowerCase().includes('exterior'));
 
-        let startTime = 'N/A';
-        let endTimeDisplay = 'N/A';
-
-        if (sessionsForDate.length > 0) {
-          startTime = formatTime12h(sessionsForDate[0].start_time);
-          const lastSession = sessionsForDate[sessionsForDate.length - 1];
-          if (!lastSession.end_time && task.timer_status === 'running') {
-            endTimeDisplay = 'running';
-          } else if (lastSession.end_time) {
-            endTimeDisplay = formatTime12h(lastSession.end_time);
-          } else {
-            endTimeDisplay = 'paused';
-          }
-        } else {
-          if (task.first_started_at && !carriedOver) {
-            startTime = formatTime12h(task.first_started_at);
-          }
-          if (task.status === 'completed' && task.completed_at) {
-            endTimeDisplay = formatTime12h(task.completed_at);
-          } else if (task.timer_status === 'running') {
-            endTimeDisplay = 'running';
-          } else if (task.timer_status === 'paused') {
-            endTimeDisplay = 'paused';
-          } else if (task.status === 'incomplete') {
-            endTimeDisplay = 'incomplete';
-          } else if (task.status === 'completed') {
-            endTimeDisplay = 'Completed';
-          } else if (carriedOver) {
-            endTimeDisplay = 'carried_over';
-          } else {
-            endTimeDisplay = 'queued';
-          }
-        }
-
+      if (entries.length === 0) {
         return (
           <tr 
-            key={task.id} 
-            className={`transition hover:bg-blue-500/5 ${
-              isLight ? 'text-slate-800' : 'text-[#e6edf3]'
-            }`}
+            key={group.designerId || gIdx}
+            className={`border-b ${isLight ? 'border-slate-200' : 'border-[#30363d]'}`}
           >
-            {/* Grouped Designer Name Cell with RowSpan */}
-            {tIndex === 0 && (
-              <td 
-                rowSpan={group.tasks.length} 
-                className={`py-4 px-4 align-top font-semibold border-r ${
-                  isLight 
-                    ? 'bg-slate-50/80 border-slate-200 text-blue-900' 
-                    : 'bg-[#161b22]/90 border-[#30363d] text-blue-300'
-                }`}
-              >
-                <div className="sticky top-12 flex flex-col space-y-1.5">
-                  <div className="font-heading font-black text-sm md:text-base text-blue-700 dark:text-blue-400 leading-tight">
+            <td className={`py-4 px-4 align-top border-r ${isLight ? 'bg-slate-50/80 border-slate-200' : 'bg-[#161b22]/90 border-[#30363d]'}`}>
+              <div className="flex items-center space-x-2.5">
+                <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-700 dark:text-amber-300 font-black text-sm flex items-center justify-center shrink-0">
+                  {group.designerName.charAt(0).toUpperCase()}
+                </div>
+                <div>
+                  <div className="font-heading font-black text-sm text-slate-900 dark:text-white">
                     {group.designerName}
                   </div>
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
-                    {group.specialization}
-                  </div>
-
-                  <div className="pt-1 flex flex-col space-y-1">
-                    <div className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-lg text-[11px] font-mono font-bold bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20 w-fit">
-                      <Clock className="w-3 h-3 text-amber-500 shrink-0" />
-                      <span>{formatDurationExact(group.totalActiveSeconds)}</span>
-                    </div>
-                    <div className="text-[10px] text-slate-400 font-semibold">
-                      {group.completedCount} of {group.tasks.length} completed
-                    </div>
-                  </div>
+                  <div className="text-[11px] text-slate-400">{group.specialization}</div>
                 </div>
-              </td>
-            )}
-
-            {/* Task / Client Name */}
-            <td className="py-3 px-4 align-top pt-3.5">
-              <div className="font-extrabold text-sm mb-0.5 leading-snug line-clamp-2">
-                {task.title}
               </div>
-              {task.description && (
-                <p className="text-[11px] text-slate-400 font-medium leading-normal line-clamp-1 mb-1">
-                  {task.description}
-                </p>
-              )}
-              <div className="flex items-center space-x-1.5 flex-wrap gap-y-1">
-                {task.task_date && (modalDateScope === 'all' || carriedOver) && (
-                  <span className={`px-2 py-0.5 rounded text-[10px] font-extrabold border inline-flex items-center ${
-                    carriedOver
-                      ? 'bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/30'
-                      : 'bg-slate-100 dark:bg-[#21262d] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-[#30363d]'
-                  }`}>
-                    {carriedOver && <ArrowRightLeft className="w-3 h-3 mr-1 text-purple-500" />}
-                    <span>{carriedOver ? `Carried Over (${formatReportDate(task.task_date)})` : formatReportDate(task.task_date)}</span>
-                  </span>
-                )}
-                {task.is_midday === 1 && (
-                  <span className="px-2 py-0.5 rounded text-[10px] font-extrabold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 inline-flex items-center">
-                    <Zap className="w-3 h-3 mr-1 text-amber-500" />
-                    <span>Urgent Mid-day</span>
-                  </span>
-                )}
-                <span className={`px-2 py-0.5 rounded text-[10px] font-extrabold border ${
-                  task.priority === 'high'
-                    ? 'bg-rose-500/10 text-rose-600 border-rose-500/20'
-                    : task.priority === 'low'
-                    ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20'
-                    : 'bg-blue-500/10 text-blue-600 border-blue-500/20'
-                }`}>
-                  {task.priority?.toUpperCase()} PRIORITY
-                </span>
-                {task.status === 'completed' && (
-                  <span className="px-2 py-0.5 rounded text-[10px] font-extrabold bg-emerald-500/10 text-emerald-600 border border-emerald-500/20 inline-flex items-center">
-                    <CheckCircle2 className="w-3 h-3 mr-1 text-emerald-500" />
-                    <span>Delivered</span>
-                  </span>
-                )}
-                {task.status === 'incomplete' && (
-                  <span className="px-2 py-0.5 rounded text-[10px] font-extrabold bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 inline-flex items-center" title={task.reason || 'Reported Incomplete'}>
-                    <AlertTriangle className="w-3 h-3 mr-1 text-rose-500" />
-                    <span>Incomplete {task.reason ? `• ${task.reason}` : ''}</span>
-                  </span>
-                )}
-                {task.status === 'pending' && !carriedOver && (
-                  <span className="px-2 py-0.5 rounded text-[10px] font-extrabold bg-slate-100 dark:bg-[#21262d] text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-[#30363d] inline-flex items-center">
-                    <Clock className="w-3 h-3 mr-1 text-slate-400" />
-                    <span>Queued</span>
-                  </span>
-                )}
-              </div>
-
-              {/* Every Start Time & Pause Time Breakdown with Activity Badges */}
-              {sessionsForDate.length > 0 && (
-                <div className="mt-2.5 pt-2 border-t border-slate-200/80 dark:border-slate-800/80 space-y-1.5">
-                  <div className="flex items-center space-x-1.5 text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                    <Clock className="w-3 h-3 text-blue-500 shrink-0" />
-                    <span>Start & Pause Timestamps ({sessionsForDate.length} sessions):</span>
-                  </div>
-
-                  <div className="flex flex-wrap gap-1.5 pt-0.5">
-                    {sessionsForDate.map((s, sIdx) => {
-                      const isLive = !s.end_time && task.timer_status === 'running';
-                      const sessionSecs = s.duration_seconds || (isLive ? Math.max(0, Math.floor((Date.now() - new Date(s.start_time).getTime()) / 1000)) : 0);
-                      const isLunch = (s.activity_type || '').toLowerCase().includes('lunch');
-                      const isTea = (s.activity_type || '').toLowerCase().includes('tea');
-                      const isMeeting = (s.activity_type || '').toLowerCase().includes('meeting');
-
-                      return (
-                        <div 
-                          key={s.id || sIdx}
-                          className={`inline-flex items-center space-x-1.5 px-2 py-1 rounded-lg text-[10px] font-mono border transition ${
-                            isLive
-                              ? 'bg-emerald-50 text-emerald-900 border-emerald-400 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-600 animate-pulse'
-                              : isLunch
-                              ? 'bg-amber-50 text-amber-900 border-amber-300 dark:bg-amber-950/50 dark:text-amber-200 dark:border-amber-700'
-                              : isLight
-                              ? 'bg-white text-slate-800 border-slate-300 hover:bg-slate-50 shadow-2xs'
-                              : 'bg-[#21262d] text-[#e6edf3] border-[#30363d] hover:bg-[#30363d]'
-                          }`}
-                          title={`Session #${sIdx + 1}${s.activity_type ? ` [${s.activity_type}]` : ''}: Started at ${formatTime12h(s.start_time)}${s.end_time ? `, Paused at ${formatTime12h(s.end_time)}` : ' (Currently Active)'}`}
-                        >
-                          <span className="font-sans font-bold text-slate-400">#{sIdx + 1}:</span>
-                          {s.activity_type && (
-                            <span className={`px-1.5 py-0.2 rounded text-[9px] font-bold font-sans ${
-                              isLunch
-                                ? 'bg-amber-500/20 text-amber-800 dark:text-amber-200 border border-amber-500/30'
-                                : isTea
-                                ? 'bg-amber-600/20 text-amber-900 dark:text-amber-200 border border-amber-600/30'
-                                : isMeeting
-                                ? 'bg-purple-500/20 text-purple-800 dark:text-purple-200 border border-purple-500/30'
-                                : 'bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-500/20'
-                            }`}>
-                              {isLunch ? '🍱 Lunch' : isTea ? '☕ Tea' : isMeeting ? '👥 Meeting' : s.activity_type}
-                            </span>
-                          )}
-                          <span className="font-bold text-blue-600 dark:text-blue-400">{formatTime12h(s.start_time)}</span>
-                          <span className="text-slate-400 font-bold">&rarr;</span>
-                          <span className={`font-bold ${isLive ? 'text-emerald-600 dark:text-emerald-400' : isLunch ? 'text-amber-700 dark:text-amber-400' : 'text-slate-700 dark:text-slate-300'}`}>
-                            {isLive ? 'Live Working' : (s.end_time ? `Paused ${formatTime12h(s.end_time)}` : 'Paused')}
-                          </span>
-                          <span className="text-slate-500 dark:text-slate-400 font-bold font-mono">
-                            ({formatDurationExact(sessionSecs)})
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
             </td>
-
-            {/* Start Time */}
-            <td className="py-3 px-3 font-mono text-xs font-semibold whitespace-nowrap align-top pt-3.5">
-              {startTime !== 'N/A' ? (
-                <span className="text-slate-700 dark:text-slate-300 font-bold">{startTime}</span>
-              ) : (
-                <span className="text-slate-400">N/A</span>
-              )}
-            </td>
-
-            {/* End Time */}
-            <td className="py-3 px-3 font-mono text-xs font-semibold whitespace-nowrap align-top pt-3.5">
-              {endTimeDisplay === 'running' ? (
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500 text-white animate-pulse shadow-sm">
-                  <span className="w-1.5 h-1.5 rounded-full bg-white mr-1.5 animate-ping" />
-                  Live Working
-                </span>
-              ) : endTimeDisplay === 'paused' ? (
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-600 border border-amber-500/20">
-                  Paused
-                </span>
-              ) : endTimeDisplay === 'incomplete' ? (
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/10 text-rose-600 border border-rose-500/20">
-                  Incomplete
-                </span>
-              ) : endTimeDisplay === 'carried_over' ? (
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20">
-                  Carried Over
-                </span>
-              ) : endTimeDisplay === 'queued' ? (
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 dark:bg-[#21262d] dark:text-slate-400 border border-slate-200 dark:border-[#30363d]">
-                  Queued
-                </span>
-              ) : endTimeDisplay !== 'N/A' ? (
-                <span className="text-slate-700 dark:text-slate-300 font-bold">{endTimeDisplay}</span>
-              ) : (
-                <span className="text-slate-400">N/A</span>
-              )}
-            </td>
-
-            {/* Duration */}
-            <td className="py-3 px-3 whitespace-nowrap align-top pt-3.5">
-              {activeSecs > 0 ? (
-                <span className="font-mono font-black text-xs md:text-sm text-slate-900 dark:text-white bg-slate-100 dark:bg-[#21262d] px-2.5 py-1 rounded-lg border border-slate-200 dark:border-[#30363d] inline-block shadow-sm">
-                  {formatDurationExact(activeSecs)}
-                </span>
-              ) : (
-                <span className="text-slate-400 font-mono text-xs font-semibold">N/A</span>
-              )}
-            </td>
-
-            {/* Action */}
-            <td className="py-3 px-3 text-right whitespace-nowrap align-top pt-3.5 no-print">
-              <button
-                onClick={() => setSelectedDetailsTask(task)}
-                className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow transition flex items-center space-x-1.5 shrink-0 ml-auto active:scale-95"
-                title="View task details"
-              >
-                <Eye className="w-3.5 h-3.5" />
-                <span>View</span>
-              </button>
+            <td colSpan={5} className="py-4 px-4 text-center text-slate-400 italic">
+              No task activity logged for this date.
             </td>
           </tr>
         );
-      });
+      }
+
+      return (
+        <React.Fragment key={group.designerId || gIdx}>
+          {entries.map((entry, eIdx) => {
+            const isFirst = eIdx === 0;
+            const isBreak = isBreakActivity(entry.activityType, entry.taskTitle);
+            return (
+              <tr
+                key={entry.id || `${group.designerId}-${eIdx}`}
+                className={`transition-colors group ${
+                  entry.isLive
+                    ? isLight ? 'bg-emerald-50/30 hover:bg-emerald-50/60' : 'bg-emerald-950/20 hover:bg-emerald-950/30'
+                    : isLight ? 'hover:bg-amber-50/30' : 'hover:bg-slate-800/40'
+                } ${eIdx === entries.length - 1 ? '' : isLight ? 'border-b border-slate-100' : 'border-b border-[#21262d]'}`}
+              >
+                {/* Column 1: Designer Name with RowSpan */}
+                {isFirst && (
+                  <td
+                    rowSpan={entries.length}
+                    className={`py-4 px-4 align-top border-r transition-colors ${
+                      isLight
+                        ? 'bg-slate-50/90 border-slate-200 text-slate-900'
+                        : 'bg-[#161b22]/95 border-[#30363d] text-white'
+                    }`}
+                  >
+                    <div className="sticky top-12 flex flex-col space-y-2.5">
+                      {/* Avatar & Name */}
+                      <div className="flex items-start space-x-3">
+                        <div className={`w-9 h-9 rounded-xl font-black text-sm flex items-center justify-center shadow-xs shrink-0 ${
+                          isSignage
+                            ? 'bg-amber-500 text-slate-950'
+                            : 'bg-purple-600 text-white'
+                        }`}>
+                          {group.designerName.charAt(0).toUpperCase()}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="font-heading font-black text-sm md:text-base text-slate-900 dark:text-white leading-tight">
+                            {group.designerName}
+                          </div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold truncate mt-0.5">
+                            {group.specialization}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Live Badge */}
+                      {isDesignerLive && (
+                        <div className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-[10px] font-black bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 animate-pulse w-fit">
+                          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping shrink-0" />
+                          <span>● LIVE ON CLOCK</span>
+                        </div>
+                      )}
+
+                      {/* Department Tag */}
+                      <div>
+                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold border inline-block ${
+                          !isSignage
+                            ? 'bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/20'
+                            : 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20'
+                        }`}>
+                          {isSignage ? 'Signage' : 'Interior & Exterior'}
+                        </span>
+                      </div>
+
+                      {/* Total Logged Summary */}
+                      <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800 space-y-1">
+                        <div className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                          Total Logged
+                        </div>
+                        <div className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-xl text-xs font-mono font-black bg-amber-500/15 text-amber-900 dark:text-amber-200 border border-amber-500/30 w-fit shadow-2xs">
+                          <Clock className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                          <span>{formatDurationExact(group.totalActiveSeconds)}</span>
+                        </div>
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">
+                          {entries.length} {entries.length === 1 ? 'session' : 'sessions'} &bull; {group.completedCount} delivered
+                        </div>
+                      </div>
+                    </div>
+                  </td>
+                )}
+
+                {/* Column 2: Task / Client Name */}
+                <td className="py-3 px-4 align-top">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-slate-100 leading-snug">
+                        {isBreak ? (
+                          <span className="inline-flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
+                            <span>🍽️</span>
+                            <span>Lunch Break</span>
+                          </span>
+                        ) : (
+                          entry.taskTitle
+                        )}
+                      </div>
+                      {!isBreak && entry.clientName && (
+                        <div className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 mt-0.5 flex items-center space-x-1">
+                          <Briefcase className="w-3 h-3 shrink-0 text-amber-500" />
+                          <span>Client: {entry.clientName}</span>
+                        </div>
+                      )}
+                      <p className="text-[11px] text-slate-400 font-medium leading-normal line-clamp-1 mt-0.5">
+                        {isBreak ? 'Staff Meal Intermission & Rest Period' : entry.task.description}
+                      </p>
+                    </div>
+
+                    {/* Session number badge if multi-session */}
+                    {!isBreak && entry.totalSessionsForTask > 1 && (
+                      <span className="shrink-0 px-2 py-0.5 rounded text-[10px] font-mono font-extrabold bg-slate-100 dark:bg-[#21262d] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#30363d]">
+                        Session #{entry.sessionIndex}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Badges */}
+                  <div className="flex items-center space-x-1.5 flex-wrap gap-y-1 mt-1.5">
+                    {isBreak ? (
+                      <>
+                        <span className="px-2 py-0.5 rounded text-[10px] font-extrabold bg-amber-500/20 text-amber-800 dark:text-amber-200 border border-amber-500/30">
+                          🍽️ Meal Break
+                        </span>
+                        {entry.isLive ? (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-black bg-amber-500 text-white animate-pulse inline-flex items-center">
+                            <span className="w-1.5 h-1.5 rounded-full bg-white mr-1 animate-ping" />
+                            On Lunch Break
+                          </span>
+                        ) : entry.status === 'paused' ? (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/10 text-amber-600 border border-amber-500/20">
+                            Break Paused
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 dark:bg-[#21262d] text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-[#30363d]">
+                            Break Concluded
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        {entry.activityType && (
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-extrabold ${
+                            entry.activityType.toLowerCase().includes('tea')
+                              ? 'bg-amber-600/20 text-amber-900 dark:text-amber-200 border border-amber-600/30'
+                              : entry.activityType.toLowerCase().includes('meeting')
+                              ? 'bg-purple-500/20 text-purple-800 dark:text-purple-200 border border-purple-500/30'
+                              : 'bg-slate-100 dark:bg-[#21262d] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-[#30363d]'
+                          }`}>
+                            {entry.activityType}
+                          </span>
+                        )}
+                        {entry.task.is_midday === 1 && (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-extrabold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 inline-flex items-center">
+                            <Zap className="w-3 h-3 mr-1 text-amber-500" />
+                            <span>Urgent Mid-day</span>
+                          </span>
+                        )}
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-extrabold border ${
+                          entry.task.priority === 'high'
+                            ? 'bg-rose-500/10 text-rose-600 border-rose-500/20'
+                            : entry.task.priority === 'low'
+                            ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20'
+                            : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
+                        }`}>
+                          {(entry.task.priority || 'medium').toUpperCase()}
+                        </span>
+                        {entry.status === 'completed' && (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-extrabold bg-emerald-500/10 text-emerald-600 border border-emerald-500/20 inline-flex items-center">
+                            <CheckCircle2 className="w-3 h-3 mr-1 text-emerald-500" />
+                            Delivered
+                          </span>
+                        )}
+                        {entry.isLive && (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-black bg-emerald-500 text-white animate-pulse inline-flex items-center">
+                            <span className="w-1.5 h-1.5 rounded-full bg-white mr-1 animate-ping" />
+                            Live Working
+                          </span>
+                        )}
+                        {entry.status === 'paused' && !entry.isLive && (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/10 text-amber-600 border border-amber-500/20">
+                            Paused
+                          </span>
+                        )}
+                        {entry.status === 'incomplete' && (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-500/10 text-rose-600 border border-rose-500/20">
+                            Incomplete
+                          </span>
+                        )}
+                        {entry.status === 'pending' && !entry.isLive && (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 dark:bg-[#21262d] text-slate-500 border border-slate-200 dark:border-[#30363d]">
+                            Queued
+                          </span>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </td>
+
+                {/* Column 3: Start Time */}
+                <td className="py-3 px-3 font-mono text-xs font-bold whitespace-nowrap align-top pt-3.5">
+                  {entry.startTime !== '—' && entry.startTime !== 'N/A' ? (
+                    <span className="text-slate-800 dark:text-slate-200 bg-slate-100 dark:bg-[#21262d] px-2 py-1 rounded-lg border border-slate-200 dark:border-[#30363d]">
+                      {entry.startTime}
+                    </span>
+                  ) : (
+                    <span className="text-slate-400">—</span>
+                  )}
+                </td>
+
+                {/* Column 4: End Time */}
+                <td className="py-3 px-3 font-mono text-xs font-bold whitespace-nowrap align-top pt-3.5">
+                  {entry.isLive ? (
+                    <span className="inline-flex items-center px-2 py-1 rounded-lg text-[10px] font-black bg-emerald-500 text-white animate-pulse shadow-xs">
+                      <span className="w-1.5 h-1.5 rounded-full bg-white mr-1.5 animate-ping" />
+                      Live Working
+                    </span>
+                  ) : entry.endTime !== '—' && entry.endTime !== 'N/A' && entry.endTime !== 'Live Working' ? (
+                    <span className="text-slate-800 dark:text-slate-200 bg-slate-100 dark:bg-[#21262d] px-2 py-1 rounded-lg border border-slate-200 dark:border-[#30363d]">
+                      {entry.endTime}
+                    </span>
+                  ) : (
+                    <span className="text-slate-400">—</span>
+                  )}
+                </td>
+
+                {/* Column 5: Duration */}
+                <td className="py-3 px-3 whitespace-nowrap align-top pt-3.5">
+                  {entry.durationSecs > 0 ? (
+                    <span className={`font-mono font-black text-xs md:text-sm px-2.5 py-1 rounded-lg border inline-block shadow-xs ${
+                      entry.isLive
+                        ? 'bg-emerald-50 text-emerald-900 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-700 animate-pulse'
+                        : isLight
+                        ? 'bg-slate-100 text-slate-900 border-slate-200'
+                        : 'bg-[#21262d] text-white border-[#30363d]'
+                    }`}>
+                      {formatDurationExact(entry.durationSecs)}
+                    </span>
+                  ) : (
+                    <span className="text-slate-400 font-mono text-xs font-semibold">0m 00s</span>
+                  )}
+                </td>
+
+                {/* Column 6: Action */}
+                <td className="py-3 px-3 text-right whitespace-nowrap align-top pt-3.5 no-print">
+                  {entry.task && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedDetailsTask(entry.task)}
+                      className="px-2.5 py-1 rounded-lg btn-premium-primary text-white text-xs font-bold shadow-xs transition active:scale-95 cursor-pointer inline-flex items-center space-x-1"
+                      title="View Task Details"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      <span>View</span>
+                    </button>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+
+          {/* Designer Subtotal Row */}
+          <tr className={`border-b-2 font-bold text-xs ${
+            isLight
+              ? 'bg-amber-50/60 border-amber-300/60 text-amber-950'
+              : 'bg-amber-950/30 border-amber-800/50 text-amber-200'
+          }`}>
+            <td colSpan={2} className="py-2.5 px-4">
+              <div className="flex items-center space-x-2">
+                <span className="font-extrabold uppercase tracking-wider text-[11px] text-amber-600 dark:text-amber-400">
+                  Subtotal &bull; {group.designerName}:
+                </span>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  ({entries.length} {entries.length === 1 ? 'session' : 'sessions'} &bull; {group.completedCount} delivered)
+                </span>
+              </div>
+            </td>
+            <td colSpan={2} className="py-2.5 px-3 text-right text-[11px] uppercase tracking-wider text-slate-400">
+              Total Active Time:
+            </td>
+            <td className="py-2.5 px-3 whitespace-nowrap font-mono font-black text-sm text-amber-600 dark:text-amber-400">
+              {formatDurationExact(group.totalActiveSeconds)}
+            </td>
+            <td className="no-print"></td>
+          </tr>
+        </React.Fragment>
+      );
     });
   };
 
   return (
-    <div class="w-full px-6 lg:px-8 pt-6 pb-12 space-y-6">
+    <div class="w-full max-w-full overflow-x-hidden px-3.5 sm:px-6 lg:px-8 pt-4 sm:pt-6 pb-12 space-y-4 sm:space-y-6">
       
       {/* Managing Director Executive Header Banner */}
-      <div class={`p-6 sm:p-8 rounded-3xl border shadow-xl relative overflow-hidden transition-all ${
+      <div class={`p-3.5 sm:p-4 lg:p-5 rounded-2xl sm:rounded-3xl border shadow-lg relative overflow-hidden transition-all ${
         isLight
-          ? 'bg-gradient-to-br from-white via-blue-50/25 to-slate-50 text-slate-900 border-slate-200/90 shadow-slate-200/50'
+          ? 'bg-gradient-to-br from-white via-amber-50/25 to-slate-50 text-slate-900 border-slate-200/90 shadow-slate-200/50'
           : 'bg-gradient-to-br from-[#161b22] via-[#1c2128] to-[#0d1117] text-white border-[#30363d] shadow-black/40'
       }`}>
         {/* Subtle Decorative Ambient Glow */}
-        <div class={`absolute -top-24 -right-24 w-96 h-96 rounded-full blur-3xl pointer-events-none ${
-          isLight ? 'bg-blue-400/10' : 'bg-blue-500/15'
+        <div class={`absolute -top-24 -right-24 w-80 h-80 rounded-full blur-3xl pointer-events-none ${
+          isLight ? 'bg-amber-400/15' : 'bg-amber-500/15'
         }`} />
-        <div class={`absolute -bottom-24 -left-24 w-96 h-96 rounded-full blur-3xl pointer-events-none ${
-          isLight ? 'bg-indigo-400/10' : 'bg-indigo-500/10'
+        <div class={`absolute -bottom-24 -left-24 w-80 h-80 rounded-full blur-3xl pointer-events-none ${
+          isLight ? 'bg-amber-400/15' : 'bg-amber-500/10'
         }`} />
 
-        <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div class="space-y-2.5">
-            <div class="flex items-center space-x-3">
-              <div class={`h-10 w-10 rounded-2xl border flex items-center justify-center shrink-0 shadow-inner ${
+        <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-3.5 sm:gap-4">
+          <div class="space-y-1 sm:space-y-1.5">
+            <div class="flex items-center space-x-2.5">
+              <div class={`h-8 w-8 rounded-xl border flex items-center justify-center shrink-0 shadow-inner ${
                 isLight
-                  ? 'bg-blue-50 text-blue-600 border-blue-200/80 shadow-sm'
-                  : 'bg-gradient-to-br from-blue-500/20 to-indigo-500/20 border-blue-400/30 text-blue-400'
+                  ? 'bg-amber-50 text-amber-600 border-amber-200/80 shadow-2xs'
+                  : 'bg-gradient-to-br from-amber-500/20 to-orange-500/20 border-amber-400/30 text-amber-400'
               }`}>
-                <Building2 class="w-5 h-5" />
+                <Building2 class="w-4 h-4" />
               </div>
-              <div class={`inline-flex items-center px-3 py-1 rounded-full text-xs font-extrabold border backdrop-blur-sm ${
+              <div class={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border backdrop-blur-sm ${
                 isLight
-                  ? 'bg-blue-50/80 border-blue-200/80 text-blue-700 shadow-sm'
-                  : 'bg-blue-500/15 border-blue-400/30 text-blue-300'
+                  ? 'bg-amber-50/80 border-amber-200/80 text-amber-700 shadow-2xs'
+                  : 'bg-amber-500/15 border-amber-400/30 text-amber-300'
               }`}>
-                <Sparkles class="w-3.5 h-3.5 mr-1.5" />
+                <Sparkles class="w-3 h-3 mr-1 text-amber-500" />
                 <span>Managing Director Portal</span>
               </div>
             </div>
 
-            <h1 class={`text-2xl sm:text-3xl font-heading font-black tracking-tight ${
+            <h1 class={`text-base sm:text-lg lg:text-xl font-heading font-black tracking-tight ${
               isLight ? 'text-slate-900' : 'text-white'
             }`}>
-              Executive Operations & Dispatch Oversight
+              Executive Operations & Work Oversight
             </h1>
-            <p class={`text-xs sm:text-sm max-w-2xl font-normal leading-relaxed ${
+            <p class={`text-[11px] sm:text-xs max-w-2xl lg:max-w-3xl font-normal leading-relaxed ${
               isLight ? 'text-slate-600' : 'text-slate-300'
             }`}>
-              Complete organization-wide visibility into Front Office Manager task dispatches, designer workload execution, real-time hours, and peer work delegation audit trails.
+              Complete organization-wide visibility into Management Staff task allocations, designer workload execution, real-time hours, and peer work delegation audit trails.
             </p>
           </div>
 
-          <div class="flex items-center flex-wrap gap-3 shrink-0">
+          <div class="flex flex-wrap items-center gap-2 sm:gap-2.5 shrink-0 self-start md:self-auto">
             <button
               onClick={onOpenAddDesignerModal}
-              class={`px-4 py-2.5 rounded-xl border text-xs font-bold transition flex items-center space-x-2 backdrop-blur-md active:scale-95 shadow-sm ${
+              class={`px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-xl border text-xs font-bold transition flex items-center justify-center space-x-1.5 shadow-2xs cursor-pointer ios-btn-spring ${
                 isLight
-                  ? 'border-slate-300 bg-white hover:bg-slate-50 text-slate-700 shadow-sm'
+                  ? 'border-slate-300 bg-white hover:bg-slate-50 text-slate-700 shadow-2xs'
                   : 'border-white/20 bg-white/10 hover:bg-white/20 text-white'
               }`}
             >
-              <UserPlus class="w-4 h-4" />
+              <UserPlus class="w-3.5 h-3.5" />
               <span>Add Profile</span>
             </button>
 
             <button
               onClick={() => onOpenTaskModal()}
-              class="px-5 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-extrabold rounded-xl shadow-lg shadow-blue-600/30 flex items-center space-x-2 transition active:scale-95"
+              class="px-3.5 sm:px-4 py-1.5 sm:py-2 btn-premium-primary text-white text-xs font-extrabold rounded-xl shadow-md shadow-amber-500/25 flex items-center justify-center space-x-1.5 transition cursor-pointer ios-btn-spring"
             >
-              <Plus class="w-4 h-4" />
-              <span>Dispatch Task</span>
+              <Plus class="w-3.5 h-3.5 stroke-[2.5]" />
+              <span>Assign Task</span>
             </button>
           </div>
         </div>
       </div>
 
       {/* Executive Key Performance Indicators (KPI) Cards - Enterprise Luxury Polish */}
-      <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-3.5">
+      <div class="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-7 gap-3.5">
         
         {/* Total Tasks Dispatched */}
         <div 
-          onClick={() => openAnalyticsModal('All Organization Tasks Audit', 'Org-wide task dispatches overview', {}, 'blue')}
+          onClick={() => openAnalyticsModal('All Organization Tasks Audit', 'Org-wide task dispatches overview', {}, 'amber')}
           title="Click to view pop-up details of all organization tasks"
-          class={`p-4 rounded-2xl glass-card transition-all duration-200 cursor-pointer relative overflow-hidden group ${
+          class={`p-4 rounded-[22px] border transition-all duration-200 cursor-pointer relative overflow-hidden group ios-card-interactive ${
+            isLight ? 'bg-white/95 border-slate-200' : 'bg-[#161b22]/95 border-[#30363d]'
+          } ${
             activeTab === 'matrix' && selectedStatusFilter === 'all' && selectedPriorityFilter === 'all' && selectedManagerFilter === 'all' && selectedDesignerFilter === 'all'
-              ? 'ring-2 ring-blue-500/50 border-blue-500/80 shadow-lg shadow-blue-500/10'
+              ? 'ring-2 ring-amber-500/50 border-amber-500/80 shadow-lg shadow-amber-500/10'
               : ''
           }`}
         >
           <div class="flex items-center justify-between mb-2.5">
             <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-[#8b949e]">Total Tasks</span>
-            <div class="w-8 h-8 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center group-hover:scale-110 transition-transform">
+            <div class="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center group-hover:scale-110 transition-transform">
               <Layers class="w-4 h-4" />
             </div>
           </div>
-          <div class="text-3xl font-heading font-black font-mono tracking-tight">{totalTasksCount}</div>
-          <div class="text-[11px] font-medium text-slate-400 mt-1">Org-wide dispatches</div>
+          <div class="text-3xl font-heading font-black font-mono tracking-tight text-slate-900 dark:text-white">{totalTasksCount}</div>
+          <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-1">Org-wide dispatches</div>
         </div>
 
-        {/* Active Front Office Managers */}
+        {/* Active Management Staffs */}
         <div 
           onClick={() => setActiveTab('managers')}
-          title="Click to view Front Office Managers Roster & edit profiles"
-          class={`p-4 rounded-2xl glass-card transition-all duration-200 cursor-pointer relative overflow-hidden group ${
+          title="Click to view Management Staffs Roster & edit profiles"
+          class={`p-4 rounded-[22px] border transition-all duration-200 cursor-pointer relative overflow-hidden group ios-card-interactive ${
+            isLight ? 'bg-white/95 border-slate-200' : 'bg-[#161b22]/95 border-[#30363d]'
+          } ${
             activeTab === 'managers' 
-              ? 'ring-2 ring-purple-500/50 border-purple-500/80 shadow-lg shadow-purple-500/10' 
+              ? 'ring-2 ring-amber-500/50 border-amber-500/80 shadow-lg shadow-amber-500/10' 
               : ''
           }`}
         >
           <div class="flex items-center justify-between mb-2.5">
-            <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-[#8b949e]">Managers</span>
-            <div class="w-8 h-8 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center group-hover:scale-110 transition-transform">
+            <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-[#8b949e]">Management Staffs</span>
+            <div class="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center group-hover:scale-110 transition-transform">
               <ShieldCheck class="w-4 h-4" />
             </div>
           </div>
-          <div class="text-3xl font-heading font-black font-mono tracking-tight">{managers.length}</div>
-          <div class="text-[11px] font-bold text-purple-600 dark:text-purple-400 mt-1">Front Office Leads</div>
+          <div class="text-3xl font-heading font-black font-mono tracking-tight text-slate-900 dark:text-white">{managers.length}</div>
+          <div class="text-[11px] font-bold text-amber-600 dark:text-amber-400 mt-1">Management Staffs</div>
         </div>
 
         {/* Designer Count */}
         <div 
           onClick={() => setActiveTab('roster')}
           title="Click to view Designers & edit profiles"
-          class={`p-4 rounded-2xl glass-card transition-all duration-200 cursor-pointer relative overflow-hidden group ${
+          class={`p-4 rounded-[22px] border transition-all duration-200 cursor-pointer relative overflow-hidden group ios-card-interactive ${
+            isLight ? 'bg-white/95 border-slate-200' : 'bg-[#161b22]/95 border-[#30363d]'
+          } ${
             activeTab === 'roster' 
               ? 'ring-2 ring-emerald-500/50 border-emerald-500/80 shadow-lg shadow-emerald-500/10' 
               : ''
@@ -2467,7 +2508,7 @@ export default function DirectorDashboard({
               <Users class="w-4 h-4" />
             </div>
           </div>
-          <div class="text-3xl font-heading font-black font-mono tracking-tight">{designers.length}</div>
+          <div class="text-3xl font-heading font-black font-mono tracking-tight text-slate-900 dark:text-white">{designers.length}</div>
           <div class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 mt-1">Active Designers</div>
         </div>
 
@@ -2475,7 +2516,9 @@ export default function DirectorDashboard({
         <div 
           onClick={() => openAnalyticsModal('Completed Tasks Breakdown', 'Org-wide completed tasks overview', { status: 'completed' }, 'emerald')}
           title="Click to view pop-up details of completed tasks"
-          class={`p-4 rounded-2xl glass-card transition-all duration-200 cursor-pointer relative overflow-hidden group ${
+          class={`p-4 rounded-[22px] border transition-all duration-200 cursor-pointer relative overflow-hidden group ios-card-interactive ${
+            isLight ? 'bg-white/95 border-slate-200' : 'bg-[#161b22]/95 border-[#30363d]'
+          } ${
             activeTab === 'matrix' && selectedStatusFilter === 'completed' 
               ? 'ring-2 ring-emerald-500/50 border-emerald-500/80 shadow-lg shadow-emerald-500/10' 
               : ''
@@ -2487,7 +2530,7 @@ export default function DirectorDashboard({
               <CheckCircle2 class="w-4 h-4" />
             </div>
           </div>
-          <div class="text-3xl font-heading font-black font-mono tracking-tight">{overallCompletionRate}%</div>
+          <div class="text-3xl font-heading font-black font-mono tracking-tight text-slate-900 dark:text-white">{overallCompletionRate}%</div>
           <div class="w-full bg-slate-100 dark:bg-white/10 h-2 rounded-full mt-2.5 overflow-hidden">
             <div class="bg-gradient-to-r from-emerald-500 to-teal-400 h-full rounded-full transition-all duration-500" style={{ width: `${overallCompletionRate}%` }} />
           </div>
@@ -2497,7 +2540,9 @@ export default function DirectorDashboard({
         <div 
           onClick={() => openAnalyticsModal('Design Time Tracker Daily Report', 'Daily time tracking and designer daily tasks report', { sortWorkHours: true }, 'amber')}
           title="Click to view Design Time Tracker Daily Report"
-          class="p-4 rounded-2xl glass-card transition-all duration-200 cursor-pointer relative overflow-hidden group"
+          class={`p-4 rounded-[22px] border transition-all duration-200 cursor-pointer relative overflow-hidden group col-span-2 sm:col-span-2 md:col-span-2 lg:col-span-2 xl:col-span-1 ios-card-interactive ${
+            isLight ? 'bg-white/95 border-slate-200' : 'bg-[#161b22]/95 border-[#30363d]'
+          }`}
         >
           <div class="flex items-center justify-between mb-2.5">
             <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-[#8b949e]">Total Logged</span>
@@ -2514,9 +2559,11 @@ export default function DirectorDashboard({
 
         {/* Mid-Day Urgent Job Alerts */}
         <div 
-          onClick={() => openAnalyticsModal('High Priority & Urgent Tasks', 'Emergency mid-day pushes & high priority task dispatches', { priority: 'high' }, 'rose')}
+          onClick={() => openAnalyticsModal('Active High Priority & Urgent Tasks', 'Emergency mid-day pushes & high priority task dispatches (Active / Pending)', { priority: 'high', excludeCompleted: true }, 'rose')}
           title="Click to view pop-up details of urgent & high priority tasks"
-          class={`p-4 rounded-2xl glass-card transition-all duration-200 cursor-pointer relative overflow-hidden group ${
+          class={`p-4 rounded-[22px] border transition-all duration-200 cursor-pointer relative overflow-hidden group ios-card-interactive ${
+            isLight ? 'bg-white/95 border-slate-200' : 'bg-[#161b22]/95 border-[#30363d]'
+          } ${
             activeTab === 'matrix' && selectedPriorityFilter === 'high' 
               ? 'ring-2 ring-rose-500/50 border-rose-500/80 shadow-lg shadow-rose-500/10' 
               : ''
@@ -2529,7 +2576,9 @@ export default function DirectorDashboard({
             </div>
           </div>
           <div class="text-3xl font-heading font-black font-mono tracking-tight text-rose-600 dark:text-rose-400">{urgentTasksCount}</div>
-          <div class="text-[11px] font-bold text-rose-500 mt-1">Emergency / High</div>
+          <div class="text-[11px] font-bold text-rose-500 mt-1">
+            {urgentTasksCount > 0 ? 'Emergency / High' : 'All Urgent Completed'}
+          </div>
         </div>
 
         {/* Overdue Works KPI Card */}
@@ -2545,7 +2594,9 @@ export default function DirectorDashboard({
             setModalDateScope('all');
           }}
           title="Click to view comprehensive executive audit of overdue tasks"
-          class={`p-4 rounded-2xl glass-card transition-all duration-200 cursor-pointer relative overflow-hidden group ${
+          class={`p-4 rounded-[22px] border transition-all duration-200 cursor-pointer relative overflow-hidden group ios-card-interactive ${
+            isLight ? 'bg-white/95 border-slate-200' : 'bg-[#161b22]/95 border-[#30363d]'
+          } ${
             activeTab === 'matrix' && selectedDeadlineFilter === 'overdue'
               ? 'ring-2 ring-rose-500/50 border-rose-500/80 shadow-lg shadow-rose-500/10' 
               : ''
@@ -2664,7 +2715,9 @@ export default function DirectorDashboard({
                       <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
                         <div class="min-w-0 flex-1 space-y-2">
                           <div class="flex items-center space-x-2 flex-wrap gap-y-1">
-                            <span class="text-sm sm:text-base font-heading font-extrabold text-slate-900 dark:text-white truncate group-hover:text-rose-600 transition-colors">
+                            <span class={`text-sm sm:text-base font-heading font-extrabold truncate transition-colors ${
+                              isLight ? 'text-slate-900' : 'text-white'
+                            } group-hover:text-rose-600`}>
                               {task.title}
                             </span>
                             {task.is_midday === 1 && (
@@ -2694,11 +2747,19 @@ export default function DirectorDashboard({
                             <span class="text-slate-300 dark:text-slate-600 hidden sm:inline">&bull;</span>
                             <div class="flex items-center space-x-1.5">
                               <span class="text-slate-400 font-medium">Dispatched By:</span>
-                              <strong class="text-purple-600 dark:text-purple-400 font-extrabold flex items-center space-x-1">
+                              <strong class="text-amber-600 dark:text-amber-400 font-extrabold flex items-center space-x-1">
                                 <ShieldCheck class="w-3.5 h-3.5" />
                                 <span>{task.assigned_by_name || 'Manager'}</span>
                               </strong>
                             </div>
+                            {task.client_name && (
+                              <>
+                                <span class="text-slate-300 dark:text-slate-600 hidden sm:inline">&bull;</span>
+                                <div class="text-slate-500 dark:text-slate-400">
+                                  Client: <strong class="text-slate-700 dark:text-slate-200">{task.client_name}</strong>
+                                </div>
+                              </>
+                            )}
                           </div>
                         </div>
 
@@ -2710,6 +2771,10 @@ export default function DirectorDashboard({
                           <span class="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
                             Target: <strong class="text-slate-700 dark:text-slate-200">{info.formattedDeadline}</strong>
                           </span>
+                          <span class="text-[10px] font-bold text-rose-500 group-hover:underline flex items-center space-x-1 pt-0.5">
+                            <Eye class="w-3 h-3" />
+                            <span>View Task Popup &rarr;</span>
+                          </span>
                         </div>
                       </div>
                     </div>
@@ -2717,7 +2782,7 @@ export default function DirectorDashboard({
                 })}
               </div>
 
-              {/* Bottom Control Bar: Matching user's image with < ● ● ● ▬ ● > */}
+              {/* Bottom Control Bar: Matching < ● ● ● ▬ ● > */}
               {overdueTasksOrgWide.length > 1 && (
                 <div class={`px-6 py-3 border-t flex items-center justify-center gap-3 ${
                   isLight ? 'bg-rose-50/60 border-rose-200/70' : 'bg-[#161b22]/70 border-rose-900/30'
@@ -2776,35 +2841,31 @@ export default function DirectorDashboard({
       })()}
 
       {/* Navigation Tabs for Executive Sub-Views (Luxury Segmented Track) */}
-      <div class="segmented-pill-track flex items-center gap-1.5 overflow-x-auto p-1.5 rounded-2xl">
+      <div className="segmented-pill-track flex items-center gap-1.5 overflow-x-auto p-1.5 pr-4 rounded-2xl w-full max-w-full">
         <button
           onClick={() => setActiveTab('analytics')}
-          class={`px-4 py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer ${
+          className={`shrink-0 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer ios-btn-spring select-none ${
             activeTab === 'analytics'
-              ? 'btn-premium-primary shadow-md'
-              : isLight
-                ? 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
-                : 'text-[#8b949e] hover:text-white hover:bg-white/5'
+              ? 'ios-tab-active'
+              : 'ios-tab-inactive'
           }`}
         >
-          <TrendingUp class="w-4 h-4" />
-          <span>Executive Visual Analytics & Charts</span>
+          <TrendingUp className="w-4 h-4 shrink-0 text-amber-500" />
+          <span>Visual Analytics<span className="hidden md:inline"> & Charts</span></span>
         </button>
 
         <button
           onClick={() => setActiveTab('matrix')}
-          class={`px-4 py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer ${
+          className={`shrink-0 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer ios-btn-spring select-none ${
             activeTab === 'matrix'
-              ? 'btn-premium-primary shadow-md'
-              : isLight
-                ? 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
-                : 'text-[#8b949e] hover:text-white hover:bg-white/5'
+              ? 'ios-tab-active'
+              : 'ios-tab-inactive'
           }`}
         >
-          <BarChart3 class="w-4 h-4" />
-          <span>{"Task Dispatch Matrix (\"Who → Whom\")"}</span>
-          <span class={`ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-extrabold ${
-            activeTab === 'matrix' ? 'bg-white/20 text-white' : isLight ? 'bg-slate-200 text-slate-700' : 'bg-white/10 text-[#c9d1d9]'
+          <BarChart3 className="w-4 h-4 shrink-0 text-blue-500" />
+          <span>Dispatch Matrix<span className="hidden lg:inline">{" (\"Who → Whom\")"}</span></span>
+          <span className={`ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-extrabold ${
+            activeTab === 'matrix' ? 'bg-blue-500/20 text-blue-600 dark:text-blue-300' : isLight ? 'bg-slate-200/80 text-slate-700' : 'bg-white/10 text-[#c9d1d9]'
           }`}>
             {filteredTasks.length}
           </span>
@@ -2812,18 +2873,16 @@ export default function DirectorDashboard({
 
         <button
           onClick={() => setActiveTab('managers')}
-          class={`px-4 py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer ${
+          className={`shrink-0 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer ios-btn-spring select-none ${
             activeTab === 'managers'
-              ? 'btn-premium-primary shadow-md'
-              : isLight
-                ? 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
-                : 'text-[#8b949e] hover:text-white hover:bg-white/5'
+              ? 'ios-tab-active'
+              : 'ios-tab-inactive'
           }`}
         >
-          <ShieldCheck class="w-4 h-4" />
-          <span>Front Office Managers</span>
-          <span class={`ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-extrabold ${
-            activeTab === 'managers' ? 'bg-white/20 text-white' : isLight ? 'bg-slate-200 text-slate-700' : 'bg-white/10 text-[#c9d1d9]'
+          <ShieldCheck className="w-4 h-4 shrink-0 text-emerald-500" />
+          <span>Management Staffs</span>
+          <span className={`ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-extrabold ${
+            activeTab === 'managers' ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-300' : isLight ? 'bg-slate-200/80 text-slate-700' : 'bg-white/10 text-[#c9d1d9]'
           }`}>
             {managers.length}
           </span>
@@ -2831,18 +2890,16 @@ export default function DirectorDashboard({
 
         <button
           onClick={() => setActiveTab('roster')}
-          class={`px-4 py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer ${
+          className={`shrink-0 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer ios-btn-spring select-none ${
             activeTab === 'roster'
-              ? 'btn-premium-primary shadow-md'
-              : isLight
-                ? 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
-                : 'text-[#8b949e] hover:text-white hover:bg-white/5'
+              ? 'ios-tab-active'
+              : 'ios-tab-inactive'
           }`}
         >
-          <Users class="w-4 h-4" />
+          <Users className="w-4 h-4 shrink-0 text-purple-500" />
           <span>Designers</span>
-          <span class={`ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-extrabold ${
-            activeTab === 'roster' ? 'bg-white/20 text-white' : isLight ? 'bg-slate-200 text-slate-700' : 'bg-white/10 text-[#c9d1d9]'
+          <span className={`ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-extrabold ${
+            activeTab === 'roster' ? 'bg-purple-500/20 text-purple-600 dark:text-purple-300' : isLight ? 'bg-slate-200/80 text-slate-700' : 'bg-white/10 text-[#c9d1d9]'
           }`}>
             {designers.length}
           </span>
@@ -2850,28 +2907,57 @@ export default function DirectorDashboard({
 
         <button
           onClick={() => setActiveTab('transfers')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer ${
+          className={`shrink-0 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer ios-btn-spring select-none ${
             activeTab === 'transfers'
-              ? 'btn-premium-primary shadow-md'
-              : isLight
-                ? 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
-                : 'text-[#8b949e] hover:text-white hover:bg-white/5'
+              ? 'ios-tab-active'
+              : 'ios-tab-inactive'
           }`}
           title={unacceptedTransfersCount > 0 ? `${unacceptedTransfersCount} unaccepted transfer request(s) awaiting authorization` : 'Work Transfer Audits'}
         >
-          <ArrowRightLeft className="w-4 h-4" />
-          <span>Work Transfer Audits</span>
+          <ArrowRightLeft className="w-4 h-4 shrink-0 text-amber-500" />
+          <span>Work Transfers<span className="hidden sm:inline"> Audits</span></span>
           <span className={`ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono transition-all ${
             unacceptedTransfersCount > 0
               ? 'bg-amber-500 text-slate-950 font-black shadow-md shadow-amber-500/40 ring-2 ring-amber-400/50 animate-pulse'
               : activeTab === 'transfers'
-                ? 'bg-white/20 text-white font-extrabold'
+                ? 'bg-amber-500/20 text-amber-600 dark:text-amber-300 font-extrabold'
                 : isLight
-                  ? 'bg-slate-200 text-slate-700 font-extrabold'
+                  ? 'bg-slate-200/80 text-slate-700 font-extrabold'
                   : 'bg-white/10 text-[#c9d1d9] font-extrabold'
           }`}>
             {unacceptedTransfersCount}
           </span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('time-report')}
+          className={`shrink-0 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer ios-btn-spring select-none ${
+            activeTab === 'time-report'
+              ? 'ios-tab-active'
+              : 'ios-tab-inactive'
+          }`}
+          title="Staff Time Analytics & Shift Utilization"
+        >
+          <Clock className="w-4 h-4 shrink-0 text-cyan-500" />
+          <span>Staff Time<span className="hidden md:inline"> Analytics</span></span>
+          {runningTimersCount > 0 && (
+            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500 text-white font-black animate-pulse">
+              {runningTimersCount}
+            </span>
+          )}
+        </button>
+
+        <button
+          onClick={() => setActiveTab('leaderboard')}
+          className={`shrink-0 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer ios-btn-spring select-none ${
+            activeTab === 'leaderboard'
+              ? 'ios-tab-active'
+              : 'ios-tab-inactive'
+          }`}
+          title="Designer Productivity Leaderboard & Standings"
+        >
+          <Trophy className="w-4 h-4 shrink-0 text-amber-500" />
+          <span>Leaderboard<span className="hidden md:inline"> & Standings</span></span>
         </button>
       </div>
 
@@ -2938,9 +3024,9 @@ export default function DirectorDashboard({
               </div>
 
               {(() => {
-                const highCount = tasks.filter(t => t.priority === 'high' || t.is_midday === 1).length;
-                const medCount = tasks.filter(t => t.priority === 'medium' && t.is_midday !== 1).length;
-                const lowCount = tasks.filter(t => t.priority === 'low' && t.is_midday !== 1).length;
+                const highCount = urgentTasksCount;
+                const medCount = tasks.filter(t => !isBreakTask(t) && t.priority === 'medium' && t.is_midday !== 1).length;
+                const lowCount = tasks.filter(t => !isBreakTask(t) && t.priority === 'low' && t.is_midday !== 1).length;
 
                 return (
                   <InteractiveDonutChart
@@ -2949,11 +3035,11 @@ export default function DirectorDashboard({
                     centerSubtext="Urgent"
                     items={[
                       { 
-                        label: 'High / Mid-day Urgent', 
+                        label: 'Active High / Urgent', 
                         shortLabel: 'Urgent',
                         count: highCount, 
                         color: '#f43f5e', 
-                        onClick: () => openAnalyticsModal('High Priority & Urgent Tasks Audit', 'Emergency mid-day pushes and high priority dispatches', { priority: 'high' }, 'rose') 
+                        onClick: () => openAnalyticsModal('Active High Priority & Urgent Tasks Audit', 'Emergency mid-day pushes and high priority dispatches (Active / Pending)', { priority: 'high', excludeCompleted: true }, 'rose') 
                       },
                       { 
                         label: 'Medium Priority', 
@@ -2977,180 +3063,129 @@ export default function DirectorDashboard({
 
           </div>
 
-          {/* Row 2: Front Office Manager Productivity Bar Chart */}
-          <div class={`p-6 rounded-2xl border ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
-            <div class="flex items-center justify-between mb-6">
-              <div>
-                <h4 class="font-extrabold text-sm">Front Office Manager Task Dispatch & Output Productivity</h4>
-                <p class="text-xs text-slate-400">Tasks dispatched by each manager split by completion status (click manager for details)</p>
-              </div>
-              <button
-                onClick={() => setActiveTab('managers')}
-                class="text-xs font-extrabold text-purple-500 hover:text-purple-400 flex items-center space-x-1"
-              >
-                <span>Manage Front Office Team</span>
-                <ChevronRight class="w-3.5 h-3.5" />
-              </button>
-            </div>
-
-            <div class="space-y-4">
-              {managers.length === 0 ? (
-                <div class="text-center py-6 text-slate-400 text-xs font-medium">No managers registered yet.</div>
-              ) : (
-                managers.map((m) => {
-                  const mTasks = tasks.filter(t => String(t.assigned_by_id) === String(m.id));
-                  const mTotal = mTasks.length;
-                  const mCompleted = mTasks.filter(t => t.status === 'completed').length;
-                  const mPending = mTasks.filter(t => t.status === 'pending').length;
-                  const mIncomplete = mTasks.filter(t => t.status === 'incomplete').length;
-                  const mRate = mTotal > 0 ? Math.round((mCompleted / mTotal) * 100) : 0;
-
-                  const completedWidth = mTotal > 0 ? (mCompleted / mTotal) * 100 : 0;
-                  const pendingWidth = mTotal > 0 ? (mPending / mTotal) * 100 : 0;
-                  const incompleteWidth = mTotal > 0 ? (mIncomplete / mTotal) * 100 : 0;
-
-                  return (
-                    <div 
-                      key={m.id} 
-                      onClick={() => openAnalyticsModal(`Dispatched Tasks — ${m.name}`, `Tasks dispatched by ${m.name} (${m.specialization || 'Front Office Lead'})`, { managerId: m.id }, 'purple')}
-                      title={`Click to view pop-up details of tasks dispatched by ${m.name}`}
-                      class="p-2.5 rounded-xl transition hover:bg-purple-500/10 cursor-pointer space-y-1.5"
-                    >
-                      <div class="flex items-center justify-between text-xs">
-                        <div class="flex items-center space-x-2">
-                          <span class="font-extrabold">{m.name}</span>
-                          <span class="text-[10px] text-slate-400 font-medium">({m.specialization || 'Front Office Lead'})</span>
-                        </div>
-                        <div class="flex items-center space-x-3 text-slate-400 font-medium">
-                          <span>Dispatched: <strong class="text-slate-800 dark:text-slate-200">{mTotal}</strong></span>
-                          <span>Completion: <strong class="text-emerald-500">{mRate}%</strong></span>
-                        </div>
-                      </div>
-
-                      <div class={`w-full h-3.5 rounded-xl overflow-hidden flex relative transition-colors ${
-                        isLight ? 'bg-slate-200/80 border border-slate-300/40' : 'bg-[#21262d] border border-[#30363d]/70'
-                      }`}>
-                        {completedWidth > 0 && (
-                          <div 
-                            style={{ width: `${completedWidth}%` }} 
-                            class="bg-emerald-500 h-full transition-all duration-500" 
-                            title={`${mCompleted} Completed (${Math.round(completedWidth)}%)`} 
-                          />
-                        )}
-                        {pendingWidth > 0 && (
-                          <div 
-                            style={{ width: `${pendingWidth}%` }} 
-                            class="bg-blue-500 h-full transition-all duration-500" 
-                            title={`${mPending} Pending (${Math.round(pendingWidth)}%)`} 
-                          />
-                        )}
-                        {incompleteWidth > 0 && (
-                          <div 
-                            style={{ width: `${incompleteWidth}%` }} 
-                            class="bg-rose-500 h-full transition-all duration-500" 
-                            title={`${mIncomplete} Incomplete (${Math.round(incompleteWidth)}%)`} 
-                          />
-                        )}
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-
-            <div class="flex items-center justify-end space-x-4 mt-6 text-[11px] font-bold text-slate-400 pt-3 border-t border-slate-200 dark:border-[#30363d]">
-              <div class="flex items-center space-x-1.5">
-                <span class="w-2.5 h-2.5 rounded bg-emerald-500"></span>
-                <span>Completed</span>
-              </div>
-              <div class="flex items-center space-x-1.5">
-                <span class="w-2.5 h-2.5 rounded bg-blue-500"></span>
-                <span>Pending / In Progress</span>
-              </div>
-              <div class="flex items-center space-x-1.5">
-                <span class="w-2.5 h-2.5 rounded bg-rose-500"></span>
-                <span>Incomplete</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Row 3: Designer Workload & Logged Hours Visual Rankings */}
+          {/* Row 2: Designer Workload & Logged Hours Visual Rankings */}
           <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
             
             {/* Designer Workload Distribution */}
-            <div class={`p-6 rounded-2xl border ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
-              <div class="flex items-center justify-between mb-6">
-                <div>
-                  <h4 class="font-extrabold text-sm">Designer Task Workload Distribution</h4>
-                  <p class="text-xs text-slate-400">Total assigned tasks per designer (click designer for details)</p>
+            <div class={`p-5 sm:p-6 rounded-2xl border ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
+              <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center space-x-2.5">
+                  <div class={`w-8 h-8 rounded-xl flex items-center justify-center border shadow-2xs shrink-0 ${
+                    isLight ? 'bg-blue-50 text-blue-600 border-blue-200/80' : 'bg-blue-500/10 text-blue-400 border-blue-500/20'
+                  }`}>
+                    <Layers class="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h4 class="font-extrabold text-sm tracking-tight">Designer Workload Distribution</h4>
+                    <p class="text-[11px] text-slate-400">Total assigned volume & completion progress</p>
+                  </div>
                 </div>
-                <button
-                  onClick={() => setActiveTab('roster')}
-                  class="text-xs font-extrabold text-blue-500 hover:text-blue-400 flex items-center space-x-1"
-                >
-                  <span>Staff Roster</span>
-                  <ChevronRight class="w-3.5 h-3.5" />
-                </button>
+                <div class="flex items-center space-x-2">
+                  <span class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 font-mono">
+                    {totalTasksCount} Total
+                  </span>
+                  <button
+                    onClick={() => setActiveTab('roster')}
+                    class="text-xs font-extrabold text-blue-500 hover:text-blue-400 flex items-center space-x-1 cursor-pointer transition hover:underline"
+                  >
+                    <span>Staff Roster</span>
+                    <ChevronRight class="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
 
               {(() => {
-                const maxTasks = Math.max(...designers.map(d => tasks.filter(t => Number(t.user_id) === Number(d.id)).length), 1);
-                
-                return (
-                  <div class="space-y-3">
-                    {designers.map((d) => {
-                      const dTasks = tasks.filter(t => Number(t.user_id) === Number(d.id));
-                      const dCount = dTasks.length;
-                      const dDone = dTasks.filter(t => t.status === 'completed').length;
-                      const dPending = dTasks.filter(t => t.status === 'pending' || !t.status).length;
-                      const dIncomplete = dTasks.filter(t => t.status === 'incomplete').length;
-                      const barPercent = Math.round((dCount / maxTasks) * 100);
+                const workloadList = designers.map((d) => {
+                  const dTasks = tasks.filter(t => !isBreakTask(t) && Number(t.user_id) === Number(d.id));
+                  const dCount = dTasks.length;
+                  const dDone = dTasks.filter(t => t.status === 'completed').length;
+                  const dPending = dTasks.filter(t => t.status === 'pending' || !t.status).length;
+                  const dIncomplete = dTasks.filter(t => t.status === 'incomplete').length;
+                  const rate = dCount > 0 ? Math.round((dDone / dCount) * 100) : 0;
+                  const isSignage = getDesignerDepartment(d) === 'signage';
+                  return { ...d, dTasks, dCount, dDone, dPending, dIncomplete, rate, isSignage };
+                }).sort((a, b) => b.dCount - a.dCount || b.rate - a.rate);
 
-                      const doneWidth = dCount > 0 ? (dDone / dCount) * 100 : 0;
-                      const pendingWidth = dCount > 0 ? (dPending / dCount) * 100 : 0;
-                      const incompleteWidth = dCount > 0 ? (dIncomplete / dCount) * 100 : 0;
+                return (
+                  <div class="space-y-2">
+                    {workloadList.map((d) => {
+                      const doneWidth = d.dCount > 0 ? (d.dDone / d.dCount) * 100 : 0;
+                      const pendingWidth = d.dCount > 0 ? (d.dPending / d.dCount) * 100 : 0;
+                      const incompleteWidth = d.dCount > 0 ? (d.dIncomplete / d.dCount) * 100 : 0;
 
                       return (
                         <div 
                           key={d.id} 
                           onClick={() => openAnalyticsModal(`Assigned Workload — ${d.name}`, `Tasks currently assigned to ${d.name} (${d.specialization || 'Graphic Designer'})`, { designerId: d.id }, 'blue')}
                           title={`Click to view pop-up details of tasks assigned to ${d.name}`}
-                          class="p-2 rounded-xl transition hover:bg-blue-500/10 cursor-pointer space-y-1"
+                          class={`group p-2.5 rounded-xl border transition-all duration-200 cursor-pointer flex items-center justify-between gap-3 ${
+                            isLight 
+                              ? 'bg-slate-50/70 hover:bg-white border-slate-200/80 hover:border-blue-300 hover:shadow-xs' 
+                              : 'bg-[#0d1117]/60 hover:bg-[#1c2128] border-[#30363d]/60 hover:border-blue-500/40 hover:shadow-md'
+                          }`}
                         >
-                          <div class="flex items-center justify-between text-xs font-semibold">
-                            <span>{d.name}</span>
-                            <span class="text-slate-400 text-[11px]">
-                              <strong class="text-emerald-600 dark:text-emerald-400">{dDone}</strong>/{dCount} completed
-                            </span>
-                          </div>
-                          <div class={`w-full h-3 rounded-full overflow-hidden transition-colors ${
-                            isLight ? 'bg-slate-200/80 border border-slate-300/40' : 'bg-[#21262d] border border-[#30363d]/70'
-                          }`}>
-                            {dCount > 0 ? (
-                              <div class="h-full rounded-full overflow-hidden flex transition-all duration-500" style={{ width: `${barPercent}%` }}>
-                                {doneWidth > 0 && (
-                                  <div 
-                                    class="bg-emerald-500 h-full transition-all duration-500" 
-                                    style={{ width: `${doneWidth}%` }}
-                                    title={`${dDone} Completed`}
-                                  />
-                                )}
-                                {pendingWidth > 0 && (
-                                  <div 
-                                    class="bg-blue-500 h-full transition-all duration-500" 
-                                    style={{ width: `${pendingWidth}%` }}
-                                    title={`${dPending} Pending / In Progress`}
-                                  />
-                                )}
-                                {incompleteWidth > 0 && (
-                                  <div 
-                                    class="bg-rose-500 h-full transition-all duration-500" 
-                                    style={{ width: `${incompleteWidth}%` }}
-                                    title={`${dIncomplete} Incomplete / Blocked`}
-                                  />
-                                )}
+                          {/* Designer Identity with Department Pill */}
+                          <div class="flex items-center space-x-2.5 min-w-[130px] sm:min-w-[155px] shrink-0">
+                            <div class={`w-8 h-8 rounded-xl font-black text-xs flex items-center justify-center shrink-0 border shadow-2xs transition-transform group-hover:scale-105 ${
+                              d.isSignage 
+                                ? 'bg-gradient-to-br from-amber-500/20 to-orange-500/20 border-amber-500/30 text-amber-600 dark:text-amber-400' 
+                                : 'bg-gradient-to-br from-indigo-500/20 to-purple-500/20 border-indigo-500/30 text-indigo-600 dark:text-indigo-400'
+                            }`}>
+                              {d.name.charAt(0).toUpperCase()}
+                            </div>
+                            <div class="min-w-0">
+                              <div class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate group-hover:text-blue-500 transition-colors">
+                                {d.name}
                               </div>
-                            ) : null}
+                              <div class="text-[10px] text-slate-400 truncate max-w-[115px] font-medium">
+                                {d.specialization || (d.isSignage ? 'Signage Designer' : 'Interior Designer')}
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Progress Track with Volume & Rate */}
+                          <div class="flex-1 min-w-0 px-1 sm:px-2">
+                            <div class="flex items-center justify-between text-[11px] mb-1">
+                              <span class="text-slate-400 font-mono text-[10px]">
+                                Volume: <strong class="text-slate-700 dark:text-slate-200">{d.dCount}</strong> tasks
+                              </span>
+                              <span class="font-bold text-[11px] font-mono text-emerald-600 dark:text-emerald-400">
+                                {d.rate}% completed
+                              </span>
+                            </div>
+                            <div class={`w-full h-2.5 rounded-full overflow-hidden flex ${
+                              isLight ? 'bg-slate-200/80 border border-slate-300/40' : 'bg-[#21262d] border border-[#30363d]/70'
+                            }`}>
+                              {doneWidth > 0 && (
+                                <div 
+                                  class="bg-emerald-500 h-full transition-all duration-500 rounded-l-full" 
+                                  style={{ width: `${doneWidth}%` }} 
+                                  title={`${d.dDone} Completed`}
+                                />
+                              )}
+                              {pendingWidth > 0 && (
+                                <div 
+                                  class="bg-blue-500 h-full transition-all duration-500" 
+                                  style={{ width: `${pendingWidth}%` }} 
+                                  title={`${d.dPending} Pending / In Progress`}
+                                />
+                              )}
+                              {incompleteWidth > 0 && (
+                                <div 
+                                  class="bg-rose-500 h-full transition-all duration-500 rounded-r-full" 
+                                  style={{ width: `${incompleteWidth}%` }} 
+                                  title={`${d.dIncomplete} Incomplete`}
+                                />
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Task Count Badge & Action Icon */}
+                          <div class="flex items-center space-x-2 shrink-0">
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-slate-200/60 dark:bg-[#21262d] text-slate-700 dark:text-slate-300 border border-slate-300/40 dark:border-slate-700/60">
+                              <strong class="text-emerald-600 dark:text-emerald-400 mr-0.5">{d.dDone}</strong>/{d.dCount}
+                            </span>
+                            <ChevronRight class="w-3.5 h-3.5 text-slate-400 group-hover:text-blue-500 group-hover:translate-x-0.5 transition-all" />
                           </div>
                         </div>
                       );
@@ -3161,26 +3196,36 @@ export default function DirectorDashboard({
             </div>
 
             {/* Logged Hours Leaderboard */}
-            <div class={`p-6 rounded-2xl border ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
-              <div class="flex items-center justify-between mb-6">
-                <div>
-                  <h4 class="font-extrabold text-sm">Designer Active Work Hours Leaderboard</h4>
-                  <p class="text-xs text-slate-400">Total cumulative hours logged on dispatches (click designer for details)</p>
+            <div class={`p-5 sm:p-6 rounded-2xl border ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
+              <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center space-x-2.5">
+                  <div class={`w-8 h-8 rounded-xl flex items-center justify-center border shadow-2xs shrink-0 ${
+                    isLight ? 'bg-amber-50 text-amber-600 border-amber-200/80' : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                  }`}>
+                    <Trophy class="w-4 h-4 text-amber-500" />
+                  </div>
+                  <div>
+                    <h4 class="font-extrabold text-sm tracking-tight">Active Work Hours Leaderboard</h4>
+                    <p class="text-[11px] text-slate-400">Total verified cumulative active hours on tasks</p>
+                  </div>
                 </div>
-                <Clock class="w-4 h-4 text-amber-500" />
+                <span class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 font-mono">
+                  {formatHours(totalOrganizationActiveSeconds)} Total
+                </span>
               </div>
 
               {(() => {
                 const designerHours = designers.map(d => {
-                  const dTasks = tasks.filter(t => Number(t.user_id) === Number(d.id));
-                  const seconds = dTasks.reduce((acc, t) => acc + getTaskActiveSeconds(t), 0);
-                  return { ...d, seconds };
+                  const dTasks = getUserAssociatedTasks(tasks, d.id);
+                  const seconds = getPersonDeduplicatedActiveSeconds(dTasks, { userId: d.id });
+                  const isSignage = getDesignerDepartment(d) === 'signage';
+                  return { ...d, seconds, isSignage };
                 }).sort((a, b) => b.seconds - a.seconds);
 
                 const maxSecs = Math.max(...designerHours.map(d => d.seconds), 3600);
 
                 return (
-                  <div class="space-y-3">
+                  <div class="space-y-2">
                     {designerHours.map((d, index) => {
                       const barPercent = Math.round((d.seconds / maxSecs) * 100);
 
@@ -3189,33 +3234,65 @@ export default function DirectorDashboard({
                           key={d.id} 
                           onClick={() => openAnalyticsModal(`Work Hours Audit — ${d.name}`, `Tasks and active time logged by ${d.name} (${formatHours(d.seconds)} • ${formatDurationExact(d.seconds)})`, { designerId: d.id, sortWorkHours: true }, 'amber')}
                           title={`Click to view pop-up details of work hours logged by ${d.name}`}
-                          class="p-2 rounded-xl transition hover:bg-amber-500/10 cursor-pointer space-y-1"
+                          class={`group p-2.5 rounded-xl border transition-all duration-200 cursor-pointer flex items-center justify-between gap-3 ${
+                            isLight 
+                              ? 'bg-slate-50/70 hover:bg-white border-slate-200/80 hover:border-amber-300 hover:shadow-xs' 
+                              : 'bg-[#0d1117]/60 hover:bg-[#1c2128] border-[#30363d]/60 hover:border-amber-500/40 hover:shadow-md'
+                          } ${index === 0 ? 'ring-1 ring-amber-500/30' : ''}`}
                         >
-                          <div class="flex items-center justify-between text-xs font-semibold">
-                            <div class="flex items-center space-x-2">
-                              <span class={`w-4 h-4 rounded-full text-[10px] font-extrabold flex items-center justify-center ${
-                                index === 0 ? 'bg-amber-500 text-slate-950' : index === 1 ? 'bg-slate-300 text-slate-900' : index === 2 ? 'bg-amber-700 text-white' : 'bg-slate-700 text-slate-300'
-                              }`}>
-                                {index + 1}
-                              </span>
-                              <span>{d.name}</span>
+                          {/* Rank Badge + Name */}
+                          <div class="flex items-center space-x-2.5 min-w-[130px] sm:min-w-[155px] shrink-0">
+                            <span class={`w-5 h-5 rounded-lg text-[10px] font-black flex items-center justify-center shrink-0 shadow-2xs ${
+                              index === 0 ? 'bg-amber-500 text-slate-950 font-black ring-1 ring-amber-400' :
+                              index === 1 ? 'bg-slate-300 dark:bg-slate-700 text-slate-900 dark:text-white font-bold' :
+                              index === 2 ? 'bg-amber-700 text-white font-bold' :
+                              'bg-slate-200 dark:bg-[#21262d] text-slate-600 dark:text-slate-400 font-semibold'
+                            }`}>
+                              {index + 1}
+                            </span>
+
+                            <div class="min-w-0">
+                              <div class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate group-hover:text-amber-500 transition-colors">
+                                {d.name}
+                              </div>
+                              <div class="text-[10px] text-slate-400 truncate max-w-[115px] font-medium">
+                                {d.specialization || (d.isSignage ? 'Signage Designer' : 'Interior Designer')}
+                              </div>
                             </div>
-                            <div class="text-right">
-                              <span class="font-extrabold text-amber-600 dark:text-amber-400 block text-xs">
-                                {formatHours(d.seconds)}
+                          </div>
+
+                          {/* Performance Gradient Bar */}
+                          <div class="flex-1 min-w-0 px-1 sm:px-2">
+                            <div class="flex items-center justify-between text-[11px] mb-1">
+                              <span class="text-slate-400 font-mono text-[10px]">
+                                Logged Duration
                               </span>
-                              <span class="text-[10px] text-slate-400 font-mono block">
+                              <span class="text-[10px] font-mono text-slate-400 font-medium">
                                 {formatDurationExact(d.seconds)}
                               </span>
                             </div>
+                            <div class={`w-full h-2.5 rounded-full overflow-hidden ${
+                              isLight ? 'bg-slate-200/80 border border-slate-300/40' : 'bg-[#21262d] border border-[#30363d]/70'
+                            }`}>
+                              <div 
+                                class={`h-full rounded-full transition-all duration-500 ${
+                                  index === 0 
+                                    ? 'bg-gradient-to-r from-amber-400 to-orange-500 shadow-sm shadow-amber-500/40' 
+                                    : index < 3 
+                                    ? 'bg-gradient-to-r from-amber-400 to-amber-500' 
+                                    : 'bg-amber-500/80'
+                                }`}
+                                style={{ width: `${barPercent}%` }}
+                              />
+                            </div>
                           </div>
-                          <div class={`w-full h-3 rounded-full overflow-hidden transition-colors ${
-                            isLight ? 'bg-slate-200/80 border border-slate-300/40' : 'bg-[#21262d] border border-[#30363d]/70'
-                          }`}>
-                            <div 
-                              class="bg-amber-500 h-full rounded-full transition-all duration-500" 
-                              style={{ width: `${barPercent}%` }}
-                            />
+
+                          {/* Hours Pill & Arrow */}
+                          <div class="flex items-center space-x-2 shrink-0">
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-mono font-black bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                              {formatHours(d.seconds)}
+                            </span>
+                            <ChevronRight class="w-3.5 h-3.5 text-slate-400 group-hover:text-amber-500 group-hover:translate-x-0.5 transition-all" />
                           </div>
                         </div>
                       );
@@ -3227,6 +3304,371 @@ export default function DirectorDashboard({
 
           </div>
 
+          {/* Row 3: Management Staffs Task Dispatch & Output Productivity */}
+          <div class={`p-5 sm:p-6 rounded-2xl border transition-all ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
+            {(() => {
+              const managementStaffOnly = (managers || []).filter(m => m.role === 'manager' || m.role === 'management');
+              const dispatcherData = managementStaffOnly.map((m) => {
+                const mTasks = tasks.filter(t => !isBreakTask(t) && String(t.assigned_by_id) === String(m.id));
+                const mTotal = mTasks.length;
+                const mCompleted = mTasks.filter(t => t.status === 'completed').length;
+                const mPending = mTasks.filter(t => t.status === 'pending').length;
+                const mIncomplete = mTasks.filter(t => t.status === 'incomplete').length;
+                const mRate = mTotal > 0 ? Math.round((mCompleted / mTotal) * 100) : 0;
+                return { ...m, mTasks, mTotal, mCompleted, mPending, mIncomplete, mRate, isManagement: true };
+              }).sort((a, b) => b.mTotal - a.mTotal || b.mRate - a.mRate);
+
+              const totalDispatchedTasks = dispatcherData.reduce((acc, d) => acc + d.mTotal, 0);
+              const totalCompletedDispatchedTasks = dispatcherData.reduce((acc, d) => acc + d.mCompleted, 0);
+              const totalPendingDispatchedTasks = dispatcherData.reduce((acc, d) => acc + d.mPending, 0);
+              const activeCount = dispatcherData.filter(d => d.mTotal > 0).length;
+              const orgAvgResolutionRate = totalDispatchedTasks > 0 ? Math.round((totalCompletedDispatchedTasks / totalDispatchedTasks) * 100) : 0;
+
+              const filteredDispatchers = dispatcherFilterTab === 'active' 
+                ? dispatcherData.filter(d => d.mTotal > 0)
+                : dispatcherData;
+
+              return (
+                <div class="space-y-4">
+                  {/* Header Row */}
+                  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-slate-200/60 dark:border-[#30363d]/60">
+                    <div class="flex items-center space-x-3">
+                      <div class={`w-9 h-9 rounded-xl flex items-center justify-center border shadow-2xs shrink-0 ${
+                        isLight ? 'bg-amber-50 text-amber-600 border-amber-200/80' : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                      }`}>
+                        <Briefcase class="w-4.5 h-4.5 text-amber-500" />
+                      </div>
+                      <div>
+                        <h4 class="font-extrabold text-sm sm:text-base tracking-tight text-slate-900 dark:text-white">
+                          Management Staffs Task Dispatch & Output Productivity
+                        </h4>
+                        <p class="text-[11px] sm:text-xs text-slate-400">
+                          Individual assignment throughput, resolution velocity & completion audit across managers
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Controls: Filter Tabs, View Switcher & Link */}
+                    <div class="flex flex-wrap items-center gap-2">
+                      {/* Filter: All vs Active */}
+                      <div class={`inline-flex p-0.5 rounded-xl border text-xs font-bold ${
+                        isLight ? 'bg-slate-100 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+                      }`}>
+                        <button
+                          type="button"
+                          onClick={() => setDispatcherFilterTab('all')}
+                          class={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                            dispatcherFilterTab === 'all'
+                              ? isLight ? 'bg-white text-slate-900 shadow-2xs font-black' : 'bg-[#161b22] text-white shadow-2xs font-black'
+                              : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                          }`}
+                        >
+                          All Staff ({dispatcherData.length})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDispatcherFilterTab('active')}
+                          class={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                            dispatcherFilterTab === 'active'
+                              ? isLight ? 'bg-white text-slate-900 shadow-2xs font-black' : 'bg-[#161b22] text-white shadow-2xs font-black'
+                              : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                          }`}
+                        >
+                          Active ({activeCount})
+                        </button>
+                      </div>
+
+                      {/* View Mode: Grid vs Table */}
+                      <div class={`inline-flex p-0.5 rounded-xl border text-xs font-bold ${
+                        isLight ? 'bg-slate-100 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+                      }`}>
+                        <button
+                          type="button"
+                          onClick={() => setDispatcherViewMode('grid')}
+                          class={`p-1.5 rounded-lg transition-all cursor-pointer ${
+                            dispatcherViewMode === 'grid'
+                              ? isLight ? 'bg-white text-slate-900 shadow-2xs' : 'bg-[#161b22] text-white shadow-2xs'
+                              : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                          }`}
+                          title="Cards Grid View"
+                        >
+                          <LayoutList class="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDispatcherViewMode('table')}
+                          class={`p-1.5 rounded-lg transition-all cursor-pointer ${
+                            dispatcherViewMode === 'table'
+                              ? isLight ? 'bg-white text-slate-900 shadow-2xs' : 'bg-[#161b22] text-white shadow-2xs'
+                              : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                          }`}
+                          title="Compact Table View"
+                        >
+                          <Table class="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      <button
+                        onClick={() => setActiveTab('managers')}
+                        class="text-xs font-extrabold text-amber-500 hover:text-amber-400 flex items-center space-x-1 pl-1 cursor-pointer transition hover:underline"
+                      >
+                        <span>Manage Staff</span>
+                        <ChevronRight class="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Top Executive Overview KPI Ribbon */}
+                  <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div class={`p-3 rounded-xl border ${isLight ? 'bg-slate-50/70 border-slate-200/80' : 'bg-[#0d1117]/60 border-[#30363d]/60'}`}>
+                      <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Total Dispatches</div>
+                      <div class="text-xl font-heading font-black font-mono text-slate-900 dark:text-white mt-0.5">{totalDispatchedTasks}</div>
+                    </div>
+                    <div class={`p-3 rounded-xl border ${isLight ? 'bg-slate-50/70 border-slate-200/80' : 'bg-[#0d1117]/60 border-[#30363d]/60'}`}>
+                      <div class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Completed Output</div>
+                      <div class="text-xl font-heading font-black font-mono text-emerald-600 dark:text-emerald-400 mt-0.5">{totalCompletedDispatchedTasks}</div>
+                    </div>
+                    <div class={`p-3 rounded-xl border ${isLight ? 'bg-slate-50/70 border-slate-200/80' : 'bg-[#0d1117]/60 border-[#30363d]/60'}`}>
+                      <div class="text-[10px] font-extrabold uppercase tracking-wider text-blue-500">In Progress / Pending</div>
+                      <div class="text-xl font-heading font-black font-mono text-blue-500 mt-0.5">{totalPendingDispatchedTasks}</div>
+                    </div>
+                    <div class={`p-3 rounded-xl border ${isLight ? 'bg-slate-50/70 border-slate-200/80' : 'bg-[#0d1117]/60 border-[#30363d]/60'}`}>
+                      <div class="text-[10px] font-extrabold uppercase tracking-wider text-amber-500">Avg Resolution</div>
+                      <div class="text-xl font-heading font-black font-mono text-amber-500 mt-0.5">{orgAvgResolutionRate}%</div>
+                    </div>
+                  </div>
+
+                  {/* View Mode 1: Responsive Executive Card Grid */}
+                  {dispatcherViewMode === 'grid' && (
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5 sm:gap-4">
+                      {filteredDispatchers.map((m) => {
+                        const completedWidth = m.mTotal > 0 ? (m.mCompleted / m.mTotal) * 100 : 0;
+                        const pendingWidth = m.mTotal > 0 ? (m.mPending / m.mTotal) * 100 : 0;
+                        const incompleteWidth = m.mTotal > 0 ? (m.mIncomplete / m.mTotal) * 100 : 0;
+
+                        return (
+                          <div
+                            key={m.id}
+                            onClick={() => openAnalyticsModal(`Dispatched Tasks — ${m.name}`, `Tasks dispatched by ${m.name} (${m.specialization || 'Management Staff'})`, { managerId: m.id }, 'amber')}
+                            title={`Click to view pop-up details of tasks dispatched by ${m.name}`}
+                            class={`group p-4 rounded-2xl border transition-all duration-200 cursor-pointer flex flex-col justify-between space-y-3 ios-card-interactive ${
+                              isLight
+                                ? 'bg-slate-50/60 hover:bg-white border-slate-200/80 hover:border-amber-400/80 hover:shadow-md'
+                                : 'bg-[#0d1117]/60 hover:bg-[#161b22] border-[#30363d]/60 hover:border-amber-500/50 hover:shadow-md'
+                            } ${m.mTotal === 0 ? 'opacity-65 hover:opacity-100' : ''}`}
+                          >
+                            <div>
+                              {/* Top Card Identity */}
+                              <div class="flex items-start justify-between gap-2 mb-2">
+                                <div class="flex items-center space-x-2.5 min-w-0">
+                                  <div class="w-9 h-9 rounded-xl font-black text-xs flex items-center justify-center shrink-0 border shadow-2xs transition-transform group-hover:scale-105 bg-gradient-to-br from-amber-500/20 to-orange-500/20 border-amber-500/30 text-amber-600 dark:text-amber-400">
+                                    {m.name.charAt(0).toUpperCase()}
+                                  </div>
+                                  <div class="min-w-0">
+                                    <div class="text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate group-hover:text-amber-500 transition-colors">
+                                      {m.name}
+                                    </div>
+                                    <div class="text-[10px] text-slate-400 font-medium truncate max-w-[125px]">
+                                      {m.specialization || 'Management Staff'}
+                                    </div>
+                                  </div>
+                                </div>
+
+                                <span class="text-[9px] font-black px-2 py-0.5 rounded-full border uppercase tracking-wider shrink-0 bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20">
+                                  Management
+                                </span>
+                              </div>
+
+                              {/* Metric Numbers */}
+                              <div class="flex items-baseline justify-between mt-3 mb-1">
+                                <div class="flex items-baseline space-x-1.5">
+                                  <span class="text-2xl font-heading font-black font-mono tracking-tight text-slate-900 dark:text-white">
+                                    {m.mTotal}
+                                  </span>
+                                  <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                                    {m.mTotal === 1 ? 'Dispatch' : 'Dispatches'}
+                                  </span>
+                                </div>
+                                <span class={`text-xs font-mono font-black px-2 py-0.5 rounded-md border ${
+                                  m.mRate >= 80
+                                    ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
+                                    : m.mRate > 0
+                                    ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20'
+                                    : 'bg-slate-200/50 dark:bg-[#21262d] text-slate-500 border-slate-300/40 dark:border-slate-700/60'
+                                }`}>
+                                  {m.mRate}% Done
+                                </span>
+                              </div>
+
+                              {/* Mini Segmented Progress Track */}
+                              <div class={`w-full h-2 rounded-full overflow-hidden flex my-2 ${
+                                isLight ? 'bg-slate-200/80 border border-slate-300/40' : 'bg-[#21262d] border border-[#30363d]/70'
+                              }`}>
+                                {completedWidth > 0 && (
+                                  <div 
+                                    class="bg-emerald-500 h-full transition-all duration-500 rounded-l-full" 
+                                    style={{ width: `${completedWidth}%` }} 
+                                    title={`${m.mCompleted} Completed`}
+                                  />
+                                )}
+                                {pendingWidth > 0 && (
+                                  <div 
+                                    class="bg-blue-500 h-full transition-all duration-500" 
+                                    style={{ width: `${pendingWidth}%` }} 
+                                    title={`${m.mPending} Pending`}
+                                  />
+                                )}
+                                {incompleteWidth > 0 && (
+                                  <div 
+                                    class="bg-rose-500 h-full transition-all duration-500 rounded-r-full" 
+                                    style={{ width: `${incompleteWidth}%` }} 
+                                    title={`${m.mIncomplete} Incomplete`}
+                                  />
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Footer Status Breakdown Chips */}
+                            <div class="pt-2 border-t border-slate-200/60 dark:border-[#30363d]/60 flex items-center justify-between text-[11px] font-mono">
+                              {m.mTotal > 0 ? (
+                                <div class="flex items-center space-x-1.5 flex-wrap gap-y-1">
+                                  <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                                    ✓ {m.mCompleted} Done
+                                  </span>
+                                  <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-500/10 text-blue-600 dark:text-blue-400">
+                                    ⏳ {m.mPending} Active
+                                  </span>
+                                  {m.mIncomplete > 0 && (
+                                    <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-500/10 text-rose-600 dark:text-rose-400">
+                                      ✕ {m.mIncomplete}
+                                    </span>
+                                  )}
+                                </div>
+                              ) : (
+                                <span class="text-[10px] font-medium text-slate-400 italic">
+                                  Standby • 0 dispatches
+                                </span>
+                              )}
+                              <ChevronRight class="w-3.5 h-3.5 text-slate-400 group-hover:text-amber-500 group-hover:translate-x-0.5 transition-all shrink-0 ml-auto" />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* View Mode 2: Executive Data Table */}
+                  {dispatcherViewMode === 'table' && (
+                    <div class="overflow-x-auto rounded-2xl border border-slate-200 dark:border-[#30363d]">
+                      <table class="w-full text-left text-xs">
+                        <thead class={`border-b text-[10px] font-black uppercase tracking-wider ${
+                          isLight ? 'bg-slate-50 border-slate-200 text-slate-500' : 'bg-[#0d1117] border-[#30363d] text-slate-400'
+                        }`}>
+                          <tr>
+                            <th class="py-3 px-4">Management Staff</th>
+                            <th class="py-3 px-3">Role Tier</th>
+                            <th class="py-3 px-3 text-center">Total Dispatched</th>
+                            <th class="py-3 px-3">Resolution Progress</th>
+                            <th class="py-3 px-3 text-center">Completed</th>
+                            <th class="py-3 px-3 text-center">In Progress</th>
+                            <th class="py-3 px-3 text-center">Completion Rate</th>
+                            <th class="py-3 px-4 text-right">Action</th>
+                          </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-200 dark:divide-[#30363d]">
+                          {filteredDispatchers.map((m) => {
+                            const completedWidth = m.mTotal > 0 ? (m.mCompleted / m.mTotal) * 100 : 0;
+                            const pendingWidth = m.mTotal > 0 ? (m.mPending / m.mTotal) * 100 : 0;
+                            const incompleteWidth = m.mTotal > 0 ? (m.mIncomplete / m.mTotal) * 100 : 0;
+
+                            return (
+                              <tr
+                                key={m.id}
+                                onClick={() => openAnalyticsModal(`Dispatched Tasks — ${m.name}`, `Tasks dispatched by ${m.name} (${m.specialization || 'Management Staff'})`, { managerId: m.id }, 'amber')}
+                                class={`transition-colors cursor-pointer ${
+                                  isLight ? 'hover:bg-slate-50/90' : 'hover:bg-[#161b22]'
+                                }`}
+                              >
+                                <td class="py-3 px-4">
+                                  <div class="flex items-center space-x-2.5">
+                                    <div class="w-7 h-7 rounded-lg font-black text-xs flex items-center justify-center shrink-0 border bg-amber-500/10 text-amber-600 border-amber-500/20">
+                                      {m.name.charAt(0).toUpperCase()}
+                                    </div>
+                                    <div>
+                                      <div class="font-bold text-slate-900 dark:text-white">{m.name}</div>
+                                      <div class="text-[10px] text-slate-400 font-medium">{m.specialization || 'Management Staff'}</div>
+                                    </div>
+                                  </div>
+                                </td>
+                                <td class="py-3 px-3">
+                                  <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full border bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20">
+                                    Management
+                                  </span>
+                                </td>
+                                <td class="py-3 px-3 text-center font-mono font-black text-sm text-slate-900 dark:text-white">
+                                  {m.mTotal}
+                                </td>
+                                <td class="py-3 px-3 min-w-[140px]">
+                                  <div class={`w-full h-2.5 rounded-full overflow-hidden flex ${
+                                    isLight ? 'bg-slate-200/80 border border-slate-300/40' : 'bg-[#21262d] border border-[#30363d]/70'
+                                  }`}>
+                                    {completedWidth > 0 && (
+                                      <div class="bg-emerald-500 h-full" style={{ width: `${completedWidth}%` }} />
+                                    )}
+                                    {pendingWidth > 0 && (
+                                      <div class="bg-blue-500 h-full" style={{ width: `${pendingWidth}%` }} />
+                                    )}
+                                    {incompleteWidth > 0 && (
+                                      <div class="bg-rose-500 h-full" style={{ width: `${incompleteWidth}%` }} />
+                                    )}
+                                  </div>
+                                </td>
+                                <td class="py-3 px-3 text-center font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                                  {m.mCompleted}
+                                </td>
+                                <td class="py-3 px-3 text-center font-mono font-bold text-blue-500">
+                                  {m.mPending}
+                                </td>
+                                <td class="py-3 px-3 text-center font-mono font-black">
+                                  <span class={`px-2 py-0.5 rounded-md text-[11px] font-bold ${
+                                    m.mRate >= 80 ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' :
+                                    m.mRate > 0 ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400' :
+                                    'text-slate-400'
+                                  }`}>
+                                    {m.mRate}%
+                                  </span>
+                                </td>
+                                <td class="py-3 px-4 text-right">
+                                  <ChevronRight class="w-4 h-4 text-slate-400 group-hover:text-amber-500 transition-all inline" />
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+
+                  {/* Bottom Legend */}
+                  <div class="flex items-center justify-end space-x-4 pt-3 border-t border-slate-200/60 dark:border-[#30363d]/60 text-[11px] font-bold text-slate-400">
+                    <div class="flex items-center space-x-1.5">
+                      <span class="w-2.5 h-2.5 rounded bg-emerald-500"></span>
+                      <span>Completed</span>
+                    </div>
+                    <div class="flex items-center space-x-1.5">
+                      <span class="w-2.5 h-2.5 rounded bg-blue-500"></span>
+                      <span>Pending / In Progress</span>
+                    </div>
+                    <div class="flex items-center space-x-1.5">
+                      <span class="w-2.5 h-2.5 rounded bg-rose-500"></span>
+                      <span>Incomplete</span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
+
         </div>
       )}
 
@@ -3235,10 +3677,10 @@ export default function DirectorDashboard({
         <div class="space-y-4 animate-fade-slide">
           
           {/* Contextual Executive Toolbar Filter Bar */}
-          <div class={`p-4 rounded-2xl border flex flex-col md:flex-row md:items-center justify-between gap-4 ${
+          <div class={`p-3.5 sm:p-4 rounded-2xl border flex flex-col xl:flex-row xl:items-center justify-between gap-3 sm:gap-4 ${
             isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
           }`}>
-            <div class="flex-1 relative">
+            <div class="w-full xl:w-auto xl:flex-1 relative min-w-0">
               <Search class={`w-4 h-4 absolute left-3.5 top-3.5 ${isLight ? 'text-slate-400' : 'text-[#8b949e]'}`} />
               <input
                 type="text"
@@ -3253,9 +3695,9 @@ export default function DirectorDashboard({
               />
             </div>
 
-            <div class="flex items-center flex-wrap gap-2.5 shrink-0">
+            <div class="flex items-center flex-wrap gap-2 sm:gap-2.5 w-full xl:w-auto">
               
-              {/* Filter by Assigner (Front Office Manager) */}
+              {/* Filter by Assigner (Front Office Manager & Senior Designers) */}
               <div class="flex items-center space-x-1.5">
                 <span class={`text-[11px] font-bold uppercase tracking-wider ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>Assigner:</span>
                 <select
@@ -3265,12 +3707,25 @@ export default function DirectorDashboard({
                     isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3]'
                   }`}
                 >
-                  <option value="all">All Managers</option>
-                  {managers.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name} ({m.specialization || 'Manager'})
-                    </option>
-                  ))}
+                  <option value="all">All Dispatchers & Seniors</option>
+                  <optgroup label="Management & Front Office">
+                    {allDispatchers
+                      .filter(m => m.role !== 'senior_designer')
+                      .map((m) => (
+                        <option key={`mgr-dir-${m.id}`} value={m.id}>
+                          {m.name} ({m.specialization || 'Manager'})
+                        </option>
+                      ))}
+                  </optgroup>
+                  <optgroup label="Senior Designers (Task Assigners)">
+                    {allDispatchers
+                      .filter(m => m.role === 'senior_designer')
+                      .map((m) => (
+                        <option key={`sen-dir-${m.id}`} value={m.id}>
+                          {m.name} ({m.specialization || 'Senior Designer'})
+                        </option>
+                      ))}
+                  </optgroup>
                 </select>
               </div>
 
@@ -3285,7 +3740,7 @@ export default function DirectorDashboard({
                   }`}
                 >
                   <option value="all">All Designers</option>
-                  <optgroup label="🎨 Signage Designers">
+                  <optgroup label="Signage Designers">
                     {designers
                       .filter(d => getDesignerDepartment(d) === 'signage')
                       .map((d) => (
@@ -3294,7 +3749,7 @@ export default function DirectorDashboard({
                         </option>
                       ))}
                   </optgroup>
-                  <optgroup label="📐 Interior & Exterior Designers">
+                  <optgroup label="Interior & Exterior Designers">
                     {designers
                       .filter(d => getDesignerDepartment(d) === 'interior')
                       .map((d) => (
@@ -3331,10 +3786,10 @@ export default function DirectorDashboard({
                   }`}
                 >
                   <option value="all">All Deadlines</option>
-                  <option value="overdue">⚠️ Overdue Tasks</option>
-                  <option value="today">⚡ Due Today</option>
-                  <option value="tomorrow">📅 Due Tomorrow</option>
-                  <option value="upcoming">🗓️ Next 7 Days</option>
+                  <option value="overdue">Overdue Tasks</option>
+                  <option value="today">Due Today</option>
+                  <option value="tomorrow">Due Tomorrow</option>
+                  <option value="upcoming">Next 7 Days</option>
                   <option value="standard">Standard Delivery (No Deadline)</option>
                 </select>
               </div>
@@ -3422,7 +3877,7 @@ export default function DirectorDashboard({
                           {/* Assigned By (Manager) */}
                           <td class="py-3.5 px-4 font-semibold">
                             <div class="flex items-center space-x-2">
-                              <div class="h-8 w-8 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0 font-extrabold text-xs">
+                              <div class="h-8 w-8 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 font-extrabold text-xs">
                                 <ShieldCheck class="w-4 h-4" />
                               </div>
                               <div>
@@ -3552,15 +4007,15 @@ export default function DirectorDashboard({
               <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-slate-200 dark:border-[#30363d]">
                 <div>
                   <div class="flex items-center space-x-2">
-                    <span class="px-3 py-1 rounded-full text-xs font-extrabold bg-purple-600 text-white uppercase tracking-wider flex items-center gap-1.5 shadow-sm">
+                    <span class="px-3 py-1 rounded-full text-xs font-extrabold bg-amber-500 text-slate-950 uppercase tracking-wider flex items-center gap-1.5 shadow-sm">
                       <Briefcase class="w-3.5 h-3.5" /> Executive Project Management (Management Section)
                     </span>
-                    <span class="text-xs text-purple-600 dark:text-purple-400 font-bold">
+                    <span class="text-xs text-amber-600 dark:text-amber-400 font-bold">
                       Top Tier • Above Front Office
                     </span>
                   </div>
                   <h3 class={`font-extrabold text-lg mt-2 ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
-                    Executive Project Managers
+                    Executive & Operations Management
                   </h3>
                   <p class="text-xs text-slate-400">
                     Presiding over Front Office task dispatching, design project lifecycles, and operational delivery pipelines.
@@ -3568,7 +4023,7 @@ export default function DirectorDashboard({
                 </div>
                 <button
                   onClick={onOpenAddDesignerModal}
-                  class="px-4 py-2.5 bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold rounded-xl shadow-md flex items-center space-x-1.5 transition active:scale-95 shrink-0 self-start sm:self-auto"
+                  class="px-4 py-2.5 btn-premium-primary text-white text-xs font-bold rounded-xl shadow-md flex items-center space-x-1.5 transition active:scale-95 shrink-0 self-start sm:self-auto cursor-pointer"
                 >
                   <UserPlus class="w-4 h-4" />
                   <span>Add Profile</span>
@@ -3578,33 +4033,33 @@ export default function DirectorDashboard({
               <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                 {projectManagers.length === 0 ? (
                   <div class="col-span-full p-8 text-center text-xs text-slate-400 font-semibold border border-dashed rounded-2xl border-slate-300 dark:border-slate-700">
-                    No Executive Project Managers registered.
+                    No Executive Management staff registered.
                   </div>
                 ) : (
                   projectManagers.map((m) => {
-                    const managerDispatches = tasks.filter((t) => String(t.assigned_by_id) === String(m.id));
+                    const managerDispatches = tasks.filter((t) => !isBreakTask(t) && String(t.assigned_by_id) === String(m.id));
                     const completedDispatches = managerDispatches.filter((t) => t.status === 'completed').length;
                     const managerCompletionRate = managerDispatches.length > 0
                       ? Math.round((completedDispatches / managerDispatches.length) * 100)
                       : 0;
 
                     return (
-                      <div key={m.id} class={`p-5 rounded-2xl border transition-all hover:border-purple-500/60 hover:shadow-lg ${
-                        isLight ? 'bg-gradient-to-br from-white via-purple-50/15 to-white border-purple-200' : 'bg-gradient-to-br from-[#161b22] via-[#1c152a] to-[#161b22] border-purple-900/50'
+                      <div key={m.id} class={`p-5 rounded-2xl border transition-all hover:border-amber-500/60 hover:shadow-lg ${
+                        isLight ? 'bg-gradient-to-br from-white via-amber-50/15 to-white border-amber-200' : 'bg-gradient-to-br from-[#161b22] via-[#241a0d]/40 to-[#161b22] border-amber-900/50'
                       }`}>
                         <div class="flex items-start justify-between mb-3">
                           <div class="flex items-center space-x-3">
-                            <div class="h-12 w-12 rounded-2xl bg-purple-500/10 border border-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
+                            <div class="h-12 w-12 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
                               <Briefcase class="w-6 h-6" />
                             </div>
                             <div>
                               <div class="flex items-center space-x-2">
                                 <h4 class="font-extrabold text-sm">{m.name}</h4>
-                                <span class="px-2 py-0.5 rounded text-[10px] font-extrabold uppercase bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20">
+                                <span class="px-2 py-0.5 rounded text-[10px] font-extrabold uppercase bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
                                   Management
                                 </span>
                               </div>
-                              <p class="text-[11px] text-purple-600 dark:text-purple-400 font-extrabold mt-0.5">{m.specialization || 'Project Manager'}</p>
+                              <p class="text-[11px] text-amber-600 dark:text-amber-400 font-extrabold mt-0.5">{m.specialization || 'Management Lead'}</p>
                               <div class="text-[11px] text-slate-400 font-medium flex items-center space-x-1 mt-1">
                                 <Mail class="w-3 h-3" />
                                 <span>{m.email || 'No email set'}</span>
@@ -3612,25 +4067,37 @@ export default function DirectorDashboard({
                             </div>
                           </div>
 
-                          <button
-                            onClick={() => onOpenEditManagerModal && onOpenEditManagerModal(m)}
-                            class="px-2.5 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold shadow transition flex items-center space-x-1 shrink-0 active:scale-95"
-                            title="Edit Profile"
-                          >
-                            <Edit3 class="w-3.5 h-3.5" />
-                            <span>Edit</span>
-                          </button>
+                          <div class="flex items-center space-x-1.5 shrink-0">
+                            {onOpenTaskModal && (
+                              <button
+                                onClick={() => onOpenTaskModal(m.id)}
+                                class="px-2.5 py-1.5 rounded-xl bg-amber-500/10 hover:bg-amber-500 hover:text-slate-950 text-amber-600 dark:text-amber-400 border border-amber-500/20 text-xs font-bold transition flex items-center space-x-1 active:scale-95 cursor-pointer"
+                                title={`Assign task directly to ${m.name}`}
+                              >
+                                <Plus class="w-3.5 h-3.5" />
+                                <span>Assign Task</span>
+                              </button>
+                            )}
+                            <button
+                              onClick={() => onOpenEditManagerModal && onOpenEditManagerModal(m)}
+                              class="px-2.5 py-1.5 rounded-xl btn-premium-primary text-white text-xs font-bold shadow transition flex items-center space-x-1 shrink-0 active:scale-95 cursor-pointer"
+                              title="Edit Profile"
+                            >
+                              <Edit3 class="w-3.5 h-3.5" />
+                              <span>Edit</span>
+                            </button>
+                          </div>
                         </div>
 
                         {/* Front Office Oversight Badge */}
                         <div class={`p-2.5 rounded-xl border text-xs font-semibold mb-3 flex items-center justify-between ${
-                          isLight ? 'bg-purple-50/70 border-purple-200 text-purple-900' : 'bg-purple-950/40 border-purple-800/40 text-purple-200'
+                          isLight ? 'bg-amber-50/70 border-amber-200 text-amber-900' : 'bg-amber-950/40 border-amber-800/40 text-amber-200'
                         }`}>
                           <div class="flex items-center space-x-1.5">
-                            <ShieldCheck class="w-4 h-4 text-purple-500" />
+                            <ShieldCheck class="w-4 h-4 text-amber-500" />
                             <span>Front Office Oversight</span>
                           </div>
-                          <span class="text-[11px] font-bold text-purple-600 dark:text-purple-300">
+                          <span class="text-[11px] font-bold text-amber-600 dark:text-amber-300">
                             Supervising {frontOfficeManagersList.length} FO Managers
                           </span>
                         </div>
@@ -3638,7 +4105,7 @@ export default function DirectorDashboard({
                         <div class="grid grid-cols-2 gap-2 text-xs pt-3 border-t border-slate-200 dark:border-[#30363d]">
                           <div>
                             <span class="text-slate-400 block text-[10px] font-bold uppercase">Dispatched Tasks</span>
-                            <span class="font-extrabold text-base text-blue-600 dark:text-blue-400">{managerDispatches.length}</span>
+                            <span class="font-extrabold text-base">{managerDispatches.length}</span>
                           </div>
                           <div>
                             <span class="text-slate-400 block text-[10px] font-bold uppercase">Completion Rate</span>
@@ -3652,23 +4119,23 @@ export default function DirectorDashboard({
               </div>
             </div>
 
-            {/* SECTION 2: FRONT OFFICE MANAGERS TEAM */}
+            {/* SECTION 2: MANAGEMENT STAFFS TEAM */}
             <div class={`p-6 rounded-3xl border ${isLight ? 'bg-white border-slate-200 shadow-sm' : 'bg-[#161b22] border-[#30363d] shadow-md'}`}>
               <div class="flex items-center justify-between mb-6 pb-4 border-b border-slate-200 dark:border-[#30363d]">
                 <div>
                   <div class="flex items-center space-x-2">
-                    <span class="px-3 py-1 rounded-full text-xs font-extrabold bg-blue-600 text-white uppercase tracking-wider flex items-center gap-1.5 shadow-sm">
-                      <ShieldCheck class="w-3.5 h-3.5" /> Front Office Managers Team
+                    <span class="px-3 py-1 rounded-full text-xs font-extrabold bg-amber-500 text-slate-950 uppercase tracking-wider flex items-center gap-1.5 shadow-sm">
+                      <ShieldCheck class="w-3.5 h-3.5" /> Management Staffs Team
                     </span>
-                    <span class="text-xs text-blue-600 dark:text-blue-400 font-bold">
-                      Task Dispatch & Reception Section
+                    <span class="text-xs text-amber-600 dark:text-amber-400 font-bold">
+                      Task Dispatch & Operations Section
                     </span>
                   </div>
                   <h3 class={`font-extrabold text-lg mt-2 ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
-                    Front Office Task Dispatchers
+                    Management Staffs & Task Dispatchers
                   </h3>
                   <p class="text-xs text-slate-400">
-                    Track dispatches, shift completion rates, and client order assignments for each Front Office Manager.
+                    Track dispatches, shift completion rates, and client order assignments for each Management Staff member.
                   </p>
                 </div>
               </div>
@@ -3676,28 +4143,28 @@ export default function DirectorDashboard({
               <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                 {frontOfficeManagersList.length === 0 ? (
                   <div class="col-span-full p-8 text-center text-xs text-slate-400 font-semibold border border-dashed rounded-2xl border-slate-300 dark:border-slate-700">
-                    No Front Office Managers registered.
+                    No Management Staff registered.
                   </div>
                 ) : (
                   frontOfficeManagersList.map((m) => {
-                    const managerDispatches = tasks.filter((t) => String(t.assigned_by_id) === String(m.id));
+                    const managerDispatches = tasks.filter((t) => !isBreakTask(t) && String(t.assigned_by_id) === String(m.id));
                     const completedDispatches = managerDispatches.filter((t) => t.status === 'completed').length;
                     const managerCompletionRate = managerDispatches.length > 0
                       ? Math.round((completedDispatches / managerDispatches.length) * 100)
                       : 0;
 
                     return (
-                      <div key={m.id} class={`p-5 rounded-2xl border transition-all hover:border-blue-500/50 hover:shadow-md ${
+                      <div key={m.id} class={`p-5 rounded-2xl border transition-all hover:border-amber-500/50 hover:shadow-md ${
                         isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
                       }`}>
                         <div class="flex items-start justify-between mb-3">
                           <div class="flex items-center space-x-3">
-                            <div class="h-10 w-10 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                            <div class="h-10 w-10 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
                               <ShieldCheck class="w-5 h-5" />
                             </div>
                             <div>
                               <h4 class="font-bold text-sm">{m.name}</h4>
-                              <p class="text-[11px] text-blue-600 dark:text-blue-400 font-medium">{m.specialization || 'Front Office Manager'}</p>
+                              <p class="text-[11px] text-amber-600 dark:text-amber-400 font-medium">{m.specialization || 'Front Office Manager'}</p>
                               <div class="text-[11px] text-slate-400 font-medium flex items-center space-x-1 mt-1">
                                 <Mail class="w-3 h-3" />
                                 <span>{m.email || 'No email set'}</span>
@@ -3707,7 +4174,7 @@ export default function DirectorDashboard({
 
                           <button
                             onClick={() => onOpenEditManagerModal && onOpenEditManagerModal(m)}
-                            class="px-2.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow transition flex items-center space-x-1 shrink-0 active:scale-95"
+                            class="px-2.5 py-1.5 rounded-xl btn-premium-primary text-white text-xs font-bold shadow transition flex items-center space-x-1 shrink-0 active:scale-95 cursor-pointer"
                             title="Edit Manager Profile"
                           >
                             <Edit3 class="w-3.5 h-3.5" />
@@ -3741,9 +4208,10 @@ export default function DirectorDashboard({
         const interiorDesigners = designers.filter(d => getDesignerDepartment(d) === 'interior');
 
         const renderDesignerCard = (d) => {
-          const designerTasks = tasks.filter((t) => Number(t.user_id) === Number(d.id));
-          const designerCompleted = designerTasks.filter((t) => t.status === 'completed').length;
-          const totalActiveSeconds = designerTasks.reduce((acc, t) => acc + getTaskActiveSeconds(t), 0);
+          const designerTasks = getUserAssociatedTasks(tasks, d.id);
+          const designerAssigned = designerTasks.filter(t => Number(t.user_id) === Number(d.id));
+          const designerCompleted = designerAssigned.filter((t) => t.status === 'completed').length;
+          const totalActiveSeconds = getPersonDeduplicatedActiveSeconds(designerTasks, { userId: d.id });
           const deptKey = getDesignerDepartment(d);
 
           return (
@@ -3844,7 +4312,7 @@ export default function DirectorDashboard({
               <p className="text-xs text-slate-400">Complete audit history of task transfers requested between staff members and manager approval statuses.</p>
             </div>
             <div className="flex items-center space-x-2">
-              <span className="px-3 py-1 bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 text-xs font-bold rounded-xl">
+              <span className="px-3 py-1 bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 text-xs font-bold rounded-xl">
                 {taskTransfers.length} Total Records
               </span>
             </div>
@@ -3882,7 +4350,7 @@ export default function DirectorDashboard({
               onClick={() => setTransferStatusFilter('all')}
               className={`px-3 py-1.5 rounded-xl text-xs font-heading font-bold transition flex items-center space-x-1.5 ${
                 transferStatusFilter === 'all'
-                  ? 'bg-purple-600 text-white shadow-sm'
+                  ? 'btn-premium-primary text-white shadow-sm'
                   : isLight ? 'bg-slate-100 text-slate-600 hover:bg-slate-200' : 'bg-[#21262d] text-[#8b949e] hover:bg-[#30363d]'
               }`}
             >
@@ -3973,18 +4441,18 @@ export default function DirectorDashboard({
                     return (
                       <tr 
                         key={tr.id} 
-                        className={`transition hover:bg-purple-500/5 ${
+                        className={`transition hover:bg-amber-500/5 ${
                           isLight ? 'text-slate-800' : 'text-[#e6edf3]'
                         }`}
                       >
                         <td className="py-3.5 px-4 font-bold">
                           <div 
                             onClick={() => setSelectedTransferAudit(tr)}
-                            className="font-extrabold text-xs cursor-pointer hover:text-purple-600 transition flex items-center space-x-1.5"
+                            className="font-extrabold text-xs cursor-pointer hover:text-amber-600 dark:hover:text-amber-400 transition flex items-center space-x-1.5"
                             title="Click to view full project & transfer audit details"
                           >
                             <span>{tr.task_title || `Task #${tr.task_id}`}</span>
-                            <Eye className="w-3.5 h-3.5 text-purple-500 shrink-0" />
+                            <Eye className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                           </div>
                           <div className="flex items-center space-x-1.5 mt-1">
                             {isMidday && (
@@ -4019,7 +4487,7 @@ export default function DirectorDashboard({
 
                         <td className="py-3.5 px-4 font-semibold whitespace-nowrap">
                           <div className="flex items-center space-x-2">
-                            <div className="h-7 w-7 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0 font-extrabold text-xs">
+                            <div className="h-7 w-7 rounded-xl bg-orange-500/10 border border-orange-500/20 text-orange-600 dark:text-orange-400 flex items-center justify-center shrink-0 font-extrabold text-xs">
                               <User className="w-3.5 h-3.5" />
                             </div>
                             <div>
@@ -4081,7 +4549,7 @@ export default function DirectorDashboard({
                             )}
                             <button
                               onClick={() => setSelectedTransferAudit(tr)}
-                              className="px-3.5 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold shadow-sm transition flex items-center space-x-1.5 active:scale-95"
+                              className="px-3.5 py-1.5 rounded-xl btn-premium-primary text-white text-xs font-bold shadow-sm transition flex items-center space-x-1.5 active:scale-95 cursor-pointer"
                               title="View complete project & transfer audit details"
                             >
                               <Eye className="w-3.5 h-3.5" />
@@ -4096,6 +4564,49 @@ export default function DirectorDashboard({
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+
+      {/* VIEW 5: STAFF TIME ANALYTICS & SHIFT UTILIZATION */}
+      {activeTab === 'time-report' && (
+        <div className="animate-fade-slide">
+          <StaffTimeAnalytics 
+            designers={designers} 
+            tasks={tasks} 
+            theme={theme} 
+            currentUser={currentUser}
+            onDeleteTask={onDeleteTask}
+            onOpenTimeTrackerModal={() => {
+              openAnalyticsModal(
+                'Design Time Tracker Daily Report',
+                'Daily time tracking and designer daily tasks report',
+                { sortWorkHours: true },
+                'amber'
+              );
+            }}
+          />
+        </div>
+      )}
+
+      {/* VIEW 6: DESIGNER PRODUCTIVITY LEADERBOARD & PODIUM */}
+      {activeTab === 'leaderboard' && (
+        <div className="animate-fade-slide">
+          <DesignerLeaderboard
+            currentDesigner={currentUser}
+            designers={designers}
+            tasks={tasks}
+            theme={theme}
+            onSelectDesigner={(designer) => {
+              if (designer) {
+                openAnalyticsModal(
+                  `Work Hours Audit — ${designer.name}`,
+                  `Tasks and active time logged by ${designer.name}`,
+                  { designerId: designer.id, sortWorkHours: true },
+                  'amber'
+                );
+              }
+            }}
+          />
         </div>
       )}
 
@@ -4198,7 +4709,7 @@ export default function DirectorDashboard({
                     onClick={() => setModalReportMode('daily-report')}
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer ${
                       modalReportMode === 'daily-report'
-                        ? 'bg-blue-600 text-white font-extrabold shadow-sm'
+                        ? 'bg-amber-500 text-slate-950 font-extrabold shadow-sm'
                         : isLight 
                         ? 'text-slate-700 hover:text-slate-950 hover:bg-white/60' 
                         : 'text-slate-300 hover:text-white hover:bg-white/10'
@@ -4226,9 +4737,7 @@ export default function DirectorDashboard({
                     onClick={() => setModalReportMode('table')}
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer ${
                       modalReportMode === 'table'
-                        ? isLight 
-                        ? 'bg-slate-900 text-white font-extrabold shadow-sm' 
-                        : 'bg-purple-600 text-white font-extrabold shadow-md'
+                        ? 'bg-amber-500 text-slate-950 font-extrabold shadow-sm'
                         : isLight 
                         ? 'text-slate-700 hover:text-slate-950 hover:bg-white/60' 
                         : 'text-slate-300 hover:text-white hover:bg-white/10'
@@ -4353,7 +4862,7 @@ export default function DirectorDashboard({
                         }}
                         className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
                           modalDateScope === 'today'
-                            ? 'bg-blue-600 text-white font-extrabold shadow-sm'
+                            ? 'bg-amber-500 text-slate-950 font-extrabold shadow-sm'
                             : isLight ? 'text-slate-600 hover:text-slate-900' : 'text-slate-300 hover:text-white'
                         }`}
                       >
@@ -4368,7 +4877,7 @@ export default function DirectorDashboard({
                         }}
                         className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
                           modalDateScope === 'yesterday'
-                            ? 'bg-blue-600 text-white font-extrabold shadow-sm'
+                            ? 'bg-amber-500 text-slate-950 font-extrabold shadow-sm'
                             : isLight ? 'text-slate-600 hover:text-slate-900' : 'text-slate-300 hover:text-white'
                         }`}
                       >
@@ -4380,7 +4889,7 @@ export default function DirectorDashboard({
                         onClick={() => setModalDateScope('all')}
                         className={`px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1 cursor-pointer ${
                           modalDateScope === 'all'
-                            ? 'bg-blue-600 text-white font-extrabold shadow-sm'
+                            ? 'bg-amber-500 text-slate-950 font-extrabold shadow-sm'
                             : isLight ? 'text-slate-600 hover:text-slate-900' : 'text-slate-300 hover:text-white'
                         }`}
                       >
@@ -4579,6 +5088,27 @@ export default function DirectorDashboard({
                               <tbody className={`divide-y ${isLight ? 'divide-slate-200' : 'divide-[#30363d]'}`}>
                                 {renderDesignerRows(dGroup.groupedDesigners, dGroup.date)}
                               </tbody>
+                              {dGroup.groupedDesigners.length > 0 && (
+                                <tfoot className="sticky bottom-0 z-10 shadow-md">
+                                  <tr className={`border-t-2 font-heading font-black text-xs uppercase ${
+                                    isLight ? 'bg-slate-100/95 border-slate-300 text-slate-800 backdrop-blur-sm' : 'bg-[#21262d]/95 border-[#30363d] text-slate-200 backdrop-blur-sm'
+                                  }`}>
+                                    <td colSpan={2} className="py-3 px-4">
+                                      <span className="text-amber-600 dark:text-amber-400 font-extrabold">DATE TOTAL ({dGroup.dateFormatted || dGroup.date}):</span>
+                                      <span className="text-slate-500 dark:text-slate-400 ml-2 normal-case font-semibold text-[11px]">
+                                        {dGroup.groupedDesigners.length} designers &bull; {dGroup.completedCount} delivered
+                                      </span>
+                                    </td>
+                                    <td colSpan={2} className="py-3 px-3 text-right tracking-wider text-[11px] text-slate-400">
+                                      Day Active Time:
+                                    </td>
+                                    <td className="py-3 px-3 font-mono font-black text-sm text-amber-600 dark:text-amber-400 whitespace-nowrap">
+                                      {formatDurationExact(dGroup.totalActiveSeconds)}
+                                    </td>
+                                    <td className="no-print"></td>
+                                  </tr>
+                                </tfoot>
+                              )}
                             </table>
                           </div>
                         </div>
@@ -4639,7 +5169,7 @@ export default function DirectorDashboard({
                         <button
                           type="button"
                           onClick={() => setModalDateScope('all')}
-                          className="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white shadow transition inline-flex items-center space-x-2 active:scale-95"
+                          className="px-4 py-2 rounded-xl text-xs font-bold btn-premium-primary text-white shadow transition inline-flex items-center space-x-2 active:scale-95 cursor-pointer"
                         >
                           <Layers className="w-4 h-4" />
                           <span>View All Dates (Date-Wise Grouped)</span>
@@ -4651,13 +5181,13 @@ export default function DirectorDashboard({
                     <div className="space-y-4">
                       {/* Section Title matching user's mockup */}
                       <div className="pt-2">
-                        <div className="flex items-center justify-between pb-2 border-b-2 border-blue-600/30 dark:border-blue-500/30">
+                        <div className="flex items-center justify-between pb-2 border-b-2 border-amber-500/30">
                           <div className="flex items-center space-x-2">
-                            <h4 className="font-heading font-black text-base md:text-lg tracking-tight text-blue-950 dark:text-blue-200">
+                            <h4 className="font-heading font-black text-base md:text-lg tracking-tight text-amber-950 dark:text-amber-200">
                               Designers Detailed Tasks
                             </h4>
                             <span className={`px-2.5 py-0.5 rounded-full text-xs font-extrabold border ${
-                              isLight ? 'bg-blue-50 text-blue-700 border-blue-200' : 'bg-blue-950/40 text-blue-300 border-blue-800/40'
+                              isLight ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-amber-950/40 text-amber-300 border-amber-800/40'
                             }`}>
                               {groupedDesigners.length} Designers Assigned - {modalTasks.length} Dispatches
                             </span>
@@ -4689,6 +5219,27 @@ export default function DirectorDashboard({
                             <tbody className={`divide-y ${isLight ? 'divide-slate-200' : 'divide-[#30363d]'}`}>
                               {renderDesignerRows(groupedDesigners)}
                             </tbody>
+                            {groupedDesigners.length > 0 && (
+                              <tfoot className="sticky bottom-0 z-10 shadow-md">
+                                <tr className={`border-t-2 font-heading font-black text-xs uppercase ${
+                                  isLight ? 'bg-slate-100/95 border-slate-300 text-slate-800 backdrop-blur-sm' : 'bg-[#21262d]/95 border-[#30363d] text-slate-200 backdrop-blur-sm'
+                                }`}>
+                                  <td colSpan={2} className="py-3.5 px-4">
+                                    <span className="text-amber-600 dark:text-amber-400 font-extrabold">GRAND TOTAL:</span>
+                                    <span className="text-slate-500 dark:text-slate-400 ml-2 normal-case font-semibold text-[11px]">
+                                      {reportWorkersLogged} designers on shift &bull; {modalTasks.length} dispatches
+                                    </span>
+                                  </td>
+                                  <td colSpan={2} className="py-3.5 px-3 text-right tracking-wider text-[11px] text-slate-400">
+                                    Cumulative Work Time:
+                                  </td>
+                                  <td className="py-3.5 px-3 font-mono font-black text-sm text-amber-600 dark:text-amber-400 whitespace-nowrap">
+                                    {formatDurationExact(reportTotalSeconds)}
+                                  </td>
+                                  <td className="no-print"></td>
+                                </tr>
+                              </tfoot>
+                            )}
                           </table>
                         </div>
                       </div>
@@ -4753,16 +5304,16 @@ export default function DirectorDashboard({
                     );
                   })()}
 
-                  <div className={`p-4 rounded-2xl border border-t-4 border-t-purple-500 shadow-sm transition ${
+                  <div className={`p-4 rounded-2xl border border-t-4 border-t-amber-500 shadow-sm transition ${
                     isLight ? 'bg-white border-slate-200' : 'bg-[#21262d] border-[#30363d]'
                   }`}>
                     <div className="text-[11px] font-extrabold uppercase tracking-widest text-slate-500 dark:text-[#8b949e] mb-1">
                       Cumulative Duration
                     </div>
-                    <div className="text-2xl md:text-3xl font-heading font-black text-purple-600 dark:text-purple-400 tracking-tight font-mono">
+                    <div className="text-2xl md:text-3xl font-heading font-black text-amber-600 dark:text-amber-400 tracking-tight font-mono">
                       {formatDurationExact(timesheetLedgerRows.reduce((sum, r) => sum + (r.durationSecs || 0), 0))}
                     </div>
-                    <div className="text-[11px] font-bold text-purple-600/80 dark:text-purple-400/80 mt-1 font-mono">
+                    <div className="text-[11px] font-bold text-amber-600/80 dark:text-amber-400/80 mt-1 font-mono">
                       {formatHours(timesheetLedgerRows.reduce((sum, r) => sum + (r.durationSecs || 0), 0))} total hours
                     </div>
                   </div>
@@ -4845,8 +5396,8 @@ export default function DirectorDashboard({
                                 <td className="py-3 px-3 whitespace-nowrap">
                                   <span className={`px-2 py-0.5 rounded text-[10px] font-extrabold border ${
                                     r.category === 'Interior'
-                                      ? 'bg-purple-500/10 text-purple-600 border-purple-500/20'
-                                      : 'bg-blue-500/10 text-blue-600 border-blue-500/20'
+                                      ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
+                                      : 'bg-orange-500/10 text-orange-600 dark:text-orange-400 border-orange-500/20'
                                   }`}>
                                     {r.category}
                                   </span>
@@ -4892,7 +5443,7 @@ export default function DirectorDashboard({
                                         const targetT = tasks.find(t => t.id === r.taskId);
                                         if (targetT) setSelectedDetailsTask(targetT);
                                       }}
-                                      className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold shadow transition flex items-center space-x-1 shrink-0 ml-auto active:scale-95 cursor-pointer"
+                                      className="px-2.5 py-1 rounded-lg btn-premium-primary text-white text-[11px] font-bold shadow transition flex items-center space-x-1 shrink-0 ml-auto active:scale-95 cursor-pointer"
                                     >
                                       <Eye className="w-3 h-3" />
                                       <span>View</span>
@@ -4959,7 +5510,7 @@ export default function DirectorDashboard({
                             const assignerRole = t.assigned_by_role || 'Front Office Manager';
 
                             return (
-                              <tr key={t.id} className={`transition hover:bg-blue-500/5 ${
+                              <tr key={t.id} className={`transition hover:bg-amber-500/5 ${
                                 isLight ? 'text-slate-800' : 'text-[#e6edf3]'
                               }`}>
                                 <td className="py-3 px-4">
@@ -4979,7 +5530,7 @@ export default function DirectorDashboard({
                                         ? 'bg-rose-500/10 text-rose-600 border-rose-500/20'
                                         : t.priority === 'low'
                                         ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20'
-                                        : 'bg-blue-500/10 text-blue-600 border-blue-500/20'
+                                        : 'bg-amber-500/10 text-amber-600 border-amber-500/20'
                                     }`}>
                                       {t.priority?.toUpperCase()} PRIORITY
                                     </span>
@@ -4988,7 +5539,7 @@ export default function DirectorDashboard({
 
                                 <td className="py-3 px-3 font-semibold whitespace-nowrap">
                                   <div className="flex items-center space-x-2">
-                                    <div className="h-7 w-7 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0 font-extrabold text-xs">
+                                    <div className="h-7 w-7 rounded-xl bg-orange-500/10 border border-orange-500/20 text-orange-600 dark:text-orange-400 flex items-center justify-center shrink-0 font-extrabold text-xs">
                                       <ShieldCheck className="w-3.5 h-3.5" />
                                     </div>
                                     <div>
@@ -5000,7 +5551,7 @@ export default function DirectorDashboard({
 
                                 <td className="py-3 px-3 font-semibold whitespace-nowrap">
                                   <div className="flex items-center space-x-2">
-                                    <div className="h-7 w-7 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 font-extrabold text-xs">
+                                    <div className="h-7 w-7 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 font-extrabold text-xs">
                                       <Users className="w-3.5 h-3.5" />
                                     </div>
                                     <div>
@@ -5032,7 +5583,7 @@ export default function DirectorDashboard({
                                               ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20'
                                               : t.status === 'incomplete'
                                               ? 'bg-rose-500/10 text-rose-600 border-rose-500/20'
-                                              : 'bg-blue-500/10 text-blue-600 border-blue-500/20'
+                                              : 'bg-amber-500/10 text-amber-600 border-amber-500/20'
                                           }`}>
                                             {t.status === 'completed' ? 'Completed' : t.status === 'incomplete' ? 'Incomplete' : 'In Progress'}
                                           </span>
@@ -5060,7 +5611,7 @@ export default function DirectorDashboard({
                                 <td className="py-3 px-4 text-right whitespace-nowrap">
                                   <button
                                     onClick={() => setSelectedDetailsTask(t)}
-                                    className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow transition flex items-center space-x-1.5 shrink-0 ml-auto active:scale-95"
+                                    className="px-3 py-1.5 rounded-xl btn-premium-primary text-white text-xs font-bold shadow transition flex items-center space-x-1.5 shrink-0 ml-auto active:scale-95 cursor-pointer"
                                   >
                                     <Eye className="w-3.5 h-3.5" />
                                     <span>View Task</span>
@@ -5088,7 +5639,7 @@ export default function DirectorDashboard({
               <div className="flex items-center space-x-3">
                 <button
                   onClick={closeAnalyticsModal}
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold rounded-xl shadow transition active:scale-95 cursor-pointer"
+                  className="px-4 py-2 btn-premium-primary text-white text-xs font-bold rounded-xl shadow transition active:scale-95 cursor-pointer"
                 >
                   Close Window
                 </button>
@@ -5108,9 +5659,12 @@ export default function DirectorDashboard({
           onRespondTransfer={onRespondTransfer}
           onClose={() => setSelectedDetailsTask(null)}
           onUpdateTaskStatus={onUpdateTaskStatus}
+          onReopenTask={onReopenTask}
+          onDeleteTask={onDeleteTask}
           onEditTask={(task) => {
             setSelectedDetailsTask(null);
-            if (onOpenTaskModal) onOpenTaskModal(null, task);
+            setIsAnalyticsModalOpen(false);
+            if (onOpenTaskModal) onOpenTaskModal(task.user_id, task);
           }}
           theme={theme}
         />
