@@ -1,0 +1,1912 @@
+const express = require('express');
+const router = express.Router();
+const path = require('path');
+const fs = require('fs');
+const multer = require('multer');
+const db = require('../database');
+
+// Work Confirmed Attachments Storage (Supports ANY file format: CAD, CDR, AI, PSD, PDF, XLSX, images, ZIP, etc.)
+const workUploadsDir = path.join(__dirname, '../uploads/work_confirmed');
+if (!fs.existsSync(workUploadsDir)) {
+  fs.mkdirSync(workUploadsDir, { recursive: true });
+}
+
+const workStorage = multer.diskStorage({
+  destination: function (req, file, cb) {
+    cb(null, workUploadsDir);
+  },
+  filename: function (req, file, cb) {
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    const ext = path.extname(file.originalname) || '';
+    const safeBaseName = path.basename(file.originalname, ext).replace(/[^a-zA-Z0-9_\-\.]/g, '_').slice(0, 60);
+    cb(null, `${safeBaseName}-${uniqueSuffix}${ext}`);
+  }
+});
+
+// Disallow heavy raw source / CAD / 3D files (.dwg, .dxf, .cdr, .ai, .eps, .psd, .stl, .step, .stp, etc.)
+const DISALLOWED_HEAVY_EXTENSIONS = [
+  '.dwg', '.dxf',
+  '.cdr',
+  '.ai', '.eps',
+  '.psd',
+  '.stl', '.step', '.stp', '.obj', '.nc', '.ply'
+];
+
+const uploadWorkFiles = multer({
+  storage: workStorage,
+  limits: { fileSize: 30 * 1024 * 1024 }, // 30MB limit per file
+  fileFilter: (req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    if (DISALLOWED_HEAVY_EXTENSIONS.includes(ext)) {
+      return cb(new Error(`Heavy source format (${ext}) is not supported. Please upload PDF, images, or documents instead.`));
+    }
+    cb(null, true);
+  }
+});
+
+// =========================================================
+// 1. PURCHASE DETAILS ENDPOINTS
+// =========================================================
+
+// GET all purchases with optional filtering & search
+router.get('/purchases', (req, res) => {
+  const { status, category, search } = req.query;
+  let query = 'SELECT * FROM accounts_purchases WHERE 1=1';
+  const params = [];
+
+  if (status && status !== 'all') {
+    query += ' AND payment_status = ?';
+    params.push(status);
+  }
+  if (category && category !== 'all') {
+    query += ' AND category = ?';
+    params.push(category);
+  }
+  if (search && search.trim()) {
+    query += ' AND (vendor_name LIKE ? OR purchase_no LIKE ? OR invoice_no LIKE ? OR description LIKE ?)';
+    const term = `%${search.trim()}%`;
+    params.push(term, term, term, term);
+  }
+
+  query += ' ORDER BY bill_date DESC, id DESC';
+
+  db.all(query, params, (err, rows) => {
+    if (err) return res.status(500).json({ error: err.message });
+    res.json(rows || []);
+  });
+});
+
+// POST create new purchase record
+router.post('/purchases', (req, res) => {
+  const {
+    purchase_no,
+    vendor_name,
+    vendor_phone = '',
+    vendor_gst = '',
+    category = 'Raw Materials',
+    description = '',
+    amount = 0,
+    paid_amount = 0,
+    payment_status = 'pending',
+    payment_mode = 'Bank Transfer',
+    bill_date,
+    due_date = '',
+    invoice_no = '',
+    bill_file_url = '',
+    notes = '',
+    created_by_id,
+    created_by_name = ''
+  } = req.body;
+
+  if (!vendor_name || !vendor_name.trim()) {
+    return res.status(400).json({ error: 'Vendor name is required' });
+  }
+
+  const generatedNo = purchase_no || `PO-${new Date().getFullYear()}-${String(Date.now()).slice(-4)}`;
+  const finalStatus = payment_status || (Number(paid_amount) >= Number(amount) ? 'paid' : (Number(paid_amount) > 0 ? 'partial' : 'pending'));
+
+  const sql = `
+    INSERT INTO accounts_purchases (
+      purchase_no, vendor_name, vendor_phone, vendor_gst, category, description,
+      amount, paid_amount, payment_status, payment_mode, bill_date, due_date,
+      invoice_no, bill_file_url, notes, created_by_id, created_by_name
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `;
+
+  const params = [
+    generatedNo, vendor_name.trim(), vendor_phone, vendor_gst, category, description,
+    Number(amount) || 0, Number(paid_amount) || 0, finalStatus, payment_mode,
+    bill_date || new Date().toISOString().split('T')[0], due_date,
+    invoice_no, bill_file_url, notes, created_by_id, created_by_name
+  ];
+
+  db.run(sql, params, function (err) {
+    if (err) return res.status(500).json({ error: err.message });
+
+    db.get('SELECT * FROM accounts_purchases WHERE id = ?', [this.lastID], (err, row) => {
+      if (err) return res.status(500).json({ error: err.message });
+
+      const io = req.app.get('io');
+      if (io) io.emit('accounts_purchase_created', row);
+
+      res.status(201).json(row);
+    });
+  });
+});
+
+// PUT update purchase (e.g. record payment, update status, details)
+router.put('/purchases/:id', (req, res) => {
+  const { id } = req.params;
+  const {
+    purchase_no,
+    vendor_name,
+    vendor_phone,
+    vendor_gst,
+    category,
+    description,
+    amount,
+    paid_amount,
+    payment_status,
+    payment_mode,
+    bill_date,
+    due_date,
+    invoice_no,
+    notes
+  } = req.body;
+
+  const finalStatus = payment_status || (Number(paid_amount) >= Number(amount) ? 'paid' : (Number(paid_amount) > 0 ? 'partial' : 'pending'));
+
+  const sql = `
+    UPDATE accounts_purchases SET
+      purchase_no = COALESCE(?, purchase_no),
+      vendor_name = COALESCE(?, vendor_name),
+      vendor_phone = COALESCE(?, vendor_phone),
+      vendor_gst = COALESCE(?, vendor_gst),
+      category = COALESCE(?, category),
+      description = COALESCE(?, description),
+      amount = COALESCE(?, amount),
+      paid_amount = COALESCE(?, paid_amount),
+      payment_status = ?,
+      payment_mode = COALESCE(?, payment_mode),
+      bill_date = COALESCE(?, bill_date),
+      due_date = COALESCE(?, due_date),
+      invoice_no = COALESCE(?, invoice_no),
+      notes = COALESCE(?, notes),
+      updated_at = CURRENT_TIMESTAMP
+    WHERE id = ?
+  `;
+
+  const params = [
+    purchase_no, vendor_name, vendor_phone, vendor_gst, category, description,
+    amount !== undefined ? Number(amount) : null,
+    paid_amount !== undefined ? Number(paid_amount) : null,
+    finalStatus, payment_mode, bill_date, due_date, invoice_no, notes, id
+  ];
+
+  db.run(sql, params, function (err) {
+    if (err) return res.status(500).json({ error: err.message });
+
+    db.get('SELECT * FROM accounts_purchases WHERE id = ?', [id], (err, row) => {
+      if (err) return res.status(500).json({ error: err.message });
+
+      const io = req.app.get('io');
+      if (io) io.emit('accounts_purchase_updated', row);
+
+      res.json(row);
+    });
+  });
+});
+
+// DELETE purchase
+router.delete('/purchases/:id', (req, res) => {
+  const { id } = req.params;
+  db.run('DELETE FROM accounts_purchases WHERE id = ?', [id], function (err) {
+    if (err) return res.status(500).json({ error: err.message });
+
+    const io = req.app.get('io');
+    if (io) io.emit('accounts_purchase_deleted', { id: Number(id) });
+
+    res.json({ message: 'Purchase deleted successfully', id: Number(id) });
+  });
+});
+
+
+// =========================================================
+// 2. WORK CONFIRMED ENDPOINTS
+// =========================================================
+
+// GET all work confirmed records
+router.get('/work-confirmed', (req, res) => {
+  const { status, category, search } = req.query;
+  let query = 'SELECT * FROM accounts_work_confirmed WHERE 1=1';
+  const params = [];
+
+  if (status && status !== 'all') {
+    query += ' AND billing_status = ?';
+    params.push(status);
+  }
+  if (category && category !== 'all') {
+    query += ' AND project_category = ?';
+    params.push(category);
+  }
+  if (search && search.trim()) {
+    query += ' AND (project_name LIKE ? OR client_name LIKE ? OR confirmed_quotation_no LIKE ?)';
+    const term = `%${search.trim()}%`;
+    params.push(term, term, term);
+  }
+
+  query += ' ORDER BY id DESC';
+
+  db.all(query, params, (err, rows) => {
+    if (err) return res.status(500).json({ error: err.message });
+    
+    db.all('SELECT * FROM accounts_work_confirmed_files ORDER BY id DESC', [], (fErr, allFiles) => {
+      const filesByWork = {};
+      (allFiles || []).forEach(f => {
+        if (!filesByWork[f.work_id]) filesByWork[f.work_id] = [];
+        filesByWork[f.work_id].push(f);
+      });
+
+      const formatted = (rows || []).map(r => {
+        try {
+          r.bills = JSON.parse(r.bills_info || '[]');
+        } catch (e) {
+          r.bills = [];
+        }
+        r.files = filesByWork[r.id] || [];
+        return r;
+      });
+      res.json(formatted);
+    });
+  });
+});
+
+// POST create new work confirmed project
+router.post('/work-confirmed', (req, res) => {
+  const {
+    project_name,
+    client_name,
+    client_phone = '',
+    client_email = '',
+    project_category = 'Signage',
+    confirmed_design_info = '',
+    confirmed_quotation_no = '',
+    quotation_amount = 0,
+    advance_received = 0,
+    bills_info = '[]',
+    designer_assigned = '',
+    production_status = 'Confirmed / In Progress',
+    notes = '',
+    created_by_id,
+    created_by_name = ''
+  } = req.body;
+
+  if (!project_name || !client_name) {
+    return res.status(400).json({ error: 'Project name and Client name are required' });
+  }
+
+  const qAmt = Number(quotation_amount) || 0;
+  const adv = Number(advance_received) || 0;
+  const bal = Math.max(0, qAmt - adv);
+
+  let billingStatus = 'advance_pending';
+  if (adv >= qAmt && qAmt > 0) billingStatus = 'fully_paid';
+  else if (adv > 0) billingStatus = 'advance_paid';
+
+  const stringifiedBills = typeof bills_info === 'string' ? bills_info : JSON.stringify(bills_info || []);
+
+  const sql = `
+    INSERT INTO accounts_work_confirmed (
+      project_name, client_name, client_phone, client_email, project_category,
+      confirmed_design_info, confirmed_quotation_no, quotation_amount, advance_received,
+      balance_amount, billing_status, bills_info, designer_assigned, production_status,
+      notes, created_by_id, created_by_name
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `;
+
+  const params = [
+    project_name.trim(), client_name.trim(), client_phone, client_email, project_category,
+    confirmed_design_info, confirmed_quotation_no, qAmt, adv, bal, billingStatus,
+    stringifiedBills, designer_assigned, production_status, notes, created_by_id, created_by_name
+  ];
+
+  db.run(sql, params, function (err) {
+    if (err) return res.status(500).json({ error: err.message });
+
+    db.get('SELECT * FROM accounts_work_confirmed WHERE id = ?', [this.lastID], (err, row) => {
+      if (err) return res.status(500).json({ error: err.message });
+      try { row.bills = JSON.parse(row.bills_info || '[]'); } catch (e) { row.bills = []; }
+
+      const io = req.app.get('io');
+      if (io) io.emit('accounts_work_confirmed_created', row);
+
+      res.status(201).json(row);
+    });
+  });
+});
+
+// PUT update confirmed project (advance, bills, status, etc.)
+router.put('/work-confirmed/:id', (req, res) => {
+  const { id } = req.params;
+  const {
+    project_name,
+    client_name,
+    client_phone,
+    client_email,
+    project_category,
+    confirmed_design_info,
+    confirmed_quotation_no,
+    quotation_amount,
+    advance_received,
+    balance_amount,
+    billing_status,
+    bills_info,
+    designer_assigned,
+    production_status,
+    notes
+  } = req.body;
+
+  db.get('SELECT * FROM accounts_work_confirmed WHERE id = ?', [id], (getErr, existing) => {
+    if (getErr) return res.status(500).json({ error: getErr.message });
+    if (!existing) return res.status(404).json({ error: 'Project not found' });
+
+    const finalQuotation = quotation_amount !== undefined ? Number(quotation_amount) : Number(existing.quotation_amount || 0);
+    const finalAdvance = advance_received !== undefined ? Number(advance_received) : Number(existing.advance_received || 0);
+    const computedBal = balance_amount !== undefined ? Number(balance_amount) : Math.max(0, finalQuotation - finalAdvance);
+
+    let computedStatus = billing_status || existing.billing_status;
+    if (!billing_status) {
+      if (finalAdvance >= finalQuotation && finalQuotation > 0) computedStatus = 'fully_paid';
+      else if (finalAdvance > 0) computedStatus = 'partially_billed';
+      else computedStatus = 'advance_pending';
+    }
+
+    let stringifiedBills = existing.bills_info || '[]';
+    if (bills_info !== undefined) {
+      if (typeof bills_info === 'string') {
+        stringifiedBills = bills_info;
+      } else {
+        stringifiedBills = JSON.stringify(bills_info || []);
+      }
+    }
+
+    const sql = `
+      UPDATE accounts_work_confirmed SET
+        project_name = COALESCE(?, project_name),
+        client_name = COALESCE(?, client_name),
+        client_phone = COALESCE(?, client_phone),
+        client_email = COALESCE(?, client_email),
+        project_category = COALESCE(?, project_category),
+        confirmed_design_info = COALESCE(?, confirmed_design_info),
+        confirmed_quotation_no = COALESCE(?, confirmed_quotation_no),
+        quotation_amount = ?,
+        advance_received = ?,
+        balance_amount = ?,
+        billing_status = ?,
+        bills_info = ?,
+        designer_assigned = COALESCE(?, designer_assigned),
+        production_status = COALESCE(?, production_status),
+        notes = COALESCE(?, notes),
+        updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `;
+
+    const params = [
+      project_name !== undefined ? project_name : null,
+      client_name !== undefined ? client_name : null,
+      client_phone !== undefined ? client_phone : null,
+      client_email !== undefined ? client_email : null,
+      project_category !== undefined ? project_category : null,
+      confirmed_design_info !== undefined ? confirmed_design_info : null,
+      confirmed_quotation_no !== undefined ? confirmed_quotation_no : null,
+      finalQuotation,
+      finalAdvance,
+      computedBal,
+      computedStatus,
+      stringifiedBills,
+      designer_assigned !== undefined ? designer_assigned : null,
+      production_status !== undefined ? production_status : null,
+      notes !== undefined ? notes : null,
+      id
+    ];
+
+    db.run(sql, params, function (err) {
+      if (err) return res.status(500).json({ error: err.message });
+
+      db.get('SELECT * FROM accounts_work_confirmed WHERE id = ?', [id], (err, row) => {
+        if (err) return res.status(500).json({ error: err.message });
+        try { row.bills = JSON.parse(row.bills_info || '[]'); } catch (e) { row.bills = []; }
+
+        db.all('SELECT * FROM accounts_work_confirmed_files WHERE work_id = ? ORDER BY id DESC', [id], (fErr, fRows) => {
+          row.files = fRows || [];
+
+          const io = req.app.get('io');
+          if (io) io.emit('accounts_work_confirmed_updated', row);
+
+          res.json(row);
+        });
+      });
+    });
+  });
+});
+
+// DELETE work confirmed
+router.delete('/work-confirmed/:id', (req, res) => {
+  const { id } = req.params;
+  db.run('DELETE FROM accounts_work_confirmed WHERE id = ?', [id], function (err) {
+    if (err) return res.status(500).json({ error: err.message });
+
+    const io = req.app.get('io');
+    if (io) io.emit('accounts_work_confirmed_deleted', { id: Number(id) });
+
+    res.json({ message: 'Project removed successfully', id: Number(id) });
+  });
+});
+
+// GET all files for a specific work confirmed project folder
+router.get('/work-confirmed/:id/files', (req, res) => {
+  const { id } = req.params;
+  db.all('SELECT * FROM accounts_work_confirmed_files WHERE work_id = ? ORDER BY id DESC', [id], (err, rows) => {
+    if (err) return res.status(500).json({ error: err.message });
+    res.json(rows || []);
+  });
+});
+
+// POST upload files to work confirmed folder (Lightweight formats: PDF, Images, Office Docs, ZIP)
+router.post('/work-confirmed/:id/files', (req, res) => {
+  uploadWorkFiles.array('files', 20)(req, res, (err) => {
+    if (err) {
+      return res.status(400).json({ error: err.message || 'File upload failed' });
+    }
+
+    const { id } = req.params;
+    const { category = 'other', description = '', uploaded_by_id, uploaded_by_name = '' } = req.body || {};
+
+    if (!req.files || req.files.length === 0) {
+      return res.status(400).json({ error: 'No files provided for upload' });
+    }
+
+  const validCategory = ['design', 'quotation', 'bill', 'other'].includes(category) ? category : 'other';
+  const insertedFiles = [];
+  let completed = 0;
+  let hasError = null;
+
+  const stmt = `
+    INSERT INTO accounts_work_confirmed_files (
+      work_id, category, original_name, stored_filename, file_url,
+      file_size, mime_type, description, uploaded_by_id, uploaded_by_name
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `;
+
+  req.files.forEach((file) => {
+    const fileUrl = `/uploads/work_confirmed/${file.filename}`;
+    const params = [
+      Number(id),
+      validCategory,
+      file.originalname,
+      file.filename,
+      fileUrl,
+      file.size || 0,
+      file.mimetype || 'application/octet-stream',
+      (description || '').trim(),
+      uploaded_by_id ? Number(uploaded_by_id) : null,
+      (uploaded_by_name || 'Staff').trim()
+    ];
+
+    db.run(stmt, params, function (err) {
+      if (err) {
+        hasError = err;
+      } else {
+        insertedFiles.push({
+          id: this.lastID,
+          work_id: Number(id),
+          category: validCategory,
+          original_name: file.originalname,
+          stored_filename: file.filename,
+          file_url: fileUrl,
+          file_size: file.size || 0,
+          mime_type: file.mimetype || 'application/octet-stream',
+          description: (description || '').trim(),
+          uploaded_by_id: uploaded_by_id ? Number(uploaded_by_id) : null,
+          uploaded_by_name: (uploaded_by_name || 'Staff').trim(),
+          created_at: new Date().toISOString()
+        });
+      }
+
+      completed++;
+      if (completed === req.files.length) {
+        if (hasError && insertedFiles.length === 0) {
+          return res.status(500).json({ error: hasError.message });
+        }
+
+        const io = req.app.get('io');
+        if (io) {
+          io.emit('accounts_work_file_uploaded', { work_id: Number(id), files: insertedFiles });
+        }
+
+        res.status(201).json({ success: true, count: insertedFiles.length, files: insertedFiles });
+      }
+    });
+  });
+  });
+});
+
+// GET download a file attachment with original filename header
+router.get('/work-confirmed/files/:fileId/download', (req, res) => {
+  const { fileId } = req.params;
+  db.get('SELECT * FROM accounts_work_confirmed_files WHERE id = ?', [fileId], (err, file) => {
+    if (err || !file) {
+      return res.status(404).json({ error: 'File attachment not found' });
+    }
+
+    const filePath = path.join(workUploadsDir, file.stored_filename);
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).json({ error: 'File missing from storage disk' });
+    }
+
+    res.download(filePath, file.original_name);
+  });
+});
+
+// DELETE a file attachment from project folder
+router.delete('/work-confirmed/:id/files/:fileId', (req, res) => {
+  const { id, fileId } = req.params;
+  db.get('SELECT * FROM accounts_work_confirmed_files WHERE id = ? AND work_id = ?', [fileId, id], (err, file) => {
+    if (err || !file) {
+      return res.status(404).json({ error: 'File attachment not found' });
+    }
+
+    const filePath = path.join(workUploadsDir, file.stored_filename);
+    if (fs.existsSync(filePath)) {
+      try { fs.unlinkSync(filePath); } catch (e) { console.error('Error removing file:', e); }
+    }
+
+    db.run('DELETE FROM accounts_work_confirmed_files WHERE id = ?', [fileId], (dErr) => {
+      if (dErr) return res.status(500).json({ error: dErr.message });
+
+      const io = req.app.get('io');
+      if (io) {
+        io.emit('accounts_work_file_deleted', { work_id: Number(id), file_id: Number(fileId) });
+      }
+
+      res.json({ success: true, message: 'File deleted successfully', fileId: Number(fileId) });
+    });
+  });
+});
+
+// PATCH rename a file in project folder
+router.patch('/work-confirmed/:id/files/:fileId/rename', (req, res) => {
+  const { id, fileId } = req.params;
+  const { new_name } = req.body || {};
+
+  if (!new_name || !new_name.trim()) {
+    return res.status(400).json({ error: 'New file name cannot be empty' });
+  }
+
+  db.get('SELECT * FROM accounts_work_confirmed_files WHERE id = ? AND work_id = ?', [fileId, id], (err, file) => {
+    if (err) return res.status(500).json({ error: err.message });
+    if (!file) return res.status(404).json({ error: 'File attachment not found' });
+
+    let trimmed = new_name.trim();
+    const oldExt = path.extname(file.original_name);
+    // If user didn't specify extension or removed it, preserve existing extension
+    if (oldExt && !path.extname(trimmed)) {
+      trimmed = `${trimmed}${oldExt}`;
+    }
+
+    db.run(
+      'UPDATE accounts_work_confirmed_files SET original_name = ? WHERE id = ?',
+      [trimmed, fileId],
+      function (uErr) {
+        if (uErr) return res.status(500).json({ error: uErr.message });
+
+        db.get('SELECT * FROM accounts_work_confirmed_files WHERE id = ?', [fileId], (fErr, updatedFile) => {
+          if (fErr) return res.status(500).json({ error: fErr.message });
+
+          const io = req.app.get('io');
+          if (io) {
+            io.emit('accounts_work_file_renamed', {
+              work_id: Number(id),
+              file_id: Number(fileId),
+              file: updatedFile
+            });
+          }
+
+          res.json({ success: true, file: updatedFile });
+        });
+      }
+    );
+  });
+});
+
+
+// =========================================================
+// 3. INTERNAL & CROSS-DEPARTMENT COMMUNICATIONS ENDPOINTS
+// =========================================================
+
+// GET communication messages by channel or personal 1-on-1 direct chat
+router.get('/communications', (req, res) => {
+  const { channel, user_id, contact_id, recipient_id } = req.query;
+  const targetContactId = contact_id || recipient_id;
+
+  let query = `
+    SELECT c.*,
+      (SELECT COUNT(*) FROM accounts_message_reads r WHERE r.message_id = c.id) AS read_count,
+      (SELECT viewed_at FROM accounts_message_reads r WHERE r.message_id = c.id AND r.user_id = c.recipient_id LIMIT 1) AS direct_read_at,
+      ${user_id ? `(SELECT COUNT(*) FROM accounts_message_reads r WHERE r.message_id = c.id AND r.user_id = ${Number(user_id)})` : '0'} AS read_by_me
+    FROM accounts_communications c
+    WHERE 1=1
+  `;
+  const params = [];
+
+  if (channel === 'direct') {
+    query += ' AND c.channel = ?';
+    params.push('direct');
+    if (user_id && targetContactId) {
+      query += ' AND ((c.sender_id = ? AND c.recipient_id = ?) OR (c.sender_id = ? AND c.recipient_id = ?))';
+      params.push(user_id, targetContactId, targetContactId, user_id);
+    } else if (user_id || targetContactId) {
+      const singleId = user_id || targetContactId;
+      query += ' AND (c.sender_id = ? OR c.recipient_id = ?)';
+      params.push(singleId, singleId);
+    }
+  } else if (channel && channel !== 'all') {
+    query += ' AND c.channel = ?';
+    params.push(channel);
+    // Strict isolation: non-members cannot read channel messages
+    if (user_id) {
+      query += ' AND EXISTS (SELECT 1 FROM accounts_channel_members m WHERE m.channel_key = c.channel AND m.user_id = ?)';
+      params.push(user_id);
+    }
+  } else if (user_id) {
+    // If fetching all messages, strictly include only direct chats involving user_id OR group channels where user_id is an active member
+    query += ` AND (
+      (c.channel = 'direct' AND (c.sender_id = ? OR c.recipient_id = ?))
+      OR
+      (c.channel != 'direct' AND c.channel IN (SELECT channel_key FROM accounts_channel_members WHERE user_id = ?))
+    )`;
+    params.push(user_id, user_id, user_id);
+  }
+
+  query += ' ORDER BY c.created_at ASC, c.id ASC LIMIT 500';
+
+  db.all(query, params, (err, rows) => {
+    if (err) return res.status(500).json({ error: err.message });
+    res.json(rows || []);
+  });
+});
+
+// GET personal chat contacts list with latest message summary
+router.get('/communications/contacts', (req, res) => {
+  const { user_id } = req.query;
+  if (!user_id) return res.json([]);
+
+  const sql = `
+    SELECT c.*,
+      CASE WHEN c.sender_id = ? THEN c.recipient_id ELSE c.sender_id END as contact_id,
+      CASE WHEN c.sender_id = ? THEN c.recipient_name ELSE c.sender_name END as contact_name
+    FROM accounts_communications c
+    WHERE c.channel = 'direct' AND (c.sender_id = ? OR c.recipient_id = ?)
+    ORDER BY c.created_at DESC, c.id DESC
+  `;
+
+  db.all(sql, [user_id, user_id, user_id, user_id], (err, rows) => {
+    if (err) return res.status(500).json({ error: err.message });
+    
+    const contactMap = {};
+    (rows || []).forEach(r => {
+      if (r.contact_id && !contactMap[r.contact_id]) {
+        contactMap[r.contact_id] = {
+          contact_id: Number(r.contact_id),
+          contact_name: r.contact_name,
+          last_message: r.message,
+          last_message_time: r.created_at,
+          priority: r.priority,
+          last_sender_id: r.sender_id
+        };
+      }
+    });
+
+    res.json(Object.values(contactMap));
+  });
+});
+
+// POST mark messages as read by a user (WhatsApp-style read receipts)
+router.post('/communications/mark-read', (req, res) => {
+  const { channel, user_id, user_name, user_role, user_specialization, message_ids, contact_id } = req.body;
+  if (!user_id) return res.status(400).json({ error: 'user_id is required' });
+
+  const saveReadsForMessages = (msgs) => {
+    if (!msgs || msgs.length === 0) return res.json({ marked: 0, message_ids: [] });
+
+    const insertSql = `
+      INSERT OR IGNORE INTO accounts_message_reads
+      (message_id, user_id, user_name, user_role, user_specialization, viewed_at)
+      VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+    `;
+
+    const stmt = db.prepare(insertSql);
+    msgs.forEach(m => {
+      stmt.run(m.id, user_id, user_name || 'Staff', user_role || 'staff', user_specialization || user_role || 'Staff');
+    });
+    stmt.finalize((err) => {
+      if (err) return res.status(500).json({ error: err.message });
+
+      const readIds = msgs.map(m => m.id);
+      const io = req.app.get('io');
+      if (io) {
+        io.emit('accounts_messages_read', {
+          message_ids: readIds,
+          user_id: Number(user_id),
+          user_name: user_name || 'Staff',
+          channel: channel || 'all',
+          contact_id: contact_id ? Number(contact_id) : null,
+          viewed_at: new Date().toISOString()
+        });
+      }
+
+      res.json({ marked: readIds.length, message_ids: readIds });
+    });
+  };
+
+  if (Array.isArray(message_ids) && message_ids.length > 0) {
+    const placeholders = message_ids.map(() => '?').join(',');
+    const selectSql = `SELECT id FROM accounts_communications WHERE id IN (${placeholders}) AND sender_id != ?`;
+    db.all(selectSql, [...message_ids, user_id], (err, rows) => {
+      if (err) return res.status(500).json({ error: err.message });
+      saveReadsForMessages(rows);
+    });
+  } else if (channel === 'direct' && contact_id) {
+    const selectSql = `
+      SELECT id FROM accounts_communications
+      WHERE channel = 'direct' AND sender_id = ? AND recipient_id = ?
+    `;
+    db.all(selectSql, [contact_id, user_id], (err, rows) => {
+      if (err) return res.status(500).json({ error: err.message });
+      saveReadsForMessages(rows);
+    });
+  } else if (channel && channel !== 'direct') {
+    const selectSql = `
+      SELECT id FROM accounts_communications
+      WHERE channel = ? AND sender_id != ?
+    `;
+    db.all(selectSql, [channel, user_id], (err, rows) => {
+      if (err) return res.status(500).json({ error: err.message });
+      saveReadsForMessages(rows);
+    });
+  } else {
+    res.json({ marked: 0, message_ids: [] });
+  }
+});
+
+// GET detailed WhatsApp-style Message Info (each and every person viewed time)
+router.get('/communications/:id/info', (req, res) => {
+  const { id } = req.params;
+
+  db.get('SELECT * FROM accounts_communications WHERE id = ?', [id], (err, msg) => {
+    if (err) return res.status(500).json({ error: err.message });
+    if (!msg) return res.status(404).json({ error: 'Message not found' });
+
+    // Fetch all read receipts for this message with user details
+    const readsSql = `
+      SELECT r.user_id, r.user_name, r.user_role, r.user_specialization, r.viewed_at,
+             u.specialization, u.role
+      FROM accounts_message_reads r
+      LEFT JOIN users u ON u.id = r.user_id
+      WHERE r.message_id = ?
+      ORDER BY r.viewed_at ASC
+    `;
+
+    db.all(readsSql, [id], (errR, reads) => {
+      if (errR) return res.status(500).json({ error: errR.message });
+
+      const readList = reads || [];
+      const readUserIds = new Set(readList.map(r => Number(r.user_id)));
+
+      if (msg.channel === 'direct') {
+        db.get('SELECT id, name, role, specialization FROM users WHERE id = ?', [msg.recipient_id], (errU, recipient) => {
+          const isRead = readUserIds.has(Number(msg.recipient_id));
+          const recipientReadRecord = readList.find(r => Number(r.user_id) === Number(msg.recipient_id));
+
+          return res.json({
+            message: msg,
+            is_direct: true,
+            read_by: recipientReadRecord ? [recipientReadRecord] : [],
+            delivered_to: (!isRead && recipient) ? [{
+              user_id: recipient.id,
+              user_name: recipient.name,
+              user_role: recipient.role,
+              user_specialization: recipient.specialization || recipient.role,
+              delivered_at: msg.created_at
+            }] : [],
+            total_target_count: 1,
+            total_read_count: isRead ? 1 : 0
+          });
+        });
+        return;
+      }
+
+      // Group channel message: fetch channel members or all active users
+      db.all('SELECT user_id, user_name, user_role, user_specialization, is_admin FROM accounts_channel_members WHERE channel_key = ?', [msg.channel], (errM, channelMembers) => {
+        if (!errM && channelMembers && channelMembers.length > 0) {
+          const deliveredList = [];
+          channelMembers.forEach(cm => {
+            if (Number(cm.user_id) !== Number(msg.sender_id) && !readUserIds.has(Number(cm.user_id))) {
+              deliveredList.push({
+                user_id: cm.user_id,
+                user_name: cm.user_name,
+                user_role: cm.user_role,
+                user_specialization: cm.user_specialization,
+                delivered_at: msg.created_at
+              });
+            }
+          });
+
+          return res.json({
+            message: msg,
+            is_direct: false,
+            read_by: readList,
+            delivered_to: deliveredList,
+            total_target_count: channelMembers.filter(cm => Number(cm.user_id) !== Number(msg.sender_id)).length,
+            total_read_count: readList.length
+          });
+        } else {
+          // Default channel
+          db.all('SELECT id, name, role, specialization FROM users WHERE id != ?', [msg.sender_id], (errUsers, allUsers) => {
+            const deliveredList = [];
+            (allUsers || []).forEach(u => {
+              if (!readUserIds.has(Number(u.id))) {
+                deliveredList.push({
+                  user_id: u.id,
+                  user_name: u.name,
+                  user_role: u.role,
+                  user_specialization: u.specialization || u.role,
+                  delivered_at: msg.created_at
+                });
+              }
+            });
+
+            return res.json({
+              message: msg,
+              is_direct: false,
+              read_by: readList,
+              delivered_to: deliveredList,
+              total_target_count: (allUsers || []).length,
+              total_read_count: readList.length
+            });
+          });
+        }
+      });
+    });
+  });
+});
+
+// POST send new communication message
+router.post('/communications', (req, res) => {
+  const {
+    sender_id,
+    sender_name,
+    sender_role = 'accounts',
+    channel = 'accounts_team',
+    recipient_id = null,
+    recipient_name = null,
+    message,
+    priority = 'normal',
+    attachment_info = ''
+  } = req.body;
+
+  if (!message || !message.trim()) {
+    return res.status(400).json({ error: 'Message cannot be empty' });
+  }
+
+  const proceedInsert = () => {
+    const sql = `
+      INSERT INTO accounts_communications (
+        sender_id, sender_name, sender_role, channel,
+        recipient_id, recipient_name, message, priority, attachment_info
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `;
+
+    const params = [
+      sender_id, sender_name || 'Staff', sender_role, channel,
+      recipient_id, recipient_name, message.trim(), priority, attachment_info
+    ];
+
+    db.run(sql, params, function (err) {
+      if (err) return res.status(500).json({ error: err.message });
+
+      db.get('SELECT * FROM accounts_communications WHERE id = ?', [this.lastID], (err, row) => {
+        if (err) return res.status(500).json({ error: err.message });
+
+        if (channel !== 'direct') {
+          db.all('SELECT user_id FROM accounts_channel_members WHERE channel_key = ?', [channel], (mErr, members) => {
+            const memberIds = (members || []).map(m => Number(m.user_id));
+            const socketPayload = { ...row, member_user_ids: memberIds };
+            const io = req.app.get('io');
+            if (io) io.emit('accounts_communication_message', socketPayload);
+            res.status(201).json(socketPayload);
+          });
+        } else {
+          const io = req.app.get('io');
+          if (io) io.emit('accounts_communication_message', row);
+          res.status(201).json(row);
+        }
+      });
+    });
+  };
+
+  // WhatsApp Group Membership Isolation:
+  // If sending to a group channel, user must be a member of that channel
+  if (channel !== 'direct') {
+    db.get('SELECT 1 FROM accounts_channel_members WHERE channel_key = ? AND user_id = ?', [channel, sender_id], (errM, member) => {
+      if (errM) return res.status(500).json({ error: errM.message });
+      if (!member) {
+        return res.status(403).json({ error: 'You cannot send messages to this group because you are not a participant.' });
+      }
+      proceedInsert();
+    });
+  } else {
+    proceedInsert();
+  }
+});
+
+// PUT edit a communication message
+router.put('/communications/:id', (req, res) => {
+  const { id } = req.params;
+  const { message, user_id, user_name } = req.body;
+
+  if (!message || !message.trim()) {
+    return res.status(400).json({ error: 'Edited message cannot be empty' });
+  }
+
+  db.get('SELECT * FROM accounts_communications WHERE id = ?', [id], (err, msg) => {
+    if (err) return res.status(500).json({ error: err.message });
+    if (!msg) return res.status(404).json({ error: 'Message not found' });
+
+    if (msg.is_deleted === 1) {
+      return res.status(400).json({ error: 'Cannot edit a deleted message' });
+    }
+
+    // Permission check: Sender or system admin/developer/director
+    const isSender = Number(msg.sender_id) === Number(user_id);
+    if (!isSender && !['developer', 'director'].includes(req.body.user_role)) {
+      return res.status(403).json({ error: 'Only the author can edit this message' });
+    }
+
+    const editedAt = new Date().toISOString();
+    const updateSql = `
+      UPDATE accounts_communications
+      SET message = ?, is_edited = 1, edited_at = ?
+      WHERE id = ?
+    `;
+
+    db.run(updateSql, [message.trim(), editedAt, id], function (err2) {
+      if (err2) return res.status(500).json({ error: err2.message });
+
+      db.get('SELECT * FROM accounts_communications WHERE id = ?', [id], (err3, updatedMsg) => {
+        if (err3) return res.status(500).json({ error: err3.message });
+
+        const io = req.app.get('io');
+        if (io) io.emit('accounts_communication_updated', updatedMsg);
+
+        res.json(updatedMsg);
+      });
+    });
+  });
+});
+
+// DELETE delete communication message (WhatsApp-style delete for everyone or soft-delete)
+router.delete('/communications/:id', (req, res) => {
+  const { id } = req.params;
+  const { user_id, user_name, user_role, hard_delete } = req.body || {};
+
+  db.get('SELECT * FROM accounts_communications WHERE id = ?', [id], (err, msg) => {
+    if (err) return res.status(500).json({ error: err.message });
+    if (!msg) return res.status(404).json({ error: 'Message not found' });
+
+    const isSender = Number(msg.sender_id) === Number(user_id);
+    const isSuperAdmin = ['developer', 'director'].includes(user_role);
+
+    // If in group channel, check if user is group admin
+    let isChannelAdmin = false;
+    const proceedWithDeletion = () => {
+      const hasPermission = isSender || isSuperAdmin || isChannelAdmin;
+      if (!hasPermission) {
+        return res.status(403).json({ error: 'You do not have permission to delete this message' });
+      }
+
+      if (hard_delete === true && (isSuperAdmin || isSender)) {
+        // Hard delete permanently removes record
+        db.run('DELETE FROM accounts_communications WHERE id = ?', [id], function (err2) {
+          if (err2) return res.status(500).json({ error: err2.message });
+          const io = req.app.get('io');
+          if (io) io.emit('accounts_communication_deleted', { id: Number(id), hard: true, channel: msg.channel });
+          res.json({ message: 'Message permanently deleted', id: Number(id) });
+        });
+      } else {
+        // WhatsApp-style soft delete "This message was deleted"
+        const deletedAt = new Date().toISOString();
+        const deleterName = user_name || 'User';
+        const updateSql = `
+          UPDATE accounts_communications
+          SET is_deleted = 1, deleted_by_name = ?, deleted_at = ?
+          WHERE id = ?
+        `;
+        db.run(updateSql, [deleterName, deletedAt, id], function (err2) {
+          if (err2) return res.status(500).json({ error: err2.message });
+          db.get('SELECT * FROM accounts_communications WHERE id = ?', [id], (err3, updatedMsg) => {
+            const io = req.app.get('io');
+            if (io && updatedMsg) io.emit('accounts_communication_updated', updatedMsg);
+            res.json(updatedMsg || { id: Number(id), is_deleted: 1 });
+          });
+        });
+      }
+    };
+
+    if (msg.channel && msg.channel !== 'direct') {
+      db.get('SELECT is_admin FROM accounts_channel_members WHERE channel_key = ? AND user_id = ?', [msg.channel, user_id], (errM, member) => {
+        if (!errM && member && member.is_admin === 1) {
+          isChannelAdmin = true;
+        }
+        proceedWithDeletion();
+      });
+    } else {
+      proceedWithDeletion();
+    }
+  });
+});
+
+// =========================================================
+// 3b. WHATSAPP-STYLE GROUP / CHANNEL MEMBERS ENDPOINTS
+// =========================================================
+
+const DEFAULT_CHANNELS = [
+  {
+    key: 'accounts_team',
+    name: 'Accounts Department Channel',
+    shortName: 'Accounts Team',
+    description: 'Internal team dispatch, daily accounting logs, cashbook reconciliation, and purchase reviews.',
+    scope: 'Accounts & Finance Internal'
+  },
+  {
+    key: 'management',
+    name: 'Management & Accounts Channel',
+    shortName: 'Management & Director',
+    description: 'Executive channel with Managing Director and Operations Management for major budget and payment authorizations.',
+    scope: 'Executive & Strategic Oversight'
+  },
+  {
+    key: 'front_office',
+    name: 'Front Office & Billing Coordination',
+    shortName: 'Front Office & Staff',
+    description: 'Coordination channel with front office desk for token receipts, confirmed work advance collection, and dispatch clearance.',
+    scope: 'Front Office Operations'
+  }
+];
+
+// GET all channels with member list and member count
+router.get('/channels', (req, res) => {
+  const { user_id, all } = req.query;
+
+  db.all('SELECT * FROM accounts_channels ORDER BY id ASC', [], (err, dbChannels) => {
+    if (err) return res.status(500).json({ error: err.message });
+
+    const channelList = (dbChannels && dbChannels.length > 0) ? dbChannels : DEFAULT_CHANNELS;
+
+    db.all('SELECT * FROM accounts_channel_members ORDER BY is_admin DESC, user_name ASC', [], (err2, members) => {
+      if (err2) return res.status(500).json({ error: err2.message });
+
+      // Check user role if user_id is provided
+      db.get('SELECT role FROM users WHERE id = ?', [user_id], (errU, requestingUser) => {
+        const isSuperAdmin = requestingUser && (requestingUser.role === 'director' || requestingUser.role === 'developer');
+
+        const membersByChannel = {};
+        (members || []).forEach(m => {
+          if (!membersByChannel[m.channel_key]) membersByChannel[m.channel_key] = [];
+          membersByChannel[m.channel_key].push(m);
+        });
+
+        let result = channelList.map(ch => {
+          const chMembers = membersByChannel[ch.key] || [];
+          const isMember = isSuperAdmin ? true : (user_id ? chMembers.some(m => Number(m.user_id) === Number(user_id)) : true);
+          return {
+            id: ch.id,
+            key: ch.key,
+            name: ch.name,
+            shortName: ch.short_name || ch.shortName || ch.name,
+            description: ch.description || '',
+            scope: ch.scope || 'Company Channel',
+            icon: ch.icon || 'Users',
+            created_by_id: ch.created_by_id,
+            created_by_name: ch.created_by_name,
+            members: chMembers,
+            memberCount: chMembers.length,
+            is_member: isMember
+          };
+        });
+
+        // Strict WhatsApp isolation: If user_id is provided, only return channels the user belongs to unless all=true (super admins always see all channels)
+        if (user_id && all !== 'true' && !isSuperAdmin) {
+          result = result.filter(ch => ch.is_member);
+        }
+
+        res.json(result);
+      });
+    });
+  });
+});
+
+// POST create a new custom group channel
+router.post('/channels', (req, res) => {
+  const {
+    name,
+    short_name,
+    description = '',
+    scope = 'General Team Coordination',
+    icon = 'Users',
+    initial_member_ids = [],
+    created_by_id,
+    created_by_name = 'Staff'
+  } = req.body;
+
+  if (!name || !name.trim()) {
+    return res.status(400).json({ error: 'Group name is required' });
+  }
+
+  const cleanName = name.trim();
+  const shortName = (short_name && short_name.trim()) ? short_name.trim() : cleanName.slice(0, 20);
+  // Generate unique slug key
+  const baseKey = cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 30) || 'group';
+  const uniqueKey = `${baseKey}_${Date.now().toString().slice(-4)}`;
+
+  const sql = `
+    INSERT INTO accounts_channels (
+      key, name, short_name, description, scope, icon, created_by_id, created_by_name
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `;
+
+  db.run(sql, [uniqueKey, cleanName, shortName, description.trim(), scope.trim(), icon, created_by_id, created_by_name], function (err) {
+    if (err) return res.status(500).json({ error: err.message });
+    const newChannelId = this.lastID;
+
+    // Add creator as initial admin member
+    const memberInserts = [];
+    if (created_by_id) {
+      memberInserts.push({ id: created_by_id, name: created_by_name, is_admin: 1 });
+    }
+
+    // Add other initial selected members
+    if (Array.isArray(initial_member_ids)) {
+      initial_member_ids.forEach(uid => {
+        if (Number(uid) !== Number(created_by_id)) {
+          memberInserts.push({ id: uid, is_admin: 0 });
+        }
+      });
+    }
+
+    // MANDATORY: Managing Director and Developer MUST ALWAYS be in all groups as Group Admins
+    db.all("SELECT id, name, role, specialization FROM users WHERE role IN ('director', 'developer')", [], (errExec, execUsers) => {
+      (execUsers || []).forEach(eu => {
+        const existingIdx = memberInserts.findIndex(m => Number(m.id) === Number(eu.id));
+        if (existingIdx >= 0) {
+          memberInserts[existingIdx].is_admin = 1;
+        } else {
+          memberInserts.push({ id: eu.id, name: eu.name, is_admin: 1 });
+        }
+      });
+
+      const insertNextMember = (idx) => {
+        if (idx >= memberInserts.length) {
+          // Send initial WhatsApp-style welcome notice
+          const welcomeMsg = `Group "${cleanName}" created by ${created_by_name}.`;
+          const sysMsgSql = `
+            INSERT INTO accounts_communications (sender_id, sender_name, sender_role, channel, message, priority)
+            VALUES (0, 'System', 'system', ?, ?, 'normal')
+          `;
+          db.run(sysMsgSql, [uniqueKey, welcomeMsg], function () {
+            // Fetch full channel object and broadcast
+            db.get('SELECT * FROM accounts_channels WHERE id = ?', [newChannelId], (err3, chRow) => {
+              db.all('SELECT * FROM accounts_channel_members WHERE channel_key = ? ORDER BY is_admin DESC, user_name ASC', [uniqueKey], (err4, memRows) => {
+                const fullChannel = {
+                  id: chRow.id,
+                  key: chRow.key,
+                  name: chRow.name,
+                  shortName: chRow.short_name,
+                  description: chRow.description,
+                  scope: chRow.scope,
+                  icon: chRow.icon,
+                  created_by_id: chRow.created_by_id,
+                  created_by_name: chRow.created_by_name,
+                  members: memRows || [],
+                  memberCount: (memRows || []).length
+                };
+
+                const io = req.app.get('io');
+                if (io) {
+                  io.emit('accounts_channel_created', fullChannel);
+                }
+
+                res.status(201).json(fullChannel);
+              });
+            });
+          });
+          return;
+        }
+
+        const m = memberInserts[idx];
+        db.get('SELECT id, name, role, specialization FROM users WHERE id = ?', [m.id], (errU, u) => {
+          if (!errU && u) {
+            db.run(
+              `INSERT OR REPLACE INTO accounts_channel_members (channel_key, user_id, user_name, user_role, user_specialization, is_admin, added_by_name)
+               VALUES (?, ?, ?, ?, ?, ?, ?)`,
+              [uniqueKey, u.id, u.name, u.role, u.specialization || u.role, m.is_admin ? 1 : 0, created_by_name],
+              () => insertNextMember(idx + 1)
+            );
+          } else {
+            insertNextMember(idx + 1);
+          }
+        });
+      };
+
+      insertNextMember(0);
+    });
+  });
+});
+
+// DELETE a custom channel (cannot delete system default channels)
+router.delete('/channels/:channelKey', (req, res) => {
+  const { channelKey } = req.params;
+  const isProtected = ['accounts_team', 'management', 'front_office'].includes(channelKey);
+  if (isProtected) {
+    return res.status(400).json({ error: 'System default channels cannot be deleted.' });
+  }
+
+  db.run('DELETE FROM accounts_channels WHERE key = ?', [channelKey], function (err) {
+    if (err) return res.status(500).json({ error: err.message });
+
+    db.run('DELETE FROM accounts_channel_members WHERE channel_key = ?', [channelKey], () => {});
+    db.run('DELETE FROM accounts_communications WHERE channel = ?', [channelKey], () => {});
+
+    const io = req.app.get('io');
+    if (io) {
+      io.emit('accounts_channel_deleted', { channelKey });
+    }
+
+    res.json({ message: 'Group deleted successfully', channelKey });
+  });
+});
+
+// GET members of a specific channel
+router.get('/channels/:channelKey/members', (req, res) => {
+  const { channelKey } = req.params;
+  db.all(
+    'SELECT * FROM accounts_channel_members WHERE channel_key = ? ORDER BY is_admin DESC, user_name ASC',
+    [channelKey],
+    (err, rows) => {
+      if (err) return res.status(500).json({ error: err.message });
+      res.json(rows || []);
+    }
+  );
+});
+
+// POST add one or multiple members to a channel
+router.post('/channels/:channelKey/members', (req, res) => {
+  const { channelKey } = req.params;
+  const { user_id, user_ids, added_by_name = 'Staff', is_admin = 0 } = req.body;
+
+  let idsToAdd = [];
+  if (Array.isArray(user_ids) && user_ids.length > 0) {
+    idsToAdd = [...new Set(user_ids.map(Number).filter(id => !isNaN(id) && id > 0))];
+  } else if (user_id) {
+    const singleId = Number(user_id);
+    if (!isNaN(singleId) && singleId > 0) idsToAdd = [singleId];
+  }
+
+  if (idsToAdd.length === 0) {
+    return res.status(400).json({ error: 'User ID or user_ids array is required' });
+  }
+
+  // Lookup user details from users table
+  const placeholders = idsToAdd.map(() => '?').join(',');
+  db.all(
+    `SELECT id, name, role, specialization, email, phone FROM users WHERE id IN (${placeholders})`,
+    idsToAdd,
+    (err, users) => {
+      if (err) return res.status(500).json({ error: err.message });
+      if (!users || users.length === 0) return res.status(404).json({ error: 'No matching users found' });
+
+      const sql = `
+        INSERT OR REPLACE INTO accounts_channel_members (
+          channel_key, user_id, user_name, user_role, user_specialization, is_admin, added_by_name
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+      `;
+
+      let completed = 0;
+      let hasError = false;
+
+      users.forEach((user) => {
+        db.run(
+          sql,
+          [channelKey, user.id, user.name, user.role, user.specialization || user.role, is_admin ? 1 : 0, added_by_name],
+          function (runErr) {
+            if (hasError) return;
+            if (runErr) {
+              hasError = true;
+              return res.status(500).json({ error: runErr.message });
+            }
+            completed++;
+            if (completed === users.length) {
+              // Automatically post WhatsApp-style consolidated system event message
+              const userNames = users.map(u => u.name).filter(Boolean);
+              let namesListText = '';
+              if (userNames.length === 1) {
+                namesListText = userNames[0];
+              } else if (userNames.length === 2) {
+                namesListText = `${userNames[0]} and ${userNames[1]}`;
+              } else if (userNames.length <= 4) {
+                namesListText = `${userNames.slice(0, -1).join(', ')} and ${userNames[userNames.length - 1]}`;
+              } else {
+                namesListText = `${userNames.slice(0, 3).join(', ')} and ${userNames.length - 3} others`;
+              }
+              const sysMsgText = `${added_by_name} added ${namesListText} to the group`;
+
+              const sysMsgSql = `
+                INSERT INTO accounts_communications (
+                  sender_id, sender_name, sender_role, channel, message, priority
+                ) VALUES (0, 'System', 'system', ?, ?, 'normal')
+              `;
+
+              db.run(sysMsgSql, [channelKey, sysMsgText], function (err2) {
+                const io = req.app.get('io');
+                if (io && !err2) {
+                  db.get('SELECT * FROM accounts_communications WHERE id = ?', [this.lastID], (e, newMsg) => {
+                    if (newMsg) {
+                      db.all('SELECT user_id FROM accounts_channel_members WHERE channel_key = ?', [channelKey], (mErr, members) => {
+                        const memberIds = (members || []).map(m => Number(m.user_id));
+                        io.emit('accounts_communication_message', { ...newMsg, member_user_ids: memberIds });
+                      });
+                    }
+                  });
+                }
+              });
+
+              db.all(
+                `SELECT * FROM accounts_channel_members WHERE channel_key = ? AND user_id IN (${placeholders})`,
+                [channelKey, ...idsToAdd],
+                (fetchErr, rows) => {
+                  // Fetch all members of this channel to broadcast full updated members list
+                  db.all('SELECT * FROM accounts_channel_members WHERE channel_key = ? ORDER BY is_admin DESC, user_name ASC', [channelKey], (allErr, allMembers) => {
+                    const io = req.app.get('io');
+                    if (io) {
+                      io.emit('accounts_channel_members_updated', {
+                        channel_key: channelKey,
+                        action: 'added',
+                        members: allMembers || rows || [],
+                        new_members: rows || []
+                      });
+                    }
+
+                    if (users.length === 1 && !Array.isArray(user_ids)) {
+                      const singleRow = rows && rows[0] ? rows[0] : {
+                        channel_key: channelKey,
+                        user_id: users[0].id,
+                        user_name: users[0].name,
+                        user_role: users[0].role,
+                        user_specialization: users[0].specialization || users[0].role,
+                        is_admin: is_admin ? 1 : 0,
+                        added_by_name
+                      };
+                      res.status(201).json(singleRow);
+                    } else {
+                      res.status(201).json({
+                        success: true,
+                        count: rows ? rows.length : users.length,
+                        members: rows || []
+                      });
+                    }
+                  });
+                }
+              );
+            }
+          }
+        );
+      });
+    }
+  );
+});
+
+// DELETE remove a member from a channel
+router.delete('/channels/:channelKey/members/:userId', (req, res) => {
+  const { channelKey, userId } = req.params;
+  const { removed_by_name = 'Staff' } = req.query;
+
+  db.get('SELECT * FROM accounts_channel_members WHERE channel_key = ? AND user_id = ?', [channelKey, userId], (err, member) => {
+    if (err) return res.status(500).json({ error: err.message });
+    if (!member) return res.status(404).json({ error: 'Member not in this channel' });
+
+    // Managing Director and Developer cannot be removed from any group
+    if (member.user_role === 'director' || member.user_role === 'developer') {
+      return res.status(403).json({ error: 'Managing Director and Developer cannot be removed from groups.' });
+    }
+
+    db.run('DELETE FROM accounts_channel_members WHERE channel_key = ? AND user_id = ?', [channelKey, userId], function (err) {
+      if (err) return res.status(500).json({ error: err.message });
+
+      // Automatically post WhatsApp-style system event message
+      const sysMsgSql = `
+        INSERT INTO accounts_communications (
+          sender_id, sender_name, sender_role, channel, message, priority
+        ) VALUES (0, 'System', 'system', ?, ?, 'normal')
+      `;
+      const sysMsgText = `${removed_by_name} removed ${member.user_name} from the group`;
+
+      db.run(sysMsgSql, [channelKey, sysMsgText], function (err2) {
+        const io = req.app.get('io');
+        if (io && !err2) {
+          db.get('SELECT * FROM accounts_communications WHERE id = ?', [this.lastID], (e, newMsg) => {
+            if (newMsg) {
+              db.all('SELECT user_id FROM accounts_channel_members WHERE channel_key = ?', [channelKey], (mErr, members) => {
+                const memberIds = (members || []).map(m => Number(m.user_id));
+                if (!memberIds.includes(Number(userId))) memberIds.push(Number(userId));
+                io.emit('accounts_communication_message', { ...newMsg, member_user_ids: memberIds });
+              });
+            }
+          });
+        }
+      });
+
+      db.all('SELECT * FROM accounts_channel_members WHERE channel_key = ? ORDER BY is_admin DESC, user_name ASC', [channelKey], (allErr, remainingMembers) => {
+        const io = req.app.get('io');
+        if (io) {
+          io.emit('accounts_channel_members_updated', {
+            channel_key: channelKey,
+            action: 'removed',
+            user_id: Number(userId),
+            user_name: member.user_name,
+            members: remainingMembers || []
+          });
+        }
+
+        res.json({ message: 'Member removed from channel', user_id: Number(userId), channel_key: channelKey });
+      });
+    });
+  });
+});
+
+// PATCH toggle or set group admin status for a member
+router.patch('/channels/:channelKey/members/:userId/admin', (req, res) => {
+  const { channelKey, userId } = req.params;
+  const { is_admin, updated_by_name = 'Staff', updated_by_role } = req.body;
+
+  db.get('SELECT * FROM accounts_channel_members WHERE channel_key = ? AND user_id = ?', [channelKey, userId], (err, member) => {
+    if (err) return res.status(500).json({ error: err.message });
+    if (!member) return res.status(404).json({ error: 'Member not found in channel' });
+
+    // Managing Director and Developer cannot be demoted from Group Admin
+    if ((member.user_role === 'director' || member.user_role === 'developer') && is_admin === 0) {
+      return res.status(403).json({ error: 'Managing Director and Developer must remain Group Admins.' });
+    }
+
+    const newAdminStatus = is_admin !== undefined ? (is_admin ? 1 : 0) : (member.is_admin === 1 ? 0 : 1);
+
+    db.run(
+      'UPDATE accounts_channel_members SET is_admin = ? WHERE channel_key = ? AND user_id = ?',
+      [newAdminStatus, channelKey, userId],
+      function (err2) {
+        if (err2) return res.status(500).json({ error: err2.message });
+
+        // System event message
+        const actionLabel = newAdminStatus === 1 ? 'made group admin' : 'dismissed as group admin';
+        const sysMsgText = `${updated_by_name} ${actionLabel === 'made group admin' ? 'promoted' : 'removed'} ${member.user_name} ${actionLabel === 'made group admin' ? 'to Group Admin' : 'from Group Admin'}`;
+        const sysMsgSql = `
+          INSERT INTO accounts_communications (
+            sender_id, sender_name, sender_role, channel, message, priority
+          ) VALUES (0, 'System', 'system', ?, ?, 'normal')
+        `;
+
+        db.run(sysMsgSql, [channelKey, sysMsgText], function (err3) {
+          const io = req.app.get('io');
+          if (io && !err3) {
+            db.get('SELECT * FROM accounts_communications WHERE id = ?', [this.lastID], (e, newMsg) => {
+              if (newMsg) io.emit('accounts_communication_message', newMsg);
+            });
+          }
+        });
+
+        const io = req.app.get('io');
+        const updatedMember = { ...member, is_admin: newAdminStatus };
+        if (io) {
+          io.emit('accounts_channel_members_updated', {
+            channel_key: channelKey,
+            action: 'admin_toggled',
+            member: updatedMember
+          });
+        }
+
+        res.json({ success: true, member: updatedMember });
+      }
+    );
+  });
+});
+
+
+
+// =========================================================
+// 4. DAILY TASK DETAILS UPDATING ENDPOINTS
+// =========================================================
+
+// GET daily tasks (filter by user_id, date, status)
+router.get('/daily-tasks', (req, res) => {
+  const { user_id, date, status } = req.query;
+  let query = 'SELECT * FROM accounts_daily_tasks WHERE 1=1';
+  const params = [];
+
+  if (user_id && user_id !== 'all') {
+    query += ' AND user_id = ?';
+    params.push(user_id);
+  }
+  if (date) {
+    query += ' AND task_date = ?';
+    params.push(date);
+  }
+  if (status && status !== 'all') {
+    query += ' AND status = ?';
+    params.push(status);
+  }
+
+  query += ' ORDER BY id DESC';
+
+  db.all(query, params, (err, rows) => {
+    if (err) return res.status(500).json({ error: err.message });
+    const formatted = (rows || []).map(r => {
+      try { r.logs = JSON.parse(r.time_logs || '[]'); } catch (e) { r.logs = []; }
+      return r;
+    });
+    res.json(formatted);
+  });
+});
+
+// POST create accounts daily task
+router.post('/daily-tasks', (req, res) => {
+  const {
+    user_id,
+    assigned_to_name = '',
+    assigned_by_id = null,
+    assigned_by_name = '',
+    is_self_task = 0,
+    title,
+    description = '',
+    category = 'General Accounts',
+    task_date,
+    priority = 'medium',
+    status = 'pending',
+    notes = ''
+  } = req.body;
+
+  if (!user_id || !title || !title.trim()) {
+    return res.status(400).json({ error: 'User ID and Task title are required' });
+  }
+
+  const currentDate = task_date || new Date().toISOString().split('T')[0];
+
+  db.get('SELECT name FROM users WHERE id = ?', [user_id], (uErr, uRow) => {
+    const finalAssignedName = assigned_to_name || (uRow ? uRow.name : 'Accounts Staff');
+
+    const sql = `
+      INSERT INTO accounts_daily_tasks (
+        user_id, assigned_to_name, assigned_by_id, assigned_by_name, is_self_task,
+        title, description, category,
+        task_date, priority, status, notes
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `;
+
+    const params = [
+      user_id, finalAssignedName, assigned_by_id || null, assigned_by_name || '', is_self_task ? 1 : 0,
+      title.trim(), description, category,
+      currentDate, priority, status, notes
+    ];
+
+    db.run(sql, params, function (err) {
+      if (err) return res.status(500).json({ error: err.message });
+
+      db.get('SELECT * FROM accounts_daily_tasks WHERE id = ?', [this.lastID], (err, row) => {
+        if (err) return res.status(500).json({ error: err.message });
+
+        const io = req.app.get('io');
+        if (io) io.emit('accounts_task_created', row);
+
+        res.status(201).json(row);
+      });
+    });
+  });
+});
+
+// PUT update daily task (status, stopwatch timer, notes)
+router.put('/daily-tasks/:id', (req, res) => {
+  const { id } = req.params;
+  const {
+    title,
+    description,
+    category,
+    priority,
+    status,
+    timer_status,
+    total_active_seconds,
+    notes,
+    completed_at
+  } = req.body;
+
+  let finalCompletedAt = completed_at;
+  if (status === 'completed' && !completed_at) {
+    finalCompletedAt = new Date().toISOString();
+  }
+
+  const sql = `
+    UPDATE accounts_daily_tasks SET
+      title = COALESCE(?, title),
+      description = COALESCE(?, description),
+      category = COALESCE(?, category),
+      priority = COALESCE(?, priority),
+      status = COALESCE(?, status),
+      timer_status = COALESCE(?, timer_status),
+      total_active_seconds = COALESCE(?, total_active_seconds),
+      notes = COALESCE(?, notes),
+      completed_at = COALESCE(?, completed_at),
+      updated_at = CURRENT_TIMESTAMP
+    WHERE id = ?
+  `;
+
+  const params = [
+    title, description, category, priority, status,
+    timer_status, total_active_seconds, notes, finalCompletedAt, id
+  ];
+
+  db.run(sql, params, function (err) {
+    if (err) return res.status(500).json({ error: err.message });
+
+    db.get('SELECT * FROM accounts_daily_tasks WHERE id = ?', [id], (err, row) => {
+      if (err) return res.status(500).json({ error: err.message });
+
+      const io = req.app.get('io');
+      if (io) io.emit('accounts_task_updated', row);
+
+      res.json(row);
+    });
+  });
+});
+
+// DELETE daily task
+router.delete('/daily-tasks/:id', (req, res) => {
+  const { id } = req.params;
+  db.run('DELETE FROM accounts_daily_tasks WHERE id = ?', [id], function (err) {
+    if (err) return res.status(500).json({ error: err.message });
+
+    const io = req.app.get('io');
+    if (io) io.emit('accounts_task_deleted', { id: Number(id) });
+
+    res.json({ message: 'Task deleted successfully', id: Number(id) });
+  });
+});
+
+
+// =========================================================
+// 5. QUOTATION DETAILS ENDPOINTS
+// =========================================================
+
+// GET all quotations
+router.get('/quotations', (req, res) => {
+  const { status, department, search } = req.query;
+  let query = 'SELECT * FROM accounts_quotations WHERE 1=1';
+  const params = [];
+
+  if (status && status !== 'all') {
+    query += ' AND status = ?';
+    params.push(status);
+  }
+  if (department && department !== 'all') {
+    query += ' AND department = ?';
+    params.push(department);
+  }
+  if (search && search.trim()) {
+    query += ' AND (quotation_no LIKE ? OR client_name LIKE ? OR project_title LIKE ?)';
+    const term = `%${search.trim()}%`;
+    params.push(term, term, term);
+  }
+
+  query += ' ORDER BY id DESC';
+
+  db.all(query, params, (err, rows) => {
+    if (err) return res.status(500).json({ error: err.message });
+    res.json(rows || []);
+  });
+});
+
+// POST create quotation
+router.post('/quotations', (req, res) => {
+  const {
+    quotation_no,
+    client_name,
+    client_phone = '',
+    project_title,
+    department = 'Signage',
+    estimated_amount = 0,
+    status = 'draft',
+    quotation_date,
+    valid_until = '',
+    prepared_by = 'Estimation Team',
+    scope_of_work = '',
+    file_url = '',
+    notes = ''
+  } = req.body;
+
+  if (!client_name || !project_title) {
+    return res.status(400).json({ error: 'Client name and Project title are required' });
+  }
+
+  const generatedNo = quotation_no || `QT-${new Date().getFullYear()}-${String(Date.now()).slice(-4)}`;
+  const qDate = quotation_date || new Date().toISOString().split('T')[0];
+
+  const sql = `
+    INSERT INTO accounts_quotations (
+      quotation_no, client_name, client_phone, project_title, department,
+      estimated_amount, status, quotation_date, valid_until, prepared_by,
+      scope_of_work, file_url, notes
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `;
+
+  const params = [
+    generatedNo, client_name.trim(), client_phone, project_title.trim(), department,
+    Number(estimated_amount) || 0, status, qDate, valid_until, prepared_by,
+    scope_of_work, file_url, notes
+  ];
+
+  db.run(sql, params, function (err) {
+    if (err) return res.status(500).json({ error: err.message });
+
+    db.get('SELECT * FROM accounts_quotations WHERE id = ?', [this.lastID], (err, row) => {
+      if (err) return res.status(500).json({ error: err.message });
+
+      const io = req.app.get('io');
+      if (io) io.emit('accounts_quotation_created', row);
+
+      res.status(201).json(row);
+    });
+  });
+});
+
+// PUT update quotation
+router.put('/quotations/:id', (req, res) => {
+  const { id } = req.params;
+  const {
+    quotation_no,
+    client_name,
+    client_phone,
+    project_title,
+    department,
+    estimated_amount,
+    status,
+    quotation_date,
+    valid_until,
+    prepared_by,
+    scope_of_work,
+    file_url,
+    notes
+  } = req.body;
+
+  const sql = `
+    UPDATE accounts_quotations SET
+      quotation_no = COALESCE(?, quotation_no),
+      client_name = COALESCE(?, client_name),
+      client_phone = COALESCE(?, client_phone),
+      project_title = COALESCE(?, project_title),
+      department = COALESCE(?, department),
+      estimated_amount = COALESCE(?, estimated_amount),
+      status = COALESCE(?, status),
+      quotation_date = COALESCE(?, quotation_date),
+      valid_until = COALESCE(?, valid_until),
+      prepared_by = COALESCE(?, prepared_by),
+      scope_of_work = COALESCE(?, scope_of_work),
+      file_url = COALESCE(?, file_url),
+      notes = COALESCE(?, notes),
+      updated_at = CURRENT_TIMESTAMP
+    WHERE id = ?
+  `;
+
+  const params = [
+    quotation_no, client_name, client_phone, project_title, department,
+    estimated_amount !== undefined ? Number(estimated_amount) : null,
+    status, quotation_date, valid_until, prepared_by, scope_of_work, file_url, notes, id
+  ];
+
+  db.run(sql, params, function (err) {
+    if (err) return res.status(500).json({ error: err.message });
+
+    db.get('SELECT * FROM accounts_quotations WHERE id = ?', [id], (err, row) => {
+      if (err) return res.status(500).json({ error: err.message });
+
+      const io = req.app.get('io');
+      if (io) io.emit('accounts_quotation_updated', row);
+
+      res.json(row);
+    });
+  });
+});
+
+// DELETE quotation
+router.delete('/quotations/:id', (req, res) => {
+  const { id } = req.params;
+  db.run('DELETE FROM accounts_quotations WHERE id = ?', [id], function (err) {
+    if (err) return res.status(500).json({ error: err.message });
+
+    const io = req.app.get('io');
+    if (io) io.emit('accounts_quotation_deleted', { id: Number(id) });
+
+    res.json({ message: 'Quotation deleted successfully', id: Number(id) });
+  });
+});
+
+// POST 1-click Convert Approved Quotation to Work Confirmed Project
+router.post('/quotations/:id/convert-to-work-confirmed', (req, res) => {
+  const { id } = req.params;
+  const { advance_received = 0, designer_assigned = '', notes = '', created_by_name = '' } = req.body;
+
+  db.get('SELECT * FROM accounts_quotations WHERE id = ?', [id], (err, quote) => {
+    if (err) return res.status(500).json({ error: err.message });
+    if (!quote) return res.status(404).json({ error: 'Quotation not found' });
+
+    const qAmt = Number(quote.estimated_amount) || 0;
+    const adv = Number(advance_received) || 0;
+    const bal = Math.max(0, qAmt - adv);
+    const billingStatus = adv >= qAmt && qAmt > 0 ? 'fully_paid' : (adv > 0 ? 'advance_paid' : 'advance_pending');
+
+    const insertSql = `
+      INSERT INTO accounts_work_confirmed (
+        project_name, client_name, client_phone, project_category,
+        confirmed_design_info, confirmed_quotation_no, quotation_amount, advance_received,
+        balance_amount, billing_status, bills_info, designer_assigned, production_status,
+        notes, created_by_name
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `;
+
+    const bills = adv > 0 ? [{
+      invoice_no: `ADV-${new Date().getFullYear()}-${String(Date.now()).slice(-4)}`,
+      date: new Date().toISOString().split('T')[0],
+      type: 'Advance Bill',
+      amount: adv,
+      status: 'Paid'
+    }] : [];
+
+    const insertParams = [
+      quote.project_title, quote.client_name, quote.client_phone || '', quote.department || 'Signage',
+      quote.scope_of_work || 'As per approved quotation', quote.quotation_no, qAmt, adv, bal,
+      billingStatus, JSON.stringify(bills), designer_assigned, 'Confirmed / In Progress',
+      notes || `Converted from quotation ${quote.quotation_no}`, created_by_name || 'Accounts Staff'
+    ];
+
+    db.run(insertSql, insertParams, function (err) {
+      if (err) return res.status(500).json({ error: err.message });
+      const newWorkId = this.lastID;
+
+      // Update quotation status to approved
+      db.run("UPDATE accounts_quotations SET status = 'approved', updated_at = CURRENT_TIMESTAMP WHERE id = ?", [id]);
+
+      db.get('SELECT * FROM accounts_work_confirmed WHERE id = ?', [newWorkId], (err, newWork) => {
+        if (err) return res.status(500).json({ error: err.message });
+        try { newWork.bills = JSON.parse(newWork.bills_info || '[]'); } catch (e) { newWork.bills = []; }
+
+        const io = req.app.get('io');
+        if (io) {
+          io.emit('accounts_work_confirmed_created', newWork);
+          io.emit('accounts_quotation_updated', { ...quote, status: 'approved' });
+        }
+
+        res.status(201).json({
+          message: 'Quotation successfully converted to Work Confirmed',
+          workConfirmed: newWork
+        });
+      });
+    });
+  });
+});
+
+module.exports = router;
