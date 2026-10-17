@@ -6,8 +6,10 @@ import Navbar from './components/Navbar';
 import LoginScreen from './components/LoginScreen';
 import ManagerDashboard from './components/ManagerDashboard';
 import DirectorDashboard from './components/DirectorDashboard';
-import DesignerPopup, { isSeniorDesigner } from './components/DesignerPopup';
+import DesignerPopup, { isSeniorDesigner, canReopenCompletedTask, canDeleteTask } from './components/DesignerPopup';
 import DeveloperPortal from './components/DeveloperPortal';
+import AccountsDashboard from './components/AccountsDashboard';
+import ManagementDashboard from './components/ManagementDashboard';
 import TaskModal from './components/TaskModal';
 import AddDesignerModal from './components/AddDesignerModal';
 import EditDesignerModal from './components/EditDesignerModal';
@@ -21,9 +23,19 @@ import ActionHistoryModal from './components/ActionHistoryModal';
 import CommandPalette from './components/CommandPalette';
 import KeyboardShortcutsModal from './components/KeyboardShortcutsModal';
 import IpSecurityModal from './components/IpSecurityModal';
+import DesignTimeTrackerDailyReportModal from './components/DesignTimeTrackerDailyReportModal';
 import AppReloadSplash from './components/AppReloadSplash';
+import NotificationBannerPopup from './components/NotificationBannerPopup';
 import { exportTasksToCsv } from './utils/exportUtils';
 import { getWorkstationIp } from './utils/networkUtils';
+import {
+  isNotificationSupported,
+  getNotificationPermission,
+  requestNotificationPermission,
+  registerServiceWorker,
+  sendSystemNotification,
+  playNotificationChime
+} from './utils/notificationUtils';
 
 const SOCKET_URL = window.location.origin;
 
@@ -77,12 +89,25 @@ export const clearUserSession = () => {
 };
 export const clearPersistedUserSession = clearUserSession;
 
+export const isAccountsUser = (user) => {
+  if (!user) return false;
+  const role = (user.role || '').toLowerCase();
+  const spec = (user.specialization || '').toLowerCase();
+  const dept = (user.department || '').toLowerCase();
+  if (role === 'accounts' || role === 'accountant' || role === 'finance') return true;
+  if (spec.includes('account') || spec.includes('finance')) return true;
+  if (dept.includes('account') || dept.includes('finance')) return true;
+  return false;
+};
+
 export const getDashboardPathForUser = (user) => {
   if (!user) return '/login';
   const role = (user.role || '').toLowerCase();
+  if (isAccountsUser(user)) return '/accounts/daily-tasks';
   if (role === 'director') return '/director';
-  if (role === 'manager' || role === 'management') return '/dashboard';
   if (role === 'developer') return '/developer';
+  if (role === 'management') return '/management';
+  if (role === 'manager') return '/dashboard';
   return '/designer';
 };
 
@@ -111,6 +136,7 @@ export default function App() {
 
   const [designers, setDesigners] = useState([]);
   const [managers, setManagers] = useState([]);
+  const [accountsStaff, setAccountsStaff] = useState([]);
   const [director, setDirector] = useState(null);
   const [developer, setDeveloper] = useState(null);
   const [tasks, setTasks] = useState([]);
@@ -120,12 +146,21 @@ export default function App() {
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
   const [taskModalDesignerId, setTaskModalDesignerId] = useState(null);
   const [editingTask, setEditingTask] = useState(null);
+  const [taskModalMode, setTaskModalMode] = useState(null);
   const [isAddDesignerModalOpen, setIsAddDesignerModalOpen] = useState(false);
+  const [addDesignerInitialRole, setAddDesignerInitialRole] = useState('designer');
+
+  const handleOpenAddDesignerModal = (role = 'designer') => {
+    setAddDesignerInitialRole(role);
+    setIsAddDesignerModalOpen(true);
+  };
   const [editDesigner, setEditDesigner] = useState(null);
   const [editManager, setEditManager] = useState(null);
   const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
   const [isStartupGuideOpen, setIsStartupGuideOpen] = useState(false);
   const [isIpSecurityModalOpen, setIsIpSecurityModalOpen] = useState(false);
+  const [isDailyReportModalOpen, setIsDailyReportModalOpen] = useState(false);
+  const [dailyReportInitialMode, setDailyReportInitialMode] = useState('daily-report');
   const [reportTask, setReportTask] = useState(null);
   const [confirmDialog, setConfirmDialog] = useState(null);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
@@ -146,6 +181,8 @@ export default function App() {
   const [undoStack, setUndoStack] = useState([]);
   const [redoStack, setRedoStack] = useState([]);
   const [toastNotice, setToastNotice] = useState(null);
+  const [notificationPopup, setNotificationPopup] = useState(null);
+  const [notificationPermission, setNotificationPermission] = useState(() => getNotificationPermission());
   const [forceLogoutNotice, setForceLogoutNotice] = useState(() => {
     try {
       const saved = sessionStorage.getItem('force_logout_notice');
@@ -157,6 +194,29 @@ export default function App() {
   const showToast = (message) => {
     setToastNotice({ message });
     setTimeout(() => setToastNotice(null), 6000);
+  };
+
+  const showNotificationBanner = (notif) => {
+    setNotificationPopup(notif);
+    // Auto dismiss after 10 seconds if user doesn't click
+    setTimeout(() => {
+      setNotificationPopup((current) => (current && current.id === notif.id ? null : current));
+    }, 10000);
+  };
+
+  const handleRequestNotifications = async () => {
+    const res = await requestNotificationPermission();
+    setNotificationPermission(res);
+    if (res === 'granted') {
+      showToast('Push notifications & alerts enabled!');
+      sendSystemNotification({
+        title: 'INTER EXT WORKFLOW ERP',
+        body: 'Notifications are active! You will receive instant alerts for new tasks & updates.',
+        sound: true
+      });
+    } else {
+      showToast('Notifications blocked in browser settings.');
+    }
   };
 
   const pushUndoAction = (action) => {
@@ -177,7 +237,55 @@ export default function App() {
     setUndoStack((prev) => prev.slice(0, -1));
 
     try {
-      if (lastAction.type === 'DELETE_TASK') {
+      if (typeof lastAction.undo === 'function') {
+        await lastAction.undo();
+        setRedoStack((prev) => [...prev, lastAction]);
+        showToast(lastAction.undoLabel || `Undone: ${lastAction.label || lastAction.title || 'action'}`);
+      } else if (lastAction.type === 'ACCOUNTS_TOGGLE_TASK') {
+        const res = await fetch(`/api/accounts/daily-tasks/${lastAction.taskId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: lastAction.prevStatus })
+        });
+        if (res.ok) {
+          setRedoStack((prev) => [...prev, lastAction]);
+          window.dispatchEvent(new CustomEvent('accounts_erp_refresh'));
+          showToast(`Reverted status for "${lastAction.taskTitle}" to ${lastAction.prevStatus}`);
+        }
+      } else if (lastAction.type === 'ACCOUNTS_CREATE_TASK') {
+        const res = await fetch(`/api/accounts/daily-tasks/${lastAction.taskId}`, { method: 'DELETE' });
+        if (res.ok) {
+          setRedoStack((prev) => [...prev, lastAction]);
+          window.dispatchEvent(new CustomEvent('accounts_erp_refresh'));
+          showToast(`Undone daily task "${lastAction.taskTitle}"`);
+        }
+      } else if (lastAction.type === 'ACCOUNTS_DELETE_TASK') {
+        const res = await fetch('/api/accounts/daily-tasks', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(lastAction.task)
+        });
+        if (res.ok) {
+          const restored = await res.json();
+          setRedoStack((prev) => [...prev, { ...lastAction, restoredTaskId: restored.id }]);
+          window.dispatchEvent(new CustomEvent('accounts_erp_refresh'));
+          showToast(`Restored daily task "${lastAction.task.title}"`);
+        }
+      } else if (lastAction.type === 'ACCOUNTS_CREATE_PURCHASE') {
+        const res = await fetch(`/api/accounts/purchases/${lastAction.purchaseId}`, { method: 'DELETE' });
+        if (res.ok) {
+          setRedoStack((prev) => [...prev, lastAction]);
+          window.dispatchEvent(new CustomEvent('accounts_erp_refresh'));
+          showToast(`Undone purchase "${lastAction.purchaseNo || lastAction.vendorName}"`);
+        }
+      } else if (lastAction.type === 'ACCOUNTS_CREATE_WORK') {
+        const res = await fetch(`/api/accounts/work-confirmed/${lastAction.workId}`, { method: 'DELETE' });
+        if (res.ok) {
+          setRedoStack((prev) => [...prev, lastAction]);
+          window.dispatchEvent(new CustomEvent('accounts_erp_refresh'));
+          showToast(`Undone project "${lastAction.projectName}"`);
+        }
+      } else if (lastAction.type === 'DELETE_TASK') {
         const res = await fetch('/api/tasks', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -248,6 +356,28 @@ export default function App() {
         setRedoStack((prev) => [...prev, lastAction]);
         fetchUsers();
         showToast(`Undone addition of "${lastAction.user.name}"`);
+      } else if (lastAction.type === 'RESPOND_TRANSFER') {
+        const res = await fetch(`/api/tasks/transfers/${lastAction.transferId}/revert`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prev_status: lastAction.prevStatus || 'pending' }),
+        });
+        if (res.ok) {
+          const reverted = await res.json();
+          setTaskTransfers((prev) => prev.map(t => t.id === reverted.id ? reverted : t));
+          setRedoStack((prev) => [...prev, lastAction]);
+          fetchTasks();
+          fetchTransfers();
+          showToast(`Undone transfer decision for "${lastAction.taskTitle || 'task'}"`);
+        }
+      } else if (lastAction.type === 'REQUEST_TRANSFER') {
+        const res = await fetch(`/api/tasks/transfers/${lastAction.transferId}`, { method: 'DELETE' });
+        if (res.ok) {
+          setTaskTransfers((prev) => prev.filter(t => t.id !== lastAction.transferId));
+          setRedoStack((prev) => [...prev, lastAction]);
+          fetchTransfers();
+          showToast(`Cancelled transfer request for "${lastAction.taskTitle || 'task'}"`);
+        }
       }
     } catch (err) {
       console.error('Failed to execute undo:', err);
@@ -260,7 +390,66 @@ export default function App() {
     setRedoStack((prev) => prev.slice(0, -1));
 
     try {
-      if (nextAction.type === 'DELETE_TASK') {
+      if (typeof nextAction.redo === 'function') {
+        await nextAction.redo();
+        setUndoStack((prev) => [...prev, nextAction]);
+        showToast(nextAction.redoLabel || `Redone: ${nextAction.label || nextAction.title || 'action'}`);
+      } else if (nextAction.type === 'ACCOUNTS_TOGGLE_TASK') {
+        const res = await fetch(`/api/accounts/daily-tasks/${nextAction.taskId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: nextAction.newStatus })
+        });
+        if (res.ok) {
+          setUndoStack((prev) => [...prev, nextAction]);
+          window.dispatchEvent(new CustomEvent('accounts_erp_refresh'));
+          showToast(`Redone status change for "${nextAction.taskTitle}" to ${nextAction.newStatus}`);
+        }
+      } else if (nextAction.type === 'ACCOUNTS_CREATE_TASK') {
+        const res = await fetch('/api/accounts/daily-tasks', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(nextAction.taskData)
+        });
+        if (res.ok) {
+          const newTask = await res.json();
+          setUndoStack((prev) => [...prev, { ...nextAction, taskId: newTask.id }]);
+          window.dispatchEvent(new CustomEvent('accounts_erp_refresh'));
+          showToast(`Redone daily task "${nextAction.taskTitle}"`);
+        }
+      } else if (nextAction.type === 'ACCOUNTS_DELETE_TASK') {
+        const idToDelete = nextAction.restoredTaskId || nextAction.task.id;
+        const res = await fetch(`/api/accounts/daily-tasks/${idToDelete}`, { method: 'DELETE' });
+        if (res.ok) {
+          setUndoStack((prev) => [...prev, nextAction]);
+          window.dispatchEvent(new CustomEvent('accounts_erp_refresh'));
+          showToast(`Redone deletion of daily task "${nextAction.task.title}"`);
+        }
+      } else if (nextAction.type === 'ACCOUNTS_CREATE_PURCHASE') {
+        const res = await fetch('/api/accounts/purchases', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(nextAction.purchaseData)
+        });
+        if (res.ok) {
+          const newP = await res.json();
+          setUndoStack((prev) => [...prev, { ...nextAction, purchaseId: newP.id }]);
+          window.dispatchEvent(new CustomEvent('accounts_erp_refresh'));
+          showToast(`Redone purchase "${nextAction.purchaseNo || nextAction.vendorName}"`);
+        }
+      } else if (nextAction.type === 'ACCOUNTS_CREATE_WORK') {
+        const res = await fetch('/api/accounts/work-confirmed', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(nextAction.workData)
+        });
+        if (res.ok) {
+          const newW = await res.json();
+          setUndoStack((prev) => [...prev, { ...nextAction, workId: newW.id }]);
+          window.dispatchEvent(new CustomEvent('accounts_erp_refresh'));
+          showToast(`Redone project "${nextAction.projectName}"`);
+        }
+      } else if (nextAction.type === 'DELETE_TASK') {
         const idToDelete = nextAction.restoredTaskId || nextAction.task.id;
         await fetch(`/api/tasks/${idToDelete}`, { method: 'DELETE' });
         setUndoStack((prev) => [...prev, nextAction]);
@@ -324,6 +513,38 @@ export default function App() {
           fetchUsers();
           showToast(`Redone addition of "${nextAction.user.name}"`);
         }
+      } else if (nextAction.type === 'RESPOND_TRANSFER') {
+        const res = await fetch(`/api/tasks/transfers/${nextAction.transferId}/respond`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: nextAction.newAction,
+            response_note: nextAction.responseNote,
+            user_id: currentUser?.id,
+            user_role: currentUser?.role,
+          }),
+        });
+        if (res.ok) {
+          const updated = await res.json();
+          setTaskTransfers((prev) => prev.map(t => t.id === updated.id ? updated : t));
+          setUndoStack((prev) => [...prev, nextAction]);
+          fetchTasks();
+          fetchTransfers();
+          showToast(`Redone transfer decision for "${nextAction.taskTitle || 'task'}"`);
+        }
+      } else if (nextAction.type === 'REQUEST_TRANSFER') {
+        const res = await fetch(`/api/tasks/${nextAction.taskId}/transfer-request`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ to_user_id: nextAction.toUserId, reason: nextAction.reason }),
+        });
+        if (res.ok) {
+          const reRequested = await res.json();
+          setTaskTransfers((prev) => [reRequested, ...prev.filter(t => t.id !== reRequested.id)]);
+          setUndoStack((prev) => [...prev, { ...nextAction, transferId: reRequested.id }]);
+          fetchTransfers();
+          showToast(`Redone transfer request for "${nextAction.taskTitle || 'task'}"`);
+        }
       }
     } catch (err) {
       console.error('Failed to execute redo:', err);
@@ -356,8 +577,10 @@ export default function App() {
   };
 
   // Production Excel (.xlsx) Export Handler
-  const handleExportCsv = () => {
-    exportTasksToCsv(tasks, `Production_Schedule_${selectedDate}.xlsx`);
+  const handleExportCsv = (customTasks, customFilename) => {
+    const tasksToExport = Array.isArray(customTasks) ? customTasks : tasks;
+    const filename = typeof customFilename === 'string' && customFilename ? customFilename : `Production_Schedule_${selectedDate}.xlsx`;
+    exportTasksToCsv(tasksToExport, filename);
     showToast('Production schedule exported to Excel (.xlsx)!');
   };
 
@@ -455,13 +678,15 @@ export default function App() {
       if (!res.ok) return;
       const data = await res.json();
       if (!Array.isArray(data)) return;
-      const designerList = data.filter((u) => u.role === 'designer');
-      const managerList = data.filter((u) => u.role === 'manager' || u.role === 'management');
+      const accountsList = data.filter((u) => isAccountsUser(u));
+      const managerList = data.filter((u) => (u.role === 'manager' || u.role === 'management') && !isAccountsUser(u));
+      const designerList = data.filter((u) => u.role === 'designer' && !isAccountsUser(u));
       const dev = data.find((u) => u.role === 'developer');
       const dir = data.find((u) => u.role === 'director');
       
       setDesigners(designerList);
       setManagers(managerList);
+      setAccountsStaff(accountsList);
       if (dev) setDeveloper(dev);
       if (dir) setDirector(dir);
 
@@ -517,6 +742,8 @@ export default function App() {
   };
 
   useEffect(() => {
+    registerServiceWorker();
+    setNotificationPermission(getNotificationPermission());
     Promise.allSettled([
       fetchUsers(),
       fetchTasks(),
@@ -538,14 +765,107 @@ export default function App() {
 
     socket.on('task_created', (newTask) => {
       setTasks((prev) => [newTask, ...prev.filter((t) => t.id !== newTask.id)]);
-      if (currentUser && currentUser.role === 'designer' && newTask.user_id === currentUser.id && newTask.is_midday === 1) {
-        setNewMiddayTaskAlert(true);
-        setTimeout(() => setNewMiddayTaskAlert(false), 8000);
+
+      const activeUser = getPersistedUserSession() || currentUser;
+      const isTargetUser = activeUser && Number(newTask.user_id) === Number(activeUser.id);
+      const isAssignedByMe = activeUser && Number(newTask.assigned_by_id) === Number(activeUser.id);
+
+      // Strictly personal: ONLY the assigned designer receives this notification (never other colleagues)
+      if (isTargetUser && !isAssignedByMe) {
+        const assigner = newTask.assigned_by_name || 'Management Operations';
+        const isMidday = newTask.is_midday === 1;
+
+        playNotificationChime(isMidday ? 'urgent' : 'chime');
+
+        showNotificationBanner({
+          id: `task-${newTask.id}-${Date.now()}`,
+          title: newTask.title,
+          subtitle: newTask.description || `${newTask.priority?.toUpperCase()} Priority Task`,
+          message: isMidday 
+            ? `Urgent Mid-Day Task Assigned to you by ${assigner}!`
+            : `New task has been assigned to you by ${assigner}.`,
+          type: isMidday ? 'midday' : 'new_task',
+          priority: newTask.priority,
+          assignerName: assigner,
+          urgent: isMidday,
+          task: newTask
+        });
+
+        sendSystemNotification({
+          title: isMidday ? `Urgent Mid-Day Task Assigned` : `New Task Assigned: ${newTask.title}`,
+          body: `By ${assigner}: ${newTask.description || newTask.title}`,
+          urgent: isMidday,
+          sound: false // already played chime above
+        });
+
+        if (isMidday) {
+          setNewMiddayTaskAlert(true);
+          setTimeout(() => setNewMiddayTaskAlert(false), 8000);
+        }
       }
     });
 
     socket.on('task_updated', (updatedTask) => {
-      setTasks((prev) => prev.map((t) => (t.id === updatedTask.id ? updatedTask : t)));
+      const activeUser = getPersistedUserSession() || currentUser;
+
+      setTasks((prev) => {
+        const existing = prev.find((t) => t.id === updatedTask.id);
+        const wasAlreadyDelegatedToMe = existing && Number(existing.user_id) === Number(activeUser?.id) && existing.delegated_by_id;
+
+        const isTargetUser = activeUser && Number(updatedTask.user_id) === Number(activeUser.id);
+        const isDelegatedToMe = activeUser && Number(updatedTask.delegated_by_id) !== Number(activeUser.id) && isTargetUser;
+
+        // If newly re-assigned or delegated to this user (prevents repeated popups on every timer start/stop or update)
+        if (isDelegatedToMe && updatedTask.delegated_by_name && !wasAlreadyDelegatedToMe) {
+          playNotificationChime('chime');
+          showNotificationBanner({
+            id: `del-${updatedTask.id}-${Date.now()}`,
+            title: updatedTask.title,
+            subtitle: `Delegated by ${updatedTask.delegated_by_name}`,
+            message: `Task has been transferred to your schedule.`,
+            type: 'delegation',
+            assignerName: updatedTask.delegated_by_name,
+            task: updatedTask
+          });
+          sendSystemNotification({
+            title: `Work Delegated: ${updatedTask.title}`,
+            body: `Transferred to you by ${updatedTask.delegated_by_name}.`,
+            sound: false
+          });
+        }
+
+        return prev.map((t) => (t.id === updatedTask.id ? updatedTask : t));
+      });
+    });
+
+    socket.on('task_reopened', (data) => {
+      const activeUser = getPersistedUserSession() || currentUser;
+      const userName = (activeUser?.name || '').toLowerCase();
+
+      // Only notify the direct assigned designer (if someone else reopened it) or the direct assigner manager
+      const isAssignedDesigner = data.task && activeUser && Number(data.task.user_id) === Number(activeUser.id);
+      const isDirectAssigner = data.task && activeUser && Number(data.task.assigned_by_id) === Number(activeUser.id);
+      const isReopener = activeUser && (userName === (data.reopener || '').toLowerCase() || Number(activeUser.id) === Number(data.reopenerId));
+
+      // Strictly notify only the directly involved designer or assigner (never broadcasted to all members)
+      if ((isAssignedDesigner || isDirectAssigner) && !isReopener) {
+        playNotificationChime('chime');
+        showNotificationBanner({
+          id: `reopen-${data.taskId}-${Date.now()}`,
+          title: `Task Reopened: ${data.taskTitle || 'Design Task'}`,
+          subtitle: `Reopened by ${data.reopener || 'Staff'} for ${data.designerName || 'Designer'}`,
+          message: `Reason: ${data.reason || 'Client requested edits / continuation'}`,
+          type: 'task_reopened',
+          task: data.task
+        });
+        sendSystemNotification({
+          title: `Task Reopened: ${data.taskTitle || 'Design Task'}`,
+          body: `Reopened by ${data.reopener} (${data.designerName}). Reason: ${data.reason}`,
+          sound: false
+        });
+      }
+
+      fetchTasks();
     });
 
     socket.on('task_deleted', ({ id }) => {
@@ -554,28 +874,84 @@ export default function App() {
 
     socket.on('task_transfer_requested', (transferData) => {
       setTaskTransfers((prev) => [transferData, ...prev.filter(t => t.id !== transferData.id)]);
-      if (currentUser && ['manager', 'management', 'director', 'developer'].includes(currentUser.role)) {
-        showToast(`New Work Transfer Request: ${transferData.from_user_name} → ${transferData.to_user_name}`);
-      } else if (currentUser && currentUser.role === 'designer' && transferData.to_user_id === currentUser.id) {
-        showToast(`Work Transfer Requested: ${transferData.from_user_name} (Awaiting Management Approval)`);
+      const activeUser = getPersistedUserSession() || currentUser;
+
+      if (transferData.status === 'accepted') {
+        fetchTasks();
+        fetchTransfers();
+        // Strictly personal: Only the specific recipient receives the work delegation popup
+        if (activeUser && Number(activeUser.id) === Number(transferData.to_user_id)) {
+          playNotificationChime('chime');
+          showNotificationBanner({
+            id: `tr-acc-${transferData.id}-${Date.now()}`,
+            title: transferData.task_title || 'Work Task Delegated',
+            subtitle: `Transferred by ${transferData.from_user_name}`,
+            message: `Work transfer has been completed and assigned to you.`,
+            type: 'delegation',
+            assignerName: transferData.from_user_name
+          });
+          sendSystemNotification({
+            title: `Work Delegated to You`,
+            body: `${transferData.from_user_name} transferred "${transferData.task_title || 'Task'}" to you.`,
+            sound: false
+          });
+        }
+      } else {
+        const isGeorgeThomas = activeUser && (Number(activeUser.id) === 13 || (activeUser.name || '').toLowerCase().includes('george'));
+        const isInteriorTransfer = [12, 13, 14, 15].includes(Number(transferData.from_user_id)) || [12, 13, 14, 15].includes(Number(transferData.to_user_id));
+
+        if (isGeorgeThomas && isInteriorTransfer) {
+          playNotificationChime('chime');
+          showToast(`Department Transfer Request: ${transferData.from_user_name} -> ${transferData.to_user_name} (Ready for your senior approval)`);
+        } else if (activeUser && activeUser.role === 'designer' && Number(transferData.to_user_id) === Number(activeUser.id)) {
+          playNotificationChime('chime');
+          showToast(`Work Transfer Requested: ${transferData.from_user_name} (Awaiting Management/Senior Approval)`);
+        }
       }
     });
 
     socket.on('task_transfer_accepted', (data) => {
       fetchTransfers();
       fetchTasks();
-      showToast(`Work Transfer Permitted! Reassigned by ${data?.approver_name || 'Management'}.`);
+      const activeUser = getPersistedUserSession() || currentUser;
+      // Strictly personal: Only notify the requester or recipient designer directly involved in the transfer
+      const isParticipant = activeUser && (
+        (data?.task && Number(activeUser.id) === Number(data.task.user_id)) ||
+        (data?.from_user_id && Number(activeUser.id) === Number(data.from_user_id)) ||
+        (data?.to_user_id && Number(activeUser.id) === Number(data.to_user_id))
+      );
+      if (isParticipant) {
+        playNotificationChime('chime');
+        showToast(`Work Transfer Permitted! Reassigned by ${data?.approver_name || 'Management'}.`);
+      }
     });
 
     socket.on('task_transfer_declined', (data) => {
       fetchTransfers();
-      showToast(`Work Transfer Request was declined by ${data?.declined_by_name || 'Management'}.`);
+      const activeUser = getPersistedUserSession() || currentUser;
+      // Strictly personal: Only notify the requester or recipient designer directly involved
+      const isParticipant = activeUser && (
+        (data?.from_user_id && Number(activeUser.id) === Number(data.from_user_id)) ||
+        (data?.to_user_id && Number(activeUser.id) === Number(data.to_user_id))
+      );
+      if (isParticipant) {
+        showToast(`Work Transfer Request was declined by ${data?.declined_by_name || 'Management'}.`);
+      }
+    });
+
+    socket.on('task_transfer_reverted', () => {
+      fetchTransfers();
+      fetchTasks();
+    });
+
+    socket.on('task_transfer_deleted', () => {
+      fetchTransfers();
     });
 
     socket.on('security_login_event', (logEntry) => {
       if (currentUser && (currentUser.name === 'M S Arjun' || currentUser.role === 'developer' || currentUser.role === 'director')) {
         if (logEntry.status === 'failed') {
-          showToast(`🚨 Security Intruder Alert: Failed login on "${logEntry.user_name}" from IP ${logEntry.ip_address}`);
+          showToast(`Security Alert: Failed login on "${logEntry.user_name}" from IP ${logEntry.ip_address}`);
         }
       }
     });
@@ -654,18 +1030,40 @@ export default function App() {
   }, [currentUser?.id]);
 
   // Request Task Transfer Handler
-  const handleRequestTransfer = async (taskId, toUserId, reason) => {
+  const handleRequestTransfer = async (taskId, toUserId, reason, requesterId) => {
     try {
       const res = await fetch(`/api/tasks/${taskId}/transfer-request`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ to_user_id: toUserId, reason }),
+        body: JSON.stringify({ 
+          to_user_id: toUserId, 
+          reason,
+          user_id: requesterId || currentUser?.id
+        }),
       });
       if (res.ok) {
         const transfer = await res.json();
         setTaskTransfers((prev) => [transfer, ...prev.filter(t => t.id !== transfer.id)]);
-        showToast(`Transfer request submitted for Front Office / Management approval!`);
-        return { success: true };
+        fetchTasks();
+        fetchTransfers();
+        pushUndoAction({
+          type: 'REQUEST_TRANSFER',
+          transferId: transfer.id,
+          taskId,
+          toUserId,
+          reason,
+          taskTitle: transfer.task_title || 'task',
+          toUserName: transfer.to_user_name,
+          label: transfer.status === 'accepted'
+            ? `Directly transferred "${transfer.task_title || 'task'}" to ${transfer.to_user_name || 'colleague'}`
+            : `Submitted transfer request for "${transfer.task_title || 'task'}"`,
+        });
+        if (transfer.status === 'accepted') {
+          showToast(`Task directly transferred to ${transfer.to_user_name || 'colleague'}!`);
+        } else {
+          showToast(`Transfer request submitted for Front Office / Management approval!`);
+        }
+        return { success: true, transfer };
       } else {
         const errData = await res.json();
         showToast(errData.error || 'Failed to request task transfer.');
@@ -678,7 +1076,8 @@ export default function App() {
   };
 
   // Respond to Task Transfer Request Handler (Accept / Decline)
-  const handleRespondTransfer = async (transferId, action, responseNote = null) => {
+  const handleRespondTransfer = async (transferId, action, responseNote = null, responderUserId = null, responderUserRole = null) => {
+    const targetTransfer = taskTransfers.find((t) => t.id === transferId);
     try {
       const res = await fetch(`/api/tasks/transfers/${transferId}/respond`, {
         method: 'PUT',
@@ -686,14 +1085,27 @@ export default function App() {
         body: JSON.stringify({ 
           action, 
           response_note: responseNote,
-          user_id: currentUser?.id,
-          user_role: currentUser?.role 
+          user_id: responderUserId || currentUser?.id,
+          user_role: responderUserRole || currentUser?.role 
         }),
       });
       if (res.ok) {
         const updated = await res.json();
         setTaskTransfers((prev) => prev.map(t => t.id === updated.id ? updated : t));
         fetchTasks();
+        pushUndoAction({
+          type: 'RESPOND_TRANSFER',
+          transferId,
+          prevStatus: targetTransfer ? targetTransfer.status : 'pending',
+          newAction: action,
+          responseNote,
+          taskTitle: targetTransfer?.task_title || updated?.task_title || 'task',
+          fromUserName: targetTransfer?.from_user_name || updated?.from_user_name,
+          toUserName: targetTransfer?.to_user_name || updated?.to_user_name,
+          label: action === 'accept'
+            ? `Permitted & reassigned "${targetTransfer?.task_title || updated?.task_title || 'task'}" to ${targetTransfer?.to_user_name || updated?.to_user_name}`
+            : `Declined transfer for "${targetTransfer?.task_title || updated?.task_title || 'task'}"`,
+        });
         showToast(action === 'accept' ? 'Work transfer permitted & approved! Task reassigned.' : 'Work transfer request declined.');
         return { success: true };
       } else {
@@ -754,9 +1166,9 @@ export default function App() {
     navigate('/login', { replace: true });
   };
 
-  const handleOpenTaskModal = (designerId = null, taskToEdit = null) => {
-    // If editing a task, verify permissions: managers, directors, developers, senior designers, or the person who assigned the task can edit
-    if (taskToEdit && currentUser?.role === 'designer') {
+  const handleOpenTaskModal = (designerId = null, taskToEdit = null, mode = null) => {
+    // If editing a task (and not reopening), verify permissions: managers, directors, developers, senior designers, or the person who assigned the task can edit
+    if (taskToEdit && !taskToEdit._isReopen && currentUser?.role === 'designer') {
       const isSenior = isSeniorDesigner(currentUser);
       const isAssigner = Number(taskToEdit.assigned_by_id) === Number(currentUser.id);
       if (!isSenior && !isAssigner) {
@@ -764,7 +1176,16 @@ export default function App() {
         return;
       }
     }
-    setTaskModalDesignerId(designerId || null);
+
+    const isManagementTarget = Boolean(
+      mode === 'management' ||
+      location.pathname.startsWith('/management') ||
+      (designerId && managers.some(m => Number(m.id) === Number(designerId) && ((m.role || '').toLowerCase() === 'management' || (m.specialization || '').toLowerCase().includes('manager')))) ||
+      (taskToEdit && managers.some(m => Number(m.id) === Number(taskToEdit.user_id) && ((m.role || '').toLowerCase() === 'management' || (m.specialization || '').toLowerCase().includes('manager'))))
+    );
+
+    setTaskModalMode(isManagementTarget ? 'management' : (mode || null));
+    setTaskModalDesignerId(designerId || (taskToEdit ? taskToEdit.user_id : null));
     setEditingTask(taskToEdit || null);
     setIsTaskModalOpen(true);
   };
@@ -798,6 +1219,62 @@ export default function App() {
   const handleSaveTask = async (taskData) => {
     if (taskData.id) {
       const prevTask = tasks.find((t) => t.id === taskData.id);
+      const isReopen = Boolean(taskData._isReopen || editingTask?._isReopen);
+
+      if (isReopen) {
+        try {
+          const res = await fetch(`/api/tasks/${taskData.id}/reopen`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              taskId: taskData.id,
+              user_id: currentUser?.id,
+              user_role: currentUser?.role,
+              user_name: currentUser?.name,
+              user_specialization: currentUser?.specialization,
+              reason: taskData.reopen_reason || editingTask?._reopenReason || 'Client requested edits / continuation',
+              title: taskData.title,
+              description: taskData.description,
+              priority: taskData.priority,
+              assigned_designer_id: taskData.user_id,
+              task_date: taskData.task_date,
+              deadline_at: taskData.deadline_at,
+              is_midday: taskData.is_midday
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            showToast(data.error || 'Failed to reopen task');
+            return false;
+          }
+
+          setIsTaskModalOpen(false);
+          setTaskModalDesignerId(null);
+          setEditingTask(null);
+
+          if (prevTask) {
+            pushUndoAction({
+              type: 'UPDATE_STATUS',
+              taskId: taskData.id,
+              prevStatus: prevTask.status,
+              prevReason: prevTask.reason,
+              newStatus: 'pending',
+              newReason: taskData.reopen_reason || editingTask?._reopenReason || 'Client requested edits / continuation',
+              taskTitle: taskData.title || prevTask.title,
+              label: `Reopened "${taskData.title || prevTask.title}" as continuation for client edits`,
+            });
+          }
+          showToast(`Reopened "${data.task?.title || taskData.title}" as continuation for client edits!`);
+          await fetchTasks();
+          return data.task;
+        } catch (err) {
+          console.error('Failed to reopen task:', err);
+          showToast('Error reopening task');
+          return false;
+        }
+      }
+
+      // Regular task edit
       try {
         const res = await fetch(`/api/tasks/${taskData.id}`, {
           method: 'PUT',
@@ -860,7 +1337,106 @@ export default function App() {
     }
   };
 
+  const handleReopenTask = async (taskOrId, reason = null) => {
+    const rawId = typeof taskOrId === 'object' && taskOrId !== null
+      ? (
+          taskOrId.id?.id ??
+          taskOrId.id ??
+          taskOrId.taskId ??
+          taskOrId.task_id ??
+          taskOrId.task?.id ??
+          taskOrId.task?.taskId ??
+          taskOrId.task?.task_id
+        )
+      : taskOrId;
+    const taskId = Number(rawId);
+    if (!taskId || isNaN(taskId)) {
+      console.error('Invalid taskId passed to handleReopenTask:', taskOrId);
+      showToast('Error: Invalid task ID for reopening');
+      return false;
+    }
+
+    const targetTask = tasks.find((t) => Number(t.id) === taskId) || (typeof taskOrId === 'object' ? taskOrId : null);
+    if (!targetTask) {
+      showToast(`Task #${taskId} not found in schedule`);
+      return false;
+    }
+
+    if (!canReopenCompletedTask(currentUser, targetTask)) {
+      showToast('Permission Denied: Reopening tasks is restricted.');
+      return false;
+    }
+
+    const todayStr = new Date().toISOString().split('T')[0];
+    const newTaskDate = (targetTask.task_date && targetTask.task_date >= todayStr) ? targetTask.task_date : todayStr;
+
+    // Calculate suggested updated deadline for today
+    let newDeadlineAt = targetTask.deadline_at;
+    if (newDeadlineAt) {
+      const parts = newDeadlineAt.split('T');
+      if (parts.length === 2 && parts[0] < todayStr) {
+        newDeadlineAt = `${todayStr}T${parts[1]}`;
+      }
+    } else {
+      newDeadlineAt = `${todayStr}T18:00`;
+    }
+
+    const finalReason = (reason && String(reason).trim()) || 'Client requested edits / continuation';
+
+    try {
+      const res = await fetch(`/api/tasks/${taskId}/reopen`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          taskId,
+          user_id: currentUser?.id,
+          user_role: currentUser?.role,
+          user_name: currentUser?.name,
+          user_specialization: currentUser?.specialization,
+          reason: finalReason,
+          title: targetTask.title,
+          description: targetTask.description,
+          priority: targetTask.priority,
+          assigned_designer_id: targetTask.user_id,
+          task_date: newTaskDate,
+          deadline_at: newDeadlineAt,
+          is_midday: targetTask.is_midday
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || 'Failed to reopen task');
+        return false;
+      }
+
+      pushUndoAction({
+        type: 'UPDATE_STATUS',
+        taskId: targetTask.id,
+        prevStatus: targetTask.status,
+        prevReason: targetTask.reason,
+        newStatus: 'pending',
+        newReason: finalReason,
+        taskTitle: targetTask.title,
+        label: `Reopened "${targetTask.title}" as continuation for client edits`,
+      });
+
+      showToast(`Task "${data.task?.title || targetTask.title}" directly reopened for continuation!`);
+      await fetchTasks();
+      return data.task || true;
+    } catch (err) {
+      console.error('Failed to directly reopen task:', err);
+      showToast('Error reopening task');
+      return false;
+    }
+  };
+
   const handleDeleteTask = (taskId) => {
+    if (!canDeleteTask(currentUser)) {
+      showToast('Task deletion is restricted to Senior Designers and Management staff.');
+      return;
+    }
+
     const targetTask = tasks.find((t) => t.id === taskId);
     if (!targetTask) return;
 
@@ -965,7 +1541,7 @@ export default function App() {
   };
 
   const handleDeleteUser = (userOrId) => {
-    const allUsers = [...designers, ...managers];
+    const allUsers = [...designers, ...managers, ...accountsStaff];
     if (director) allUsers.push(director);
     if (developer) allUsers.push(developer);
     const targetUser = typeof userOrId === 'object' && userOrId !== null
@@ -1007,13 +1583,12 @@ export default function App() {
   };
 
   return (
-    <div class={`min-h-screen flex flex-col transition-colors duration-200 ${
+    <div class={`min-h-screen flex flex-col w-full max-w-full overflow-x-hidden transition-colors duration-200 ${
       theme === 'light' ? 'bg-transparent text-slate-900' : 'bg-transparent text-[#e6edf3]'
     }`}>
       {/* High-End Reload & Startup Splash Animation */}
       <AppReloadSplash isReady={isInitialBootReady} theme={theme} />
       
-      {/* Top Navbar */}
       {/* Top Navbar */}
       {location.pathname !== '/login' && currentUser && (
         <Navbar
@@ -1035,11 +1610,13 @@ export default function App() {
           onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
           onOpenKeyboardShortcuts={() => setIsShortcutsOpen(true)}
           isLiveSyncConnected={isLiveSyncConnected}
+          onRequestNotifications={handleRequestNotifications}
+          notificationPermission={notificationPermission}
         />
       )}
 
       {/* Main Multi-Page View Routing */}
-      <main class="flex-1">
+      <main class="flex-1 w-full max-w-full overflow-x-hidden">
         <Routes>
           {/* Login Route - If already authenticated, redirect immediately to their dashboard */}
           <Route
@@ -1051,6 +1628,7 @@ export default function App() {
                 <LoginScreen
                   designers={designers}
                   managers={managers}
+                  accountsStaff={accountsStaff}
                   director={director}
                   developer={developer}
                   onLogin={handleLogin}
@@ -1076,14 +1654,23 @@ export default function App() {
                   tasks={tasks}
                   taskTransfers={taskTransfers}
                   onOpenTaskModal={handleOpenTaskModal}
-                  onOpenAddDesignerModal={() => setIsAddDesignerModalOpen(true)}
+                  onOpenAddDesignerModal={() => handleOpenAddDesignerModal('designer')}
                   onOpenEditDesignerModal={(designer) => setEditDesigner(designer)}
                   onOpenEditManagerModal={(manager) => setEditManager(manager)}
                   selectedDate={selectedDate}
                   setSelectedDate={setSelectedDate}
                   theme={theme}
                   onUpdateTaskStatus={handleUpdateTaskStatus}
+                  onReopenTask={handleReopenTask}
+                  onDeleteTask={handleDeleteTask}
                   onRespondTransfer={handleRespondTransfer}
+                  onUndo={handleUndo}
+                  onRedo={handleRedo}
+                  canUndo={undoStack.length > 0}
+                  canRedo={redoStack.length > 0}
+                  onOpenHistory={() => setIsHistoryOpen(true)}
+                  historyCount={undoStack.length + redoStack.length}
+                  pushUndoAction={pushUndoAction}
                   onExportCsv={handleExportCsv}
                 />
               ) : (
@@ -1098,7 +1685,7 @@ export default function App() {
             element={
               !currentUser ? (
                 <Navigate to="/login" replace />
-              ) : (currentUser.role === 'manager' || currentUser.role === 'management' || currentUser.role === 'developer' || currentUser.role === 'director') ? (
+              ) : (currentUser.role === 'manager' || currentUser.role === 'management' || currentUser.role === 'developer' || currentUser.role === 'director') && !isAccountsUser(currentUser) ? (
                 <ManagerDashboard
                   currentUser={currentUser}
                   designers={designers}
@@ -1106,7 +1693,7 @@ export default function App() {
                   tasks={tasks}
                   taskTransfers={taskTransfers}
                   onOpenTaskModal={handleOpenTaskModal}
-                  onOpenAddDesignerModal={() => setIsAddDesignerModalOpen(true)}
+                  onOpenAddDesignerModal={() => handleOpenAddDesignerModal('designer')}
                   onOpenEditDesignerModal={(designer) => setEditDesigner(designer)}
                   onOpenEditManagerModal={(manager) => setEditManager(manager)}
                   onDeleteTask={handleDeleteTask}
@@ -1114,6 +1701,7 @@ export default function App() {
                   setSelectedDate={setSelectedDate}
                   theme={theme}
                   onUpdateTaskStatus={handleUpdateTaskStatus}
+                  onReopenTask={handleReopenTask}
                   onRespondTransfer={handleRespondTransfer}
                   onUndo={handleUndo}
                   onRedo={handleRedo}
@@ -1121,6 +1709,7 @@ export default function App() {
                   canRedo={redoStack.length > 0}
                   onOpenHistory={() => setIsHistoryOpen(true)}
                   historyCount={undoStack.length + redoStack.length}
+                  pushUndoAction={pushUndoAction}
                   onExportCsv={handleExportCsv}
                 />
               ) : (
@@ -1135,13 +1724,18 @@ export default function App() {
             element={
               !currentUser ? (
                 <Navigate to="/login" replace />
+              ) : isAccountsUser(currentUser) ? (
+                <Navigate to={getDashboardPathForUser(currentUser)} replace />
               ) : (
                 <DesignerPopup
                   designer={currentUser}
+                  currentUser={currentUser}
                   designers={designers}
                   tasks={tasks}
                   taskTransfers={taskTransfers}
                   onUpdateTaskStatus={handleUpdateTaskStatus}
+                  onReopenTask={handleReopenTask}
+                  onDeleteTask={handleDeleteTask}
                   onRequestTransfer={handleRequestTransfer}
                   onRespondTransfer={handleRespondTransfer}
                   onOpenReportModal={(task) => setReportTask(task)}
@@ -1154,6 +1748,7 @@ export default function App() {
                   canRedo={redoStack.length > 0}
                   onOpenHistory={() => setIsHistoryOpen(true)}
                   historyCount={undoStack.length + redoStack.length}
+                  pushUndoAction={pushUndoAction}
                 />
               )
             }
@@ -1175,8 +1770,82 @@ export default function App() {
                   tasks={tasks}
                   onOpenEditDesignerModal={(designer) => setEditDesigner(designer)}
                   onOpenEditManagerModal={(manager) => setEditManager(manager)}
-                  onOpenAddDesignerModal={() => setIsAddDesignerModalOpen(true)}
+                  onOpenAddDesignerModal={() => handleOpenAddDesignerModal('designer')}
+                  onDeleteTask={handleDeleteTask}
                   theme={theme}
+                  onUndo={handleUndo}
+                  onRedo={handleRedo}
+                  canUndo={undoStack.length > 0}
+                  canRedo={redoStack.length > 0}
+                  onOpenHistory={() => setIsHistoryOpen(true)}
+                  historyCount={undoStack.length + redoStack.length}
+                  pushUndoAction={pushUndoAction}
+                />
+              ) : (
+                <Navigate to={getDashboardPathForUser(currentUser)} replace />
+              )
+            }
+          />
+
+          {/* Executive & Operations Management Section Route */}
+          <Route
+            path="/management"
+            element={
+              !currentUser ? (
+                <Navigate to="/login" replace />
+              ) : (currentUser.role === 'director' || currentUser.role === 'developer' || currentUser.role === 'management' || currentUser.role === 'manager') ? (
+                <ManagementDashboard
+                  currentUser={currentUser}
+                  designers={designers}
+                  managers={managers}
+                  director={director}
+                  tasks={tasks}
+                  taskTransfers={taskTransfers}
+                  onOpenTaskModal={handleOpenTaskModal}
+                  onDeleteTask={handleDeleteTask}
+                  onUpdateTaskStatus={handleUpdateTaskStatus}
+                  onReopenTask={handleReopenTask}
+                  onOpenAddDesignerModal={() => handleOpenAddDesignerModal('management')}
+                  onOpenEditManagerModal={(manager) => setEditManager(manager)}
+                  theme={theme}
+                  onUndo={handleUndo}
+                  onRedo={handleRedo}
+                  canUndo={undoStack.length > 0}
+                  canRedo={redoStack.length > 0}
+                  onOpenHistory={() => setIsHistoryOpen(true)}
+                  historyCount={undoStack.length + redoStack.length}
+                  pushUndoAction={pushUndoAction}
+                />
+              ) : (
+                <Navigate to={getDashboardPathForUser(currentUser)} replace />
+              )
+            }
+          />
+
+          {/* Accounts & Finance ERP Multi-Page Routes */}
+          <Route
+            path="/accounts/*"
+            element={
+              !currentUser ? (
+                <Navigate to="/login" replace />
+              ) : (currentUser.role === 'accounts' || currentUser.role === 'accountant' || currentUser.role === 'director' || currentUser.role === 'developer' || currentUser.role === 'manager' || currentUser.role === 'management') ? (
+                <AccountsDashboard
+                  currentUser={currentUser}
+                  theme={theme}
+                  designers={designers}
+                  managers={managers}
+                  accountsStaff={accountsStaff}
+                  director={director}
+                  onOpenAddDesignerModal={() => handleOpenAddDesignerModal('accounts')}
+                  onOpenEditDesignerModal={(designer) => setEditDesigner(designer)}
+                  onOpenEditManagerModal={(manager) => setEditManager(manager)}
+                  onUndo={handleUndo}
+                  onRedo={handleRedo}
+                  canUndo={undoStack.length > 0}
+                  canRedo={redoStack.length > 0}
+                  onOpenHistory={() => setIsHistoryOpen(true)}
+                  historyCount={undoStack.length + redoStack.length}
+                  pushUndoAction={pushUndoAction}
                 />
               ) : (
                 <Navigate to={getDashboardPathForUser(currentUser)} replace />
@@ -1210,15 +1879,19 @@ export default function App() {
       {isTaskModalOpen && (
         <TaskModal
           designers={designers}
+          managers={managers}
+          accountsStaff={accountsStaff}
           initialDesignerId={taskModalDesignerId}
           editingTask={editingTask}
           currentUser={currentUser}
+          isManagementOnly={taskModalMode === 'management' || location.pathname.startsWith('/management')}
           onClose={() => {
             setIsTaskModalOpen(false);
             setTaskModalDesignerId(null);
             setEditingTask(null);
+            setTaskModalMode(null);
           }}
-          onMinimize={() => handleMinimizeModal('task', editingTask ? `Edit: ${editingTask.title}` : 'Assign Task Draft', { designerId: taskModalDesignerId, editingTask })}
+          onMinimize={() => handleMinimizeModal('task', editingTask ? `Edit: ${editingTask.title}` : (taskModalMode === 'management' || location.pathname.startsWith('/management')) ? 'Assign Directive Draft' : 'Assign Task Draft', { designerId: taskModalDesignerId, editingTask, mode: taskModalMode })}
           onSubmit={handleSaveTask}
           theme={theme}
         />
@@ -1226,8 +1899,9 @@ export default function App() {
 
       {isAddDesignerModalOpen && (
         <AddDesignerModal
+          initialAccountRole={addDesignerInitialRole}
           onClose={() => setIsAddDesignerModalOpen(false)}
-          onMinimize={() => handleMinimizeModal('addDesigner', 'Add Designer Form')}
+          onMinimize={() => handleMinimizeModal('addDesigner', addDesignerInitialRole === 'management' ? 'Add Management Profile' : 'Add Designer Form')}
           onSubmit={handleAddDesigner}
           theme={theme}
         />
@@ -1342,6 +2016,12 @@ export default function App() {
           onOpenActionHistory={() => setIsHistoryOpen(true)}
           onOpenKeyboardShortcuts={() => setIsShortcutsOpen(true)}
           onOpenStartupGuide={() => setIsStartupGuideOpen(true)}
+          onOpenDailyReportModal={(mode = 'daily-report') => {
+            setDailyReportInitialMode(mode);
+            setIsDailyReportModalOpen(true);
+          }}
+          onOpenIpSecurityModal={() => setIsIpSecurityModalOpen(true)}
+          onOpenAddDesignerModal={(role = 'designer') => handleOpenAddDesignerModal(role)}
           onExportCsv={handleExportCsv}
           onSelectTask={(task) => {
             if (currentUser?.role === 'designer') {
@@ -1375,12 +2055,47 @@ export default function App() {
         />
       )}
 
+      {/* Universal Design Time Tracker Daily Report Modal */}
+      {isDailyReportModalOpen && (
+        <DesignTimeTrackerDailyReportModal
+          isOpen={isDailyReportModalOpen}
+          onClose={() => setIsDailyReportModalOpen(false)}
+          tasks={tasks}
+          designers={designers}
+          managers={managers}
+          theme={theme}
+          onSelectTask={(task) => handleOpenTaskModal(null, task)}
+          initialReportMode={dailyReportInitialMode}
+          initialDesignerId="all"
+          initialDateScope="today"
+        />
+      )}
+
       {/* Keyboard Shortcuts Cheat Sheet Modal */}
       {isShortcutsOpen && (
         <KeyboardShortcutsModal
           isOpen={isShortcutsOpen}
           onClose={() => setIsShortcutsOpen(false)}
           theme={theme}
+        />
+      )}
+
+
+      {/* WhatsApp-Style System & In-App Pop-up Notification Banner */}
+      {notificationPopup && (
+        <NotificationBannerPopup
+          notification={notificationPopup}
+          theme={theme}
+          onDismiss={() => setNotificationPopup(null)}
+          onClick={() => {
+            const task = notificationPopup.task;
+            setNotificationPopup(null);
+            if (currentUser?.role === 'designer') {
+              navigate('/designer');
+            } else if (task) {
+              handleOpenTaskModal(null, task);
+            }
+          }}
         />
       )}
 
@@ -1395,11 +2110,10 @@ export default function App() {
           {undoStack.length > 0 && (
             <button
               onClick={handleUndo}
-              class="px-2.5 py-1 bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold rounded-xl shadow transition active:scale-95 flex items-center space-x-1"
+              class="px-2.5 py-1 btn-premium-primary text-white text-xs font-extrabold rounded-xl shadow transition active:scale-95 flex items-center space-x-1"
             >
               <RotateCcw class="w-3.5 h-3.5 shrink-0" />
               <span>Undo</span>
-              <span class="text-[10px] opacity-75 font-mono">(Ctrl+Z)</span>
             </button>
           )}
         </div>
@@ -1448,7 +2162,7 @@ export default function App() {
                   try { sessionStorage.removeItem('force_logout_notice'); } catch (e) {}
                   navigate('/login', { replace: true });
                 }}
-                class="w-full mt-5 py-2.5 px-4 rounded-xl text-xs font-extrabold text-white bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 shadow-md shadow-purple-600/20 active:scale-95 transition"
+                class="w-full mt-5 py-2.5 px-4 rounded-xl text-xs font-extrabold text-white btn-premium-primary shadow-md active:scale-95 transition cursor-pointer"
                 autoFocus
               >
                 Acknowledge & Sign In
