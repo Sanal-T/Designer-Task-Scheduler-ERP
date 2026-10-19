@@ -40,8 +40,6 @@ import {
 import { exportAoaToExcel } from '../utils/excelExport';
 import ConfirmModal from './ConfirmModal';
 import { useNavigate, useLocation } from 'react-router-dom';
-import Vehicle3DStudio from './Vehicle3DStudio';
-import Vehicle3DCardPreview from './Vehicle3DCardPreview';
 
 function formatCurrency(val) {
   const num = Number(val) || 0;
@@ -120,7 +118,6 @@ export default function MaterialSourcingDashboard({
   const [vehicleModal, setVehicleModal] = useState({ isOpen: false, vehicle: null });
   const [allocationModal, setAllocationModal] = useState({ isOpen: false, allocation: null });
   const [deleteConfirm, setDeleteConfirm] = useState(null);
-  const [selected3DVehicleId, setSelected3DVehicleId] = useState(null);
 
   // Fetch all Sourcing Data
   const fetchAllData = useCallback(async () => {
@@ -840,16 +837,6 @@ export default function MaterialSourcingDashboard({
       {/* ========================================================================= */}
       {activeTab === 'vehicles' && (
         <div className="space-y-6">
-          {/* Interactive 3D Fleet Showcase Studio */}
-          {vehicles.length > 0 && (
-            <Vehicle3DStudio
-              vehicles={vehicles}
-              selectedVehicleId={selected3DVehicleId || vehicles[0]?.id}
-              onSelectVehicle={setSelected3DVehicleId}
-              theme={theme}
-            />
-          )}
-
           {/* Vehicle Cards Grid */}
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
             {filteredVehicles.length === 0 ? (
@@ -861,15 +848,12 @@ export default function MaterialSourcingDashboard({
                 const isAvailable = v.status === 'available';
                 const isOnTrip = v.status === 'on_trip';
                 const isServiceDue = (v.service_status || '').toLowerCase().includes('due') || (v.service_status || '').toLowerCase().includes('repair');
-                const isSelectedIn3D = Number(selected3DVehicleId || vehicles[0]?.id) === Number(v.id);
 
                 return (
                   <div
                     key={v.id}
                     className={`rounded-[24px] border p-4 sm:p-5 flex flex-col justify-between space-y-3.5 transition-all ios-card-interactive ${
-                      isSelectedIn3D 
-                        ? 'ring-2 ring-amber-500/80 border-amber-500 shadow-lg' 
-                        : isLight ? 'bg-white/95 border-slate-200 hover:border-purple-400' : 'bg-[#161b22]/95 border-[#30363d] hover:border-purple-500'
+                      isLight ? 'bg-white/95 border-slate-200 hover:border-purple-400' : 'bg-[#161b22]/95 border-[#30363d] hover:border-purple-500'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2 border-b pb-3 border-slate-100 dark:border-slate-800">
@@ -910,31 +894,6 @@ export default function MaterialSourcingDashboard({
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
-                    </div>
-
-                    {/* Interactive 3D Model Card Viewport */}
-                    <div 
-                      onClick={() => setSelected3DVehicleId(v.id)}
-                      className={`relative group/canvas cursor-pointer rounded-2xl overflow-hidden transition-all ${
-                        isSelectedIn3D
-                          ? 'ring-2 ring-amber-500 shadow-md bg-gradient-to-b from-amber-500/10 to-amber-500/5'
-                          : isLight 
-                            ? 'bg-gradient-to-b from-slate-100/70 to-slate-200/50 hover:border-amber-400/60 border border-slate-200' 
-                            : 'bg-gradient-to-b from-[#21262d]/70 to-[#161b22]/70 hover:border-amber-500/50 border border-white/5'
-                      }`}
-                      title="Click to inspect this vehicle in 3D Studio"
-                    >
-                      <Vehicle3DCardPreview vehicle={v} isLight={isLight} />
-                      <div className="absolute bottom-2 right-2 px-2 py-0.5 rounded-lg text-[9px] font-black uppercase tracking-wider bg-black/60 text-white backdrop-blur-md border border-white/10 opacity-0 group-hover/canvas:opacity-100 transition-opacity flex items-center space-x-1">
-                        <Sparkles className="w-2.5 h-2.5 text-amber-400" />
-                        <span>Inspect in 3D</span>
-                      </div>
-                      {isSelectedIn3D && (
-                        <div className="absolute top-2 left-2 px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider bg-amber-500 text-slate-950 shadow-sm flex items-center space-x-1">
-                          <span className="w-1.5 h-1.5 rounded-full bg-slate-950 animate-ping" />
-                          <span>Active in 3D</span>
-                        </div>
-                      )}
                     </div>
 
                     {/* Vehicle Details */}
