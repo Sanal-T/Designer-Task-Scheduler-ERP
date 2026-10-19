@@ -1,146 +1,155 @@
-import React, { useState, useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
+import * as THREE from 'three';
 import { Sparkles, CheckCircle2 } from 'lucide-react';
 import { getVehicleVisualData } from './Vehicle3DStudio';
+import { buildRealisticVehicleModel } from './realisticVehicleModels';
 
 /**
- * Lightweight 3D Vehicle Card Preview Viewport
- * Displays the authentic original OEM vehicle model on an illuminated showroom pedestal
- * with interactive 3D perspective tilt on hover.
+ * Lightweight Realistic 3D Miniature Vehicle Card Viewport
+ * Powered by WebGL & Three.js with authentic automotive textures and interactive hover rotation.
  */
 export default function Vehicle3DCardPreview({
   vehicle,
   isLight = true,
   className = ''
 }) {
-  const containerRef = useRef(null);
-  const [tilt, setTilt] = useState({ x: 0, y: 0, scale: 1 });
-  const [isHovered, setIsHovered] = useState(false);
-
+  const mountRef = useRef(null);
   const visualData = getVehicleVisualData(vehicle);
+  const isHoveredRef = useRef(false);
 
-  // Dynamic 3D tilt tracking mouse within the preview card
-  const handleMouseMove = (e) => {
-    if (!containerRef.current) return;
-    const rect = containerRef.current.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
+  useEffect(() => {
+    const container = mountRef.current;
+    if (!container || !vehicle) return;
 
-    const centerX = rect.width / 2;
-    const centerY = rect.height / 2;
+    const width = container.clientWidth || 240;
+    const height = container.clientHeight || 150;
 
-    const tiltX = -((y - centerY) / centerY) * 12; // Pitch
-    const tiltY = ((x - centerX) / centerX) * 16;  // Yaw
+    // 1. Scene
+    const scene = new THREE.Scene();
 
-    setTilt({ x: tiltX, y: tiltY, scale: 1.06 });
-  };
+    // 2. Camera
+    const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 50);
+    camera.position.set(3.4, 1.9, 3.6);
+    camera.lookAt(0, 0.6, 0);
 
-  const handleMouseEnter = () => {
-    setIsHovered(true);
-  };
+    // 3. Renderer
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
+    renderer.setSize(width, height);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    container.innerHTML = '';
+    container.appendChild(renderer.domElement);
 
-  const handleMouseLeave = () => {
-    setIsHovered(false);
-    setTilt({ x: 0, y: 0, scale: 1 });
-  };
+    // 4. Studio Lighting
+    const ambientLight = new THREE.AmbientLight(0xffffff, isLight ? 1.4 : 1.2);
+    scene.add(ambientLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffbeb, 2.2);
+    dirLight.position.set(4, 6, 5);
+    scene.add(dirLight);
+
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 1.6);
+    rimLight.position.set(-5, 4, -4);
+    scene.add(rimLight);
+
+    // 5. Mini Turntable Platform
+    const turntable = new THREE.Group();
+    scene.add(turntable);
+
+    // Platform Base
+    const baseGeo = new THREE.CylinderGeometry(1.9, 1.95, 0.08, 32);
+    const baseMat = new THREE.MeshStandardMaterial({
+      color: isLight ? 0xe2e8f0 : 0x1e293b,
+      metalness: 0.6,
+      roughness: 0.4
+    });
+    const base = new THREE.Mesh(baseGeo, baseMat);
+    base.position.y = -0.04;
+    turntable.add(base);
+
+    // Neon Accent Ring
+    const ringGeo = new THREE.TorusGeometry(1.92, 0.02, 8, 32);
+    ringGeo.rotateX(Math.PI / 2);
+    const ringMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(visualData.accentColor),
+      emissive: new THREE.Color(visualData.accentColor),
+      emissiveIntensity: 1.2
+    });
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    ring.position.y = 0.01;
+    turntable.add(ring);
+
+    // 6. Build Realistic 3D Model
+    const model = buildRealisticVehicleModel(vehicle);
+    turntable.add(model);
+
+    // 7. Animation Loop
+    let animId;
+    let lastTime = performance.now();
+
+    const animate = (time) => {
+      const dt = (time - lastTime) / 1000;
+      lastTime = time;
+
+      // Accelerated rotation on mouse hover
+      const speed = isHoveredRef.current ? 1.6 : 0.4;
+      turntable.rotation.y += dt * speed;
+
+      renderer.render(scene, camera);
+      animId = requestAnimationFrame(animate);
+    };
+
+    animId = requestAnimationFrame(animate);
+
+    // Resize handler
+    const handleResize = () => {
+      if (!container || !renderer) return;
+      const w = container.clientWidth || 240;
+      const h = container.clientHeight || 150;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    };
+    window.addEventListener('resize', handleResize);
+
+    return () => {
+      cancelAnimationFrame(animId);
+      window.removeEventListener('resize', handleResize);
+      renderer.dispose();
+      if (container.contains(renderer.domElement)) {
+        container.removeChild(renderer.domElement);
+      }
+    };
+  }, [vehicle, isLight]);
 
   return (
     <div
-      ref={containerRef}
-      onMouseMove={handleMouseMove}
-      onMouseEnter={handleMouseEnter}
-      onMouseLeave={handleMouseLeave}
-      className={`relative w-full h-[155px] sm:h-[170px] rounded-2xl overflow-hidden flex items-center justify-center select-none transition-all duration-300 ${
+      onMouseEnter={() => { isHoveredRef.current = true; }}
+      onMouseLeave={() => { isHoveredRef.current = false; }}
+      className={`relative w-full h-[155px] sm:h-[175px] rounded-2xl overflow-hidden flex items-center justify-center select-none transition-all duration-300 ${
         isLight 
-          ? 'bg-gradient-to-b from-slate-100 via-slate-50 to-slate-200/90 border border-slate-200/90' 
-          : 'bg-gradient-to-b from-[#1c2128] via-[#161b22] to-[#0d1117] border border-white/5'
+          ? 'bg-gradient-to-b from-slate-100/90 to-slate-200/90 border border-slate-200/90' 
+          : 'bg-gradient-to-b from-[#1c2128] to-[#0d1117] border border-white/5'
       } ${className}`}
-      style={{ perspective: 800 }}
     >
-      {/* Dynamic Ambient Background Glow */}
-      <div 
-        className="absolute inset-0 pointer-events-none transition-opacity duration-500"
-        style={{
-          background: `radial-gradient(circle at 50% 60%, ${visualData.glowColor} 0%, transparent 70%)`,
-          opacity: isHovered ? 0.75 : 0.35
-        }}
-      />
-
-      {/* Grid Floor Texture */}
-      <div 
-        className="absolute inset-x-0 bottom-0 h-28 opacity-15 pointer-events-none"
-        style={{
-          backgroundImage: `
-            linear-gradient(to right, rgba(120, 120, 120, 0.2) 1px, transparent 1px),
-            linear-gradient(to bottom, rgba(120, 120, 120, 0.2) 1px, transparent 1px)
-          `,
-          backgroundSize: '20px 20px',
-          transform: 'perspective(200px) rotateX(60deg) translateY(10px) scale(1.6)',
-          transformOrigin: 'bottom center'
-        }}
-      />
-
-      {/* Pedestal Stage Ring */}
-      <div 
-        className="absolute bottom-3 w-40 sm:w-48 h-12 rounded-full border transition-all duration-300 pointer-events-none"
-        style={{
-          transform: `rotateX(68deg) scale(${isHovered ? 1.08 : 1})`,
-          borderColor: isHovered ? visualData.accentColor : 'rgba(255, 255, 255, 0.15)',
-          boxShadow: isHovered 
-            ? `0 0 20px 2px ${visualData.glowColor}, inset 0 0 15px 1px ${visualData.glowColor}` 
-            : 'none',
-          backgroundColor: isLight ? 'rgba(0,0,0,0.03)' : 'rgba(255,255,255,0.02)'
-        }}
-      />
-
-      {/* Ground Contact Shadow */}
-      <div 
-        className="absolute bottom-2.5 w-36 sm:w-44 h-6 bg-black/60 rounded-full blur-md pointer-events-none transition-transform duration-300"
-        style={{
-          transform: `scale(${isHovered ? 1.08 : 1}) translateY(${tilt.x * 0.2}px)`
-        }}
-      />
+      {/* 3D WebGL Canvas Container */}
+      <div ref={mountRef} className="absolute inset-0 w-full h-full pointer-events-none" />
 
       {/* OEM Model Badge */}
-      <div className="absolute top-2.5 left-2.5 z-10 flex items-center space-x-1 px-2 py-0.5 rounded-lg text-[9px] font-black uppercase tracking-wider bg-black/50 text-slate-200 backdrop-blur-md border border-white/10 shadow-sm">
+      <div className="absolute top-2.5 left-2.5 z-10 flex items-center space-x-1 px-2 py-0.5 rounded-lg text-[9px] font-black uppercase tracking-wider bg-black/60 text-slate-200 backdrop-blur-md border border-white/10 shadow-sm">
         <CheckCircle2 className="w-2.5 h-2.5 text-emerald-400" />
-        <span>Original Model</span>
+        <span>3D Real Model</span>
       </div>
 
       {/* Manufacturer Tag */}
-      <div className="absolute top-2.5 right-2.5 z-10 text-[9px] font-bold text-slate-400 dark:text-slate-400">
+      <div className="absolute top-2.5 right-2.5 z-10 text-[9px] font-bold text-slate-400">
         {visualData.manufacturer.split(' ')[0]}
       </div>
 
-      {/* Authentic Original Vehicle Model Image with 3D Tilt */}
-      <div 
-        className="relative z-10 flex items-center justify-center p-2 transition-transform duration-150 ease-out pointer-events-none"
-        style={{
-          transform: `rotateX(${tilt.x}deg) rotateY(${tilt.y}deg) scale(${tilt.scale})`,
-          transformStyle: 'preserve-3d'
-        }}
-      >
-        <img
-          src={visualData.image}
-          alt={visualData.name}
-          draggable="false"
-          className="w-auto h-24 sm:h-28 object-contain drop-shadow-[0_12px_16px_rgba(0,0,0,0.7)] transition-all"
-        />
-
-        {/* Specular sheen flash on hover */}
-        {isHovered && (
-          <div 
-            className="absolute inset-0 pointer-events-none opacity-30 mix-blend-overlay animate-pulse"
-            style={{
-              background: 'linear-gradient(120deg, transparent 20%, rgba(255,255,255,0.9) 50%, transparent 80%)'
-            }}
-          />
-        )}
-      </div>
-
       {/* Hover action prompt */}
-      <div className="absolute bottom-2 right-2 px-2 py-0.5 rounded-lg text-[9px] font-black uppercase tracking-wider bg-amber-500 text-black backdrop-blur-md shadow-md opacity-0 group-hover/canvas:opacity-100 transition-opacity flex items-center space-x-1 pointer-events-none">
+      <div className="absolute bottom-2 right-2 z-10 px-2 py-0.5 rounded-lg text-[9px] font-black uppercase tracking-wider bg-amber-500 text-black backdrop-blur-md shadow-md opacity-0 group-hover/canvas:opacity-100 transition-opacity flex items-center space-x-1 pointer-events-none">
         <Sparkles className="w-2.5 h-2.5" />
-        <span>Inspect in 3D</span>
+        <span>Inspect 360°</span>
       </div>
     </div>
   );
