@@ -297,6 +297,7 @@ router.get('/allocations', (req, res) => {
 router.post('/allocations', (req, res) => {
   const {
     allocation_no,
+    client_name,
     driver_id,
     driver_name,
     driver_phone,
@@ -318,19 +319,20 @@ router.post('/allocations', (req, res) => {
     return res.status(400).json({ error: 'Driver, Vehicle, Purpose, and Trip Date are required.' });
   }
 
-  const generatedNo = allocation_no || `TRIP-${new Date().getFullYear()}-${String(Date.now()).slice(-4)}`;
+  const generatedNo = allocation_no || `TRIP-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
 
   const stmt = db.prepare(`
     INSERT INTO sourcing_driver_allocations (
-      allocation_no, driver_id, driver_name, driver_phone,
+      allocation_no, client_name, driver_id, driver_name, driver_phone,
       vehicle_id, vehicle_name, vehicle_reg_no, purpose,
       pickup_location, drop_location, trip_date, start_time,
       expected_return, status, notes, allocated_by_name
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
   stmt.run([
     generatedNo,
+    client_name || null,
     driver_id || null,
     driver_name,
     driver_phone || null,
@@ -367,6 +369,7 @@ router.put('/allocations/:id', (req, res) => {
   const { id } = req.params;
   const {
     allocation_no,
+    client_name,
     driver_id,
     driver_name,
     driver_phone,
@@ -387,6 +390,7 @@ router.put('/allocations/:id', (req, res) => {
   db.run(
     `UPDATE sourcing_driver_allocations SET
       allocation_no = COALESCE(?, allocation_no),
+      client_name = COALESCE(?, client_name),
       driver_id = COALESCE(?, driver_id),
       driver_name = COALESCE(?, driver_name),
       driver_phone = COALESCE(?, driver_phone),
@@ -406,6 +410,7 @@ router.put('/allocations/:id', (req, res) => {
      WHERE id = ?`,
     [
       allocation_no,
+      client_name,
       driver_id,
       driver_name,
       driver_phone,

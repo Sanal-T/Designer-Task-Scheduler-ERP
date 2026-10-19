@@ -743,12 +743,15 @@ db.serialize(() => {
       status TEXT CHECK(status IN ('scheduled', 'on_trip', 'completed', 'cancelled')) DEFAULT 'scheduled',
       notes TEXT,
       allocated_by_name TEXT DEFAULT 'Ajeesh Vijayan',
+      client_name TEXT,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY (driver_id) REFERENCES sourcing_drivers(id) ON DELETE SET NULL,
       FOREIGN KEY (vehicle_id) REFERENCES sourcing_vehicles(id) ON DELETE SET NULL
     )
   `);
+
+  db.run(`ALTER TABLE sourcing_driver_allocations ADD COLUMN client_name TEXT`, () => {});
 
   // 4. Sourcing Purchase Orders Table
   db.run(`

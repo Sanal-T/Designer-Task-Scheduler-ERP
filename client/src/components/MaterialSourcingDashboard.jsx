@@ -165,6 +165,7 @@ export default function MaterialSourcingDashboard({
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim();
       list = list.filter(a => 
+        (a.client_name || '').toLowerCase().includes(q) ||
         (a.allocation_no || '').toLowerCase().includes(q) ||
         (a.driver_name || '').toLowerCase().includes(q) ||
         (a.vehicle_name || '').toLowerCase().includes(q) ||
@@ -212,9 +213,9 @@ export default function MaterialSourcingDashboard({
   const handleExportTab = () => {
     const today = new Date().toISOString().split('T')[0];
     if (activeTab === 'allocations') {
-      const headers = ['Allocation No', 'Trip Date', 'Status', 'Driver Name', 'Driver Phone', 'Vehicle', 'Reg No', 'Purpose', 'Pickup Location', 'Drop Location', 'Start Time', 'Expected Return'];
+      const headers = ['Client / Company / Location', 'Trip Date', 'Status', 'Driver Name', 'Driver Phone', 'Vehicle', 'Reg No', 'Purpose', 'Pickup Location', 'Drop Location', 'Start Time', 'Expected Return'];
       const rows = filteredAllocations.map(a => [
-        a.allocation_no, a.trip_date, a.status.toUpperCase(), a.driver_name, a.driver_phone, a.vehicle_name, a.vehicle_reg_no, a.purpose, a.pickup_location, a.drop_location, a.start_time, a.expected_return
+        a.client_name || a.drop_location || a.purpose, a.trip_date, a.status.toUpperCase(), a.driver_name, a.driver_phone, a.vehicle_name, a.vehicle_reg_no, a.purpose, a.pickup_location, a.drop_location, a.start_time, a.expected_return
       ]);
       exportAoaToExcel([headers, ...rows], `Driver_Allocations_${today}`);
     } else if (activeTab === 'drivers') {
@@ -518,12 +519,15 @@ export default function MaterialSourcingDashboard({
                   >
                     {/* Allocation Card Header */}
                     <div className="flex items-start justify-between gap-2 border-b pb-3 border-slate-100 dark:border-slate-800">
-                      <div>
+                      <div className="min-w-0 flex-1">
                         <div className="flex items-center space-x-2">
-                          <span className="font-mono text-xs font-black text-amber-600 dark:text-amber-400">
-                            {a.allocation_no}
-                          </span>
-                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide border ${
+                          <div className="flex items-center space-x-1.5 min-w-0">
+                            <Building2 className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                            <h4 className="font-heading font-black text-sm text-slate-900 dark:text-white truncate">
+                              {a.client_name || a.drop_location || a.purpose || 'Client Trip'}
+                            </h4>
+                          </div>
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide border shrink-0 ${
                             isOnTrip
                               ? 'bg-amber-500 text-slate-950 border-amber-400 animate-pulse font-black'
                               : isCompleted
@@ -549,7 +553,7 @@ export default function MaterialSourcingDashboard({
                       </div>
 
                       {/* Card Edit/Delete Actions */}
-                      <div className="flex items-center space-x-1">
+                      <div className="flex items-center space-x-1 shrink-0">
                         <button
                           type="button"
                           onClick={() => setAllocationModal({ isOpen: true, allocation: a })}
@@ -562,7 +566,7 @@ export default function MaterialSourcingDashboard({
                           type="button"
                           onClick={() => setDeleteConfirm({
                             title: 'Delete Trip Allocation',
-                            message: `Are you sure you want to delete allocation "${a.allocation_no}"?`,
+                            message: `Are you sure you want to delete allocation for "${a.client_name || a.purpose}"?`,
                             endpoint: '/api/sourcing/allocations',
                             id: a.id
                           })}
@@ -945,7 +949,8 @@ export default function MaterialSourcingDashboard({
 function AllocationModal({ allocation, drivers, vehicles, onClose, onSave, isLight }) {
   const isEditing = Boolean(allocation);
   const [formData, setFormData] = useState({
-    allocation_no: allocation?.allocation_no || `TRIP-${new Date().getFullYear()}-${String(Date.now()).slice(-4)}`,
+    allocation_no: allocation?.allocation_no || `TRIP-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+    client_name: allocation?.client_name || '',
     driver_id: allocation?.driver_id || (drivers[0]?.id || ''),
     driver_name: allocation?.driver_name || (drivers[0]?.name || ''),
     driver_phone: allocation?.driver_phone || (drivers[0]?.phone || ''),
@@ -1023,19 +1028,20 @@ function AllocationModal({ allocation, drivers, vehicles, onClose, onSave, isLig
         <form onSubmit={handleSubmit} className="space-y-3.5 overflow-y-auto pr-1 flex-1">
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-xs font-bold text-slate-400">Trip / Allocation No</label>
+              <label className="text-xs font-bold text-slate-400">Client / Company Name / Location *</label>
               <input
                 type="text"
                 required
-                value={formData.allocation_no}
-                onChange={(e) => setFormData({ ...formData, allocation_no: e.target.value })}
-                className={`w-full mt-1 px-3 py-2 rounded-xl text-xs font-mono font-bold border ${
+                placeholder="e.g. Malabar Gold / Kolancheri Site / Aluva"
+                value={formData.client_name}
+                onChange={(e) => setFormData({ ...formData, client_name: e.target.value })}
+                className={`w-full mt-1 px-3 py-2 rounded-xl text-xs font-bold border ${
                   isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
                 }`}
               />
             </div>
             <div>
-              <label className="text-xs font-bold text-slate-400">Trip Date</label>
+              <label className="text-xs font-bold text-slate-400">Trip Date *</label>
               <input
                 type="date"
                 required
