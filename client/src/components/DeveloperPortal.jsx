@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import { 
   Code, Terminal, Database, Users, ShieldCheck, Activity, Cpu, 
   Trash2, RefreshCw, Edit3, Plus, Key, Server, CheckCircle2, Mail, Send, AlertCircle, Eye, EyeOff, Lock, Clock, Coffee, FileText, History,
@@ -10,7 +10,6 @@ import AnimatedModal from './AnimatedModal';
 import ConfirmModal from './ConfirmModal';
 import FuseButton from './FuseButton';
 import StaffTimeAnalytics from './StaffTimeAnalytics';
-import MaterialSourcingDashboard from './MaterialSourcingDashboard';
 import { exportAoaToExcel } from '../utils/excelExport';
 
 export default function DeveloperPortal({ 
@@ -33,6 +32,7 @@ export default function DeveloperPortal({
   historyCount = 0
 }) {
   const isLight = theme === 'light';
+  const navigate = useNavigate();
   
   // URL Search Parameter persistence for multi-page tab refresh capability
   const [searchParams, setSearchParams] = useSearchParams();
@@ -636,16 +636,12 @@ export default function DeveloperPortal({
           </button>
 
           <button
-            onClick={() => setActiveTab('sourcing')}
-            class={`ios-btn-spring shrink-0 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer select-none ${
-              activeTab === 'sourcing'
-                ? 'ios-tab-active'
-                : 'ios-tab-inactive'
-            }`}
+            onClick={() => navigate('/sourcing/allocations')}
+            class="ios-btn-spring shrink-0 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer select-none ios-tab-inactive"
             title="Material Sourcing, Purchase Orders, Fleet Vehicles & Drivers"
           >
             <Truck class="w-4 h-4 shrink-0 text-amber-500" />
-            <span>Material Sourcing & Fleet</span>
+            <span>Material Sourcing & Fleet &rarr;</span>
           </button>
         </div>
 
@@ -1637,15 +1633,6 @@ export default function DeveloperPortal({
         </div>
       )}
 
-      {/* 5. MATERIAL SOURCING & FLEET LOGISTICS */}
-      {activeTab === 'sourcing' && (
-        <div className="animate-fade-slide">
-          <MaterialSourcingDashboard
-            currentUser={currentUser}
-            theme={theme}
-          />
-        </div>
-      )}
 
       {/* Task Session Log History Modal */}
       {selectedLogTask && (

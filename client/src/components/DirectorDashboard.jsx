@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import { 
   Building2, Users, User, ShieldCheck, CheckCircle2, Clock, AlertTriangle, 
   Search, Filter, Plus, UserPlus, RefreshCw, Eye, ArrowRightLeft, 
@@ -12,7 +12,6 @@ import TaskDetailsModal from './TaskDetailsModal';
 import WorkTransferDetailsModal from './WorkTransferDetailsModal';
 import DesignerLeaderboard from './DesignerLeaderboard';
 import StaffTimeAnalytics from './StaffTimeAnalytics';
-import MaterialSourcingDashboard from './MaterialSourcingDashboard';
 import { useScrollLock } from '../utils/scrollLock';
 import { useEscapeKey } from '../utils/escapeStack';
 import { formatIndianTime, formatIndianReportDate, formatDurationBrief, getTaskDeadlineInfo, getPersonDeduplicatedActiveSeconds, getUserAssociatedTasks, isBreakActivity, isBreakTask } from '../utils/timeUtils';
@@ -502,6 +501,7 @@ export default function DirectorDashboard({
 
   // Multi-Page URL Navigation & SearchParams State (Preserves exact section on F5 Refresh!)
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
 
   const activeTab = searchParams.get('tab') || (searchParams.get('deadline') === 'overdue' ? 'matrix' : 'analytics'); // 'analytics' | 'matrix' | 'time-report' | 'leaderboard' | 'managers' | 'roster' | 'transfers'
   const selectedStatusFilter = searchParams.get('status') || 'all';
@@ -2962,16 +2962,12 @@ export default function DirectorDashboard({
         </button>
 
         <button
-          onClick={() => setActiveTab('sourcing')}
-          className={`shrink-0 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer ios-btn-spring select-none ${
-            activeTab === 'sourcing'
-              ? 'ios-tab-active'
-              : 'ios-tab-inactive'
-          }`}
+          onClick={() => navigate('/sourcing/allocations')}
+          className="shrink-0 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer ios-btn-spring select-none ios-tab-inactive"
           title="Material Sourcing, Purchase Orders, Fleet Vehicles & Drivers"
         >
           <Truck className="w-4 h-4 shrink-0 text-amber-500" />
-          <span>Material Sourcing & Fleet</span>
+          <span>Material Sourcing & Fleet &rarr;</span>
         </button>
       </div>
 
@@ -4624,15 +4620,6 @@ export default function DirectorDashboard({
         </div>
       )}
 
-      {/* VIEW 7: MATERIAL SOURCING & FLEET LOGISTICS */}
-      {activeTab === 'sourcing' && (
-        <div className="animate-fade-slide">
-          <MaterialSourcingDashboard
-            currentUser={currentUser}
-            theme={theme}
-          />
-        </div>
-      )}
 
       {/* ANALYTICS DETAILS POP-UP MODAL SCREEN */}
       {analyticsModalConfig && typeof document !== 'undefined' && createPortal(

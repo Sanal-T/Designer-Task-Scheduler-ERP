@@ -1,8 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Sparkles, Power, Moon, Sun, LogOut, ShieldCheck, ShieldAlert, User, Monitor, Code, Settings, Edit3, KeyRound, RotateCcw, RotateCw, Building2, ChevronDown, Mail, UserCheck, History, Search, Keyboard, Briefcase, Receipt, Bell, BellOff } from 'lucide-react';
+import { Sparkles, Power, Moon, Sun, LogOut, ShieldCheck, ShieldAlert, User, Monitor, Code, Settings, Edit3, KeyRound, RotateCcw, RotateCw, Building2, ChevronDown, Mail, UserCheck, History, Search, Keyboard, Briefcase, Receipt, Bell, BellOff, Truck } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import Logo from './Logo';
-import { isAccountsUser } from '../App';
+import { isAccountsUser, isSourcingUser } from '../App';
 import ShinyText from './ios/ShinyText';
 
 function getUserInitials(name) {
@@ -53,7 +53,7 @@ export default function Navbar({
 
   const goToRouteOrRefresh = (targetPath) => {
     const currentPath = location.pathname;
-    if (currentPath === targetPath || (currentPath === '/' && (targetPath === '/dashboard' || targetPath === '/designer' || targetPath === '/developer' || targetPath === '/accounts'))) {
+    if (currentPath === targetPath || (currentPath === '/' && (targetPath === '/dashboard' || targetPath === '/designer' || targetPath === '/developer' || targetPath.startsWith('/accounts') || targetPath.startsWith('/sourcing') || targetPath.startsWith('/management')))) {
       window.location.reload();
     } else {
       navigate(targetPath);
@@ -65,12 +65,16 @@ export default function Navbar({
       goToRouteOrRefresh('/login');
     } else if (isAccountsUser(currentUser)) {
       goToRouteOrRefresh('/accounts/daily-tasks');
+    } else if (isSourcingUser(currentUser)) {
+      goToRouteOrRefresh('/sourcing/allocations');
     } else if (currentUser.role === 'director') {
       goToRouteOrRefresh('/director');
     } else if (currentUser.role === 'designer') {
       goToRouteOrRefresh('/designer');
     } else if (currentUser.role === 'developer') {
       goToRouteOrRefresh('/developer');
+    } else if (currentUser.role === 'management') {
+      goToRouteOrRefresh('/management/executives');
     } else {
       goToRouteOrRefresh('/dashboard');
     }
@@ -79,6 +83,14 @@ export default function Navbar({
   const isProjectManager = currentUser?.role === 'management' || (currentUser?.specialization && currentUser.specialization.toLowerCase().includes('project'));
 
   const getRoleBadge = (role) => {
+    if (isSourcingUser(currentUser)) {
+      return (
+        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 flex items-center space-x-1">
+          <Truck className="w-3 h-3 text-amber-500" />
+          <span>{currentUser?.specialization || 'Material Sourcing Manager'}</span>
+        </span>
+      );
+    }
     if (isAccountsUser(currentUser)) {
       return (
         <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 flex items-center space-x-1">
@@ -155,8 +167,8 @@ export default function Navbar({
             </div>
           </div>
 
-          {/* Quick ERP Switcher Pill for Cross-Department Management (Director, Developer, Management, Manager) */}
-          {currentUser && !isAccountsUser(currentUser) && currentUser.role !== 'designer' && (currentUser.role === 'manager' || currentUser.role === 'management' || currentUser.role === 'director' || currentUser.role === 'developer') && (
+          {/* Quick ERP Switcher Pill for Cross-Department Management (Director, Developer, Management, Manager, Sourcing) */}
+          {currentUser && !isAccountsUser(currentUser) && currentUser.role !== 'designer' && (currentUser.role === 'manager' || currentUser.role === 'management' || currentUser.role === 'director' || currentUser.role === 'developer' || isSourcingUser(currentUser)) && (
             <div className={`flex items-center p-1 rounded-2xl shrink-0 transition-all ${
               isLight 
                 ? 'bg-slate-200/60 border border-slate-300/60 shadow-inner' 
@@ -167,7 +179,7 @@ export default function Navbar({
                 type="button"
                 onClick={() => goToRouteOrRefresh(currentUser.role === 'designer' ? '/designer' : (currentUser.role === 'director' ? '/director' : '/dashboard'))}
                 className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition-all flex items-center space-x-1.5 ios-btn-spring cursor-pointer select-none ${
-                  !location.pathname.startsWith('/accounts') && !location.pathname.startsWith('/management')
+                  !location.pathname.startsWith('/accounts') && !location.pathname.startsWith('/management') && !location.pathname.startsWith('/sourcing')
                     ? isLight
                       ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-black/5 font-black'
                       : 'bg-white/[0.14] text-white shadow-[0_2px_12px_rgba(0,0,0,0.3)] ring-1 ring-white/15 font-black backdrop-blur-md'
@@ -184,7 +196,7 @@ export default function Navbar({
               {/* Management Section Tab */}
               <button
                 type="button"
-                onClick={() => goToRouteOrRefresh('/management')}
+                onClick={() => goToRouteOrRefresh('/management/executives')}
                 className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition-all flex items-center space-x-1.5 ios-btn-spring cursor-pointer select-none ${
                   location.pathname.startsWith('/management')
                     ? isLight
@@ -198,6 +210,25 @@ export default function Navbar({
               >
                 <Briefcase className="w-3.5 h-3.5 shrink-0 text-amber-500" />
                 <span className="inline">Management Section</span>
+              </button>
+
+              {/* Material Sourcing & Fleet Tab */}
+              <button
+                type="button"
+                onClick={() => goToRouteOrRefresh('/sourcing/allocations')}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition-all flex items-center space-x-1.5 ios-btn-spring cursor-pointer select-none ${
+                  location.pathname.startsWith('/sourcing')
+                    ? isLight
+                      ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-black/5 font-black'
+                      : 'bg-white/[0.14] text-white shadow-[0_2px_12px_rgba(0,0,0,0.3)] ring-1 ring-white/15 font-black backdrop-blur-md'
+                    : isLight
+                      ? 'text-slate-600 hover:text-slate-950 hover:bg-white/60 font-medium'
+                      : 'text-slate-400 hover:text-white hover:bg-white/[0.06] font-medium'
+                }`}
+                title="Go to Material Sourcing & Fleet Section"
+              >
+                <Truck className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+                <span className="inline">Sourcing & Fleet</span>
               </button>
 
               {/* Accounts & Finance Section Tab */}

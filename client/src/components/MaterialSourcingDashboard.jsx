@@ -38,6 +38,7 @@ import {
 } from 'lucide-react';
 import { exportAoaToExcel } from '../utils/excelExport';
 import ConfirmModal from './ConfirmModal';
+import { useNavigate, useLocation } from 'react-router-dom';
 
 function formatCurrency(val) {
   const num = Number(val) || 0;
@@ -62,13 +63,43 @@ function formatDateDisplay(dateStr) {
 
 export default function MaterialSourcingDashboard({
   currentUser,
-  theme = 'light',
-  initialTab = 'allocations'
+  theme = 'light'
 }) {
   const isLight = theme === 'light';
+  const navigate = useNavigate();
+  const location = useLocation();
 
-  // Navigation tab state
-  const [activeTab, setActiveTab] = useState(initialTab === 'pos' || initialTab === 'purchases' ? 'allocations' : initialTab); // 'allocations' | 'drivers' | 'vehicles'
+  // Route URL to tab mapping
+  const getTabFromPath = (pathname) => {
+    const clean = (pathname || '').replace(/\/+$/, '').toLowerCase();
+    if (clean.endsWith('/drivers')) return 'drivers';
+    if (clean.endsWith('/vehicles')) return 'vehicles';
+    return 'allocations'; // default
+  };
+
+  const getPathForTab = (tab) => {
+    switch (tab) {
+      case 'drivers': return '/sourcing/drivers';
+      case 'vehicles': return '/sourcing/vehicles';
+      case 'allocations':
+      default: return '/sourcing/allocations';
+    }
+  };
+
+  const activeTab = getTabFromPath(location.pathname);
+
+  // Normalize /sourcing to /sourcing/allocations
+  useEffect(() => {
+    const clean = (location.pathname || '').replace(/\/+$/, '');
+    if (clean === '/sourcing') {
+      navigate('/sourcing/allocations', { replace: true });
+    }
+  }, [location.pathname, navigate]);
+
+  const handleTabChange = (newTab) => {
+    setSearchQuery('');
+    navigate(getPathForTab(newTab), { preventScrollReset: true });
+  };
 
   // Data collections
   const [stats, setStats] = useState(null);
@@ -315,7 +346,7 @@ export default function MaterialSourcingDashboard({
       <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         {/* Metric 1: Driver Allocations & Trips */}
         <div
-          onClick={() => { setActiveTab('allocations'); setStatusFilter('all'); }}
+          onClick={() => { handleTabChange('allocations'); setStatusFilter('all'); }}
           className={`p-4 rounded-[22px] border transition-all ios-card-interactive cursor-pointer ${
             activeTab === 'allocations'
               ? 'ring-2 ring-amber-500/60 border-amber-500 shadow-md'
@@ -339,7 +370,7 @@ export default function MaterialSourcingDashboard({
 
         {/* Metric 2: Drivers Roster */}
         <div
-          onClick={() => { setActiveTab('drivers'); setStatusFilter('all'); }}
+          onClick={() => { handleTabChange('drivers'); setStatusFilter('all'); }}
           className={`p-4 rounded-[22px] border transition-all ios-card-interactive cursor-pointer ${
             activeTab === 'drivers'
               ? 'ring-2 ring-blue-500/60 border-blue-500 shadow-md'
@@ -363,7 +394,7 @@ export default function MaterialSourcingDashboard({
 
         {/* Metric 3: Fleet Vehicles */}
         <div
-          onClick={() => { setActiveTab('vehicles'); setStatusFilter('all'); }}
+          onClick={() => { handleTabChange('vehicles'); setStatusFilter('all'); }}
           className={`p-4 rounded-[22px] border transition-all ios-card-interactive cursor-pointer ${
             activeTab === 'vehicles'
               ? 'ring-2 ring-purple-500/60 border-purple-500 shadow-md'
@@ -387,7 +418,7 @@ export default function MaterialSourcingDashboard({
 
         {/* Metric 4: Completed Dispatches */}
         <div
-          onClick={() => { setActiveTab('allocations'); setStatusFilter('completed'); }}
+          onClick={() => { handleTabChange('allocations'); setStatusFilter('completed'); }}
           className={`p-4 rounded-[22px] border transition-all ios-card-interactive cursor-pointer ${
             activeTab === 'allocations' && statusFilter === 'completed'
               ? 'ring-2 ring-emerald-500/60 border-emerald-500 shadow-md'
@@ -420,7 +451,7 @@ export default function MaterialSourcingDashboard({
         }`}>
           <button
             type="button"
-            onClick={() => { setActiveTab('allocations'); setStatusFilter('all'); setSearchQuery(''); }}
+            onClick={() => handleTabChange('allocations')}
             className={`ios-btn-spring px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer select-none flex items-center space-x-1.5 ${
               activeTab === 'allocations' ? 'ios-tab-active' : 'ios-tab-inactive'
             }`}
@@ -431,7 +462,7 @@ export default function MaterialSourcingDashboard({
 
           <button
             type="button"
-            onClick={() => { setActiveTab('drivers'); setStatusFilter('all'); setSearchQuery(''); }}
+            onClick={() => handleTabChange('drivers')}
             className={`ios-btn-spring px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer select-none flex items-center space-x-1.5 ${
               activeTab === 'drivers' ? 'ios-tab-active' : 'ios-tab-inactive'
             }`}
@@ -442,7 +473,7 @@ export default function MaterialSourcingDashboard({
 
           <button
             type="button"
-            onClick={() => { setActiveTab('vehicles'); setStatusFilter('all'); setSearchQuery(''); }}
+            onClick={() => handleTabChange('vehicles')}
             className={`ios-btn-spring px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer select-none flex items-center space-x-1.5 ${
               activeTab === 'vehicles' ? 'ios-tab-active' : 'ios-tab-inactive'
             }`}

@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import {
   Briefcase,
   Users,
@@ -48,7 +49,6 @@ import { exportAoaToExcel } from '../utils/excelExport';
 import { useScrollLock } from '../utils/scrollLock';
 import TaskDetailsModal from './TaskDetailsModal';
 import ConfirmModal from './ConfirmModal';
-import MaterialSourcingDashboard from './MaterialSourcingDashboard';
 
 function getLocalDateString(d = new Date()) {
   const year = d.getFullYear();
@@ -95,13 +95,39 @@ export default function ManagementDashboard({
   const isDeveloper = currentUser?.role === 'developer';
   const canAssignTasks = isDirector || isDeveloper || currentUser?.role === 'management' || currentUser?.role === 'manager';
 
-  // Filter & View State
-  const [viewMode, setViewMode] = useState(() => {
-    if (currentUser?.specialization?.toLowerCase().includes('sourcing') || currentUser?.name?.toLowerCase().includes('ajeesh')) {
-      return 'sourcing';
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  // Route URL to viewMode mapping
+  const getViewModeFromPath = (pathname) => {
+    const clean = (pathname || '').replace(/\/+$/, '').toLowerCase();
+    if (clean.endsWith('/pipeline')) return 'tasks-pipeline';
+    if (clean.endsWith('/ledger')) return 'ledger-table';
+    return 'executive-grid'; // default
+  };
+
+  const getPathForViewMode = (mode) => {
+    switch (mode) {
+      case 'tasks-pipeline': return '/management/pipeline';
+      case 'ledger-table': return '/management/ledger';
+      case 'executive-grid':
+      default: return '/management/executives';
     }
-    return 'executive-grid';
-  }); // 'executive-grid' | 'tasks-pipeline' | 'ledger-table' | 'sourcing'
+  };
+
+  const viewMode = getViewModeFromPath(location.pathname);
+
+  // Normalize /management to /management/executives
+  useEffect(() => {
+    const clean = (location.pathname || '').replace(/\/+$/, '');
+    if (clean === '/management') {
+      navigate('/management/executives', { replace: true });
+    }
+  }, [location.pathname, navigate]);
+
+  const handleViewModeChange = (newMode) => {
+    navigate(getPathForViewMode(newMode), { preventScrollReset: true });
+  };
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'pending' | 'inprogress' | 'completed' | 'issues'
   const [priorityFilter, setPriorityFilter] = useState('all'); // 'all' | 'high' | 'medium' | 'low'
@@ -765,7 +791,7 @@ export default function ManagementDashboard({
         }`}>
           <button
             type="button"
-            onClick={() => setViewMode('executive-grid')}
+            onClick={() => handleViewModeChange('executive-grid')}
             className={`ios-btn-spring px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer select-none ${
               viewMode === 'executive-grid'
                 ? 'ios-tab-active'
@@ -776,7 +802,7 @@ export default function ManagementDashboard({
           </button>
           <button
             type="button"
-            onClick={() => setViewMode('tasks-pipeline')}
+            onClick={() => handleViewModeChange('tasks-pipeline')}
             className={`ios-btn-spring px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer select-none ${
               viewMode === 'tasks-pipeline'
                 ? 'ios-tab-active'
@@ -787,7 +813,7 @@ export default function ManagementDashboard({
           </button>
           <button
             type="button"
-            onClick={() => setViewMode('ledger-table')}
+            onClick={() => handleViewModeChange('ledger-table')}
             className={`ios-btn-spring px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer select-none ${
               viewMode === 'ledger-table'
                 ? 'ios-tab-active'
@@ -798,15 +824,12 @@ export default function ManagementDashboard({
           </button>
           <button
             type="button"
-            onClick={() => setViewMode('sourcing')}
-            className={`ios-btn-spring px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer select-none flex items-center space-x-1.5 ${
-              viewMode === 'sourcing'
-                ? 'ios-tab-active'
-                : 'ios-tab-inactive'
-            }`}
+            onClick={() => navigate('/sourcing/allocations')}
+            className="ios-btn-spring px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer select-none flex items-center space-x-1.5 ios-tab-inactive"
+            title="Open dedicated Material Sourcing & Fleet section"
           >
             <Truck className="w-3.5 h-3.5 text-amber-500" />
-            <span>Material Sourcing & Fleet</span>
+            <span>Material Sourcing & Fleet &rarr;</span>
           </button>
         </div>
       </div>
@@ -1140,7 +1163,7 @@ export default function ManagementDashboard({
                     {(mgr.specialization?.toLowerCase().includes('sourcing') || mgr.name?.toLowerCase().includes('ajeesh')) && (
                       <button
                         type="button"
-                        onClick={() => setViewMode('sourcing')}
+                        onClick={() => navigate('/sourcing/allocations')}
                         className="w-full mt-3 py-2 px-3 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-950 font-black text-xs flex items-center justify-center space-x-2 shadow-sm cursor-pointer transition active:scale-95"
                       >
                         <Truck className="w-4 h-4" />
@@ -1419,13 +1442,6 @@ export default function ManagementDashboard({
         </div>
       )}
 
-      {/* VIEW 4: Material Sourcing & Fleet Management Hub */}
-      {viewMode === 'sourcing' && (
-        <MaterialSourcingDashboard
-          currentUser={currentUser}
-          theme={theme}
-        />
-      )}
 
       {/* Executive Directives Drilldown / Inspection Modal */}
       {directiveModal.isOpen && typeof document !== 'undefined' && createPortal(

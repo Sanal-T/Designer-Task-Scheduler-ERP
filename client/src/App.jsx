@@ -10,6 +10,7 @@ import DesignerPopup, { isSeniorDesigner, canReopenCompletedTask, canDeleteTask 
 import DeveloperPortal from './components/DeveloperPortal';
 import AccountsDashboard from './components/AccountsDashboard';
 import ManagementDashboard from './components/ManagementDashboard';
+import MaterialSourcingDashboard from './components/MaterialSourcingDashboard';
 import TaskModal from './components/TaskModal';
 import AddDesignerModal from './components/AddDesignerModal';
 import EditDesignerModal from './components/EditDesignerModal';
@@ -100,13 +101,21 @@ export const isAccountsUser = (user) => {
   return false;
 };
 
+export const isSourcingUser = (user) => {
+  if (!user) return false;
+  const spec = (user.specialization || '').toLowerCase();
+  const name = (user.name || '').toLowerCase();
+  return spec.includes('sourcing') || name.includes('ajeesh');
+};
+
 export const getDashboardPathForUser = (user) => {
   if (!user) return '/login';
   const role = (user.role || '').toLowerCase();
   if (isAccountsUser(user)) return '/accounts/daily-tasks';
+  if (isSourcingUser(user)) return '/sourcing/allocations';
   if (role === 'director') return '/director';
   if (role === 'developer') return '/developer';
-  if (role === 'management') return '/management';
+  if (role === 'management') return '/management/executives';
   if (role === 'manager') return '/dashboard';
   return '/designer';
 };
@@ -1787,9 +1796,9 @@ export default function App() {
             }
           />
 
-          {/* Executive & Operations Management Section Route */}
+          {/* Executive & Operations Management Section Multi-Page Routes */}
           <Route
-            path="/management"
+            path="/management/*"
             element={
               !currentUser ? (
                 <Navigate to="/login" replace />
@@ -1815,6 +1824,23 @@ export default function App() {
                   onOpenHistory={() => setIsHistoryOpen(true)}
                   historyCount={undoStack.length + redoStack.length}
                   pushUndoAction={pushUndoAction}
+                />
+              ) : (
+                <Navigate to={getDashboardPathForUser(currentUser)} replace />
+              )
+            }
+          />
+
+          {/* Material Sourcing & Fleet Logistics Multi-Page Routes */}
+          <Route
+            path="/sourcing/*"
+            element={
+              !currentUser ? (
+                <Navigate to="/login" replace />
+              ) : (currentUser.role === 'director' || currentUser.role === 'developer' || currentUser.role === 'management' || currentUser.role === 'manager' || isSourcingUser(currentUser)) ? (
+                <MaterialSourcingDashboard
+                  currentUser={currentUser}
+                  theme={theme}
                 />
               ) : (
                 <Navigate to={getDashboardPathForUser(currentUser)} replace />
