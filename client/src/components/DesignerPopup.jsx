@@ -4,7 +4,8 @@ import {
   CheckCircle2, Clock, AlertTriangle, AlertCircle, Calendar, 
   CheckSquare, Bell, Flame, Trophy, Play, Pause, Square, Coffee, Users, Send, Share2, Eye, FileText, Edit3, Medal, Crown, Award, Palette, Ruler,
   Plus, UserCheck, User, Layers, Trash2, Search, Check, X, Settings, ShieldCheck,
-  Filter, LayoutGrid, Columns, Kanban, Activity, Maximize2, ExternalLink, RotateCcw, GripVertical, Briefcase, Utensils, Wrench, MapPin
+  Filter, LayoutGrid, Columns, Kanban, Activity, Maximize2, ExternalLink, RotateCcw, GripVertical, Briefcase, Utensils, Wrench, MapPin,
+  ArrowRightLeft
 } from 'lucide-react';
 import AnimatedModal from './AnimatedModal';
 import { io } from 'socket.io-client';
@@ -3147,15 +3148,15 @@ export default function DesignerPopup({
                 <div class="mt-4 pt-3.5 border-t border-slate-200 dark:border-slate-800 space-y-2">
                   
                   {Number(task.user_id) !== Number(designer?.id) ? (
-                    <div class="space-y-2">
-                      <div class={`p-2.5 rounded-xl border text-xs flex items-center justify-between ${
+                    <div className="space-y-2">
+                      <div className={`p-2.5 rounded-xl border text-xs flex items-center justify-between ${
                         isLight ? 'bg-purple-50/70 border-purple-200 text-purple-900' : 'bg-purple-950/30 border-purple-800/50 text-purple-200'
                       }`}>
-                        <div class="flex items-center space-x-2">
-                          <ArrowRightLeft class="w-4 h-4 text-purple-600 dark:text-purple-400" />
+                        <div className="flex items-center space-x-2">
+                          <ArrowRightLeft className="w-4 h-4 text-purple-600 dark:text-purple-400" />
                           <span>Transferred to <strong>{task.user_name || 'Colleague'}</strong></span>
                         </div>
-                        <span class="font-bold text-[11px] opacity-80">
+                        <span className="font-bold text-[11px] opacity-80">
                           {task.status === 'completed' ? 'Delivered' : isRunning ? 'In Progress' : 'Pending'}
                         </span>
                       </div>
