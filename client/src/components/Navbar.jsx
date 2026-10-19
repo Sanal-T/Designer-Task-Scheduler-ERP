@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Sparkles, Power, Moon, Sun, LogOut, ShieldCheck, ShieldAlert, User, Monitor, Code, Settings, Edit3, KeyRound, RotateCcw, RotateCw, Building2, ChevronDown, Mail, UserCheck, History, Search, Keyboard, Briefcase, Receipt, Bell, BellOff, Truck } from 'lucide-react';
+import { Sparkles, Power, Moon, Sun, LogOut, ShieldCheck, ShieldAlert, User, Monitor, Code, Settings, Edit3, KeyRound, RotateCcw, RotateCw, Building2, ChevronDown, Mail, UserCheck, History, Search, Keyboard, Briefcase, Receipt, Bell, BellOff, Truck, ShoppingBag } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import Logo from './Logo';
 import { isAccountsUser, isSourcingUser } from '../App';
@@ -195,24 +195,26 @@ export default function Navbar({
                 </button>
               )}
 
-              {/* Management Section Tab */}
-              <button
-                type="button"
-                onClick={() => goToRouteOrRefresh('/management/executives')}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition-all flex items-center space-x-1.5 ios-btn-spring cursor-pointer select-none ${
-                  location.pathname.startsWith('/management')
-                    ? isLight
-                      ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-black/5 font-black'
-                      : 'bg-white/[0.14] text-white shadow-[0_2px_12px_rgba(0,0,0,0.3)] ring-1 ring-white/15 font-black backdrop-blur-md'
-                    : isLight
-                      ? 'text-slate-600 hover:text-slate-950 hover:bg-white/60 font-medium'
-                      : 'text-slate-400 hover:text-white hover:bg-white/[0.06] font-medium'
-                }`}
-                title="Go to Management Section"
-              >
-                <Briefcase className="w-3.5 h-3.5 shrink-0 text-amber-500" />
-                <span className="inline">Management Section</span>
-              </button>
+              {/* Management Section Tab (Hidden for Ajeesh Vijayan / Sourcing Profile) */}
+              {!isSourcingUser(currentUser) && (
+                <button
+                  type="button"
+                  onClick={() => goToRouteOrRefresh('/management/executives')}
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition-all flex items-center space-x-1.5 ios-btn-spring cursor-pointer select-none ${
+                    location.pathname.startsWith('/management')
+                      ? isLight
+                        ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-black/5 font-black'
+                        : 'bg-white/[0.14] text-white shadow-[0_2px_12px_rgba(0,0,0,0.3)] ring-1 ring-white/15 font-black backdrop-blur-md'
+                      : isLight
+                        ? 'text-slate-600 hover:text-slate-950 hover:bg-white/60 font-medium'
+                        : 'text-slate-400 hover:text-white hover:bg-white/[0.06] font-medium'
+                  }`}
+                  title="Go to Management Section"
+                >
+                  <Briefcase className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+                  <span className="inline">Management Section</span>
+                </button>
+              )}
 
               {/* Material Sourcing & Fleet Tab */}
               <button
@@ -233,10 +235,10 @@ export default function Navbar({
                 <span className="inline">Sourcing & Fleet</span>
               </button>
 
-              {/* Accounts & Finance Section Tab */}
+              {/* Accounts & Procurement / Purchases Tab */}
               <button
                 type="button"
-                onClick={() => goToRouteOrRefresh('/accounts/daily-tasks')}
+                onClick={() => goToRouteOrRefresh(isSourcingUser(currentUser) ? '/accounts/purchases' : '/accounts/daily-tasks')}
                 className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition-all flex items-center space-x-1.5 ios-btn-spring cursor-pointer select-none ${
                   location.pathname.startsWith('/accounts')
                     ? isLight
@@ -246,10 +248,14 @@ export default function Navbar({
                       ? 'text-slate-600 hover:text-slate-950 hover:bg-white/60 font-medium'
                       : 'text-slate-400 hover:text-white hover:bg-white/[0.06] font-medium'
                 }`}
-                title="Go to Accounts & Finance Section"
+                title={isSourcingUser(currentUser) ? "Go to Purchases & Tasks" : "Go to Accounts & Finance Section"}
               >
-                <Receipt className="w-3.5 h-3.5 shrink-0 text-amber-500" />
-                <span className="inline">Accounts & Finance Section</span>
+                {isSourcingUser(currentUser) ? (
+                  <ShoppingBag className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+                ) : (
+                  <Receipt className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+                )}
+                <span className="inline">{isSourcingUser(currentUser) ? 'Purchases & Tasks' : 'Accounts & Finance Section'}</span>
               </button>
             </div>
           )}

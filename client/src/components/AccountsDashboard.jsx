@@ -69,6 +69,7 @@ import {
 } from 'lucide-react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { createPortal } from 'react-dom';
+import { isSourcingUser } from '../App';
 import { formatIndianTime, formatIndianReportDate, formatDurationExact, parseUtcDate } from '../utils/timeUtils';
 import { exportAoaToExcel } from '../utils/excelExport';
 import ConfirmModal from './ConfirmModal';
@@ -124,18 +125,20 @@ export default function AccountsDashboard({
     const cleanPath = pathname.replace(/\/+$/, '');
     if (cleanPath.endsWith('/communications')) return 'communications';
     if (cleanPath.endsWith('/purchases') || cleanPath.endsWith('/purchase-orders')) return 'purchases';
-    if (cleanPath.endsWith('/quotations')) return 'quotations';
-    if (cleanPath.endsWith('/work-confirmed')) return 'work_confirmed';
+    if (!isSourcingUser(currentUser)) {
+      if (cleanPath.endsWith('/quotations')) return 'quotations';
+      if (cleanPath.endsWith('/work-confirmed')) return 'work_confirmed';
+    }
     if (cleanPath.endsWith('/daily-tasks')) return 'daily_tasks';
-    return 'daily_tasks';
+    return isSourcingUser(currentUser) ? 'purchases' : 'daily_tasks';
   };
 
   const getPathForTab = (tab) => {
     switch (tab) {
       case 'communications': return '/accounts/communications';
       case 'purchases': return '/accounts/purchases';
-      case 'quotations': return '/accounts/quotations';
-      case 'work_confirmed': return '/accounts/work-confirmed';
+      case 'quotations': return isSourcingUser(currentUser) ? '/accounts/purchases' : '/accounts/quotations';
+      case 'work_confirmed': return isSourcingUser(currentUser) ? '/accounts/purchases' : '/accounts/work-confirmed';
       case 'daily_tasks':
       default:
         return '/accounts/daily-tasks';
@@ -144,13 +147,15 @@ export default function AccountsDashboard({
 
   const activeTab = getTabFromPath(location.pathname);
 
-  // Normalize /accounts to /accounts/daily-tasks in browser address bar
+  // Normalize /accounts or unauthorized subtabs in browser address bar
   useEffect(() => {
     const cleanPath = location.pathname.replace(/\/+$/, '');
     if (cleanPath === '/accounts') {
-      navigate('/accounts/daily-tasks', { replace: true });
+      navigate(isSourcingUser(currentUser) ? '/accounts/purchases' : '/accounts/daily-tasks', { replace: true });
+    } else if (isSourcingUser(currentUser) && (cleanPath.endsWith('/quotations') || cleanPath.endsWith('/work-confirmed'))) {
+      navigate('/accounts/purchases', { replace: true });
     }
-  }, [location.pathname, navigate]);
+  }, [location.pathname, navigate, currentUser]);
 
   // Switching tabs navigates to that dedicated page route
   const handleTabChange = (newTab) => {
@@ -2712,12 +2717,15 @@ export default function AccountsDashboard({
             <h1 className={`text-base sm:text-lg lg:text-xl font-heading font-black tracking-tight ${
               isLight ? 'text-slate-900' : 'text-white'
             }`}>
-              Accounts &amp; Financial Management
+              {isSourcingUser(currentUser) ? 'Purchases & Daily Tasks' : 'Accounts & Financial Management'}
             </h1>
             <p className={`text-[11px] sm:text-xs max-w-2xl lg:max-w-3xl font-normal leading-relaxed ${
               isLight ? 'text-slate-600' : 'text-slate-300'
             }`}>
-              Enterprise financial ledger for daily task workflows, payables & receivables reconciliation, procurement orders, client quotations, and confirmed project accounts.
+              {isSourcingUser(currentUser)
+                ? 'Sourcing procurement records, purchase orders, vendor invoices, communication log, and daily work tasks.'
+                : 'Enterprise financial ledger for daily task workflows, payables & receivables reconciliation, procurement orders, client quotations, and confirmed project accounts.'
+              }
             </p>
           </div>
 
@@ -2747,7 +2755,7 @@ export default function AccountsDashboard({
               <span>Assign Task</span>
             </button>
 
-            {onOpenAddDesignerModal && (
+            {onOpenAddDesignerModal && !isSourcingUser(currentUser) && (
               <button
                 type="button"
                 onClick={onOpenAddDesignerModal}
@@ -2767,7 +2775,7 @@ export default function AccountsDashboard({
       </div>
 
       {/* Accounts Executive KPI Ribbon (ReactBits SpotlightCard & iOS Squircle) */}
-      <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-3.5">
+      <div className={`grid gap-3 sm:gap-3.5 ${isSourcingUser(currentUser) ? 'grid-cols-1 sm:grid-cols-3' : 'grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5'}`}>
         {/* 1. Pending Payables */}
         <SpotlightCard
           isLight={isLight}
@@ -2793,30 +2801,32 @@ export default function AccountsDashboard({
           </div>
         </SpotlightCard>
 
-        {/* 2. Balance Receivables */}
-        <SpotlightCard
-          isLight={isLight}
-          spotlightColor="rgba(16, 185, 129, 0.15)"
-          className={`ios-card-interactive p-4 rounded-[22px] border ${
-            isLight ? 'bg-white border-slate-200 shadow-sm' : 'bg-[#161b22] border-[#30363d]'
-          }`}
-        >
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Balance Receivables</span>
-            <div className="w-8 h-8 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center shadow-xs">
-              <TrendingUp className="w-4 h-4 stroke-[2.5]" />
+        {/* 2. Balance Receivables (Hidden for Sourcing Manager) */}
+        {!isSourcingUser(currentUser) && (
+          <SpotlightCard
+            isLight={isLight}
+            spotlightColor="rgba(16, 185, 129, 0.15)"
+            className={`ios-card-interactive p-4 rounded-[22px] border ${
+              isLight ? 'bg-white border-slate-200 shadow-sm' : 'bg-[#161b22] border-[#30363d]'
+            }`}
+          >
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Balance Receivables</span>
+              <div className="w-8 h-8 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center shadow-xs">
+                <TrendingUp className="w-4 h-4 stroke-[2.5]" />
+              </div>
             </div>
-          </div>
-          <div className="text-2xl sm:text-3xl font-heading font-black font-mono tracking-tight text-slate-900 dark:text-white flex items-baseline">
-            <span className="text-emerald-500 text-lg mr-0.5 font-sans">₹</span>
-            {totalReceivablesDue.toLocaleString()}
-          </div>
-          <div className="mt-2 flex items-center">
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 truncate">
-              Client Inflow Pending
-            </span>
-          </div>
-        </SpotlightCard>
+            <div className="text-2xl sm:text-3xl font-heading font-black font-mono tracking-tight text-slate-900 dark:text-white flex items-baseline">
+              <span className="text-emerald-500 text-lg mr-0.5 font-sans">₹</span>
+              {totalReceivablesDue.toLocaleString()}
+            </div>
+            <div className="mt-2 flex items-center">
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 truncate">
+                Client Inflow Pending
+              </span>
+            </div>
+          </SpotlightCard>
+        )}
 
         {/* 3. Today's Tasks */}
         <SpotlightCard
@@ -2866,29 +2876,31 @@ export default function AccountsDashboard({
           </div>
         </SpotlightCard>
 
-        {/* 5. Work Confirmed */}
-        <SpotlightCard
-          isLight={isLight}
-          spotlightColor="rgba(168, 85, 247, 0.15)"
-          className={`ios-card-interactive p-4 rounded-[22px] border ${
-            isLight ? 'bg-white border-slate-200 shadow-sm' : 'bg-[#161b22] border-[#30363d]'
-          }`}
-        >
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Work Confirmed</span>
-            <div className="w-8 h-8 rounded-xl bg-purple-500/10 text-purple-500 flex items-center justify-center shadow-xs">
-              <CheckCircle2 className="w-4 h-4 stroke-[2.5]" />
+        {/* 5. Work Confirmed (Hidden for Sourcing Manager) */}
+        {!isSourcingUser(currentUser) && (
+          <SpotlightCard
+            isLight={isLight}
+            spotlightColor="rgba(168, 85, 247, 0.15)"
+            className={`ios-card-interactive p-4 rounded-[22px] border ${
+              isLight ? 'bg-white border-slate-200 shadow-sm' : 'bg-[#161b22] border-[#30363d]'
+            }`}
+          >
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Work Confirmed</span>
+              <div className="w-8 h-8 rounded-xl bg-purple-500/10 text-purple-500 flex items-center justify-center shadow-xs">
+                <CheckCircle2 className="w-4 h-4 stroke-[2.5]" />
+              </div>
             </div>
-          </div>
-          <div className="text-2xl sm:text-3xl font-heading font-black font-mono tracking-tight text-slate-900 dark:text-white">
-            {workConfirmed.length}
-          </div>
-          <div className="mt-2 flex items-center">
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 truncate">
-              Confirmed Job Orders
-            </span>
-          </div>
-        </SpotlightCard>
+            <div className="text-2xl sm:text-3xl font-heading font-black font-mono tracking-tight text-slate-900 dark:text-white">
+              {workConfirmed.length}
+            </div>
+            <div className="mt-2 flex items-center">
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 truncate">
+                Confirmed Job Orders
+              </span>
+            </div>
+          </SpotlightCard>
+        )}
       </div>
 
       {/* 2. Primary Workflow Tabs (iOS Segmented Track & Spring Haptics) */}
@@ -2964,51 +2976,55 @@ export default function AccountsDashboard({
           </span>
         </button>
 
-        {/* TAB 4: QUOTATION DETAILS */}
-        <button
-          type="button"
-          onClick={() => handleTabChange('quotations')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center space-x-2 shrink-0 cursor-pointer ios-btn-spring select-none ${
-            activeTab === 'quotations'
-              ? isLight
-                ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-black/5 font-black'
-                : 'bg-white/[0.14] text-white shadow-[0_2px_12px_rgba(0,0,0,0.3)] ring-1 ring-white/15 font-black backdrop-blur-md'
-              : isLight ? 'text-slate-600 hover:text-slate-950 hover:bg-white/60 font-medium' : 'text-slate-400 hover:text-white hover:bg-white/[0.06] font-medium'
-          }`}
-        >
-          <FileText className="w-3.5 h-3.5 shrink-0 text-amber-500" />
-          <span>Quotation Details</span>
-          <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono shrink-0 transition-all font-bold ${
-            activeTab === 'quotations'
-              ? 'bg-amber-500/20 text-amber-600 dark:text-amber-300 border border-amber-500/30'
-              : 'bg-slate-200/80 text-slate-700 dark:bg-white/10 dark:text-slate-300'
-          }`}>
-            {quotations.length}
-          </span>
-        </button>
+        {/* TAB 4: QUOTATION DETAILS (Hidden for Sourcing Profile) */}
+        {!isSourcingUser(currentUser) && (
+          <button
+            type="button"
+            onClick={() => handleTabChange('quotations')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center space-x-2 shrink-0 cursor-pointer ios-btn-spring select-none ${
+              activeTab === 'quotations'
+                ? isLight
+                  ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-black/5 font-black'
+                  : 'bg-white/[0.14] text-white shadow-[0_2px_12px_rgba(0,0,0,0.3)] ring-1 ring-white/15 font-black backdrop-blur-md'
+                : isLight ? 'text-slate-600 hover:text-slate-950 hover:bg-white/60 font-medium' : 'text-slate-400 hover:text-white hover:bg-white/[0.06] font-medium'
+            }`}
+          >
+            <FileText className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+            <span>Quotation Details</span>
+            <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono shrink-0 transition-all font-bold ${
+              activeTab === 'quotations'
+                ? 'bg-amber-500/20 text-amber-600 dark:text-amber-300 border border-amber-500/30'
+                : 'bg-slate-200/80 text-slate-700 dark:bg-white/10 dark:text-slate-300'
+            }`}>
+              {quotations.length}
+            </span>
+          </button>
+        )}
 
-        {/* TAB 5: WORK CONFIRMED */}
-        <button
-          type="button"
-          onClick={() => handleTabChange('work_confirmed')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center space-x-2 shrink-0 cursor-pointer ios-btn-spring select-none ${
-            activeTab === 'work_confirmed'
-              ? isLight
-                ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-black/5 font-black'
-                : 'bg-white/[0.14] text-white shadow-[0_2px_12px_rgba(0,0,0,0.3)] ring-1 ring-white/15 font-black backdrop-blur-md'
-              : isLight ? 'text-slate-600 hover:text-slate-950 hover:bg-white/60 font-medium' : 'text-slate-400 hover:text-white hover:bg-white/[0.06] font-medium'
-          }`}
-        >
-          <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-amber-500" />
-          <span>Work Confirmed</span>
-          <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono shrink-0 transition-all font-bold ${
-            activeTab === 'work_confirmed'
-              ? 'bg-amber-500/20 text-amber-600 dark:text-amber-300 border border-amber-500/30'
-              : 'bg-slate-200/70 text-slate-700 dark:bg-[#21262d] dark:text-slate-300'
-          }`}>
-            {workConfirmed.length}
-          </span>
-        </button>
+        {/* TAB 5: WORK CONFIRMED (Hidden for Sourcing Profile) */}
+        {!isSourcingUser(currentUser) && (
+          <button
+            type="button"
+            onClick={() => handleTabChange('work_confirmed')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center space-x-2 shrink-0 cursor-pointer ios-btn-spring select-none ${
+              activeTab === 'work_confirmed'
+                ? isLight
+                  ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-black/5 font-black'
+                  : 'bg-white/[0.14] text-white shadow-[0_2px_12px_rgba(0,0,0,0.3)] ring-1 ring-white/15 font-black backdrop-blur-md'
+                : isLight ? 'text-slate-600 hover:text-slate-950 hover:bg-white/60 font-medium' : 'text-slate-400 hover:text-white hover:bg-white/[0.06] font-medium'
+            }`}
+          >
+            <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+            <span>Work Confirmed</span>
+            <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono shrink-0 transition-all font-bold ${
+              activeTab === 'work_confirmed'
+                ? 'bg-amber-500/20 text-amber-600 dark:text-amber-300 border border-amber-500/30'
+                : 'bg-slate-200/70 text-slate-700 dark:bg-[#21262d] dark:text-slate-300'
+            }`}>
+              {workConfirmed.length}
+            </span>
+          </button>
+        )}
       </div>
 
       {/* ========================================================= */}

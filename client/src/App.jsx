@@ -1803,7 +1803,7 @@ export default function App() {
             element={
               !currentUser ? (
                 <Navigate to="/login" replace />
-              ) : (currentUser.role === 'director' || currentUser.role === 'developer' || currentUser.role === 'management' || currentUser.role === 'manager') ? (
+              ) : (currentUser.role === 'director' || currentUser.role === 'developer' || currentUser.role === 'management' || currentUser.role === 'manager') && !isSourcingUser(currentUser) ? (
                 <ManagementDashboard
                   currentUser={currentUser}
                   designers={designers}
