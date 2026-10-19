@@ -4215,7 +4215,7 @@ export default function DirectorDashboard({
           const deptKey = getDesignerDepartment(d);
 
           return (
-            <div key={d.id} class="p-4 rounded-2xl glass-card transition-all">
+            <div key={d.id} class="p-4 rounded-2xl glass-card transition-all cursor-default group hover:scale-[1.01]">
               <div class="flex items-start justify-between mb-2">
                 <div>
                   <div class="flex items-center space-x-1.5">

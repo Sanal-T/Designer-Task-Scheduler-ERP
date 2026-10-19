@@ -452,12 +452,12 @@ export default function DeveloperPortal({
       {/* Developer Metrics Overview */}
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         
-        <div class={`p-5 rounded-[22px] border transition-all ios-card ${
-          isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+        <div class={`group p-5 rounded-[22px] border transition-all ios-card-interactive hover:shadow-xl ${
+          isLight ? 'bg-white border-slate-200 hover:border-blue-400' : 'bg-[#161b22] border-[#30363d] hover:border-blue-500'
         }`}>
           <div class="flex items-center justify-between mb-2">
             <span class={`text-xs font-bold uppercase tracking-wider ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>System Engine</span>
-            <div class="w-9 h-9 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-500 flex items-center justify-center">
+            <div class="w-9 h-9 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-500 flex items-center justify-center transition-transform group-hover:scale-110">
               <Server class="w-4 h-4" />
             </div>
           </div>
@@ -504,12 +504,12 @@ export default function DeveloperPortal({
           <p class="text-[11px] text-slate-400 mt-2 font-medium">Logged stations & intrusion tracking &rarr;</p>
         </div>
 
-        <div class={`p-5 rounded-[22px] border transition-all ios-card ${
-          isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+        <div class={`group p-5 rounded-[22px] border transition-all ios-card-interactive hover:shadow-xl ${
+          isLight ? 'bg-white border-slate-200 hover:border-amber-400' : 'bg-[#161b22] border-[#30363d] hover:border-amber-500'
         }`}>
           <div class="flex items-center justify-between mb-2">
             <span class={`text-xs font-bold uppercase tracking-wider ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>Gmail SMTP Engine</span>
-            <div class="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-500 flex items-center justify-center">
+            <div class="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-500 flex items-center justify-center transition-transform group-hover:scale-110">
               <Mail class="w-4 h-4" />
             </div>
           </div>
@@ -546,12 +546,12 @@ export default function DeveloperPortal({
           <p class="text-[11px] text-slate-400 mt-2 font-medium">Staff time analytics &rarr;</p>
         </div>
 
-        <div class={`p-5 rounded-[22px] border transition-all ios-card ${
-          isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+        <div class={`group p-5 rounded-[22px] border transition-all ios-card-interactive hover:shadow-xl ${
+          isLight ? 'bg-white border-slate-200 hover:border-amber-400' : 'bg-[#161b22] border-[#30363d] hover:border-amber-500'
         }`}>
           <div class="flex items-center justify-between mb-2">
             <span class={`text-xs font-bold uppercase tracking-wider ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>Database Tasks</span>
-            <div class="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-500 flex items-center justify-center">
+            <div class="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-500 flex items-center justify-center transition-transform group-hover:scale-110">
               <Activity class="w-4 h-4" />
             </div>
           </div>
@@ -665,7 +665,7 @@ export default function DeveloperPortal({
           {filteredUsers.map((u) => (
             <div
               key={u.id}
-              class={`p-5 rounded-[24px] border transition-all ios-card flex flex-col justify-between ${
+              class={`p-5 rounded-[24px] border transition-all ios-card-interactive flex flex-col justify-between ${
                 isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
               }`}
             >

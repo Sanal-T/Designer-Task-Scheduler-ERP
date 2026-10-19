@@ -798,7 +798,7 @@ export default function DesignerLeaderboard({
             
             {/* Rank 2 (Silver) — Shown on Left on Desktop, 2nd on Mobile */}
             {top3[1] && (
-              <div className={`p-5 sm:p-6 rounded-[24px] border flex flex-col justify-between transition-all ios-card shadow-md order-2 md:order-1 h-full ${
+              <div className={`p-5 sm:p-6 rounded-[24px] border flex flex-col justify-between transition-all ios-card-interactive shadow-md order-2 md:order-1 h-full ${
                 top3[1].isSelf ? 'ring-2 ring-blue-500' : ''
               } ${
                 isLight 
@@ -871,7 +871,7 @@ export default function DesignerLeaderboard({
 
             {/* Rank 1 (Gold) — Center, Elevated Highlight */}
             {top3[0] && (
-              <div className={`p-5 sm:p-6 rounded-[24px] border-2 flex flex-col justify-between transition-all ios-card shadow-xl order-1 md:order-2 h-full ${
+              <div className={`p-5 sm:p-6 rounded-[24px] border-2 flex flex-col justify-between transition-all ios-card-interactive shadow-xl order-1 md:order-2 h-full ${
                 top3[0].isSelf ? 'ring-4 ring-amber-400/40' : ''
               } ${
                 isLight
@@ -944,7 +944,7 @@ export default function DesignerLeaderboard({
 
             {/* Rank 3 (Bronze) — Shown on Right on Desktop, 3rd on Mobile */}
             {top3[2] && (
-              <div className={`p-5 sm:p-6 rounded-[24px] border flex flex-col justify-between transition-all ios-card shadow-md order-3 md:order-3 h-full ${
+              <div className={`p-5 sm:p-6 rounded-[24px] border flex flex-col justify-between transition-all ios-card-interactive shadow-md order-3 md:order-3 h-full ${
                 top3[2].isSelf ? 'ring-2 ring-blue-500' : ''
               } ${
                 isLight 

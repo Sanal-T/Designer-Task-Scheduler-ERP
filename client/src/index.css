@@ -338,7 +338,7 @@ html.dark ::-webkit-scrollbar-thumb:hover {
   box-shadow: 0 6px 24px -2px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.09);
 }
 
-/* iOS Interactive Spring Card (Pointer & Transform only for clickable elements) */
+/* iOS Interactive Spring Card (Vibrant tactile life, spring, hover lift & ambient glow) */
 .ios-card-interactive {
   border-radius: 20px;
   backdrop-filter: blur(16px);
@@ -347,22 +347,25 @@ html.dark ::-webkit-scrollbar-thumb:hover {
   cursor: default;
 }
 
-.ios-card-interactive.cursor-pointer,
-button.ios-card-interactive,
-a.ios-card-interactive {
-  cursor: pointer;
-}
-
-.ios-card-interactive.cursor-pointer:hover,
-button.ios-card-interactive:hover,
-a.ios-card-interactive:hover {
+.ios-card-interactive:hover {
   transform: translateY(-2px);
 }
 
-.ios-card-interactive.cursor-pointer:active,
-button.ios-card-interactive:active,
-a.ios-card-interactive:active {
+.ios-card-interactive:active {
   transform: scale(0.98);
+}
+
+/* Ensure select pointer ONLY appears on clickable elements / buttons / links */
+.ios-card-interactive.cursor-pointer,
+.cursor-pointer,
+button,
+a,
+select,
+input[type="button"],
+input[type="submit"],
+input[type="checkbox"],
+input[type="radio"] {
+  cursor: pointer;
 }
 
 .theme-light .ios-card-interactive {
@@ -371,9 +374,7 @@ a.ios-card-interactive:active {
   box-shadow: 0 3px 12px -1px rgba(0, 0, 0, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.95);
 }
 
-.theme-light .ios-card-interactive.cursor-pointer:hover,
-.theme-light button.ios-card-interactive:hover,
-.theme-light a.ios-card-interactive:hover {
+.theme-light .ios-card-interactive:hover {
   box-shadow: 0 12px 28px -4px rgba(245, 158, 11, 0.14), inset 0 1px 0 rgba(255, 255, 255, 1);
   border-color: rgba(245, 158, 11, 0.5);
 }
@@ -384,9 +385,7 @@ a.ios-card-interactive:active {
   box-shadow: 0 6px 24px -2px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.09);
 }
 
-.theme-dark .ios-card-interactive.cursor-pointer:hover,
-.theme-dark button.ios-card-interactive:hover,
-.theme-dark a.ios-card-interactive:hover {
+.theme-dark .ios-card-interactive:hover {
   box-shadow: 0 14px 34px -4px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.16);
   border-color: rgba(245, 158, 11, 0.55);
 }

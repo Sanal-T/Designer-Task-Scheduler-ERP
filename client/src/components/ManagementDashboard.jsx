@@ -526,7 +526,7 @@ export default function ManagementDashboard({
       {/* C-Suite KPI Metric Ribbon */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
         {/* 1. Core Executives */}
-        <div className={`p-4 rounded-[22px] border transition-all ios-card ${
+        <div className={`p-4 rounded-[22px] border transition-all ios-card-interactive ${
           isLight ? 'bg-white border-slate-200 shadow-sm' : 'bg-[#161b22] border-[#30363d]'
         }`}>
           <div className="flex items-center justify-between mb-2">
@@ -628,7 +628,7 @@ export default function ManagementDashboard({
         </button>
 
         {/* 6. Execution Rate */}
-        <div className={`p-4 rounded-[22px] border transition-all ios-card ${
+        <div className={`p-4 rounded-[22px] border transition-all ios-card-interactive ${
           isLight ? 'bg-white border-slate-200 shadow-sm' : 'bg-[#161b22] border-[#30363d]'
         }`}>
           <div className="flex items-center justify-between mb-2">
@@ -809,10 +809,10 @@ export default function ManagementDashboard({
               return (
                 <div
                   key={mgr.id}
-                  className={`rounded-[24px] border shadow-sm p-4 sm:p-5 space-y-3.5 transition-all flex flex-col justify-between ios-card ${
+                  className={`rounded-[24px] border shadow-sm p-4 sm:p-5 space-y-3.5 transition-all flex flex-col justify-between ios-card-interactive ${
                     isLight 
-                      ? 'bg-white/95 border-slate-200/90 shadow-slate-200/50' 
-                      : 'bg-[#161b22]/95 border-[#30363d] shadow-black/40'
+                      ? 'bg-white/95 border-slate-200/90 hover:border-amber-400/80 shadow-slate-200/50' 
+                      : 'bg-[#161b22]/95 border-[#30363d] hover:border-amber-500/50 shadow-black/40'
                   }`}
                 >
                   {/* Executive Header & Profile Strip */}
@@ -963,7 +963,7 @@ export default function ManagementDashboard({
                           return (
                             <div
                               key={task.id}
-                              className={`p-4 rounded-[20px] border transition-all ios-card ${
+                              className={`p-4 rounded-[20px] border transition-all ios-card-interactive ${
                                 isCompleted
                                   ? isLight 
                                     ? 'bg-slate-50/80 border-slate-200 text-slate-500 opacity-80' 
@@ -1138,7 +1138,7 @@ export default function ManagementDashboard({
               {filteredTasks.filter(t => getExecutiveStatus(t) === 'pending').map(t => {
                 const mgr = executiveManagers.find(m => Number(m.id) === Number(t.user_id));
                 return (
-                  <div key={t.id} className={`p-3.5 rounded-[20px] border transition-all ios-card ${
+                  <div key={t.id} className={`p-3.5 rounded-[20px] border transition-all ios-card-interactive ${
                     isLight ? 'bg-slate-50/90 border-slate-200 hover:border-amber-400' : 'bg-[#21262d] border-[#30363d] hover:border-amber-500/40'
                   }`}>
                     <div className="flex items-center justify-between text-[10px] text-amber-600 dark:text-amber-400 font-black uppercase mb-1">
@@ -1172,7 +1172,7 @@ export default function ManagementDashboard({
               {filteredTasks.filter(t => getExecutiveStatus(t) === 'inprogress').map(t => {
                 const mgr = executiveManagers.find(m => Number(m.id) === Number(t.user_id));
                 return (
-                  <div key={t.id} className={`p-3.5 rounded-[20px] border transition-all ios-card ${
+                  <div key={t.id} className={`p-3.5 rounded-[20px] border transition-all ios-card-interactive ${
                     isLight ? 'bg-indigo-50/70 border-indigo-200 hover:border-indigo-400' : 'bg-indigo-950/20 border-indigo-800/60'
                   }`}>
                     <div className="flex items-center justify-between text-[10px] text-indigo-600 dark:text-indigo-400 font-black uppercase mb-1">
@@ -1206,7 +1206,7 @@ export default function ManagementDashboard({
               {filteredTasks.filter(t => getExecutiveStatus(t) === 'issues').map(t => {
                 const mgr = executiveManagers.find(m => Number(m.id) === Number(t.user_id));
                 return (
-                  <div key={t.id} className={`p-3.5 rounded-[20px] border transition-all ios-card ${
+                  <div key={t.id} className={`p-3.5 rounded-[20px] border transition-all ios-card-interactive ${
                     isLight ? 'bg-rose-50/70 border-rose-300' : 'bg-rose-950/20 border-rose-800/60'
                   }`}>
                     <div className="flex items-center justify-between text-[10px] text-rose-600 dark:text-rose-400 font-black uppercase mb-1">
@@ -1240,7 +1240,7 @@ export default function ManagementDashboard({
               {filteredTasks.filter(t => getExecutiveStatus(t) === 'completed').map(t => {
                 const mgr = executiveManagers.find(m => Number(m.id) === Number(t.user_id));
                 return (
-                  <div key={t.id} className={`p-3.5 rounded-[20px] border transition-all opacity-85 ios-card ${
+                  <div key={t.id} className={`p-3.5 rounded-[20px] border transition-all opacity-85 ios-card-interactive ${
                     isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
                   }`}>
                     <div className="flex items-center justify-between text-[10px] text-emerald-600 dark:text-emerald-400 font-black uppercase mb-1">

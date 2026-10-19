@@ -2601,7 +2601,7 @@ export default function AccountsDashboard({
         <SpotlightCard
           isLight={isLight}
           spotlightColor="rgba(244, 63, 94, 0.15)"
-          className={`ios-card p-4 rounded-[22px] border ${
+          className={`ios-card-interactive p-4 rounded-[22px] border ${
             isLight ? 'bg-white border-slate-200 shadow-sm' : 'bg-[#161b22] border-[#30363d]'
           }`}
         >
@@ -2626,7 +2626,7 @@ export default function AccountsDashboard({
         <SpotlightCard
           isLight={isLight}
           spotlightColor="rgba(16, 185, 129, 0.15)"
-          className={`ios-card p-4 rounded-[22px] border ${
+          className={`ios-card-interactive p-4 rounded-[22px] border ${
             isLight ? 'bg-white border-slate-200 shadow-sm' : 'bg-[#161b22] border-[#30363d]'
           }`}
         >
@@ -2651,7 +2651,7 @@ export default function AccountsDashboard({
         <SpotlightCard
           isLight={isLight}
           spotlightColor="rgba(245, 158, 11, 0.15)"
-          className={`ios-card p-4 rounded-[22px] border ${
+          className={`ios-card-interactive p-4 rounded-[22px] border ${
             isLight ? 'bg-white border-slate-200 shadow-sm' : 'bg-[#161b22] border-[#30363d]'
           }`}
         >
@@ -2675,7 +2675,7 @@ export default function AccountsDashboard({
         <SpotlightCard
           isLight={isLight}
           spotlightColor="rgba(59, 130, 246, 0.15)"
-          className={`ios-card p-4 rounded-[22px] border ${
+          className={`ios-card-interactive p-4 rounded-[22px] border ${
             isLight ? 'bg-white border-slate-200 shadow-sm' : 'bg-[#161b22] border-[#30363d]'
           }`}
         >
@@ -2699,7 +2699,7 @@ export default function AccountsDashboard({
         <SpotlightCard
           isLight={isLight}
           spotlightColor="rgba(168, 85, 247, 0.15)"
-          className={`ios-card p-4 rounded-[22px] border ${
+          className={`ios-card-interactive p-4 rounded-[22px] border ${
             isLight ? 'bg-white border-slate-200 shadow-sm' : 'bg-[#161b22] border-[#30363d]'
           }`}
         >
