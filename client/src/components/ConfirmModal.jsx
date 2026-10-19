@@ -72,7 +72,7 @@ export default function ConfirmModal({
           e.preventDefault();
         }
       }}
-      className={`fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-md cursor-pointer overscroll-contain modal-scroll-lock ${
+      className={`fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 modal-backdrop-overlay cursor-pointer overscroll-contain modal-scroll-lock ${
         isClosing ? 'animate-backdrop-exit' : 'animate-backdrop-fade'
       }`}
     >

@@ -56,7 +56,7 @@ export default function AnimatedModal({
         e.preventDefault();
         e.stopPropagation();
       }}
-      className={`fixed inset-0 ${zIndex} flex items-center justify-center p-2 sm:p-4 md:p-6 bg-black/50 backdrop-blur-xl sm:backdrop-blur-2xl cursor-pointer overscroll-contain modal-scroll-lock ${
+      className={`fixed inset-0 ${zIndex} flex items-center justify-center p-2 sm:p-4 md:p-6 modal-backdrop-overlay cursor-pointer overscroll-contain modal-scroll-lock ${
         isClosing ? 'animate-backdrop-exit' : 'animate-backdrop-fade'
       }`}
     >

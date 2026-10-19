@@ -1540,7 +1540,7 @@ export default function DesignTimeTrackerDailyReportModal({
 
   return createPortal(
     <div 
-      className="fixed inset-0 z-[9999] flex items-center justify-center p-2 sm:p-4 md:p-6 bg-slate-900/60 dark:bg-black/80 backdrop-blur-sm animate-fade-in"
+      className="fixed inset-0 z-[9999] flex items-center justify-center p-2 sm:p-4 md:p-6 modal-backdrop-overlay animate-backdrop-fade"
       onClick={onClose}
     >
       <div 

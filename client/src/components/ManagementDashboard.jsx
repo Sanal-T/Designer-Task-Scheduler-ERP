@@ -1431,7 +1431,7 @@ export default function ManagementDashboard({
       {directiveModal.isOpen && typeof document !== 'undefined' && createPortal(
         <div 
           onClick={closeDirectiveModal}
-          className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-5 md:p-6 bg-slate-950/75 backdrop-blur-md animate-fade-in overscroll-contain modal-scroll-lock"
+          className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-5 md:p-6 modal-backdrop-overlay animate-backdrop-fade overscroll-contain modal-scroll-lock"
         >
           <div 
             className={`w-full max-w-5xl h-auto max-h-[85vh] sm:max-h-[88vh] flex flex-col rounded-3xl border shadow-2xl overflow-hidden transition-all duration-200 my-auto ${

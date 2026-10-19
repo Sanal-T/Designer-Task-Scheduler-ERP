@@ -155,7 +155,7 @@ export default function FilePreviewModal({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-[100] flex items-center justify-center p-2 sm:p-4 md:p-6 bg-black/80 backdrop-blur-md cursor-pointer animate-fade-in"
+      className="fixed inset-0 z-[100] flex items-center justify-center p-2 sm:p-4 md:p-6 modal-backdrop-overlay cursor-pointer animate-backdrop-fade"
     >
       <div
         onClick={(e) => e.stopPropagation()}

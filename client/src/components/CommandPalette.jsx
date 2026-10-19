@@ -1201,7 +1201,7 @@ export default function CommandPalette({
           e.preventDefault();
         }
       }}
-      className="fixed inset-0 z-50 flex items-start justify-center pt-4 sm:pt-16 p-2.5 sm:p-4 bg-black/50 backdrop-blur-xl sm:backdrop-blur-2xl cursor-pointer animate-backdrop-fade overscroll-contain modal-scroll-lock"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-4 sm:pt-16 p-2.5 sm:p-4 modal-backdrop-overlay cursor-pointer animate-backdrop-fade overscroll-contain modal-scroll-lock"
     >
       <div 
         onClick={e => e.stopPropagation()}

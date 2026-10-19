@@ -12,6 +12,18 @@ export default {
         heading: ['"Plus Jakarta Sans"', 'sans-serif'],
         mono: ['"JetBrains Mono"', 'monospace'],
       },
+      backdropBlur: {
+        xs: '4px',
+        sm: '8px',
+        DEFAULT: '12px',
+        md: '16px',
+        lg: '24px',
+        xl: '32px',
+        '2xl': '48px',
+      },
+      blur: {
+        xs: '2px',
+      },
     },
   },
   plugins: [],

@@ -130,12 +130,29 @@
 
 @keyframes backdropFadeIn {
   0% { opacity: 0; backdrop-filter: blur(0px); -webkit-backdrop-filter: blur(0px); }
-  100% { opacity: 1; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  100% { opacity: 1; backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
 }
 
 @keyframes backdropFadeOut {
-  0% { opacity: 1; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  0% { opacity: 1; backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
   100% { opacity: 0; backdrop-filter: blur(0px); -webkit-backdrop-filter: blur(0px); }
+}
+
+/* Universal Apple-Grade Frosted Glass Modal Backdrop Overlay */
+.modal-backdrop-overlay {
+  backdrop-filter: blur(16px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(180%) !important;
+}
+
+.theme-light .modal-backdrop-overlay,
+body:not(.dark) .modal-backdrop-overlay {
+  background-color: rgba(15, 23, 42, 0.45) !important;
+}
+
+.theme-dark .modal-backdrop-overlay,
+html.dark .modal-backdrop-overlay,
+body.dark .modal-backdrop-overlay {
+  background-color: rgba(2, 6, 23, 0.72) !important;
 }
 
 @keyframes slideUpFade {

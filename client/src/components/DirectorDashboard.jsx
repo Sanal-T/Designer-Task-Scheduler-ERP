@@ -4637,7 +4637,7 @@ export default function DirectorDashboard({
       {/* ANALYTICS DETAILS POP-UP MODAL SCREEN */}
       {analyticsModalConfig && typeof document !== 'undefined' && createPortal(
         <div 
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-md animate-fadeIn p-2 sm:p-4 md:p-6 overscroll-contain modal-scroll-lock" 
+          className="fixed inset-0 z-50 flex items-center justify-center modal-backdrop-overlay animate-backdrop-fade p-2 sm:p-4 md:p-6 overscroll-contain modal-scroll-lock" 
           onClick={closeAnalyticsModal}
           onWheel={(e) => {
             e.preventDefault();

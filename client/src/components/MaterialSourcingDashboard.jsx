@@ -1007,7 +1007,7 @@ function AllocationModal({ allocation, drivers, vehicles, onClose, onSave, isLig
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop-overlay animate-backdrop-fade">
       <div className={`w-full max-w-lg rounded-3xl border shadow-2xl p-6 overflow-hidden max-h-[90vh] flex flex-col justify-between ${
         isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#161b22] border-[#30363d] text-white'
       }`}>
@@ -1240,7 +1240,7 @@ function DriverModal({ driver, onClose, onSave, isLight }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop-overlay animate-backdrop-fade">
       <div className={`w-full max-w-md rounded-3xl border shadow-2xl p-6 ${
         isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#161b22] border-[#30363d] text-white'
       }`}>
@@ -1427,7 +1427,7 @@ function VehicleModal({ vehicle, drivers, onClose, onSave, isLight }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop-overlay animate-backdrop-fade">
       <div className={`w-full max-w-md rounded-3xl border shadow-2xl p-6 ${
         isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#161b22] border-[#30363d] text-white'
       }`}>

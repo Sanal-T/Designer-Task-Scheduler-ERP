@@ -4670,7 +4670,7 @@ export default function AccountsDashboard({
                                   }}
                                   className={`absolute top-1.5 right-1.5 p-1 rounded-lg opacity-0 group-hover/bubble:opacity-100 transition-opacity cursor-pointer z-10 ${
                                     isMe
-                                      ? 'bg-black/20 hover:bg-black/35 text-white/95 backdrop-blur-xs'
+                                      ? 'bg-black/20 hover:bg-black/35 text-white/95 backdrop-blur-md'
                                       : isLight
                                       ? 'bg-slate-100 hover:bg-slate-200 text-slate-600'
                                       : 'bg-[#161b22] hover:bg-[#30363d] text-slate-300'
@@ -4990,7 +4990,7 @@ export default function AccountsDashboard({
       {isPurchaseModalOpen && (
         <div 
           onClick={() => setIsPurchaseModalOpen(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs cursor-pointer animate-fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 modal-backdrop-overlay cursor-pointer animate-backdrop-fade"
         >
           <div 
             onClick={(e) => e.stopPropagation()}
@@ -5173,7 +5173,7 @@ export default function AccountsDashboard({
       {poConvertModal.isOpen && poConvertModal.po && (
         <div
           onClick={() => setPoConvertModal({ isOpen: false, po: null, invoiceNo: '', paidAmount: '', paymentMode: 'Bank Transfer', notes: '' })}
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs cursor-pointer animate-fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 modal-backdrop-overlay cursor-pointer animate-backdrop-fade"
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -5291,7 +5291,7 @@ export default function AccountsDashboard({
       {paymentRecordModal.open && (
         <div 
           onClick={() => setPaymentRecordModal({ open: false, purchase: null, amount: '' })}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs cursor-pointer animate-fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop-overlay cursor-pointer animate-backdrop-fade"
         >
           <div 
             onClick={(e) => e.stopPropagation()}
@@ -5346,7 +5346,7 @@ export default function AccountsDashboard({
       {isWorkModalOpen && (
         <div 
           onClick={() => setIsWorkModalOpen(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs cursor-pointer animate-fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 modal-backdrop-overlay cursor-pointer animate-backdrop-fade"
         >
           <div 
             onClick={(e) => e.stopPropagation()}
@@ -5514,7 +5514,7 @@ export default function AccountsDashboard({
       {billingUpdateModal.open && (
         <div 
           onClick={() => setBillingUpdateModal({ open: false, work: null, advance: '', billNo: '', billAmount: '' })}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs cursor-pointer animate-fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop-overlay cursor-pointer animate-backdrop-fade"
         >
           <div 
             onClick={(e) => e.stopPropagation()}
@@ -5591,7 +5591,7 @@ export default function AccountsDashboard({
       {isTaskModalOpen && (
         <div 
           onClick={() => setIsTaskModalOpen(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs cursor-pointer animate-fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 modal-backdrop-overlay cursor-pointer animate-backdrop-fade"
         >
           <div 
             onClick={(e) => e.stopPropagation()}
@@ -5836,7 +5836,7 @@ export default function AccountsDashboard({
       {isQuotationModalOpen && (
         <div 
           onClick={() => setIsQuotationModalOpen(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs cursor-pointer animate-fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop-overlay cursor-pointer animate-backdrop-fade"
         >
           <div 
             onClick={(e) => e.stopPropagation()}
@@ -5981,7 +5981,7 @@ export default function AccountsDashboard({
       {isConvertModalOpen && selectedQuoteForConvert && (
         <div 
           onClick={() => setIsConvertModalOpen(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs cursor-pointer animate-fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 modal-backdrop-overlay cursor-pointer animate-backdrop-fade"
         >
           <div 
             onClick={(e) => e.stopPropagation()}
@@ -6054,7 +6054,7 @@ export default function AccountsDashboard({
       {isGroupInfoOpen && (
         <div 
           onClick={() => { setIsGroupInfoOpen(false); setMemberFilterSearch(''); }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs cursor-pointer animate-fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop-overlay cursor-pointer animate-backdrop-fade"
         >
           <div 
             onClick={(e) => e.stopPropagation()}
@@ -6278,7 +6278,7 @@ export default function AccountsDashboard({
       {isAddParticipantOpen && (
         <div 
           onClick={() => { setIsAddParticipantOpen(false); setAddMemberSearch(''); setSelectedParticipantIds([]); }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs cursor-pointer animate-fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop-overlay cursor-pointer animate-backdrop-fade"
         >
           <div 
             onClick={(e) => e.stopPropagation()}
@@ -6539,7 +6539,7 @@ export default function AccountsDashboard({
       {isNewPersonalChatOpen && (
         <div 
           onClick={() => { setIsNewPersonalChatOpen(false); setNewChatSearch(''); }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs cursor-pointer animate-fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop-overlay cursor-pointer animate-backdrop-fade"
         >
           <div 
             onClick={(e) => e.stopPropagation()}
@@ -6676,7 +6676,7 @@ export default function AccountsDashboard({
       {isCreateGroupOpen && (
         <div 
           onClick={() => setIsCreateGroupOpen(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs cursor-pointer animate-fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop-overlay cursor-pointer animate-backdrop-fade"
         >
           <div 
             onClick={(e) => e.stopPropagation()}
@@ -6899,7 +6899,7 @@ export default function AccountsDashboard({
       {selectedUserForProfile && (
         <div 
           onClick={() => setSelectedUserForProfile(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs cursor-pointer animate-fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop-overlay cursor-pointer animate-backdrop-fade"
         >
           <div 
             onClick={(e) => e.stopPropagation()}
@@ -6995,7 +6995,7 @@ export default function AccountsDashboard({
               setIsFolderAddingBill(false);
               setIsFolderEditingProject(false);
             }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 md:p-6 bg-black/75 backdrop-blur-sm cursor-pointer animate-fade-in"
+            className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 md:p-6 modal-backdrop-overlay cursor-pointer animate-backdrop-fade"
           >
             <div 
               onClick={(e) => e.stopPropagation()}
@@ -8539,7 +8539,7 @@ export default function AccountsDashboard({
       {/* ========================================================= */}
       {messageInfoModal.isOpen && (
         <div 
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop-overlay animate-backdrop-fade"
           onClick={() => setMessageInfoModal({ isOpen: false, messageId: null, loading: false, data: null, error: null })}
         >
           <div
@@ -8792,7 +8792,7 @@ function AccountsPoModal({ po, onClose, onSave, isLight }) {
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs cursor-pointer animate-fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 modal-backdrop-overlay cursor-pointer animate-backdrop-fade"
     >
       <div
         onClick={(e) => e.stopPropagation()}
