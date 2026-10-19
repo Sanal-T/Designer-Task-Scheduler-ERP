@@ -275,43 +275,48 @@ export default function MaterialSourcingDashboard({
       }`}>
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1.5">
-            <div className="flex items-center space-x-2.5">
-              <div className={`h-8 w-8 rounded-xl border flex items-center justify-center shrink-0 ${
-                isLight ? 'bg-amber-100 text-amber-700 border-amber-200' : 'bg-amber-500/20 text-amber-300 border-amber-500/30'
+            <div className="flex items-center space-x-2">
+              <div className={`h-8 w-8 rounded-xl border flex items-center justify-center shrink-0 shadow-inner ${
+                isLight ? 'bg-amber-50 text-amber-600 border-amber-200/80 shadow-2xs' : 'bg-gradient-to-br from-amber-500/20 to-orange-500/20 border-amber-400/30 text-amber-400'
               }`}>
                 <Truck className="w-4 h-4" />
               </div>
-              <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border ${
-                isLight ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-amber-500/10 text-amber-300 border-amber-500/20'
+              <div className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border backdrop-blur-sm ${
+                isLight ? 'bg-amber-50/80 border-amber-200/80 text-amber-700 shadow-2xs' : 'bg-amber-500/15 border-amber-400/30 text-amber-300'
               }`}>
-                Material Sourcing & Fleet Management
-              </span>
-              <span className="text-xs text-slate-400 font-semibold">• Live Inter-Department Hub</span>
+                <Sparkles className="w-3 h-3 mr-1 text-amber-500" />
+                <span>Sourcing & Fleet Section</span>
+              </div>
             </div>
-            <h2 className="text-lg sm:text-xl lg:text-2xl font-heading font-black tracking-tight">
-              Driver Allocations &amp; Fleet Logistics
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-3xl leading-relaxed">
-              Managed by <span className="font-extrabold text-amber-600 dark:text-amber-400">Ajeesh Vijayan (Material Sourcing Manager)</span>. Real-time tracking of company drivers, vehicle fleet health, and dispatch allocations synchronized with Management, Director, and Developer consoles.
+
+            <h1 className={`text-base sm:text-lg lg:text-xl font-heading font-black tracking-tight ${
+              isLight ? 'text-slate-900' : 'text-white'
+            }`}>
+              Material Sourcing &amp; Fleet Logistics
+            </h1>
+            <p className={`text-[11px] sm:text-xs max-w-2xl lg:max-w-3xl font-normal leading-relaxed ${
+              isLight ? 'text-slate-600' : 'text-slate-300'
+            }`}>
+              Fleet dispatch tracking, driver allocations, company vehicle health, and procurement logistics.
             </p>
           </div>
 
           {/* Action Buttons Toolbar */}
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 shrink-0 self-start md:self-auto">
             <button
               type="button"
               onClick={() => setAllocationModal({ isOpen: true, allocation: null })}
-              className="ios-btn-spring px-3.5 py-2 btn-premium-primary text-white text-xs font-extrabold rounded-xl shadow-md shadow-amber-500/25 flex items-center space-x-1.5 cursor-pointer"
+              className="ios-btn-spring px-3.5 sm:px-4 py-1.5 sm:py-2 btn-premium-primary text-white text-xs font-extrabold rounded-xl shadow-md shadow-amber-500/25 flex items-center justify-center space-x-1.5 transition cursor-pointer"
             >
-              <Navigation className="w-3.5 h-3.5" />
+              <Navigation className="w-3.5 h-3.5 stroke-[2.5]" />
               <span>+ Allocate Trip</span>
             </button>
 
             <button
               type="button"
               onClick={() => setDriverModal({ isOpen: true, driver: null })}
-              className={`ios-btn-spring px-3 py-2 rounded-xl border text-xs font-bold flex items-center space-x-1.5 cursor-pointer transition ${
-                isLight ? 'bg-white border-slate-300 hover:bg-slate-50 text-slate-800' : 'bg-white/10 border-white/20 hover:bg-white/20 text-white'
+              className={`ios-btn-spring px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-xl border text-xs font-bold flex items-center justify-center space-x-1.5 transition cursor-pointer shadow-2xs ${
+                isLight ? 'border-slate-300 bg-white hover:bg-slate-50 text-slate-700 shadow-2xs' : 'border-white/20 bg-white/10 hover:bg-white/20 text-white'
               }`}
             >
               <Users className="w-3.5 h-3.5 text-blue-500" />
@@ -321,52 +326,38 @@ export default function MaterialSourcingDashboard({
             <button
               type="button"
               onClick={() => setVehicleModal({ isOpen: true, vehicle: null })}
-              className={`ios-btn-spring px-3 py-2 rounded-xl border text-xs font-bold flex items-center space-x-1.5 cursor-pointer transition ${
-                isLight ? 'bg-white border-slate-300 hover:bg-slate-50 text-slate-800' : 'bg-white/10 border-white/20 hover:bg-white/20 text-white'
+              className={`ios-btn-spring px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-xl border text-xs font-bold flex items-center justify-center space-x-1.5 transition cursor-pointer shadow-2xs ${
+                isLight ? 'border-slate-300 bg-white hover:bg-slate-50 text-slate-700 shadow-2xs' : 'border-white/20 bg-white/10 hover:bg-white/20 text-white'
               }`}
             >
               <Truck className="w-3.5 h-3.5 text-purple-500" />
               <span>+ Add Vehicle</span>
             </button>
-
-            <button
-              type="button"
-              onClick={fetchAllData}
-              title="Refresh Sourcing Data"
-              className={`p-2 rounded-xl border transition cursor-pointer ${
-                isLight ? 'bg-white border-slate-300 hover:bg-slate-50 text-slate-700' : 'bg-white/10 border-white/20 hover:bg-white/20 text-white'
-              }`}
-            >
-              <RotateCcw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-amber-500' : ''}`} />
-            </button>
           </div>
         </div>
       </div>
 
-      {/* KPI Metric Ribbons */}
-      <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-        {/* Metric 1: Driver Allocations & Trips */}
+      {/* Harmonized 6-Column KPI Metric Ribbon */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
+        {/* Metric 1: Fleet Vehicles */}
         <div
-          onClick={() => { handleTabChange('allocations'); setStatusFilter('all'); }}
+          onClick={() => { handleTabChange('vehicles'); setStatusFilter('all'); }}
           className={`p-4 rounded-[22px] border transition-all ios-card-interactive cursor-pointer ${
-            activeTab === 'allocations'
-              ? 'ring-2 ring-amber-500/60 border-amber-500 shadow-md'
+            activeTab === 'vehicles'
+              ? 'ring-2 ring-purple-500/60 border-purple-500 shadow-md'
               : isLight ? 'bg-white border-slate-200 shadow-sm' : 'bg-[#161b22] border-[#30363d]'
           }`}
         >
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Trip Allocations</span>
-            <div className="p-2 rounded-xl bg-amber-500/10 text-amber-600">
-              <Navigation className="w-4 h-4 stroke-[2.5]" />
+            <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">Fleet</span>
+            <div className="p-2 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400">
+              <Truck className="w-4 h-4 stroke-[2.5]" />
             </div>
           </div>
           <div className="text-2xl sm:text-3xl font-heading font-black font-mono tracking-tight text-slate-900 dark:text-white">
-            {allocations.length}
+            {vehicles.length}
           </div>
-          <div className="text-[11px] font-bold text-amber-600 dark:text-amber-400 mt-1 flex items-center justify-between">
-            <span>{allocations.filter(a => a.status === 'on_trip').length} On Trip</span>
-            <span className="text-slate-400 font-normal">{allocations.filter(a => a.status === 'scheduled').length} Scheduled</span>
-          </div>
+          <div className="text-[11px] text-purple-600 dark:text-purple-400 font-bold mt-1">Company Fleet</div>
         </div>
 
         {/* Metric 2: Drivers Roster */}
@@ -379,45 +370,60 @@ export default function MaterialSourcingDashboard({
           }`}
         >
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Drivers Roster</span>
-            <div className="p-2 rounded-xl bg-blue-500/10 text-blue-600">
+            <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">Drivers</span>
+            <div className="p-2 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400">
               <Users className="w-4 h-4 stroke-[2.5]" />
             </div>
           </div>
           <div className="text-2xl sm:text-3xl font-heading font-black font-mono tracking-tight text-slate-900 dark:text-white">
             {drivers.length}
           </div>
-          <div className="text-[11px] font-bold text-blue-600 dark:text-blue-400 mt-1 flex items-center justify-between">
-            <span>{drivers.filter(d => d.status === 'available').length} Available</span>
-            <span className="text-slate-400 font-normal">{drivers.filter(d => d.status === 'on_trip').length} Active</span>
-          </div>
+          <div className="text-[11px] text-blue-600 dark:text-blue-400 font-bold mt-1">Registered Drivers</div>
         </div>
 
-        {/* Metric 3: Fleet Vehicles */}
+        {/* Metric 3: Active Dispatches On Trip */}
         <div
-          onClick={() => { handleTabChange('vehicles'); setStatusFilter('all'); }}
+          onClick={() => { handleTabChange('allocations'); setStatusFilter('on_trip'); }}
           className={`p-4 rounded-[22px] border transition-all ios-card-interactive cursor-pointer ${
-            activeTab === 'vehicles'
-              ? 'ring-2 ring-purple-500/60 border-purple-500 shadow-md'
+            activeTab === 'allocations' && statusFilter === 'on_trip'
+              ? 'ring-2 ring-amber-500/60 border-amber-500 shadow-md'
               : isLight ? 'bg-white border-slate-200 shadow-sm' : 'bg-[#161b22] border-[#30363d]'
           }`}
         >
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Company Fleet</span>
-            <div className="p-2 rounded-xl bg-purple-500/10 text-purple-600">
-              <Truck className="w-4 h-4 stroke-[2.5]" />
+            <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">On Trip</span>
+            <div className="p-2 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400">
+              <Navigation className="w-4 h-4 stroke-[2.5]" />
             </div>
           </div>
           <div className="text-2xl sm:text-3xl font-heading font-black font-mono tracking-tight text-slate-900 dark:text-white">
-            {vehicles.length}
+            {allocations.filter(a => a.status === 'on_trip').length}
           </div>
-          <div className="text-[11px] font-bold text-purple-600 dark:text-purple-400 mt-1 flex items-center justify-between">
-            <span>{vehicles.filter(v => v.status === 'available').length} Ready</span>
-            <span className="text-slate-400 font-normal">{vehicles.filter(v => v.status === 'on_trip').length} On Road</span>
-          </div>
+          <div className="text-[11px] text-amber-600 dark:text-amber-400 font-bold mt-1">Dispatches Active</div>
         </div>
 
-        {/* Metric 4: Completed Dispatches */}
+        {/* Metric 4: Scheduled Dispatches */}
+        <div
+          onClick={() => { handleTabChange('allocations'); setStatusFilter('scheduled'); }}
+          className={`p-4 rounded-[22px] border transition-all ios-card-interactive cursor-pointer ${
+            activeTab === 'allocations' && statusFilter === 'scheduled'
+              ? 'ring-2 ring-sky-500/60 border-sky-500 shadow-md'
+              : isLight ? 'bg-white border-slate-200 shadow-sm' : 'bg-[#161b22] border-[#30363d]'
+          }`}
+        >
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">Scheduled</span>
+            <div className="p-2 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400">
+              <Clock className="w-4 h-4 stroke-[2.5]" />
+            </div>
+          </div>
+          <div className="text-2xl sm:text-3xl font-heading font-black font-mono tracking-tight text-slate-900 dark:text-white">
+            {allocations.filter(a => a.status === 'scheduled').length}
+          </div>
+          <div className="text-[11px] text-sky-600 dark:text-sky-400 font-bold mt-1">Pending Departure</div>
+        </div>
+
+        {/* Metric 5: Completed Deliveries */}
         <div
           onClick={() => { handleTabChange('allocations'); setStatusFilter('completed'); }}
           className={`p-4 rounded-[22px] border transition-all ios-card-interactive cursor-pointer ${
@@ -427,18 +433,36 @@ export default function MaterialSourcingDashboard({
           }`}
         >
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Completed Deliveries</span>
-            <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-600">
+            <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">Completed</span>
+            <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
               <Check className="w-4 h-4 stroke-[2.5]" />
             </div>
           </div>
           <div className="text-2xl sm:text-3xl font-heading font-black font-mono tracking-tight text-slate-900 dark:text-white">
             {allocations.filter(a => a.status === 'completed').length}
           </div>
-          <div className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 mt-1 flex items-center justify-between">
-            <span>Dispatches Fulfilled</span>
-            <span className="text-slate-400 font-normal">{allocations.length > 0 ? Math.round((allocations.filter(a => a.status === 'completed').length / allocations.length) * 100) : 0}%</span>
+          <div className="text-[11px] text-emerald-600 dark:text-emerald-400 font-bold mt-1">Fulfillments Done</div>
+        </div>
+
+        {/* Metric 6: Available Vehicles */}
+        <div
+          onClick={() => { handleTabChange('vehicles'); setStatusFilter('available'); }}
+          className={`p-4 rounded-[22px] border transition-all ios-card-interactive cursor-pointer ${
+            activeTab === 'vehicles' && statusFilter === 'available'
+              ? 'ring-2 ring-emerald-500/60 border-emerald-500 shadow-md'
+              : isLight ? 'bg-white border-slate-200 shadow-sm' : 'bg-[#161b22] border-[#30363d]'
+          }`}
+        >
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">Ready</span>
+            <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+              <ShieldCheck className="w-4 h-4 stroke-[2.5]" />
+            </div>
           </div>
+          <div className="text-2xl sm:text-3xl font-heading font-black font-mono tracking-tight text-slate-900 dark:text-white">
+            {vehicles.filter(v => v.status === 'available').length}
+          </div>
+          <div className="text-[11px] text-emerald-600 dark:text-emerald-400 font-bold mt-1">Vehicles Available</div>
         </div>
       </div>
 
@@ -610,42 +634,42 @@ export default function MaterialSourcingDashboard({
                       </div>
                     </div>
 
-                    {/* Trip Purpose */}
-                    <div>
-                      <h4 className="text-sm font-heading font-extrabold text-slate-900 dark:text-white line-clamp-2">
+                    {/* Trip Purpose & Notes */}
+                    <div className="space-y-1">
+                      <h4 className="text-sm font-heading font-black text-slate-900 dark:text-white line-clamp-2">
                         {a.purpose}
                       </h4>
                       {a.notes && (
-                        <p className="text-[11px] text-slate-400 mt-1 line-clamp-2 italic">
+                        <p className="text-[11px] text-slate-400 line-clamp-1 italic">
                           "{a.notes}"
                         </p>
                       )}
                     </div>
 
-                    {/* Driver & Vehicle Pill Grid */}
-                    <div className="grid grid-cols-2 gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-[#21262d] border border-slate-200/60 dark:border-slate-800 text-xs">
-                      <div>
+                    {/* Logistics Assignment Row */}
+                    <div className="grid grid-cols-2 gap-2 text-xs py-2 px-3 rounded-xl bg-slate-50/70 dark:bg-[#161b22]/70 border border-slate-100 dark:border-slate-800">
+                      <div className="min-w-0">
                         <div className="text-[10px] uppercase font-bold text-slate-400 flex items-center space-x-1">
-                          <Users className="w-3 h-3 text-blue-500" />
+                          <Users className="w-2.5 h-2.5 text-blue-500 shrink-0" />
                           <span>Driver</span>
                         </div>
-                        <div className="font-extrabold text-slate-800 dark:text-slate-100 mt-0.5 truncate">
+                        <div className="font-extrabold text-slate-800 dark:text-slate-100 mt-0.5 truncate text-[11px]">
                           {a.driver_name}
                         </div>
                         {a.driver_phone && (
-                          <a href={`tel:${a.driver_phone}`} className="text-[11px] text-blue-600 dark:text-blue-400 hover:underline flex items-center space-x-1 mt-0.5">
+                          <a href={`tel:${a.driver_phone}`} className="text-[10px] text-blue-600 dark:text-blue-400 hover:underline flex items-center space-x-1 mt-0.5">
                             <Phone className="w-2.5 h-2.5" />
                             <span>{a.driver_phone}</span>
                           </a>
                         )}
                       </div>
 
-                      <div>
+                      <div className="min-w-0">
                         <div className="text-[10px] uppercase font-bold text-slate-400 flex items-center space-x-1">
-                          <Truck className="w-3 h-3 text-purple-500" />
+                          <Truck className="w-2.5 h-2.5 text-purple-500 shrink-0" />
                           <span>Vehicle</span>
                         </div>
-                        <div className="font-extrabold text-slate-800 dark:text-slate-100 mt-0.5 truncate">
+                        <div className="font-extrabold text-slate-800 dark:text-slate-100 mt-0.5 truncate text-[11px]">
                           {a.vehicle_name}
                         </div>
                         <div className="font-mono text-[10px] font-bold text-amber-600 dark:text-amber-400 mt-0.5 truncate">
@@ -656,17 +680,17 @@ export default function MaterialSourcingDashboard({
 
                     {/* Route Details */}
                     {(a.pickup_location || a.drop_location) && (
-                      <div className="text-xs space-y-1 p-2 rounded-xl bg-slate-50/50 dark:bg-[#161b22] border border-slate-100 dark:border-slate-800">
+                      <div className="text-[11px] space-y-0.5 text-slate-500 dark:text-slate-400">
                         {a.pickup_location && (
-                          <div className="flex items-center space-x-1.5 text-slate-600 dark:text-slate-300">
+                          <div className="flex items-center space-x-1.5 truncate">
                             <MapPin className="w-3 h-3 text-emerald-500 shrink-0" />
-                            <span className="text-[11px] truncate"><strong>From:</strong> {a.pickup_location}</span>
+                            <span className="truncate"><strong>From:</strong> {a.pickup_location}</span>
                           </div>
                         )}
                         {a.drop_location && (
-                          <div className="flex items-center space-x-1.5 text-slate-600 dark:text-slate-300">
+                          <div className="flex items-center space-x-1.5 truncate">
                             <MapPin className="w-3 h-3 text-rose-500 shrink-0" />
-                            <span className="text-[11px] truncate"><strong>To:</strong> {a.drop_location}</span>
+                            <span className="truncate"><strong>To:</strong> {a.drop_location}</span>
                           </div>
                         )}
                       </div>
