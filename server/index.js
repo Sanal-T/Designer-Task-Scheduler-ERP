@@ -10,6 +10,7 @@ const tasksRouter = require('./routes/tasks');
 const authRouter = require('./routes/auth');
 const workTypesRouter = require('./routes/workTypes');
 const accountsRouter = require('./routes/accounts');
+const sourcingRouter = require('./routes/sourcing');
 
 const app = express();
 const server = http.createServer(app);
@@ -39,6 +40,7 @@ app.use('/api/tasks', tasksRouter);
 app.use('/api/auth', authRouter);
 app.use('/api/work-types', workTypesRouter);
 app.use('/api/accounts', accountsRouter);
+app.use('/api/sourcing', sourcingRouter);
 
 // System Health Check Endpoint
 app.get('/api/health', (req, res) => {

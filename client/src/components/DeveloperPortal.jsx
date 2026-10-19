@@ -4,12 +4,13 @@ import {
   Code, Terminal, Database, Users, ShieldCheck, Activity, Cpu, 
   Trash2, RefreshCw, Edit3, Plus, Key, Server, CheckCircle2, Mail, Send, AlertCircle, Eye, EyeOff, Lock, Clock, Coffee, FileText, History,
   ShieldAlert, Globe, Laptop, Download, Copy, Check, AlertTriangle, Monitor, Search, Network,
-  Calendar, ChevronDown, ChevronRight, LogOut, Building2
+  Calendar, ChevronDown, ChevronRight, LogOut, Building2, Truck
 } from 'lucide-react';
 import AnimatedModal from './AnimatedModal';
 import ConfirmModal from './ConfirmModal';
 import FuseButton from './FuseButton';
 import StaffTimeAnalytics from './StaffTimeAnalytics';
+import MaterialSourcingDashboard from './MaterialSourcingDashboard';
 import { exportAoaToExcel } from '../utils/excelExport';
 
 export default function DeveloperPortal({ 
@@ -632,6 +633,19 @@ export default function DeveloperPortal({
           >
             <Terminal class="w-4 h-4 shrink-0 text-amber-500" />
             <span>System Diagnostics</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('sourcing')}
+            class={`ios-btn-spring shrink-0 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer select-none ${
+              activeTab === 'sourcing'
+                ? 'ios-tab-active'
+                : 'ios-tab-inactive'
+            }`}
+            title="Material Sourcing, Purchase Orders, Fleet Vehicles & Drivers"
+          >
+            <Truck class="w-4 h-4 shrink-0 text-amber-500" />
+            <span>Material Sourcing & Fleet</span>
           </button>
         </div>
 
@@ -1620,6 +1634,16 @@ export default function DeveloperPortal({
               <div class="text-[10px] text-slate-400 font-mono mt-1">MAC: {pcNetwork?.mac || '30-56-0F-1E-1A-F7'} &bull; Speed: {pcNetwork?.linkSpeed || '1000/1000 Mbps'}</div>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* 5. MATERIAL SOURCING & FLEET LOGISTICS */}
+      {activeTab === 'sourcing' && (
+        <div className="animate-fade-slide">
+          <MaterialSourcingDashboard
+            currentUser={currentUser}
+            theme={theme}
+          />
         </div>
       )}
 

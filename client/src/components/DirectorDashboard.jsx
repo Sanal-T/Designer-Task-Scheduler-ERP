@@ -6,12 +6,13 @@ import {
   Search, Filter, Plus, UserPlus, RefreshCw, Eye, ArrowRightLeft, 
   BarChart3, Layers, FileText, ChevronLeft, ChevronRight, Sparkles, TrendingUp, Mail, Edit3, Edit,
   X, ExternalLink, Zap, Calendar, XCircle, Briefcase, Printer, Download, Table, LayoutList,
-  Palette, Ruler, Coffee, FileSpreadsheet, Trophy
+  Palette, Ruler, Coffee, FileSpreadsheet, Trophy, Truck
 } from 'lucide-react';
 import TaskDetailsModal from './TaskDetailsModal';
 import WorkTransferDetailsModal from './WorkTransferDetailsModal';
 import DesignerLeaderboard from './DesignerLeaderboard';
 import StaffTimeAnalytics from './StaffTimeAnalytics';
+import MaterialSourcingDashboard from './MaterialSourcingDashboard';
 import { useScrollLock } from '../utils/scrollLock';
 import { useEscapeKey } from '../utils/escapeStack';
 import { formatIndianTime, formatIndianReportDate, formatDurationBrief, getTaskDeadlineInfo, getPersonDeduplicatedActiveSeconds, getUserAssociatedTasks, isBreakActivity, isBreakTask } from '../utils/timeUtils';
@@ -2959,6 +2960,19 @@ export default function DirectorDashboard({
           <Trophy className="w-4 h-4 shrink-0 text-amber-500" />
           <span>Leaderboard<span className="hidden md:inline"> & Standings</span></span>
         </button>
+
+        <button
+          onClick={() => setActiveTab('sourcing')}
+          className={`shrink-0 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer ios-btn-spring select-none ${
+            activeTab === 'sourcing'
+              ? 'ios-tab-active'
+              : 'ios-tab-inactive'
+          }`}
+          title="Material Sourcing, Purchase Orders, Fleet Vehicles & Drivers"
+        >
+          <Truck className="w-4 h-4 shrink-0 text-amber-500" />
+          <span>Material Sourcing & Fleet</span>
+        </button>
       </div>
 
       {/* VIEW 0: EXECUTIVE VISUAL ANALYTICS & CHARTS DASHBOARD */}
@@ -4606,6 +4620,16 @@ export default function DirectorDashboard({
                 );
               }
             }}
+          />
+        </div>
+      )}
+
+      {/* VIEW 7: MATERIAL SOURCING & FLEET LOGISTICS */}
+      {activeTab === 'sourcing' && (
+        <div className="animate-fade-slide">
+          <MaterialSourcingDashboard
+            currentUser={currentUser}
+            theme={theme}
           />
         </div>
       )}

@@ -651,6 +651,260 @@ db.serialize(() => {
       }
     });
   });
+
+  // ----------------------------------------------------
+  // MATERIAL SOURCING & FLEET LOGISTICS TABLES
+  // (Managed by Ajeesh Vijayan - Material Sourcing Manager)
+  // ----------------------------------------------------
+
+  // Ensure Ajeesh Vijayan profile exists
+  db.get("SELECT id FROM users WHERE name LIKE '%Ajeesh Vijayan%'", [], (err, row) => {
+    if (!err && !row) {
+      console.log('Seeding Ajeesh Vijayan (Material Sourcing Manager)...');
+      db.run(
+        `INSERT INTO users (name, role, specialization, email, phone, password, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [
+          'Ajeesh Vijayan',
+          'management',
+          'Material Sourcing Manager',
+          'ajeesh@interext.in',
+          '9847123456',
+          'Ajeesh@123',
+          'active'
+        ],
+        (insertErr) => {
+          if (insertErr) {
+            console.error('Error creating Ajeesh Vijayan profile:', insertErr.message);
+          } else {
+            console.log('Ajeesh Vijayan profile created successfully.');
+          }
+        }
+      );
+    }
+  });
+
+  // 1. Company Drivers Roster Table
+  db.run(`
+    CREATE TABLE IF NOT EXISTS sourcing_drivers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      phone TEXT NOT NULL,
+      license_no TEXT,
+      license_expiry TEXT,
+      status TEXT CHECK(status IN ('available', 'on_trip', 'off_duty', 'on_leave')) DEFAULT 'available',
+      emergency_contact TEXT,
+      blood_group TEXT,
+      experience_years INTEGER DEFAULT 5,
+      notes TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
+  // 2. Company Vehicle Fleet Table
+  db.run(`
+    CREATE TABLE IF NOT EXISTS sourcing_vehicles (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      reg_no TEXT UNIQUE NOT NULL,
+      type TEXT DEFAULT 'Pickup Truck',
+      fuel_type TEXT DEFAULT 'Diesel',
+      status TEXT CHECK(status IN ('available', 'on_trip', 'maintenance', 'inactive')) DEFAULT 'available',
+      service_status TEXT DEFAULT 'Good Condition',
+      current_odometer INTEGER DEFAULT 0,
+      insurance_expiry TEXT,
+      fitness_expiry TEXT,
+      pollution_expiry TEXT,
+      assigned_driver_id INTEGER,
+      notes TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
+  // 3. Driver Allocation & Trip Logistics Table
+  db.run(`
+    CREATE TABLE IF NOT EXISTS sourcing_driver_allocations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      allocation_no TEXT UNIQUE NOT NULL,
+      driver_id INTEGER,
+      driver_name TEXT NOT NULL,
+      driver_phone TEXT,
+      vehicle_id INTEGER,
+      vehicle_name TEXT NOT NULL,
+      vehicle_reg_no TEXT NOT NULL,
+      purpose TEXT NOT NULL,
+      pickup_location TEXT,
+      drop_location TEXT,
+      trip_date TEXT NOT NULL,
+      start_time TEXT,
+      expected_return TEXT,
+      status TEXT CHECK(status IN ('scheduled', 'on_trip', 'completed', 'cancelled')) DEFAULT 'scheduled',
+      notes TEXT,
+      allocated_by_name TEXT DEFAULT 'Ajeesh Vijayan',
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (driver_id) REFERENCES sourcing_drivers(id) ON DELETE SET NULL,
+      FOREIGN KEY (vehicle_id) REFERENCES sourcing_vehicles(id) ON DELETE SET NULL
+    )
+  `);
+
+  // 4. Sourcing Purchase Orders Table
+  db.run(`
+    CREATE TABLE IF NOT EXISTS sourcing_purchase_orders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      po_no TEXT UNIQUE NOT NULL,
+      vendor_name TEXT NOT NULL,
+      vendor_phone TEXT,
+      vendor_address TEXT,
+      category TEXT DEFAULT 'Raw Materials',
+      items_summary TEXT NOT NULL,
+      estimated_amount REAL DEFAULT 0,
+      order_date TEXT NOT NULL,
+      expected_delivery TEXT,
+      status TEXT CHECK(status IN ('draft', 'placed', 'in_transit', 'received', 'cancelled')) DEFAULT 'placed',
+      payment_terms TEXT DEFAULT 'Credit 30 Days',
+      notes TEXT,
+      created_by_name TEXT DEFAULT 'Ajeesh Vijayan',
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
+  // Seed default Drivers, Vehicles, Purchase Orders, and Allocations if empty
+  db.get("SELECT COUNT(*) AS count FROM sourcing_drivers", [], (err, row) => {
+    if (!err && (!row || row.count === 0)) {
+      console.log('Seeding initial Drivers roster...');
+      const dStmt = db.prepare(`
+        INSERT INTO sourcing_drivers (name, phone, license_no, license_expiry, status, emergency_contact, blood_group, experience_years, notes)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      dStmt.run('Suresh Kumar', '9847112244', 'KL-07-2015-0045120', '2028-06-15', 'available', '9847990011 (Wife)', 'O+ve', 8, 'Senior company driver, expert in inter-district raw material transport.');
+      dStmt.run('Manoj K P', '9447336688', 'KL-07-2018-0098431', '2029-11-20', 'on_trip', '9447225588 (Brother)', 'B+ve', 5, 'Assigned to site delivery and heavy board materials dispatch.');
+      dStmt.run('Rajesh V', '9745224466', 'KL-07-2020-0012984', '2030-04-10', 'available', '9745001122 (Father)', 'A+ve', 4, 'Local vendor pickup & hardware sourcing specialist.');
+      dStmt.run('Biju Mathew', '9846558811', 'KL-07-2014-0067341', '2027-09-05', 'off_duty', '9846332211 (Wife)', 'AB+ve', 10, 'Night shift & emergency site delivery driver.');
+      dStmt.finalize();
+    }
+  });
+
+  db.get("SELECT COUNT(*) AS count FROM sourcing_vehicles", [], (err, row) => {
+    if (!err && (!row || row.count === 0)) {
+      console.log('Seeding initial Vehicles fleet...');
+      const vStmt = db.prepare(`
+        INSERT INTO sourcing_vehicles (name, reg_no, type, fuel_type, status, service_status, current_odometer, insurance_expiry, fitness_expiry, pollution_expiry, notes)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      vStmt.run('Tata Ace Gold Diesel', 'KL-07-CD-4521', 'Pickup Truck', 'Diesel', 'available', 'Good Condition', 48250, '2027-04-20', '2028-04-15', '2026-12-10', 'Primary pickup truck for acrylic sheets, ACP panels, and profile extrusions.');
+      vStmt.run('Mahindra Bolero Maxi Truck', 'KL-07-BW-8910', 'Pickup Truck', 'Diesel', 'on_trip', 'Good Condition', 73400, '2027-08-14', '2028-08-10', '2027-01-25', 'Heavy structural steel, iron pipes, and large signage board delivery vehicle.');
+      vStmt.run('Ashok Leyland Dost+', 'KL-07-EF-1234', 'Van / Lorry', 'Diesel', 'available', 'Good Condition', 31200, '2027-11-05', '2029-01-18', '2027-03-30', 'Covered container body for delicate interior woodwork and CNC carved components.');
+      vStmt.run('Honda Activa 6G', 'KL-07-DG-9022', 'Two Wheeler', 'Petrol', 'available', 'Good Condition', 14500, '2028-02-18', '2035-02-10', '2027-05-12', 'Express small hardware, adhesives, and electrical spares pickup.');
+      vStmt.finalize();
+    }
+  });
+
+  db.get("SELECT COUNT(*) AS count FROM sourcing_purchase_orders", [], (err, row) => {
+    if (!err && (!row || row.count === 0)) {
+      console.log('Seeding initial Purchase Orders...');
+      const poStmt = db.prepare(`
+        INSERT INTO sourcing_purchase_orders (po_no, vendor_name, vendor_phone, vendor_address, category, items_summary, estimated_amount, order_date, expected_delivery, status, payment_terms, notes, created_by_name)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      poStmt.run(
+        'PO-2026-041',
+        'Polytech Acrylics & Sheets',
+        '9846221100',
+        'Broadway, Ernakulam',
+        'Acrylic & ACP Sheets',
+        'Cast Acrylic 3mm White (25 sheets), 5mm Clear (10 sheets), 3mm Golden Mirror (8 sheets)',
+        64500,
+        '2026-10-17',
+        '2026-10-20',
+        'in_transit',
+        'Credit 30 Days',
+        'Urgent requirement for Malabar Village 3D signage fabrication.',
+        'Ajeesh Vijayan'
+      );
+      poStmt.run(
+        'PO-2026-042',
+        'Apex Aluminium & Glass Extrusions',
+        '9745889922',
+        'Kaloor, Kochi',
+        'Raw Materials',
+        'Heavy Duty Box Section 50x25mm (40 lengths), Profile channel 30mm (25 lengths)',
+        42800,
+        '2026-10-18',
+        '2026-10-21',
+        'placed',
+        'Credit 15 Days',
+        'Structural frames for exterior pylon and architectural elevation work.',
+        'Ajeesh Vijayan'
+      );
+      poStmt.run(
+        'PO-2026-043',
+        'Lumimax Opto Electronics',
+        '9447113355',
+        'Palarivattom, Kochi',
+        'LED & Electricals',
+        'Samsung 2835 Warm White IP67 LED Modules (1500 pcs), 12V 33A Slim Power Supply (12 pcs)',
+        53200,
+        '2026-10-18',
+        '2026-10-22',
+        'placed',
+        'Immediate Bank Transfer',
+        'Backlit lighting for ongoing signage showroom display.',
+        'Ajeesh Vijayan'
+      );
+      poStmt.finalize();
+    }
+  });
+
+  db.get("SELECT COUNT(*) AS count FROM sourcing_driver_allocations", [], (err, row) => {
+    if (!err && (!row || row.count === 0)) {
+      console.log('Seeding initial Driver Allocations...');
+      const alStmt = db.prepare(`
+        INSERT INTO sourcing_driver_allocations (allocation_no, driver_id, driver_name, driver_phone, vehicle_id, vehicle_name, vehicle_reg_no, purpose, pickup_location, drop_location, trip_date, start_time, expected_return, status, notes, allocated_by_name)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      alStmt.run(
+        'TRIP-2026-015',
+        2,
+        'Manoj K P',
+        '9447336688',
+        2,
+        'Mahindra Bolero Maxi Truck',
+        'KL-07-BW-8910',
+        'Signage Board and Structural Steel Dispatch to Malabar Village Site',
+        'Inter Ext Central Workshop, Aluva',
+        'Malabar Village, Kolancheri Site',
+        '2026-10-19',
+        '09:30 AM',
+        '04:30 PM',
+        'on_trip',
+        'Carry dispatch delivery challan copy and installation accessories.',
+        'Ajeesh Vijayan'
+      );
+      alStmt.run(
+        'TRIP-2026-016',
+        1,
+        'Suresh Kumar',
+        '9847112244',
+        1,
+        'Tata Ace Gold Diesel',
+        'KL-07-CD-4521',
+        'Acrylic and ACP Material Pickup from Polytech Broadway',
+        'Polytech Acrylics, Broadway, Ernakulam',
+        'Inter Ext Central Workshop, Aluva',
+        '2026-10-20',
+        '10:00 AM',
+        '02:00 PM',
+        'scheduled',
+        'Collect PO-2026-041 materials and original tax invoice.',
+        'Ajeesh Vijayan'
+      );
+      alStmt.finalize();
+    }
+  });
 });
 
 module.exports = db;

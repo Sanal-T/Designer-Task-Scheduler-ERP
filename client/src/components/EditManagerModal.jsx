@@ -8,6 +8,7 @@ const PRESET_MANAGER_ROLES = [
   'Marketing Manager',
   'Project Manager',
   'Material Cost Manager',
+  'Material Sourcing Manager',
   'Front Office Manager 1',
   'Front Office Manager 2',
   'HR & Front Office Manager',

@@ -23,6 +23,7 @@ const MANAGEMENT_ROLES = [
   'Marketing Manager',
   'Project Manager',
   'Material Cost Manager',
+  'Material Sourcing Manager',
   'Management & Operations',
   'Operations Director',
   'Executive Management'
