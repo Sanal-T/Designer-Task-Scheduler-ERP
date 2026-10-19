@@ -28,7 +28,7 @@ export default function FloatingDock({ minimizedItems, onRestoreItem, onCloseIte
         {minimizedItems.map((item) => (
           <div
             key={item.id}
-            className={`flex items-center space-x-2.5 px-3.5 py-2 rounded-2xl border shadow-xl transition-all duration-200 ios-glass ios-card-interactive ${
+            className={`flex items-center space-x-2.5 px-3.5 py-2 rounded-2xl border shadow-xl transition-all duration-200 ios-glass ios-card ${
               isLight
                 ? 'text-slate-800 hover:border-amber-400/50'
                 : 'text-[#e6edf3] hover:border-amber-400/40'

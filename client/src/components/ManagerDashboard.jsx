@@ -1533,7 +1533,7 @@ export default function ManagerDashboard({
           return (
             <div
               key={designer.id}
-              class={`rounded-[24px] border shadow-sm p-5 space-y-4 transition-all ios-card-interactive flex flex-col justify-between ${
+              class={`rounded-[24px] border shadow-sm p-5 space-y-4 transition-all ios-card flex flex-col justify-between ${
                 isLight ? 'bg-white/95 border-slate-200' : 'bg-[#161b22]/95 border-[#30363d]'
               }`}
             >
@@ -1830,7 +1830,7 @@ export default function ManagerDashboard({
                     return (
                       <div
                         key={mgr.id}
-                        class={`rounded-[24px] border shadow-sm p-5 space-y-4 transition-all ios-card-interactive flex flex-col justify-between border-amber-500/30 ${
+                        class={`rounded-[24px] border shadow-sm p-5 space-y-4 transition-all ios-card flex flex-col justify-between border-amber-500/30 ${
                           isLight ? 'bg-gradient-to-br from-white via-amber-50/15 to-white border-amber-200/80 shadow-sm' : 'bg-gradient-to-br from-[#161b22] via-[#241a0d]/40 to-[#161b22] border-amber-900/40 shadow-md'
                         }`}
                       >

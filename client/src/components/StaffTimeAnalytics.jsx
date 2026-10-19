@@ -921,7 +921,7 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
       <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
         
         {/* Total Team Logged Hours Card */}
-        <div class={`p-5 sm:p-6 rounded-3xl border shadow-xl relative overflow-hidden transition-all ios-card-interactive ${
+        <div class={`p-5 sm:p-6 rounded-3xl border shadow-xl relative overflow-hidden transition-all ios-card ${
           isLight
             ? 'bg-gradient-to-br from-white via-amber-50/25 to-slate-50 text-slate-900 border-slate-200/90 shadow-slate-200/50'
             : 'bg-gradient-to-br from-[#161b22] via-[#1c2128] to-[#0d1117] text-white border-[#30363d] shadow-black/40'
@@ -949,7 +949,7 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
         </div>
 
         {/* Signage Team Total Hours */}
-        <div class={`p-5 sm:p-6 rounded-3xl border shadow-xl relative overflow-hidden transition-all ios-card-interactive ${
+        <div class={`p-5 sm:p-6 rounded-3xl border shadow-xl relative overflow-hidden transition-all ios-card ${
           isLight
             ? 'bg-gradient-to-br from-white via-orange-50/25 to-slate-50 text-slate-900 border-slate-200/90 shadow-slate-200/50'
             : 'bg-gradient-to-br from-[#161b22] via-[#1c2128] to-[#0d1117] text-white border-[#30363d] shadow-black/40'
@@ -978,7 +978,7 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
         </div>
 
         {/* Interior & Exterior Team Total Hours */}
-        <div class={`p-5 sm:p-6 rounded-3xl border shadow-xl relative overflow-hidden transition-all ios-card-interactive ${
+        <div class={`p-5 sm:p-6 rounded-3xl border shadow-xl relative overflow-hidden transition-all ios-card ${
           isLight
             ? 'bg-gradient-to-br from-white via-amber-50/25 to-slate-50 text-slate-900 border-slate-200/90 shadow-slate-200/50'
             : 'bg-gradient-to-br from-[#161b22] via-[#1c2128] to-[#0d1117] text-white border-[#30363d] shadow-black/40'

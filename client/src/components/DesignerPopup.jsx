@@ -2716,7 +2716,7 @@ export default function DesignerPopup({
             return (
               <div
                 key={task.id}
-                class={`rounded-[24px] p-5.5 border transition-all duration-200 shadow-sm flex flex-col justify-between ios-card-interactive ${
+                class={`rounded-[24px] p-5.5 border transition-all duration-200 shadow-sm flex flex-col justify-between ios-card ${
                   isRunning
                     ? (isLight ? 'bg-white/95 border-emerald-500 ring-2 ring-emerald-500/20' : 'border-emerald-600 bg-emerald-950/40 glow-emerald animate-live-pulse')
                     : isCompleted
@@ -2919,10 +2919,10 @@ export default function DesignerPopup({
 
                     {task.description && (
                       <p 
-                        class={`text-xs mt-2.5 leading-relaxed rounded-xl p-3 border font-medium cursor-pointer transition ${
+                        class={`text-xs mt-2.5 leading-relaxed rounded-xl p-3 border font-medium ${
                           isLight 
-                            ? 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100' 
-                            : 'bg-slate-950 border-slate-800 text-slate-300 hover:bg-slate-800'
+                            ? 'bg-slate-50 border-slate-200 text-slate-600' 
+                            : 'bg-slate-950 border-slate-800 text-slate-300'
                         }`}
                       >
                         {task.description}
