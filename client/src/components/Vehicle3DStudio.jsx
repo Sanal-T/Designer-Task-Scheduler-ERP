@@ -1,5 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
-import * as THREE from 'three';
+import React, { useState, useRef, useEffect } from 'react';
 import { 
   RotateCw, 
   Lightbulb, 
@@ -16,7 +15,6 @@ import {
   CheckCircle2,
   Maximize2
 } from 'lucide-react';
-import { buildRealisticVehicleModel } from './realisticVehicleModels';
 
 /**
  * Authentic OEM Vehicle Metadata & Visual Registry
@@ -29,7 +27,8 @@ export const VEHICLE_ORIGINAL_VISUALS = {
     badge: 'Chhota Haathi • Mini Truck',
     image: '/images/vehicles/tata_ace.png',
     accentColor: '#f59e0b', // Amber Gold
-    glowColor: 'rgba(245, 158, 11, 0.45)',
+    glowColor: 'rgba(245, 158, 11, 0.4)',
+    bgGradient: 'from-amber-500/15 via-amber-500/5 to-transparent',
     specs: {
       gvw: '1,615 kg',
       payload: '750 kg',
@@ -45,11 +44,12 @@ export const VEHICLE_ORIGINAL_VISUALS = {
   bolero: {
     key: 'bolero',
     name: 'Mahindra Bolero Maxi Truck',
-    manufacturer: 'Mahindra Commercial',
+    manufacturer: 'Mahindra & Mahindra Commercial',
     badge: 'Heavy Commercial Pickup',
     image: '/images/vehicles/bolero.png',
     accentColor: '#3b82f6', // Sapphire Blue
-    glowColor: 'rgba(59, 130, 246, 0.45)',
+    glowColor: 'rgba(59, 130, 246, 0.4)',
+    bgGradient: 'from-blue-500/15 via-blue-500/5 to-transparent',
     specs: {
       gvw: '3,125 kg',
       payload: '1,200 kg',
@@ -69,7 +69,8 @@ export const VEHICLE_ORIGINAL_VISUALS = {
     badge: 'Award-Winning LCV • Container Truck',
     image: '/images/vehicles/dost.png',
     accentColor: '#10b981', // Emerald Green
-    glowColor: 'rgba(16, 185, 129, 0.45)',
+    glowColor: 'rgba(16, 185, 129, 0.4)',
+    bgGradient: 'from-emerald-500/15 via-emerald-500/5 to-transparent',
     specs: {
       gvw: '2,805 kg',
       payload: '1,500 kg',
@@ -89,7 +90,8 @@ export const VEHICLE_ORIGINAL_VISUALS = {
     badge: 'Express Courier Two-Wheeler',
     image: '/images/vehicles/activa.png',
     accentColor: '#ef4444', // Ruby Crimson
-    glowColor: 'rgba(239, 68, 68, 0.45)',
+    glowColor: 'rgba(239, 68, 68, 0.4)',
+    bgGradient: 'from-rose-500/15 via-rose-500/5 to-transparent',
     specs: {
       gvw: '280 kg',
       payload: '150 kg',
@@ -113,9 +115,9 @@ export function getVehicleVisualData(vehicle) {
 }
 
 /**
- * Interactive 3D Fleet Showcase Studio Component
- * Features realistic 3D vehicle models rendered in WebGL with authentic textures,
- * dynamic 3D turntable, 360° mouse drag orbit, lighting beams, and telemetry HUD.
+ * Ultra-Premium Automotive Digital Twin Showroom Studio
+ * Features razor-sharp authentic OEM vehicle visuals, illuminated 3D turntable,
+ * interactive 360 drag physics, projector headlights, and live telemetry HUD.
  */
 export default function Vehicle3DStudio({
   vehicles = [],
@@ -124,289 +126,100 @@ export default function Vehicle3DStudio({
   theme = 'light'
 }) {
   const isLight = theme === 'light';
-  const mountRef = useRef(null);
 
   // Active Vehicle Selection
   const activeVehicle = vehicles.find(v => Number(v.id) === Number(selectedVehicleId)) || vehicles[0] || null;
   const visualData = getVehicleVisualData(activeVehicle);
 
-  // Studio Interactive State
+  // Interactive Studio Controls State
   const [autoRotate, setAutoRotate] = useState(true);
   const [headlightsOn, setHeadlightsOn] = useState(true);
-  const [cameraPreset, setCameraPreset] = useState('iso'); // 'iso' | 'front' | 'side' | 'rear'
+  const [cameraPreset, setCameraPreset] = useState('iso'); // 'iso' | 'front' | 'side' | 'zoom'
 
-  // References for Three.js objects
-  const sceneRef = useRef(null);
-  const cameraRef = useRef(null);
-  const rendererRef = useRef(null);
-  const turntableGroupRef = useRef(null);
-  const vehicleModelRef = useRef(null);
-  const leftSpotRef = useRef(null);
-  const rightSpotRef = useRef(null);
-  const neonRingRef = useRef(null);
+  // Interactive 3D Perspective Rotation & Parallax
+  const [rotation, setRotation] = useState({ yaw: 0, pitch: 8 });
+  const [isDragging, setIsDragging] = useState(false);
+  const dragStartRef = useRef({ x: 0, y: 0, yaw: 0, pitch: 8 });
+  const stageRef = useRef(null);
 
-  // Interaction Drag state
-  const isDraggingRef = useRef(false);
-  const previousPointerPos = useRef({ x: 0, y: 0 });
-  const cameraAngleRef = useRef({ theta: Math.PI / 4, phi: Math.PI / 3.4, radius: 5.6 });
-  const targetAngleRef = useRef({ theta: Math.PI / 4, phi: Math.PI / 3.4, radius: 5.6 });
-
-  // Initialize Three.js Scene
+  // Auto-turntable gentle floating animation
   useEffect(() => {
-    const container = mountRef.current;
-    if (!container) return;
-
-    const width = container.clientWidth;
-    const height = container.clientHeight || 420;
-
-    // 1. Scene
-    const scene = new THREE.Scene();
-    sceneRef.current = scene;
-
-    // 2. Camera
-    const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 100);
-    camera.position.set(4.2, 2.4, 4.2);
-    camera.lookAt(0, 0.7, 0);
-    cameraRef.current = camera;
-
-    // 3. High-Quality WebGL Renderer
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
-    renderer.setSize(width, height);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
-    rendererRef.current = renderer;
-    container.innerHTML = '';
-    container.appendChild(renderer.domElement);
-
-    // 4. Studio Multi-Point Lighting
-    const ambientLight = new THREE.AmbientLight(0xffffff, 1.2);
-    scene.add(ambientLight);
-
-    const keyLight = new THREE.DirectionalLight(0xfffbeb, 2.4);
-    keyLight.position.set(6, 8, 7);
-    scene.add(keyLight);
-
-    const rimLight = new THREE.DirectionalLight(0x38bdf8, 1.6);
-    rimLight.position.set(-7, 5, -6);
-    scene.add(rimLight);
-
-    const fillLight = new THREE.DirectionalLight(0xa855f7, 0.8);
-    fillLight.position.set(0, -3, 6);
-    scene.add(fillLight);
-
-    // 5. Turntable Pedestal
-    const turntable = new THREE.Group();
-    turntableGroupRef.current = turntable;
-    scene.add(turntable);
-
-    // Titanium Pedestal Disc
-    const baseGeo = new THREE.CylinderGeometry(2.4, 2.5, 0.14, 48);
-    const baseMat = new THREE.MeshStandardMaterial({
-      color: 0x0f172a,
-      metalness: 0.8,
-      roughness: 0.3
-    });
-    const baseMesh = new THREE.Mesh(baseGeo, baseMat);
-    baseMesh.position.y = -0.07;
-    turntable.add(baseMesh);
-
-    // Glowing Neon Accent Ring
-    const ringGeo = new THREE.TorusGeometry(2.42, 0.03, 16, 64);
-    ringGeo.rotateX(Math.PI / 2);
-    const ringMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(visualData.accentColor),
-      emissive: new THREE.Color(visualData.accentColor),
-      emissiveIntensity: 1.6
-    });
-    const ringMesh = new THREE.Mesh(ringGeo, ringMat);
-    ringMesh.position.y = 0.01;
-    neonRingRef.current = ringMesh;
-    turntable.add(ringMesh);
-
-    // Subtle Ground Grid
-    const gridHelper = new THREE.GridHelper(12, 24, 0x334155, 0x1e293b);
-    gridHelper.position.y = -0.08;
-    scene.add(gridHelper);
-
-    // 6. Dual Forward Headlight Spotlights
-    const leftSpot = new THREE.SpotLight(0xffffff, 4.0, 14, Math.PI / 7, 0.5, 1.2);
-    const rightSpot = new THREE.SpotLight(0xffffff, 4.0, 14, Math.PI / 7, 0.5, 1.2);
-    leftSpot.position.set(-0.55, 0.7, 1.4);
-    rightSpot.position.set(0.55, 0.7, 1.4);
-
-    const targetL = new THREE.Object3D();
-    targetL.position.set(-0.55, 0, 7);
-    const targetR = new THREE.Object3D();
-    targetR.position.set(0.55, 0, 7);
-    turntable.add(targetL);
-    turntable.add(targetR);
-    leftSpot.target = targetL;
-    rightSpot.target = targetR;
-
-    turntable.add(leftSpot);
-    turntable.add(rightSpot);
-    leftSpotRef.current = leftSpot;
-    rightSpotRef.current = rightSpot;
-
-    // 7. Render Loop with Smooth Damping
     let animId;
-    let lastTime = performance.now();
+    let startTime = performance.now();
 
-    const animate = (time) => {
-      const dt = (time - lastTime) / 1000;
-      lastTime = time;
+    const loop = (currentTime) => {
+      const elapsed = (currentTime - startTime) / 1000;
 
-      // Auto-turntable spin
-      if (autoRotate && !isDraggingRef.current && turntableGroupRef.current) {
-        turntableGroupRef.current.rotation.y += dt * 0.4;
+      if (autoRotate && !isDragging) {
+        // Smooth continuous 360 yaw sweep
+        setRotation(prev => ({
+          yaw: (prev.yaw + 0.35) % 360,
+          pitch: 8 + Math.sin(elapsed * 1.2) * 2.5
+        }));
       }
 
-      // Smooth camera interpolation towards target angle
-      const cur = cameraAngleRef.current;
-      const tgt = targetAngleRef.current;
-      cur.theta += (tgt.theta - cur.theta) * 0.08;
-      cur.phi += (tgt.phi - cur.phi) * 0.08;
-      cur.radius += (tgt.radius - cur.radius) * 0.08;
-
-      // Update camera position
-      camera.position.x = cur.radius * Math.sin(cur.phi) * Math.sin(cur.theta);
-      camera.position.y = cur.radius * Math.cos(cur.phi);
-      camera.position.z = cur.radius * Math.sin(cur.phi) * Math.cos(cur.theta);
-      camera.lookAt(0, 0.7, 0);
-
-      renderer.render(scene, camera);
-      animId = requestAnimationFrame(animate);
+      animId = requestAnimationFrame(loop);
     };
 
-    animId = requestAnimationFrame(animate);
+    animId = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(animId);
+  }, [autoRotate, isDragging]);
 
-    // Resize Handler
-    const handleResize = () => {
-      if (!container || !rendererRef.current || !cameraRef.current) return;
-      const w = container.clientWidth;
-      const h = container.clientHeight || 420;
-      cameraRef.current.aspect = w / h;
-      cameraRef.current.updateProjectionMatrix();
-      rendererRef.current.setSize(w, h);
-    };
-    window.addEventListener('resize', handleResize);
-
-    return () => {
-      cancelAnimationFrame(animId);
-      window.removeEventListener('resize', handleResize);
-      renderer.dispose();
-      if (container.contains(renderer.domElement)) {
-        container.removeChild(renderer.domElement);
-      }
-    };
-  }, []);
-
-  // Update Neon Ring Color when Vehicle Changes
-  useEffect(() => {
-    if (neonRingRef.current) {
-      neonRingRef.current.material.color.set(visualData.accentColor);
-      neonRingRef.current.material.emissive.set(visualData.accentColor);
-    }
-  }, [visualData]);
-
-  // Update 3D Vehicle Model on activeVehicle change
-  useEffect(() => {
-    const turntable = turntableGroupRef.current;
-    if (!turntable) return;
-
-    // Remove existing vehicle model
-    if (vehicleModelRef.current) {
-      turntable.remove(vehicleModelRef.current);
-      vehicleModelRef.current.traverse((child) => {
-        if (child.isMesh) {
-          child.geometry.dispose();
-          if (Array.isArray(child.material)) {
-            child.material.forEach(m => m.dispose());
-          } else if (child.material) {
-            child.material.dispose();
-          }
-        }
-      });
-      vehicleModelRef.current = null;
-    }
-
-    // Build fresh realistic 3D model
-    const newModel = buildRealisticVehicleModel(activeVehicle);
-    turntable.add(newModel);
-    vehicleModelRef.current = newModel;
-  }, [activeVehicle]);
-
-  // Headlight Intensity Toggle
-  useEffect(() => {
-    if (leftSpotRef.current && rightSpotRef.current) {
-      leftSpotRef.current.intensity = headlightsOn ? 4.5 : 0;
-      rightSpotRef.current.intensity = headlightsOn ? 4.5 : 0;
-    }
-  }, [headlightsOn]);
-
-  // Camera Preset Snapping
+  // Handle Camera Presets
   const applyPreset = (preset) => {
     setCameraPreset(preset);
-    const tgt = targetAngleRef.current;
     if (preset === 'iso') {
-      tgt.theta = Math.PI / 4;
-      tgt.phi = Math.PI / 3.4;
-      tgt.radius = 5.6;
+      setRotation({ yaw: 18, pitch: 10 });
     } else if (preset === 'front') {
-      tgt.theta = 0;
-      tgt.phi = Math.PI / 2.3;
-      tgt.radius = 5.2;
+      setRotation({ yaw: 0, pitch: 4 });
     } else if (preset === 'side') {
-      tgt.theta = Math.PI / 2;
-      tgt.phi = Math.PI / 2.4;
-      tgt.radius = 5.4;
-    } else if (preset === 'rear') {
-      tgt.theta = Math.PI;
-      tgt.phi = Math.PI / 2.3;
-      tgt.radius = 5.2;
-    } else if (preset === 'top') {
-      tgt.theta = Math.PI / 4;
-      tgt.phi = 0.25;
-      tgt.radius = 6.2;
+      setRotation({ yaw: 72, pitch: 6 });
+    } else if (preset === 'zoom') {
+      setRotation({ yaw: 12, pitch: 12 });
     }
   };
 
-  // Pointer Drag Handlers for 360° Orbit
+  // Pointer Drag Handlers
   const handlePointerDown = (e) => {
-    isDraggingRef.current = true;
-    previousPointerPos.current = { x: e.clientX, y: e.clientY };
+    setIsDragging(true);
+    dragStartRef.current = {
+      x: e.clientX,
+      y: e.clientY,
+      yaw: rotation.yaw,
+      pitch: rotation.pitch
+    };
   };
 
   const handlePointerMove = (e) => {
-    if (!isDraggingRef.current) return;
-    const dx = e.clientX - previousPointerPos.current.x;
-    const dy = e.clientY - previousPointerPos.current.y;
-    previousPointerPos.current = { x: e.clientX, y: e.clientY };
+    if (!isDragging) return;
+    const dx = e.clientX - dragStartRef.current.x;
+    const dy = e.clientY - dragStartRef.current.y;
 
-    const tgt = targetAngleRef.current;
-    tgt.theta -= dx * 0.008;
-    tgt.phi = Math.max(0.15, Math.min(Math.PI / 2 - 0.05, tgt.phi - dy * 0.006));
+    const newYaw = (dragStartRef.current.yaw + dx * 0.4) % 360;
+    const newPitch = Math.max(-4, Math.min(22, dragStartRef.current.pitch - dy * 0.2));
+
+    setRotation({ yaw: newYaw, pitch: newPitch });
   };
 
   const handlePointerUp = () => {
-    isDraggingRef.current = false;
+    setIsDragging(false);
   };
 
-  const handleWheel = (e) => {
-    const tgt = targetAngleRef.current;
-    tgt.radius = Math.max(3.2, Math.min(8.5, tgt.radius + e.deltaY * 0.004));
-  };
+  // Dynamic values
+  const yaw = rotation.yaw;
+  const pitch = rotation.pitch;
+  const isZoom = cameraPreset === 'zoom';
 
   return (
     <div className="relative rounded-[28px] overflow-hidden border border-slate-800/80 shadow-2xl bg-[#070b14] text-white select-none">
-      {/* Background Studio Glow */}
+      {/* Background Radial Ambient Glow */}
       <div 
-        className="absolute inset-0 pointer-events-none transition-all duration-700 opacity-50"
+        className="absolute inset-0 pointer-events-none transition-all duration-700 opacity-60"
         style={{
-          background: `radial-gradient(circle at 50% 50%, ${visualData.glowColor} 0%, rgba(7, 11, 20, 0) 70%)`
+          background: `radial-gradient(circle at 50% 48%, ${visualData.glowColor} 0%, rgba(7, 11, 20, 0) 72%)`
         }}
       />
+      <div className="absolute inset-0 bg-gradient-to-b from-white/[0.03] via-transparent to-black/80 pointer-events-none" />
 
       {/* TOP STUDIO TOOLBAR & VEHICLE HEADER */}
       <div className="relative z-20 flex flex-wrap items-center justify-between gap-3.5 p-4 sm:p-6 border-b border-white/10 backdrop-blur-md bg-black/40">
@@ -425,7 +238,7 @@ export default function Vehicle3DStudio({
             <div className="flex items-center space-x-2 flex-wrap">
               <span className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                <span>Realistic 3D WebGL Model</span>
+                <span>Original OEM Vehicle</span>
               </span>
               <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-white/10 text-slate-300">
                 <span>{visualData.badge}</span>
@@ -443,7 +256,7 @@ export default function Vehicle3DStudio({
           </div>
         </div>
 
-        {/* Studio Controls */}
+        {/* Studio Action Controls */}
         <div className="flex items-center space-x-2 flex-wrap">
           {/* Turntable Auto-Rotate Toggle */}
           <button
@@ -454,7 +267,7 @@ export default function Vehicle3DStudio({
                 ? 'bg-amber-500 text-black shadow-lg shadow-amber-500/25 ring-2 ring-amber-400/40' 
                 : 'bg-white/10 text-slate-300 hover:bg-white/15'
             }`}
-            title="Toggle Turntable 360° Rotation"
+            title="Toggle Turntable Motion"
           >
             <RotateCw className={`w-3.5 h-3.5 ${autoRotate ? 'animate-spin' : ''}`} style={{ animationDuration: '6s' }} />
             <span>{autoRotate ? 'Rotating' : 'Paused'}</span>
@@ -506,27 +319,141 @@ export default function Vehicle3DStudio({
             </button>
             <button
               type="button"
-              onClick={() => applyPreset('rear')}
+              onClick={() => applyPreset('zoom')}
               className={`px-2.5 py-1 rounded-lg text-[11px] font-black transition-all cursor-pointer ${
-                cameraPreset === 'rear' ? 'bg-white/20 text-white' : 'text-slate-400 hover:text-slate-200'
+                cameraPreset === 'zoom' ? 'bg-white/20 text-white' : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              Rear
+              Zoom
             </button>
           </div>
         </div>
       </div>
 
-      {/* THREE.JS 3D CANVAS VIEWPORT */}
+      {/* 3D LUXURY SHOWROOM STAGE */}
       <div 
-        ref={mountRef}
+        ref={stageRef}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerLeave={handlePointerUp}
-        onWheel={handleWheel}
-        className="relative w-full h-[380px] sm:h-[450px] cursor-grab active:cursor-grabbing touch-none select-none overflow-hidden"
+        className="relative w-full h-[380px] sm:h-[450px] flex items-center justify-center overflow-hidden cursor-grab active:cursor-grabbing touch-none select-none"
+        style={{ perspective: 1200 }}
       >
+        {/* Ground Perspective Grid */}
+        <div 
+          className="absolute inset-x-0 bottom-0 h-44 opacity-20 pointer-events-none"
+          style={{
+            backgroundImage: `
+              linear-gradient(to right, rgba(255, 255, 255, 0.12) 1px, transparent 1px),
+              linear-gradient(to bottom, rgba(255, 255, 255, 0.12) 1px, transparent 1px)
+            `,
+            backgroundSize: '40px 40px',
+            transform: 'perspective(350px) rotateX(68deg) translateY(20px) scale(2.2)',
+            transformOrigin: 'bottom center',
+            maskImage: 'linear-gradient(to top, rgba(0,0,0,1) 15%, rgba(0,0,0,0) 90%)',
+            WebkitMaskImage: 'linear-gradient(to top, rgba(0,0,0,1) 15%, rgba(0,0,0,0) 90%)'
+          }}
+        />
+
+        {/* 3D ELEVATED TURNTABLE PEDESTAL */}
+        <div 
+          className="absolute flex items-center justify-center pointer-events-none transition-transform duration-75 ease-out"
+          style={{
+            width: '460px',
+            height: '220px',
+            bottom: '26px',
+            transform: `rotateX(${62 + pitch * 0.4}deg) rotateZ(${yaw * 0.6}deg) scale(${isZoom ? 1.15 : 1})`,
+            transformStyle: 'preserve-3d'
+          }}
+        >
+          {/* Glowing Neon Perimeter Track */}
+          <div 
+            className="absolute inset-0 rounded-full border-2 transition-all duration-500"
+            style={{
+              borderColor: visualData.accentColor,
+              boxShadow: `0 0 35px 6px ${visualData.glowColor}, inset 0 0 25px 2px ${visualData.glowColor}`
+            }}
+          />
+
+          {/* Titanium Pedestal Platform */}
+          <div className="absolute inset-3 rounded-full bg-gradient-to-tr from-[#0f172a] via-[#1e293b] to-[#0f172a] border border-white/15 shadow-2xl flex items-center justify-center">
+            {/* Center concentric accent ring */}
+            <div 
+              className="w-40 h-40 rounded-full border border-dashed transition-colors duration-500 opacity-40"
+              style={{ borderColor: visualData.accentColor }}
+            />
+          </div>
+
+          {/* Soft Ground Contact Shadow */}
+          <div className="absolute inset-x-6 bottom-2 h-14 bg-black/90 rounded-full blur-xl" />
+        </div>
+
+        {/* FORWARD HEADLIGHT BEAMS (When enabled) */}
+        {headlightsOn && (
+          <div 
+            className="absolute pointer-events-none transition-all duration-200 z-10"
+            style={{
+              width: '420px',
+              height: '260px',
+              bottom: '18px',
+              left: '50%',
+              transform: `translateX(-50%) perspective(900px) rotateX(${56 + pitch * 0.3}deg) rotateZ(${yaw * 0.25}deg)`,
+              transformOrigin: 'center center'
+            }}
+          >
+            <div 
+              className="absolute left-10 top-0 w-36 h-60 opacity-40 blur-lg"
+              style={{
+                background: 'linear-gradient(165deg, rgba(200, 240, 255, 0.7) 0%, rgba(56, 189, 248, 0.25) 40%, transparent 85%)',
+                clipPath: 'polygon(45% 0%, 55% 0%, 100% 100%, 0% 100%)'
+              }}
+            />
+            <div 
+              className="absolute right-10 top-0 w-36 h-60 opacity-40 blur-lg"
+              style={{
+                background: 'linear-gradient(195deg, rgba(200, 240, 255, 0.7) 0%, rgba(56, 189, 248, 0.25) 40%, transparent 85%)',
+                clipPath: 'polygon(45% 0%, 55% 0%, 100% 100%, 0% 100%)'
+              }}
+            />
+          </div>
+        )}
+
+        {/* AUTHENTIC ORIGINAL VEHICLE DISPLAY (3D Tilt & Drag Interaction) */}
+        <div 
+          className="relative z-20 flex flex-col items-center justify-center transition-transform duration-75 ease-out select-none"
+          style={{
+            transform: `perspective(1000px) rotateY(${yaw * 0.25}deg) rotateX(${pitch * 0.2}deg) scale(${isZoom ? 1.18 : 1}) translateY(${isZoom ? '-10px' : '0px'})`,
+            transformStyle: 'preserve-3d'
+          }}
+        >
+          {/* Floor Shadow Under Tires */}
+          <div 
+            className="absolute bottom-1 w-[82%] h-7 bg-black/95 rounded-full blur-md -z-10 transition-transform duration-75"
+            style={{
+              transform: `scale(${1 + Math.abs(yaw % 360) * 0.0005}) translateY(8px)`
+            }}
+          />
+
+          {/* Crisp, Authentic OEM Vehicle Render */}
+          <div className="relative group max-w-[440px] sm:max-w-[540px] px-6">
+            <img
+              src={visualData.image}
+              alt={visualData.name}
+              draggable="false"
+              className="w-full h-auto max-h-[260px] sm:max-h-[310px] object-contain drop-shadow-[0_25px_30px_rgba(0,0,0,0.9)] filter contrast-[1.04] transition-all"
+            />
+
+            {/* Specular Light Sheen Reflection Sweep */}
+            <div 
+              className="absolute inset-0 pointer-events-none opacity-25 mix-blend-overlay transition-all duration-300"
+              style={{
+                background: `linear-gradient(${120 + yaw * 0.15}deg, transparent 30%, rgba(255,255,255,0.9) ${((yaw % 360) / 360) * 100}%, transparent ${((yaw % 360) / 360) * 100 + 20}%)`
+              }}
+            />
+          </div>
+        </div>
+
         {/* LEFT HUD: TELEMETRY & POWERTRAIN SPECS */}
         <div className="hidden lg:flex flex-col space-y-2 absolute left-6 top-6 z-20 pointer-events-none">
           <div className="px-3.5 py-2.5 rounded-2xl bg-black/60 backdrop-blur-xl border border-white/10 shadow-xl max-w-[210px]">
@@ -585,7 +512,7 @@ export default function Vehicle3DStudio({
         {/* INTERACTION HINT PILL */}
         <div className="absolute bottom-4 left-6 z-20 pointer-events-none hidden sm:flex items-center space-x-2 px-3 py-1.5 rounded-full bg-black/60 backdrop-blur-md border border-white/10 text-[11px] font-bold text-slate-300">
           <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-          <span>Click & drag to orbit 360° • Scroll wheel to zoom</span>
+          <span>Click & drag horizontally/vertically to rotate 360° in 3D</span>
         </div>
       </div>
 
