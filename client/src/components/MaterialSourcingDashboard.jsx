@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Truck,
   Users,
@@ -953,6 +954,48 @@ export default function MaterialSourcingDashboard({
 
 
       {/* ========================================================================= */}
+      {/* SOURCING CRUD MODALS                                                      */}
+      {/* ========================================================================= */}
+      {driverModal.isOpen && (
+        <DriverModal
+          driver={driverModal.driver}
+          onClose={() => setDriverModal({ isOpen: false, driver: null })}
+          onSave={() => {
+            setDriverModal({ isOpen: false, driver: null });
+            fetchAllData();
+          }}
+          isLight={isLight}
+        />
+      )}
+
+      {vehicleModal.isOpen && (
+        <VehicleModal
+          vehicle={vehicleModal.vehicle}
+          drivers={drivers}
+          onClose={() => setVehicleModal({ isOpen: false, vehicle: null })}
+          onSave={() => {
+            setVehicleModal({ isOpen: false, vehicle: null });
+            fetchAllData();
+          }}
+          isLight={isLight}
+        />
+      )}
+
+      {allocationModal.isOpen && (
+        <AllocationModal
+          allocation={allocationModal.allocation}
+          drivers={drivers}
+          vehicles={vehicles}
+          onClose={() => setAllocationModal({ isOpen: false, allocation: null })}
+          onSave={() => {
+            setAllocationModal({ isOpen: false, allocation: null });
+            fetchAllData();
+          }}
+          isLight={isLight}
+        />
+      )}
+
+      {/* ========================================================================= */}
       {/* DELETE CONFIRMATION MODAL                                                 */}
       {/* ========================================================================= */}
       {deleteConfirm && (
@@ -1034,11 +1077,25 @@ function AllocationModal({ allocation, drivers, vehicles, onClose, onSave, isLig
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop-overlay animate-backdrop-fade">
-      <div className={`w-full max-w-lg rounded-3xl border shadow-2xl p-6 overflow-hidden max-h-[90vh] flex flex-col justify-between ${
-        isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#161b22] border-[#30363d] text-white'
-      }`}>
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
+  return typeof document !== 'undefined' ? createPortal(
+    <div 
+      onClick={onClose}
+      className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-5 md:p-6 modal-backdrop-overlay animate-backdrop-fade overscroll-contain modal-scroll-lock"
+    >
+      <div 
+        onClick={(e) => e.stopPropagation()}
+        className={`w-full max-w-lg rounded-3xl border shadow-2xl p-6 overflow-hidden max-h-[90vh] flex flex-col justify-between ${
+          isLight ? 'bg-white border-slate-200 text-slate-900 shadow-slate-900/20' : 'bg-[#161b22] border-[#30363d] text-white shadow-black/80'
+        }`}
+      >
         <div className="flex items-center justify-between border-b pb-3 mb-4 border-slate-100 dark:border-slate-800">
           <div className="flex items-center space-x-2">
             <div className="p-2 rounded-xl bg-amber-500/10 text-amber-600">
@@ -1230,8 +1287,9 @@ function AllocationModal({ allocation, drivers, vehicles, onClose, onSave, isLig
           </div>
         </form>
       </div>
-    </div>
-  );
+    </div>,
+    document.body
+  ) : null;
 }
 
 function DriverModal({ driver, onClose, onSave, isLight }) {
@@ -1266,11 +1324,25 @@ function DriverModal({ driver, onClose, onSave, isLight }) {
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop-overlay animate-backdrop-fade">
-      <div className={`w-full max-w-md rounded-3xl border shadow-2xl p-6 ${
-        isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#161b22] border-[#30363d] text-white'
-      }`}>
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
+  return typeof document !== 'undefined' ? createPortal(
+    <div 
+      onClick={onClose}
+      className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-5 md:p-6 modal-backdrop-overlay animate-backdrop-fade overscroll-contain modal-scroll-lock"
+    >
+      <div 
+        onClick={(e) => e.stopPropagation()}
+        className={`w-full max-w-md rounded-3xl border shadow-2xl p-6 ${
+          isLight ? 'bg-white border-slate-200 text-slate-900 shadow-slate-900/20' : 'bg-[#161b22] border-[#30363d] text-white shadow-black/80'
+        }`}
+      >
         <div className="flex items-center justify-between border-b pb-3 mb-4 border-slate-100 dark:border-slate-800">
           <div className="flex items-center space-x-2">
             <div className="p-2 rounded-xl bg-blue-500/10 text-blue-600">
@@ -1414,8 +1486,9 @@ function DriverModal({ driver, onClose, onSave, isLight }) {
           </div>
         </form>
       </div>
-    </div>
-  );
+    </div>,
+    document.body
+  ) : null;
 }
 
 function VehicleModal({ vehicle, drivers, onClose, onSave, isLight }) {
@@ -1453,11 +1526,25 @@ function VehicleModal({ vehicle, drivers, onClose, onSave, isLight }) {
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop-overlay animate-backdrop-fade">
-      <div className={`w-full max-w-md rounded-3xl border shadow-2xl p-6 ${
-        isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#161b22] border-[#30363d] text-white'
-      }`}>
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
+  return typeof document !== 'undefined' ? createPortal(
+    <div 
+      onClick={onClose}
+      className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-5 md:p-6 modal-backdrop-overlay animate-backdrop-fade overscroll-contain modal-scroll-lock"
+    >
+      <div 
+        onClick={(e) => e.stopPropagation()}
+        className={`w-full max-w-md rounded-3xl border shadow-2xl p-6 ${
+          isLight ? 'bg-white border-slate-200 text-slate-900 shadow-slate-900/20' : 'bg-[#161b22] border-[#30363d] text-white shadow-black/80'
+        }`}
+      >
         <div className="flex items-center justify-between border-b pb-3 mb-4 border-slate-100 dark:border-slate-800">
           <div className="flex items-center space-x-2">
             <div className="p-2 rounded-xl bg-purple-500/10 text-purple-600">
@@ -1623,7 +1710,8 @@ function VehicleModal({ vehicle, drivers, onClose, onSave, isLight }) {
           </div>
         </form>
       </div>
-    </div>
-  );
+    </div>,
+    document.body
+  ) : null;
 }
 
