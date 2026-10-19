@@ -61,7 +61,11 @@ import {
   CheckCheck,
   Ban,
   ChevronDown,
-  Copy
+  Copy,
+  Truck,
+  PackageCheck,
+  ArrowUpRight,
+  Edit2
 } from 'lucide-react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { formatIndianTime, formatIndianReportDate, formatDurationExact, parseUtcDate } from '../utils/timeUtils';
@@ -113,7 +117,7 @@ export default function AccountsDashboard({
   const getTabFromPath = (pathname) => {
     const cleanPath = pathname.replace(/\/+$/, '');
     if (cleanPath.endsWith('/communications')) return 'communications';
-    if (cleanPath.endsWith('/purchases')) return 'purchases';
+    if (cleanPath.endsWith('/purchases') || cleanPath.endsWith('/purchase-orders')) return 'purchases';
     if (cleanPath.endsWith('/quotations')) return 'quotations';
     if (cleanPath.endsWith('/work-confirmed')) return 'work_confirmed';
     if (cleanPath.endsWith('/daily-tasks')) return 'daily_tasks';
@@ -149,15 +153,32 @@ export default function AccountsDashboard({
 
   // Data States
   const [purchases, setPurchases] = useState([]);
+  const [purchaseOrders, setPurchaseOrders] = useState([]);
   const [workConfirmed, setWorkConfirmed] = useState([]);
   const [dailyTasks, setDailyTasks] = useState([]);
   const [communications, setCommunications] = useState([]);
   const [quotations, setQuotations] = useState([]);
   const [loading, setLoading] = useState(false);
 
+  // Sub-Tab State for Purchases Section: 'orders' | 'purchases'
+  const [purchaseSubTab, setPurchaseSubTab] = useState(() => {
+    const cleanPath = location.pathname.replace(/\/+$/, '');
+    if (cleanPath.endsWith('/purchases')) return 'purchases';
+    return 'orders';
+  });
+
+  useEffect(() => {
+    const cleanPath = location.pathname.replace(/\/+$/, '');
+    if (cleanPath.endsWith('/purchase-orders')) {
+      setPurchaseSubTab('orders');
+    }
+  }, [location.pathname]);
+
   // Search & Filter States
   const [purchaseFilter, setPurchaseFilter] = useState('all');
   const [purchaseSearch, setPurchaseSearch] = useState('');
+  const [poFilter, setPoFilter] = useState('all');
+  const [poSearch, setPoSearch] = useState('');
   const [workFilter, setWorkFilter] = useState('all');
   const [workSearch, setWorkSearch] = useState('');
   const [commChannel, setCommChannel] = useState('accounts_team'); // 'accounts_team' | 'management' | 'front_office'
@@ -168,6 +189,15 @@ export default function AccountsDashboard({
 
   // Modal States
   const [isPurchaseModalOpen, setIsPurchaseModalOpen] = useState(false);
+  const [poModal, setPoModal] = useState({ isOpen: false, po: null });
+  const [poConvertModal, setPoConvertModal] = useState({
+    isOpen: false,
+    po: null,
+    invoiceNo: '',
+    paidAmount: '',
+    paymentMode: 'Bank Transfer',
+    notes: ''
+  });
   const [isWorkModalOpen, setIsWorkModalOpen] = useState(false);
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
   const [isQuotationModalOpen, setIsQuotationModalOpen] = useState(false);
@@ -474,8 +504,9 @@ export default function AccountsDashboard({
       const channelsUrl = currentUser?.id
         ? `/api/accounts/channels?user_id=${currentUser.id}`
         : '/api/accounts/channels';
-      const [resPurchases, resWork, resTasks, resComms, resQuotes, resChannels, resUsers] = await Promise.all([
+      const [resPurchases, resPurchaseOrders, resWork, resTasks, resComms, resQuotes, resChannels, resUsers] = await Promise.all([
         fetch('/api/accounts/purchases').then(r => r.json()),
+        fetch('/api/accounts/purchase-orders').then(r => r.json()),
         fetch('/api/accounts/work-confirmed').then(r => r.json()),
         fetch('/api/accounts/daily-tasks').then(r => r.json()),
         fetch(commsUrl).then(r => r.json()),
@@ -485,6 +516,7 @@ export default function AccountsDashboard({
       ]);
 
       if (Array.isArray(resPurchases)) setPurchases(resPurchases);
+      if (Array.isArray(resPurchaseOrders)) setPurchaseOrders(resPurchaseOrders);
       if (Array.isArray(resWork)) setWorkConfirmed(resWork);
       if (Array.isArray(resTasks)) setDailyTasks(resTasks);
       if (Array.isArray(resComms)) setCommunications(resComms);
@@ -504,7 +536,11 @@ export default function AccountsDashboard({
       fetchData();
     };
     window.addEventListener('accounts_erp_refresh', handleAccountsRefresh);
-    return () => window.removeEventListener('accounts_erp_refresh', handleAccountsRefresh);
+    window.addEventListener('sourcing_update', handleAccountsRefresh);
+    return () => {
+      window.removeEventListener('accounts_erp_refresh', handleAccountsRefresh);
+      window.removeEventListener('sourcing_update', handleAccountsRefresh);
+    };
   }, [currentUser?.id]);
 
   // Dismiss message dropdown menu on click outside or escape
@@ -2299,6 +2335,135 @@ export default function AccountsDashboard({
     return matchStatus && matchSearch;
   });
 
+  const filteredPOs = useMemo(() => {
+    let list = [...purchaseOrders];
+    if (poFilter !== 'all') {
+      list = list.filter(p => p.status === poFilter);
+    }
+    if (poSearch.trim()) {
+      const q = poSearch.toLowerCase().trim();
+      list = list.filter(p =>
+        (p.po_no || '').toLowerCase().includes(q) ||
+        (p.vendor_name || '').toLowerCase().includes(q) ||
+        (p.category || '').toLowerCase().includes(q) ||
+        (p.items_summary || '').toLowerCase().includes(q) ||
+        (p.notes || '').toLowerCase().includes(q)
+      );
+    }
+    return list;
+  }, [purchaseOrders, poFilter, poSearch]);
+
+  const poStats = useMemo(() => {
+    return {
+      total: purchaseOrders.length,
+      placed: purchaseOrders.filter(p => p.status === 'placed').length,
+      inTransit: purchaseOrders.filter(p => p.status === 'in_transit').length,
+      received: purchaseOrders.filter(p => p.status === 'received').length,
+      cancelled: purchaseOrders.filter(p => p.status === 'cancelled').length,
+      totalEstAmount: purchaseOrders.reduce((sum, p) => sum + (Number(p.estimated_amount) || 0), 0)
+    };
+  }, [purchaseOrders]);
+
+  const exportPOsExcel = () => {
+    const today = new Date().toISOString().split('T')[0];
+    const headers = ['PO Number', 'Order Date', 'Vendor', 'Phone', 'Category', 'Items Summary', 'Estimated Amount (₹)', 'Expected Delivery', 'Status', 'Payment Terms', 'Notes', 'Created By'];
+    const rows = filteredPOs.map(p => [
+      p.po_no,
+      p.order_date,
+      p.vendor_name,
+      p.vendor_phone || '',
+      p.category,
+      p.items_summary,
+      p.estimated_amount,
+      p.expected_delivery || '',
+      (p.status || '').toUpperCase(),
+      p.payment_terms || '',
+      p.notes || '',
+      p.created_by_name || ''
+    ]);
+    exportAoaToExcel(`Accounts_Purchase_Orders_${today}.xlsx`, 'Purchase Orders', [headers, ...rows]);
+  };
+
+  const handleUpdatePoStatus = async (id, newStatus) => {
+    try {
+      const res = await fetch(`/api/accounts/purchase-orders/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: newStatus })
+      });
+      if (res.ok) {
+        fetchData();
+      }
+    } catch (err) {
+      console.error('Error updating PO status:', err);
+    }
+  };
+
+  const handleDeletePo = (id, poNo) => {
+    setConfirmDialog({
+      isOpen: true,
+      title: 'Delete Purchase Order',
+      message: `Are you sure you want to delete Purchase Order "${poNo}"?`,
+      subMessage: 'This will permanently remove the purchase order record.',
+      confirmText: 'Delete PO',
+      cancelText: 'Cancel',
+      isDanger: true,
+      icon: Trash2,
+      onConfirm: async () => {
+        try {
+          const res = await fetch(`/api/accounts/purchase-orders/${id}`, { method: 'DELETE' });
+          if (res.ok) {
+            fetchData();
+          }
+        } catch (err) {
+          console.error('Error deleting PO:', err);
+        }
+      }
+    });
+  };
+
+  const handleSavePo = async (formData, isEditing, poId) => {
+    try {
+      const url = isEditing ? `/api/accounts/purchase-orders/${poId}` : '/api/accounts/purchase-orders';
+      const method = isEditing ? 'PUT' : 'POST';
+      const res = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(formData)
+      });
+      if (res.ok) {
+        setPoModal({ isOpen: false, po: null });
+        fetchData();
+      }
+    } catch (err) {
+      console.error('Error saving PO:', err);
+    }
+  };
+
+  const handleConvertPoSubmit = async (e) => {
+    e.preventDefault();
+    if (!poConvertModal.po) return;
+    try {
+      const res = await fetch(`/api/accounts/purchase-orders/${poConvertModal.po.id}/convert-to-purchase`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          invoice_no: poConvertModal.invoiceNo,
+          paid_amount: Number(poConvertModal.paidAmount) || 0,
+          payment_mode: poConvertModal.paymentMode || 'Bank Transfer',
+          notes: poConvertModal.notes
+        })
+      });
+      if (res.ok) {
+        setPoConvertModal({ isOpen: false, po: null, invoiceNo: '', paidAmount: '', paymentMode: 'Bank Transfer', notes: '' });
+        setPurchaseSubTab('purchases');
+        fetchData();
+      }
+    } catch (err) {
+      console.error('Error converting PO to purchase:', err);
+    }
+  };
+
   const filteredWork = workConfirmed.filter(w => {
     const matchStatus = workFilter === 'all' || w.billing_status === workFilter;
     const matchSearch = !workSearch.trim() ||
@@ -2770,7 +2935,7 @@ export default function AccountsDashboard({
           )}
         </button>
 
-        {/* TAB 3: PURCHASE DETAILS */}
+        {/* TAB 3: PURCHASE & ORDERS */}
         <button
           type="button"
           onClick={() => handleTabChange('purchases')}
@@ -2783,13 +2948,13 @@ export default function AccountsDashboard({
           }`}
         >
           <ShoppingBag className="w-3.5 h-3.5 shrink-0 text-amber-500" />
-          <span>Purchase Details</span>
+          <span>Purchase &amp; Orders</span>
           <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono shrink-0 transition-all font-bold ${
             activeTab === 'purchases'
               ? 'bg-amber-500/20 text-amber-600 dark:text-amber-300 border border-amber-500/30'
               : 'bg-slate-200/80 text-slate-700 dark:bg-white/10 dark:text-slate-300'
           }`}>
-            {purchases.length}
+            {purchaseOrders.length + purchases.length}
           </span>
         </button>
 
@@ -2845,169 +3010,463 @@ export default function AccountsDashboard({
       {/* ========================================================= */}
       {activeTab === 'purchases' && (
         <div className="space-y-6">
-          {/* Purchase KPI Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className={`p-5 rounded-2xl border shadow-xs ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
-              <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">Total Purchase Spend</div>
-              <div className="text-2xl font-black font-mono text-amber-600 dark:text-amber-400 mt-1">₹{totalPurchaseSpend.toLocaleString()}</div>
-              <div className="text-[11px] text-slate-400 mt-1">{purchases.length} total purchase orders</div>
-            </div>
-
-            <div className={`p-5 rounded-2xl border shadow-xs ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
-              <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">Paid Amount</div>
-              <div className="text-2xl font-black font-mono text-orange-500 dark:text-orange-400 mt-1">₹{totalPurchasePaid.toLocaleString()}</div>
-              <div className="text-[11px] text-slate-400 mt-1">Settled vendor payments</div>
-            </div>
-
-            <div className={`p-5 rounded-2xl border shadow-xs ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
-              <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">Pending Payables</div>
-              <div className="text-2xl font-black font-mono text-rose-500 mt-1">₹{totalPurchasePending.toLocaleString()}</div>
-              <div className="text-[11px] text-slate-400 mt-1">Balance to be cleared</div>
-            </div>
-
-            <div className={`p-5 rounded-2xl border shadow-xs ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
-              <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">Active Suppliers</div>
-              <div className="text-2xl font-black font-mono text-blue-500 mt-1">
-                {new Set(purchases.map(p => p.vendor_name)).size}
-              </div>
-              <div className="text-[11px] text-slate-400 mt-1">Registered vendor partners</div>
-            </div>
-          </div>
-
-          {/* Action & Filter Toolbar (iOS Frosted Glass) */}
-          <div className={`p-3.5 sm:p-4 rounded-2xl border flex flex-col md:flex-row md:items-center justify-between gap-4 ios-glass shadow-xs ${
-            isLight ? 'bg-white/80 border-slate-200/80' : 'bg-[#161b22]/80 border-white/10'
-          }`}>
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="relative min-w-[220px]">
-                <Search className="w-4 h-4 text-amber-500 absolute left-3 top-2.5" />
-                <input
-                  type="text"
-                  placeholder="Search vendor, PO, invoice..."
-                  value={purchaseSearch}
-                  onChange={(e) => setPurchaseSearch(e.target.value)}
-                  className="w-full pl-9 pr-4 py-2 rounded-xl text-xs font-bold border transition-all ios-input"
-                />
-              </div>
-
-              {/* Status Filter (iOS Segmented Control) */}
-              <div className={`p-1 rounded-xl border flex items-center space-x-1 ${
-                isLight ? 'bg-black/[0.04] border-black/[0.06]' : 'bg-white/[0.05] border-white/[0.08]'
-              }`}>
-                {['all', 'paid', 'partial', 'pending'].map((st) => (
-                  <button
-                    key={st}
-                    type="button"
-                    onClick={() => setPurchaseFilter(st)}
-                    className={`px-3 py-1 rounded-lg text-xs font-bold uppercase transition-all cursor-pointer ios-btn-spring select-none ${
-                      purchaseFilter === st
-                        ? 'btn-premium-primary text-white shadow-xs'
-                        : isLight ? 'text-slate-600 hover:text-slate-950 hover:bg-white/70' : 'text-slate-400 hover:text-white hover:bg-white/10'
-                    }`}
-                  >
-                    {st}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex items-center space-x-2.5">
+          {/* Segmented Sub-Tab Switch (Matching Material Sourcing & Fleet design) */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className={`segmented-pill-track p-1 rounded-2xl border flex items-center space-x-1 shrink-0 ${
+              isLight ? 'bg-slate-100/90 border-slate-200' : 'bg-[#21262d]/90 border-[#30363d]'
+            }`}>
               <button
                 type="button"
-                onClick={exportPurchasesExcel}
-                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center space-x-1.5 border ios-btn-spring cursor-pointer select-none ${
-                  isLight ? 'bg-white/80 hover:bg-slate-100 border-slate-300 text-slate-700 shadow-2xs' : 'bg-white/5 hover:bg-white/10 border-white/10 text-slate-200'
+                onClick={() => setPurchaseSubTab('orders')}
+                className={`ios-btn-spring px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer select-none flex items-center space-x-2 ${
+                  purchaseSubTab === 'orders' ? 'ios-tab-active shadow-sm' : 'ios-tab-inactive'
                 }`}
               >
-                <FileSpreadsheet className="w-3.5 h-3.5 text-amber-500" />
-                <span>Export Excel</span>
+                <FileText className="w-3.5 h-3.5" />
+                <span>Purchase Orders ({purchaseOrders.length})</span>
               </button>
 
               <button
                 type="button"
-                onClick={() => setIsPurchaseModalOpen(true)}
-                className="px-4 py-2 rounded-xl text-xs font-extrabold btn-premium-primary text-white shadow-md flex items-center space-x-1.5 transition-all ios-btn-spring cursor-pointer select-none"
+                onClick={() => setPurchaseSubTab('purchases')}
+                className={`ios-btn-spring px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer select-none flex items-center space-x-2 ${
+                  purchaseSubTab === 'purchases' ? 'ios-tab-active shadow-sm' : 'ios-tab-inactive'
+                }`}
               >
-                <Plus className="w-4 h-4 stroke-[2.5]" />
-                <span>Add Purchase Order</span>
+                <Receipt className="w-3.5 h-3.5" />
+                <span>Purchases ({purchases.length})</span>
               </button>
             </div>
           </div>
 
-          {/* Purchases Table */}
-          <div className={`rounded-2xl border overflow-hidden shadow-xs ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className={`border-b text-[11px] font-black uppercase tracking-wider ${
-                    isLight ? 'bg-slate-50 text-slate-700 border-slate-200' : 'bg-[#21262d] text-slate-400 border-[#30363d]'
+          {/* ========================================================= */}
+          {/* SUB-TAB 1: PURCHASE ORDERS (PO Procurement)              */}
+          {/* ========================================================= */}
+          {purchaseSubTab === 'orders' && (
+            <div className="space-y-6">
+              {/* PO KPI Ribbon */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className={`p-5 rounded-2xl border shadow-xs ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
+                  <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">Total Purchase Orders</div>
+                  <div className="text-2xl font-black font-mono text-amber-600 dark:text-amber-400 mt-1">{poStats.total}</div>
+                  <div className="text-[11px] text-slate-400 mt-1">Est. Value: ₹{poStats.totalEstAmount.toLocaleString()}</div>
+                </div>
+
+                <div className={`p-5 rounded-2xl border shadow-xs ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
+                  <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">Awaiting Dispatch</div>
+                  <div className="text-2xl font-black font-mono text-blue-500 mt-1">{poStats.placed}</div>
+                  <div className="text-[11px] text-slate-400 mt-1">POs placed with suppliers</div>
+                </div>
+
+                <div className={`p-5 rounded-2xl border shadow-xs ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
+                  <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">In Transit</div>
+                  <div className="text-2xl font-black font-mono text-amber-500 mt-1">{poStats.inTransit}</div>
+                  <div className="text-[11px] text-slate-400 mt-1">Dispatched & on the way</div>
+                </div>
+
+                <div className={`p-5 rounded-2xl border shadow-xs ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
+                  <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">Received & Delivered</div>
+                  <div className="text-2xl font-black font-mono text-emerald-500 mt-1">{poStats.received}</div>
+                  <div className="text-[11px] text-slate-400 mt-1">Delivered to site / warehouse</div>
+                </div>
+              </div>
+
+              {/* Action & Filter Toolbar for POs */}
+              <div className={`p-3.5 sm:p-4 rounded-2xl border flex flex-col md:flex-row md:items-center justify-between gap-4 ios-glass shadow-xs ${
+                isLight ? 'bg-white/80 border-slate-200/80' : 'bg-[#161b22]/80 border-white/10'
+              }`}>
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="relative min-w-[220px]">
+                    <Search className="w-4 h-4 text-amber-500 absolute left-3 top-2.5" />
+                    <input
+                      type="text"
+                      placeholder="Search PO #, vendor, items..."
+                      value={poSearch}
+                      onChange={(e) => setPoSearch(e.target.value)}
+                      className="w-full pl-9 pr-4 py-2 rounded-xl text-xs font-bold border transition-all ios-input"
+                    />
+                  </div>
+
+                  {/* Status Filter (iOS Segmented Control) */}
+                  <div className={`p-1 rounded-xl border flex items-center space-x-1 ${
+                    isLight ? 'bg-black/[0.04] border-black/[0.06]' : 'bg-white/[0.05] border-white/[0.08]'
                   }`}>
-                    <th className="py-3 px-4">PO & Date</th>
-                    <th className="py-3 px-4">Vendor & Details</th>
-                    <th className="py-3 px-4">Category</th>
-                    <th className="py-3 px-4 font-mono">Total Amount</th>
-                    <th className="py-3 px-4 font-mono">Paid</th>
-                    <th className="py-3 px-4 font-mono">Balance</th>
-                    <th className="py-3 px-4 text-center">Status</th>
-                    <th className="py-3 px-4 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className={`divide-y font-medium ${isLight ? 'divide-slate-200 text-slate-800' : 'divide-[#30363d] text-[#e6edf3]'}`}>
-                  {filteredPurchases.length === 0 ? (
-                    <tr>
-                      <td colSpan={8} className="py-8 text-center text-slate-400 italic">No purchase records matching this filter.</td>
-                    </tr>
-                  ) : (
-                    filteredPurchases.map((p) => {
-                      const bal = Math.max(0, p.amount - p.paid_amount);
-                      return (
-                        <tr key={p.id} className={`transition ${isLight ? 'hover:bg-slate-50' : 'hover:bg-[#21262d]/50'}`}>
-                          <td className="py-3 px-4">
-                            <div className="font-extrabold font-mono text-amber-600 dark:text-amber-400">{p.purchase_no}</div>
-                            <div className="text-[10px] text-slate-400 mt-0.5">{p.bill_date || 'N/A'}</div>
-                          </td>
-                          <td className="py-3 px-4">
-                            <div className="font-extrabold">{p.vendor_name}</div>
-                            <div className="text-[11px] text-slate-400 line-clamp-1">{p.description || p.invoice_no || 'Standard purchase'}</div>
-                          </td>
-                          <td className="py-3 px-4">
-                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-500/10 text-slate-600 dark:text-slate-300 border border-slate-500/20">
+                    {['all', 'placed', 'in_transit', 'received', 'cancelled'].map((st) => (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => setPoFilter(st)}
+                        className={`px-3 py-1 rounded-lg text-xs font-bold uppercase transition-all cursor-pointer ios-btn-spring select-none ${
+                          poFilter === st
+                            ? 'btn-premium-primary text-white shadow-xs'
+                            : isLight ? 'text-slate-600 hover:text-slate-950 hover:bg-white/70' : 'text-slate-400 hover:text-white hover:bg-white/10'
+                        }`}
+                      >
+                        {st.replace('_', ' ')}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex items-center space-x-2.5">
+                  <button
+                    type="button"
+                    onClick={exportPOsExcel}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center space-x-1.5 border ios-btn-spring cursor-pointer select-none ${
+                      isLight ? 'bg-white/80 hover:bg-slate-100 border-slate-300 text-slate-700 shadow-2xs' : 'bg-white/5 hover:bg-white/10 border-white/10 text-slate-200'
+                    }`}
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5 text-amber-500" />
+                    <span>Export Excel</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setPoModal({ isOpen: true, po: null })}
+                    className="px-4 py-2 rounded-xl text-xs font-extrabold btn-premium-primary text-white shadow-md flex items-center space-x-1.5 transition-all ios-btn-spring cursor-pointer select-none"
+                  >
+                    <Plus className="w-4 h-4 stroke-[2.5]" />
+                    <span>+ Create Purchase Order</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* PO Cards Grid */}
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                {filteredPOs.length === 0 ? (
+                  <div className="col-span-full p-12 text-center border border-dashed rounded-3xl text-slate-400 text-xs font-semibold">
+                    No purchase orders found matching this filter. Click "+ Create Purchase Order" above to place a new procurement order.
+                  </div>
+                ) : (
+                  filteredPOs.map((p) => {
+                    const isInTransit = p.status === 'in_transit';
+                    const isReceived = p.status === 'received';
+                    const isPlaced = p.status === 'placed';
+                    const isCancelled = p.status === 'cancelled';
+
+                    return (
+                      <div
+                        key={p.id}
+                        className={`rounded-2xl border p-4 sm:p-5 flex flex-col justify-between space-y-3.5 transition-all shadow-xs ${
+                          isLight ? 'bg-white/95 border-slate-200 hover:border-amber-400' : 'bg-[#161b22]/95 border-[#30363d] hover:border-amber-500'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2 border-b pb-3 border-slate-100 dark:border-slate-800">
+                          <div>
+                            <div className="flex items-center space-x-2">
+                              <span className="font-mono text-xs font-black text-amber-600 dark:text-amber-400">
+                                {p.po_no}
+                              </span>
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase border ${
+                                isInTransit
+                                  ? 'bg-amber-500 text-slate-950 border-amber-400 animate-pulse font-black'
+                                  : isReceived
+                                  ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
+                                  : isPlaced
+                                  ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400 border-blue-500/30'
+                                  : 'bg-rose-500/15 text-rose-600 border-rose-500/30'
+                              }`}>
+                                {p.status ? p.status.replace('_', ' ') : 'placed'}
+                              </span>
+                            </div>
+                            <div className="text-xs font-bold text-slate-400 mt-1 flex items-center space-x-1">
+                              <Calendar className="w-3 h-3" />
+                              <span>Ordered: {p.order_date ? formatIndianReportDate(p.order_date) : 'N/A'}</span>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center space-x-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setPoModal({ isOpen: true, po: p })}
+                              className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-amber-500 cursor-pointer"
+                              title="Edit PO"
+                            >
+                              <Edit2 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeletePo(p.id, p.po_no)}
+                              className="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-400 hover:text-rose-500 cursor-pointer"
+                              title="Delete PO"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Vendor & Category */}
+                        <div>
+                          <div className="flex items-center justify-between">
+                            <h4 className="font-heading font-black text-sm text-slate-900 dark:text-white truncate">
+                              {p.vendor_name}
+                            </h4>
+                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-300">
                               {p.category}
                             </span>
-                          </td>
-                          <td className="py-3 px-4 font-mono font-extrabold text-sm">₹{Number(p.amount).toLocaleString()}</td>
-                          <td className="py-3 px-4 font-mono text-orange-500 dark:text-orange-400 font-bold">₹{Number(p.paid_amount).toLocaleString()}</td>
-                          <td className="py-3 px-4 font-mono font-bold text-rose-500">₹{bal.toLocaleString()}</td>
-                          <td className="py-3 px-4 text-center">
-                            <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border ${
-                              p.payment_status === 'paid'
-                                ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30'
-                                : p.payment_status === 'partial'
-                                ? 'bg-amber-500/15 text-amber-600 border-amber-500/30'
-                                : 'bg-rose-500/15 text-rose-600 border-rose-500/30'
-                            }`}>
-                              {p.payment_status}
+                          </div>
+                          {p.vendor_phone && (
+                            <a href={`tel:${p.vendor_phone}`} className="text-[11px] text-blue-600 dark:text-blue-400 hover:underline flex items-center space-x-1 mt-0.5">
+                              <Phone className="w-2.5 h-2.5" />
+                              <span>{p.vendor_phone}</span>
+                            </a>
+                          )}
+                        </div>
+
+                        {/* Items Summary */}
+                        <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#21262d] border border-slate-200/60 dark:border-slate-800 text-xs">
+                          <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Materials / Scope:</span>
+                          <p className="text-slate-800 dark:text-slate-200 line-clamp-3 leading-relaxed font-medium">
+                            {p.items_summary}
+                          </p>
+                        </div>
+
+                        {/* Pricing & Delivery */}
+                        <div className="space-y-1 text-xs">
+                          <div className="flex items-center justify-between">
+                            <span className="font-bold text-slate-400">Est. Total:</span>
+                            <span className="font-mono text-sm font-black text-amber-600 dark:text-amber-400">
+                              ₹{Number(p.estimated_amount || 0).toLocaleString()}
                             </span>
-                          </td>
-                          <td className="py-3 px-4 text-right">
-                            {bal > 0 && (
+                          </div>
+                          {p.expected_delivery && (
+                            <div className="flex items-center justify-between">
+                              <span className="font-bold text-slate-400">Expected Delivery:</span>
+                              <span className="font-semibold text-slate-600 dark:text-slate-300">{formatIndianReportDate(p.expected_delivery)}</span>
+                            </div>
+                          )}
+                          {p.payment_terms && (
+                            <div className="flex items-center justify-between">
+                              <span className="font-bold text-slate-400">Terms:</span>
+                              <span className="font-semibold text-slate-500">{p.payment_terms}</span>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Status Actions & Convert */}
+                        <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[10px] text-slate-400 font-medium">
+                            By: {p.created_by_name || 'Procurement Team'}
+                          </span>
+
+                          <div className="flex items-center space-x-1.5 flex-wrap gap-1">
+                            {p.status === 'placed' && (
                               <button
                                 type="button"
-                                onClick={() => setPaymentRecordModal({ open: true, purchase: p, amount: String(bal) })}
-                                className="px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500 hover:text-slate-950 transition border border-amber-500/20"
+                                onClick={() => handleUpdatePoStatus(p.id, 'in_transit')}
+                                className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-[11px] cursor-pointer"
                               >
-                                Record Payment
+                                Mark In-Transit
                               </button>
                             )}
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
+                            {p.status === 'in_transit' && (
+                              <button
+                                type="button"
+                                onClick={() => handleUpdatePoStatus(p.id, 'received')}
+                                className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] cursor-pointer flex items-center space-x-1"
+                              >
+                                <Check className="w-3 h-3" />
+                                <span>Mark Received</span>
+                              </button>
+                            )}
+                            {!isCancelled && (
+                              <button
+                                type="button"
+                                onClick={() => setPoConvertModal({
+                                  isOpen: true,
+                                  po: p,
+                                  invoiceNo: '',
+                                  paidAmount: String(p.estimated_amount || ''),
+                                  paymentMode: 'Bank Transfer',
+                                  notes: `Converted from PO ${p.po_no}`
+                                })}
+                                className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-amber-500 hover:text-slate-950 text-slate-700 dark:text-slate-200 font-bold text-[11px] cursor-pointer border border-slate-200 dark:border-slate-700 flex items-center space-x-1 transition"
+                                title="Convert this PO into a recorded purchase/bill"
+                              >
+                                <Receipt className="w-3 h-3 text-amber-500" />
+                                <span>Convert to Bill</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
             </div>
-          </div>
+          )}
+
+          {/* ========================================================= */}
+          {/* SUB-TAB 2: PURCHASES (Recorded Bills & Payments)         */}
+          {/* ========================================================= */}
+          {purchaseSubTab === 'purchases' && (
+            <div className="space-y-6">
+              {/* Purchase KPI Cards */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className={`p-5 rounded-2xl border shadow-xs ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
+                  <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">Total Purchase Spend</div>
+                  <div className="text-2xl font-black font-mono text-amber-600 dark:text-amber-400 mt-1">₹{totalPurchaseSpend.toLocaleString()}</div>
+                  <div className="text-[11px] text-slate-400 mt-1">{purchases.length} total purchase records</div>
+                </div>
+
+                <div className={`p-5 rounded-2xl border shadow-xs ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
+                  <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">Paid Amount</div>
+                  <div className="text-2xl font-black font-mono text-orange-500 dark:text-orange-400 mt-1">₹{totalPurchasePaid.toLocaleString()}</div>
+                  <div className="text-[11px] text-slate-400 mt-1">Settled vendor payments</div>
+                </div>
+
+                <div className={`p-5 rounded-2xl border shadow-xs ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
+                  <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">Pending Payables</div>
+                  <div className="text-2xl font-black font-mono text-rose-500 mt-1">₹{totalPurchasePending.toLocaleString()}</div>
+                  <div className="text-[11px] text-slate-400 mt-1">Balance to be cleared</div>
+                </div>
+
+                <div className={`p-5 rounded-2xl border shadow-xs ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
+                  <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">Active Suppliers</div>
+                  <div className="text-2xl font-black font-mono text-blue-500 mt-1">
+                    {new Set(purchases.map(p => p.vendor_name)).size}
+                  </div>
+                  <div className="text-[11px] text-slate-400 mt-1">Registered vendor partners</div>
+                </div>
+              </div>
+
+              {/* Action & Filter Toolbar (iOS Frosted Glass) */}
+              <div className={`p-3.5 sm:p-4 rounded-2xl border flex flex-col md:flex-row md:items-center justify-between gap-4 ios-glass shadow-xs ${
+                isLight ? 'bg-white/80 border-slate-200/80' : 'bg-[#161b22]/80 border-white/10'
+              }`}>
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="relative min-w-[220px]">
+                    <Search className="w-4 h-4 text-amber-500 absolute left-3 top-2.5" />
+                    <input
+                      type="text"
+                      placeholder="Search vendor, PO, invoice..."
+                      value={purchaseSearch}
+                      onChange={(e) => setPurchaseSearch(e.target.value)}
+                      className="w-full pl-9 pr-4 py-2 rounded-xl text-xs font-bold border transition-all ios-input"
+                    />
+                  </div>
+
+                  {/* Status Filter (iOS Segmented Control) */}
+                  <div className={`p-1 rounded-xl border flex items-center space-x-1 ${
+                    isLight ? 'bg-black/[0.04] border-black/[0.06]' : 'bg-white/[0.05] border-white/[0.08]'
+                  }`}>
+                    {['all', 'paid', 'partial', 'pending'].map((st) => (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => setPurchaseFilter(st)}
+                        className={`px-3 py-1 rounded-lg text-xs font-bold uppercase transition-all cursor-pointer ios-btn-spring select-none ${
+                          purchaseFilter === st
+                            ? 'btn-premium-primary text-white shadow-xs'
+                            : isLight ? 'text-slate-600 hover:text-slate-950 hover:bg-white/70' : 'text-slate-400 hover:text-white hover:bg-white/10'
+                        }`}
+                      >
+                        {st}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex items-center space-x-2.5">
+                  <button
+                    type="button"
+                    onClick={exportPurchasesExcel}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center space-x-1.5 border ios-btn-spring cursor-pointer select-none ${
+                      isLight ? 'bg-white/80 hover:bg-slate-100 border-slate-300 text-slate-700 shadow-2xs' : 'bg-white/5 hover:bg-white/10 border-white/10 text-slate-200'
+                    }`}
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5 text-amber-500" />
+                    <span>Export Excel</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsPurchaseModalOpen(true)}
+                    className="px-4 py-2 rounded-xl text-xs font-extrabold btn-premium-primary text-white shadow-md flex items-center space-x-1.5 transition-all ios-btn-spring cursor-pointer select-none"
+                  >
+                    <Plus className="w-4 h-4 stroke-[2.5]" />
+                    <span>+ Record Purchase</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Purchases Table */}
+              <div className={`rounded-2xl border overflow-hidden shadow-xs ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className={`border-b text-[11px] font-black uppercase tracking-wider ${
+                        isLight ? 'bg-slate-50 text-slate-700 border-slate-200' : 'bg-[#21262d] text-slate-400 border-[#30363d]'
+                      }`}>
+                        <th className="py-3 px-4">PO & Date</th>
+                        <th className="py-3 px-4">Vendor & Details</th>
+                        <th className="py-3 px-4">Category</th>
+                        <th className="py-3 px-4 font-mono">Total Amount</th>
+                        <th className="py-3 px-4 font-mono">Paid</th>
+                        <th className="py-3 px-4 font-mono">Balance</th>
+                        <th className="py-3 px-4 text-center">Status</th>
+                        <th className="py-3 px-4 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className={`divide-y font-medium ${isLight ? 'divide-slate-200 text-slate-800' : 'divide-[#30363d] text-[#e6edf3]'}`}>
+                      {filteredPurchases.length === 0 ? (
+                        <tr>
+                          <td colSpan={8} className="py-8 text-center text-slate-400 italic">No purchase records matching this filter.</td>
+                        </tr>
+                      ) : (
+                        filteredPurchases.map((p) => {
+                          const bal = Math.max(0, p.amount - p.paid_amount);
+                          return (
+                            <tr key={p.id} className={`transition ${isLight ? 'hover:bg-slate-50' : 'hover:bg-[#21262d]/50'}`}>
+                              <td className="py-3 px-4">
+                                <div className="font-extrabold font-mono text-amber-600 dark:text-amber-400">{p.purchase_no}</div>
+                                <div className="text-[10px] text-slate-400 mt-0.5">{p.bill_date || 'N/A'}</div>
+                              </td>
+                              <td className="py-3 px-4">
+                                <div className="font-extrabold">{p.vendor_name}</div>
+                                <div className="text-[11px] text-slate-400 line-clamp-1">{p.description || p.invoice_no || 'Standard purchase'}</div>
+                              </td>
+                              <td className="py-3 px-4">
+                                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-500/10 text-slate-600 dark:text-slate-300 border border-slate-500/20">
+                                  {p.category}
+                                </span>
+                              </td>
+                              <td className="py-3 px-4 font-mono font-extrabold text-sm">₹{Number(p.amount).toLocaleString()}</td>
+                              <td className="py-3 px-4 font-mono text-orange-500 dark:text-orange-400 font-bold">₹{Number(p.paid_amount).toLocaleString()}</td>
+                              <td className="py-3 px-4 font-mono font-bold text-rose-500">₹{bal.toLocaleString()}</td>
+                              <td className="py-3 px-4 text-center">
+                                <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border ${
+                                  p.payment_status === 'paid'
+                                    ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30'
+                                    : p.payment_status === 'partial'
+                                    ? 'bg-amber-500/15 text-amber-600 border-amber-500/30'
+                                    : 'bg-rose-500/15 text-rose-600 border-rose-500/30'
+                                }`}>
+                                  {p.payment_status}
+                                </span>
+                              </td>
+                              <td className="py-3 px-4 text-right">
+                                {bal > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setPaymentRecordModal({ open: true, purchase: p, amount: String(bal) })}
+                                    className="px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500 hover:text-slate-950 transition border border-amber-500/20"
+                                  >
+                                    Record Payment
+                                  </button>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -4689,6 +5148,136 @@ export default function AccountsDashboard({
                   className="px-5 py-2 rounded-xl font-extrabold bg-gradient-to-r from-amber-500 to-orange-600 text-white shadow-md shadow-amber-500/25"
                 >
                   Save Purchase Order
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================= */}
+      {/* MODAL: CREATE / EDIT PURCHASE ORDER (PO)                   */}
+      {/* ========================================================= */}
+      {poModal.isOpen && (
+        <AccountsPoModal
+          po={poModal.po}
+          onClose={() => setPoModal({ isOpen: false, po: null })}
+          onSave={handleSavePo}
+          isLight={isLight}
+        />
+      )}
+
+      {/* ========================================================= */}
+      {/* MODAL: CONVERT PO TO PURCHASE BILL                         */}
+      {/* ========================================================= */}
+      {poConvertModal.isOpen && poConvertModal.po && (
+        <div
+          onClick={() => setPoConvertModal({ isOpen: false, po: null, invoiceNo: '', paidAmount: '', paymentMode: 'Bank Transfer', notes: '' })}
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs cursor-pointer animate-fade-in"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full max-w-lg p-5 sm:p-6 rounded-2xl sm:rounded-3xl border shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto cursor-default ${
+              isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#161b22] border-[#30363d] text-white'
+            }`}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex items-center space-x-2">
+                <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-600">
+                  <Receipt className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-heading font-black text-base">Convert PO to Purchase Bill</h3>
+                  <p className="text-[11px] text-slate-400">Transform PO {poConvertModal.po.po_no} into an official purchase ledger entry</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPoConvertModal({ isOpen: false, po: null, invoiceNo: '', paidAmount: '', paymentMode: 'Bank Transfer', notes: '' })}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* PO summary preview banner */}
+            <div className={`p-3.5 rounded-2xl border space-y-2 text-xs ${
+              isLight ? 'bg-amber-50/60 border-amber-200/80 text-amber-950' : 'bg-amber-500/10 border-amber-500/20 text-amber-200'
+            }`}>
+              <div className="flex items-center justify-between font-bold">
+                <span>Vendor: {poConvertModal.po.vendor_name}</span>
+                <span className="font-mono text-sm">Est: ₹{Number(poConvertModal.po.estimated_amount || 0).toLocaleString()}</span>
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2">
+                {poConvertModal.po.items_summary}
+              </div>
+            </div>
+
+            <form onSubmit={handleConvertPoSubmit} className="space-y-3.5 text-xs font-bold">
+              <div>
+                <label className="block mb-1 text-slate-400 uppercase tracking-wider text-[11px]">Vendor Invoice / Bill No *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. INV-2026-889"
+                  value={poConvertModal.invoiceNo}
+                  onChange={(e) => setPoConvertModal({ ...poConvertModal, invoiceNo: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border font-mono font-bold ios-input"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block mb-1 text-slate-400 uppercase tracking-wider text-[11px]">Paid Amount Now (₹)</label>
+                  <input
+                    type="number"
+                    placeholder="0"
+                    value={poConvertModal.paidAmount}
+                    onChange={(e) => setPoConvertModal({ ...poConvertModal, paidAmount: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border font-mono ios-input"
+                  />
+                  <span className="text-[10px] text-slate-400 mt-0.5 block">Leave 0 if payment is pending</span>
+                </div>
+                <div>
+                  <label className="block mb-1 text-slate-400 uppercase tracking-wider text-[11px]">Payment Mode</label>
+                  <select
+                    value={poConvertModal.paymentMode}
+                    onChange={(e) => setPoConvertModal({ ...poConvertModal, paymentMode: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border ios-input cursor-pointer"
+                  >
+                    <option value="Bank Transfer">Bank Transfer</option>
+                    <option value="UPI">UPI</option>
+                    <option value="Cheque">Cheque</option>
+                    <option value="Cash">Cash</option>
+                    <option value="Credit">Credit</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block mb-1 text-slate-400 uppercase tracking-wider text-[11px]">Purchase Notes</label>
+                <textarea
+                  rows={2}
+                  placeholder="Additional notes for accounts ledger..."
+                  value={poConvertModal.notes}
+                  onChange={(e) => setPoConvertModal({ ...poConvertModal, notes: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border ios-input"
+                />
+              </div>
+
+              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end space-x-2">
+                <button
+                  type="button"
+                  onClick={() => setPoConvertModal({ isOpen: false, po: null, invoiceNo: '', paidAmount: '', paymentMode: 'Bank Transfer', notes: '' })}
+                  className={`px-4 py-2 rounded-xl border font-bold ${isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700' : 'bg-[#21262d] hover:bg-[#30363d] text-slate-300'}`}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl font-extrabold bg-gradient-to-r from-emerald-500 to-teal-600 text-white shadow-md shadow-emerald-500/25 cursor-pointer"
+                >
+                  Convert & Add to Ledger
                 </button>
               </div>
             </form>
@@ -8177,3 +8766,227 @@ export default function AccountsDashboard({
     </div>
   );
 }
+
+function AccountsPoModal({ po, onClose, onSave, isLight }) {
+  const isEditing = Boolean(po);
+  const [formData, setFormData] = useState({
+    po_no: po?.po_no || `PO-${new Date().getFullYear()}-${String(Date.now()).slice(-4)}`,
+    vendor_name: po?.vendor_name || '',
+    vendor_phone: po?.vendor_phone || '',
+    vendor_address: po?.vendor_address || '',
+    category: po?.category || 'Raw Materials',
+    items_summary: po?.items_summary || '',
+    estimated_amount: po?.estimated_amount || '',
+    order_date: po?.order_date || new Date().toISOString().split('T')[0],
+    expected_delivery: po?.expected_delivery || '',
+    status: po?.status || 'placed',
+    payment_terms: po?.payment_terms || 'Credit 30 Days',
+    notes: po?.notes || ''
+  });
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    onSave(formData, isEditing, po?.id);
+  };
+
+  return (
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs cursor-pointer animate-fade-in"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className={`w-full max-w-lg p-5 sm:p-6 rounded-2xl sm:rounded-3xl border shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto cursor-default ${
+          isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#161b22] border-[#30363d] text-white'
+        }`}
+      >
+        <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+          <div className="flex items-center space-x-2">
+            <div className="p-2 rounded-xl bg-amber-500/10 text-amber-600">
+              <FileText className="w-5 h-5" />
+            </div>
+            <h3 className="font-heading font-black text-base">
+              {isEditing ? 'Edit Purchase Order' : 'Create Purchase Order (PO)'}
+            </h3>
+          </div>
+          <button type="button" onClick={onClose} className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-3.5 text-xs font-bold">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block mb-1 text-slate-400 uppercase tracking-wider text-[11px]">PO Number *</label>
+              <input
+                type="text"
+                required
+                value={formData.po_no}
+                onChange={(e) => setFormData({ ...formData, po_no: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border font-mono font-bold ios-input"
+              />
+            </div>
+            <div>
+              <label className="block mb-1 text-slate-400 uppercase tracking-wider text-[11px]">Order Date *</label>
+              <input
+                type="date"
+                required
+                value={formData.order_date}
+                onChange={(e) => setFormData({ ...formData, order_date: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border ios-input"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block mb-1 text-slate-400 uppercase tracking-wider text-[11px]">Vendor / Supplier *</label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. Apex Aluminium"
+                value={formData.vendor_name}
+                onChange={(e) => setFormData({ ...formData, vendor_name: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border ios-input"
+              />
+            </div>
+            <div>
+              <label className="block mb-1 text-slate-400 uppercase tracking-wider text-[11px]">Vendor Phone</label>
+              <input
+                type="text"
+                placeholder="+91 98765 43210"
+                value={formData.vendor_phone}
+                onChange={(e) => setFormData({ ...formData, vendor_phone: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border ios-input"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block mb-1 text-slate-400 uppercase tracking-wider text-[11px]">Category</label>
+              <select
+                value={formData.category}
+                onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border ios-input cursor-pointer"
+              >
+                <option value="Raw Materials">Raw Materials</option>
+                <option value="Hardware & Fittings">Hardware & Fittings</option>
+                <option value="Plywood & Boards">Plywood & Boards</option>
+                <option value="Acrylic & ACP Sheets">Acrylic & ACP Sheets</option>
+                <option value="Glass & Mirrors">Glass & Mirrors</option>
+                <option value="Lighting & Electrical">Lighting & Electrical</option>
+                <option value="Finishes & Paint">Finishes & Paint</option>
+                <option value="Tools & Consumables">Tools & Consumables</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+            <div>
+              <label className="block mb-1 text-slate-400 uppercase tracking-wider text-[11px]">Estimated Amount (₹) *</label>
+              <input
+                type="number"
+                required
+                placeholder="0"
+                value={formData.estimated_amount}
+                onChange={(e) => setFormData({ ...formData, estimated_amount: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border font-mono ios-input"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block mb-1 text-slate-400 uppercase tracking-wider text-[11px]">Materials / Items Summary *</label>
+            <textarea
+              rows={2}
+              required
+              placeholder="e.g. Aluminium box sections, hinges, screws for project #104"
+              value={formData.items_summary}
+              onChange={(e) => setFormData({ ...formData, items_summary: e.target.value })}
+              className="w-full px-3 py-2 rounded-xl border ios-input leading-relaxed"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block mb-1 text-slate-400 uppercase tracking-wider text-[11px]">Expected Delivery</label>
+              <input
+                type="date"
+                value={formData.expected_delivery}
+                onChange={(e) => setFormData({ ...formData, expected_delivery: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border ios-input"
+              />
+            </div>
+            <div>
+              <label className="block mb-1 text-slate-400 uppercase tracking-wider text-[11px]">Status</label>
+              <select
+                value={formData.status}
+                onChange={(e) => setFormData({ ...formData, status: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border ios-input cursor-pointer"
+              >
+                <option value="placed">Placed (Awaiting Dispatch)</option>
+                <option value="in_transit">In Transit</option>
+                <option value="received">Received / Delivered</option>
+                <option value="cancelled">Cancelled</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block mb-1 text-slate-400 uppercase tracking-wider text-[11px]">Payment Terms</label>
+              <select
+                value={formData.payment_terms}
+                onChange={(e) => setFormData({ ...formData, payment_terms: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border ios-input cursor-pointer"
+              >
+                <option value="Credit 30 Days">Credit 30 Days</option>
+                <option value="Credit 15 Days">Credit 15 Days</option>
+                <option value="50% Advance / 50% Delivery">50% Advance / 50% Delivery</option>
+                <option value="100% Advance">100% Advance</option>
+                <option value="Cash on Delivery">Cash on Delivery</option>
+              </select>
+            </div>
+            <div>
+              <label className="block mb-1 text-slate-400 uppercase tracking-wider text-[11px]">Vendor Address / Location</label>
+              <input
+                type="text"
+                placeholder="e.g. Ernakulam South"
+                value={formData.vendor_address}
+                onChange={(e) => setFormData({ ...formData, vendor_address: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border ios-input"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block mb-1 text-slate-400 uppercase tracking-wider text-[11px]">Internal Notes</label>
+            <textarea
+              rows={2}
+              placeholder="Any special remarks or delivery instructions..."
+              value={formData.notes}
+              onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+              className="w-full px-3 py-2 rounded-xl border ios-input"
+            />
+          </div>
+
+          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end space-x-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className={`px-4 py-2 rounded-xl border font-bold ${isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700' : 'bg-[#21262d] hover:bg-[#30363d] text-slate-300'}`}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="px-5 py-2 rounded-xl font-extrabold btn-premium-primary text-white shadow-md shadow-amber-500/25 cursor-pointer"
+            >
+              {isEditing ? 'Save PO Changes' : 'Create Purchase Order'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+

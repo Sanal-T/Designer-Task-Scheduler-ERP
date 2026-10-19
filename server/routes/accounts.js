@@ -210,6 +210,226 @@ router.delete('/purchases/:id', (req, res) => {
   });
 });
 
+// =========================================================
+// 1.1 PURCHASE ORDERS (PO) ENDPOINTS
+// =========================================================
+
+// GET all purchase orders
+router.get('/purchase-orders', (req, res) => {
+  db.all('SELECT * FROM sourcing_purchase_orders ORDER BY order_date DESC, id DESC', [], (err, rows) => {
+    if (err) return res.status(500).json({ error: err.message });
+    res.json(rows || []);
+  });
+});
+
+// POST create purchase order
+router.post('/purchase-orders', (req, res) => {
+  const {
+    po_no,
+    vendor_name,
+    vendor_phone,
+    vendor_address,
+    category = 'Raw Materials',
+    items_summary,
+    estimated_amount = 0,
+    order_date,
+    expected_delivery,
+    status = 'placed',
+    payment_terms = 'Credit 30 Days',
+    notes,
+    created_by_name = 'Accounts & Finance'
+  } = req.body;
+
+  if (!vendor_name || !items_summary || !order_date) {
+    return res.status(400).json({ error: 'Vendor Name, Items Summary, and Order Date are required.' });
+  }
+
+  const generatedNo = po_no || `PO-${new Date().getFullYear()}-${String(Date.now()).slice(-4)}`;
+
+  const stmt = db.prepare(`
+    INSERT INTO sourcing_purchase_orders (
+      po_no, vendor_name, vendor_phone, vendor_address, category,
+      items_summary, estimated_amount, order_date, expected_delivery,
+      status, payment_terms, notes, created_by_name
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+
+  stmt.run([
+    generatedNo,
+    vendor_name,
+    vendor_phone || null,
+    vendor_address || null,
+    category,
+    items_summary,
+    Number(estimated_amount) || 0,
+    order_date,
+    expected_delivery || null,
+    status,
+    payment_terms,
+    notes || null,
+    created_by_name
+  ], function(err) {
+    if (err) {
+      if (err.message.includes('UNIQUE')) {
+        return res.status(400).json({ error: 'Purchase Order number already exists.' });
+      }
+      return res.status(500).json({ error: err.message });
+    }
+    const insertedId = this.lastID;
+    db.get('SELECT * FROM sourcing_purchase_orders WHERE id = ?', [insertedId], (getErr, row) => {
+      const io = req.app.get('io');
+      if (io) {
+        io.emit('sourcing_update', { eventType: 'po_created', data: row });
+        io.emit('accounts_erp_refresh', { type: 'purchase_order_created', data: row });
+      }
+      res.status(201).json(row);
+    });
+  });
+});
+
+// PUT update purchase order
+router.put('/purchase-orders/:id', (req, res) => {
+  const { id } = req.params;
+  const {
+    po_no,
+    vendor_name,
+    vendor_phone,
+    vendor_address,
+    category,
+    items_summary,
+    estimated_amount,
+    order_date,
+    expected_delivery,
+    status,
+    payment_terms,
+    notes,
+    created_by_name
+  } = req.body;
+
+  db.run(
+    `UPDATE sourcing_purchase_orders SET
+      po_no = COALESCE(?, po_no),
+      vendor_name = COALESCE(?, vendor_name),
+      vendor_phone = COALESCE(?, vendor_phone),
+      vendor_address = COALESCE(?, vendor_address),
+      category = COALESCE(?, category),
+      items_summary = COALESCE(?, items_summary),
+      estimated_amount = COALESCE(?, estimated_amount),
+      order_date = COALESCE(?, order_date),
+      expected_delivery = COALESCE(?, expected_delivery),
+      status = COALESCE(?, status),
+      payment_terms = COALESCE(?, payment_terms),
+      notes = COALESCE(?, notes),
+      created_by_name = COALESCE(?, created_by_name),
+      updated_at = CURRENT_TIMESTAMP
+     WHERE id = ?`,
+    [
+      po_no,
+      vendor_name,
+      vendor_phone,
+      vendor_address,
+      category,
+      items_summary,
+      estimated_amount !== undefined ? Number(estimated_amount) : null,
+      order_date,
+      expected_delivery,
+      status,
+      payment_terms,
+      notes,
+      created_by_name,
+      id
+    ],
+    function(err) {
+      if (err) return res.status(500).json({ error: err.message });
+      db.get('SELECT * FROM sourcing_purchase_orders WHERE id = ?', [id], (getErr, row) => {
+        const io = req.app.get('io');
+        if (io) {
+          io.emit('sourcing_update', { eventType: 'po_updated', data: row });
+          io.emit('accounts_erp_refresh', { type: 'purchase_order_updated', data: row });
+        }
+        res.json(row);
+      });
+    }
+  );
+});
+
+// DELETE purchase order
+router.delete('/purchase-orders/:id', (req, res) => {
+  const { id } = req.params;
+  db.run('DELETE FROM sourcing_purchase_orders WHERE id = ?', [id], function(err) {
+    if (err) return res.status(500).json({ error: err.message });
+    const io = req.app.get('io');
+    if (io) {
+      io.emit('sourcing_update', { eventType: 'po_deleted', data: { id: Number(id) } });
+      io.emit('accounts_erp_refresh', { type: 'purchase_order_deleted', data: { id: Number(id) } });
+    }
+    res.json({ message: 'Purchase Order deleted successfully', id: Number(id) });
+  });
+});
+
+// POST convert purchase order to accounts purchase invoice
+router.post('/purchase-orders/:id/convert-to-purchase', (req, res) => {
+  const { id } = req.params;
+  const { invoice_no, paid_amount = 0, payment_mode = 'Bank Transfer', notes = '' } = req.body;
+
+  db.get('SELECT * FROM sourcing_purchase_orders WHERE id = ?', [id], (err, po) => {
+    if (err) return res.status(500).json({ error: err.message });
+    if (!po) return res.status(404).json({ error: 'Purchase Order not found.' });
+
+    const generatedPurchaseNo = po.po_no || `PO-${new Date().getFullYear()}-${String(Date.now()).slice(-4)}`;
+    const finalInvoiceNo = invoice_no || `INV-${String(Date.now()).slice(-6)}`;
+    const totalAmount = Number(po.estimated_amount) || 0;
+    const paid = Number(paid_amount) || 0;
+    const paymentStatus = paid >= totalAmount ? 'paid' : (paid > 0 ? 'partial' : 'pending');
+
+    const sql = `
+      INSERT INTO accounts_purchases (
+        purchase_no, vendor_name, vendor_phone, vendor_gst, category, description,
+        amount, paid_amount, payment_status, payment_mode, bill_date, due_date,
+        invoice_no, notes, created_by_name
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `;
+
+    const billDate = new Date().toISOString().split('T')[0];
+    const poNotes = `Converted from Purchase Order ${po.po_no}. ${notes || po.notes || ''}`.trim();
+
+    db.run(sql, [
+      generatedPurchaseNo,
+      po.vendor_name,
+      po.vendor_phone || '',
+      '',
+      po.category || 'Raw Materials',
+      po.items_summary || '',
+      totalAmount,
+      paid,
+      paymentStatus,
+      payment_mode,
+      billDate,
+      po.expected_delivery || '',
+      finalInvoiceNo,
+      poNotes,
+      po.created_by_name || 'Accounts'
+    ], function(insertErr) {
+      if (insertErr) return res.status(500).json({ error: insertErr.message });
+
+      const purchaseId = this.lastID;
+      // Also update PO status to received
+      db.run('UPDATE sourcing_purchase_orders SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', ['received', id], () => {
+        db.get('SELECT * FROM accounts_purchases WHERE id = ?', [purchaseId], (getErr, row) => {
+          const io = req.app.get('io');
+          if (io) {
+            io.emit('accounts_purchase_created', row);
+            io.emit('accounts_erp_refresh', { type: 'purchase_created', data: row });
+            io.emit('sourcing_update', { eventType: 'po_converted', data: { po_id: id, purchase: row } });
+          }
+          res.status(201).json({ message: 'Purchase Order converted to Purchase Invoice successfully', purchase: row });
+        });
+      });
+    });
+  });
+});
+
+
 
 // =========================================================
 // 2. WORK CONFIRMED ENDPOINTS
