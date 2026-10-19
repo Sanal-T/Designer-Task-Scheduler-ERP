@@ -6,12 +6,14 @@ import {
   CheckSquare, Terminal, FileSpreadsheet, Keyboard, X, Sparkles, Building2,
   Users, Zap, Flame, Filter, ChevronRight, FileText, BarChart3,
   BookOpen, Trophy, LayoutGrid, DollarSign, Wrench, MapPin,
-  Briefcase, Utensils, Receipt, Calculator, Layers, HelpCircle, UserPlus
+  Briefcase, Utensils, Receipt, Calculator, Layers, HelpCircle, UserPlus,
+  Truck
 } from 'lucide-react';
 import { useScrollLock } from '../utils/scrollLock';
 import { useEscapeKey } from '../utils/escapeStack';
 import { isSeniorDesigner } from './DesignerPopup';
 import { getTaskDeadlineInfo } from '../utils/timeUtils';
+import { isSourcingUser } from '../App';
 
 export default function CommandPalette({
   isOpen,
@@ -298,10 +300,15 @@ export default function CommandPalette({
     ...(currentUser?.role === 'director' ? [
       { id: 'nav-dir', title: 'Director Executive Overview & Charts', path: '/director', icon: Building2, keywords: 'director md managing analytics charts matrix executive' }
     ] : []),
-    ...(currentUser?.role === 'director' || currentUser?.role === 'manager' || currentUser?.role === 'management' ? [
+    ...(currentUser?.role === 'director' || currentUser?.role === 'manager' || (currentUser?.role === 'management' && !isSourcingUser(currentUser)) ? [
       { id: 'nav-mgr', title: 'Manager Operations Dashboard & Dispatch', path: '/dashboard', icon: LayoutDashboard, keywords: 'manager dispatch roster kanban pipeline operations tasks' }
     ] : []),
-    { id: 'nav-dsg', title: 'Designer Workstation & Work Timer', path: '/designer', icon: CheckSquare, keywords: 'designer task station timer workstation tasks today' },
+    ...(!isSourcingUser(currentUser) ? [
+      { id: 'nav-dsg', title: 'Designer Workstation & Work Timer', path: '/designer', icon: CheckSquare, keywords: 'designer task station timer workstation tasks today' }
+    ] : []),
+    ...(isSourcingUser(currentUser) || currentUser?.role === 'director' || currentUser?.role === 'management' ? [
+      { id: 'nav-src', title: 'Material Sourcing & Fleet Allocations', path: '/sourcing/allocations', icon: Truck, keywords: 'sourcing fleet vehicles materials vendor procurement allocations inventory' }
+    ] : []),
     ...(currentUser?.role === 'developer' ? [
       { id: 'nav-dev', title: 'Developer Portal & Diagnostics Console', path: '/developer', icon: Terminal, keywords: 'developer console system smtp otp database diagnostics logs' }
     ] : [])

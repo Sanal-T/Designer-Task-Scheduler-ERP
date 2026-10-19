@@ -174,24 +174,26 @@ export default function Navbar({
                 ? 'bg-slate-200/60 border border-slate-300/60 shadow-inner' 
                 : 'bg-white/[0.06] border border-white/[0.08] shadow-[inset_0_1px_3px_rgba(0,0,0,0.4)]'
             }`}>
-              {/* Design Section Tab */}
-              <button
-                type="button"
-                onClick={() => goToRouteOrRefresh(currentUser.role === 'designer' ? '/designer' : (currentUser.role === 'director' ? '/director' : '/dashboard'))}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition-all flex items-center space-x-1.5 ios-btn-spring cursor-pointer select-none ${
-                  !location.pathname.startsWith('/accounts') && !location.pathname.startsWith('/management') && !location.pathname.startsWith('/sourcing')
-                    ? isLight
-                      ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-black/5 font-black'
-                      : 'bg-white/[0.14] text-white shadow-[0_2px_12px_rgba(0,0,0,0.3)] ring-1 ring-white/15 font-black backdrop-blur-md'
-                    : isLight
-                      ? 'text-slate-600 hover:text-slate-950 hover:bg-white/60 font-medium'
-                      : 'text-slate-400 hover:text-white hover:bg-white/[0.06] font-medium'
-                }`}
-                title="Go to Design Section"
-              >
-                <Sparkles className="w-3.5 h-3.5 shrink-0 text-amber-500" />
-                <span className="inline">Design Section</span>
-              </button>
+              {/* Design Section Tab (Hidden for Ajeesh Vijayan / Sourcing Profile) */}
+              {!isSourcingUser(currentUser) && (
+                <button
+                  type="button"
+                  onClick={() => goToRouteOrRefresh(currentUser.role === 'designer' ? '/designer' : (currentUser.role === 'director' ? '/director' : '/dashboard'))}
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition-all flex items-center space-x-1.5 ios-btn-spring cursor-pointer select-none ${
+                    !location.pathname.startsWith('/accounts') && !location.pathname.startsWith('/management') && !location.pathname.startsWith('/sourcing')
+                      ? isLight
+                        ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-black/5 font-black'
+                        : 'bg-white/[0.14] text-white shadow-[0_2px_12px_rgba(0,0,0,0.3)] ring-1 ring-white/15 font-black backdrop-blur-md'
+                      : isLight
+                        ? 'text-slate-600 hover:text-slate-950 hover:bg-white/60 font-medium'
+                        : 'text-slate-400 hover:text-white hover:bg-white/[0.06] font-medium'
+                  }`}
+                  title="Go to Design Section"
+                >
+                  <Sparkles className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+                  <span className="inline">Design Section</span>
+                </button>
+              )}
 
               {/* Management Section Tab */}
               <button

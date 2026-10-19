@@ -1695,7 +1695,7 @@ export default function App() {
             element={
               !currentUser ? (
                 <Navigate to="/login" replace />
-              ) : (currentUser.role === 'manager' || currentUser.role === 'management' || currentUser.role === 'developer' || currentUser.role === 'director') && !isAccountsUser(currentUser) ? (
+              ) : (currentUser.role === 'manager' || currentUser.role === 'management' || currentUser.role === 'developer' || currentUser.role === 'director') && !isAccountsUser(currentUser) && !isSourcingUser(currentUser) ? (
                 <ManagerDashboard
                   currentUser={currentUser}
                   designers={designers}
@@ -1734,7 +1734,7 @@ export default function App() {
             element={
               !currentUser ? (
                 <Navigate to="/login" replace />
-              ) : isAccountsUser(currentUser) ? (
+              ) : (isAccountsUser(currentUser) || isSourcingUser(currentUser)) ? (
                 <Navigate to={getDashboardPathForUser(currentUser)} replace />
               ) : (
                 <DesignerPopup
