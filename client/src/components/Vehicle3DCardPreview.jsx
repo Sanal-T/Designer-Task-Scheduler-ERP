@@ -1,261 +1,147 @@
-import React, { useEffect, useRef } from 'react';
-import * as THREE from 'three';
+import React, { useState, useRef } from 'react';
+import { Sparkles, CheckCircle2 } from 'lucide-react';
+import { getVehicleVisualData } from './Vehicle3DStudio';
 
 /**
- * Lightweight Miniature 3D Vehicle Card Viewport
+ * Lightweight 3D Vehicle Card Preview Viewport
+ * Displays the authentic original OEM vehicle model on an illuminated showroom pedestal
+ * with interactive 3D perspective tilt on hover.
  */
 export default function Vehicle3DCardPreview({
   vehicle,
   isLight = true,
   className = ''
 }) {
-  const mountRef = useRef(null);
+  const containerRef = useRef(null);
+  const [tilt, setTilt] = useState({ x: 0, y: 0, scale: 1 });
+  const [isHovered, setIsHovered] = useState(false);
 
-  useEffect(() => {
-    const container = mountRef.current;
-    if (!container || !vehicle) return;
+  const visualData = getVehicleVisualData(vehicle);
 
-    const width = container.clientWidth || 240;
-    const height = container.clientHeight || 120;
+  // Dynamic 3D tilt tracking mouse within the preview card
+  const handleMouseMove = (e) => {
+    if (!containerRef.current) return;
+    const rect = containerRef.current.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
 
-    // 1. Scene
-    const scene = new THREE.Scene();
+    const centerX = rect.width / 2;
+    const centerY = rect.height / 2;
 
-    // 2. Camera
-    const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 50);
-    camera.position.set(3.4, 2.2, 3.8);
-    camera.lookAt(0, 0.6, 0);
+    const tiltX = -((y - centerY) / centerY) * 12; // Pitch
+    const tiltY = ((x - centerX) / centerX) * 16;  // Yaw
 
-    // 3. Renderer
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
-    renderer.setSize(width, height);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    container.innerHTML = '';
-    container.appendChild(renderer.domElement);
+    setTilt({ x: tiltX, y: tiltY, scale: 1.06 });
+  };
 
-    // 4. Lights
-    const ambientLight = new THREE.AmbientLight(0xffffff, isLight ? 1.4 : 1.1);
-    scene.add(ambientLight);
+  const handleMouseEnter = () => {
+    setIsHovered(true);
+  };
 
-    const dirLight = new THREE.DirectionalLight(0xfffbeb, 2.0);
-    dirLight.position.set(4, 6, 5);
-    scene.add(dirLight);
-
-    const blueRim = new THREE.DirectionalLight(0x38bdf8, 1.5);
-    blueRim.position.set(-5, 3, -4);
-    scene.add(blueRim);
-
-    // 5. Vehicle Geometry Generation
-    const vehicleGroup = new THREE.Group();
-    const lowerType = (vehicle.type || '').toLowerCase();
-    const lowerName = (vehicle.name || '').toLowerCase();
-
-    const paintColor = lowerName.includes('bolero') 
-      ? 0x2563eb 
-      : lowerName.includes('activa')
-      ? 0xe11d48 
-      : lowerName.includes('tata')
-      ? 0xd97706 
-      : 0x4f46e5;
-
-    const bodyMat = new THREE.MeshStandardMaterial({ color: paintColor, metalness: 0.65, roughness: 0.3 });
-    const trimMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 });
-    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.9, roughness: 0.15 });
-    const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x93c5fd, transmission: 0.8, transparent: true, opacity: 0.6 });
-    const tireMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.9 });
-    const lightMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 1.2 });
-    const tailMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 0.8 });
-
-    const makeWheel = (r = 0.32, w = 0.18) => {
-      const g = new THREE.Group();
-      const t = new THREE.Mesh(new THREE.CylinderGeometry(r, r, w, 16).rotateZ(Math.PI / 2), tireMat);
-      const rim = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.6, r * 0.6, w * 1.05, 12).rotateZ(Math.PI / 2), chromeMat);
-      g.add(t);
-      g.add(rim);
-      return g;
-    };
-
-    if (lowerType.includes('two') || lowerType.includes('scooter') || lowerType.includes('bike') || lowerName.includes('activa')) {
-      // Scooter
-      const base = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.2, 1.5), trimMat);
-      base.position.set(0, 0.35, 0);
-      vehicleGroup.add(base);
-
-      const apron = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.3, 0.9, 12), bodyMat);
-      apron.position.set(0, 0.75, 0.55);
-      apron.rotation.x = -0.2;
-      vehicleGroup.add(apron);
-
-      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.75, 8).rotateZ(Math.PI / 2), chromeMat);
-      bar.position.set(0, 1.25, 0.45);
-      vehicleGroup.add(bar);
-
-      const hl = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.08, 12).rotateX(Math.PI / 2), lightMat);
-      hl.position.set(0, 1.25, 0.5);
-      vehicleGroup.add(hl);
-
-      const rear = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.45, 0.9), bodyMat);
-      rear.position.set(0, 0.65, -0.3);
-      vehicleGroup.add(rear);
-
-      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.12, 0.8), trimMat);
-      seat.position.set(0, 0.92, -0.28);
-      vehicleGroup.add(seat);
-
-      const wF = makeWheel(0.28, 0.12);
-      wF.position.set(0, 0.28, 0.6);
-      vehicleGroup.add(wF);
-
-      const wR = makeWheel(0.28, 0.12);
-      wR.position.set(0, 0.28, -0.6);
-      vehicleGroup.add(wR);
-    } else if (lowerType.includes('van') || lowerType.includes('lorry') || lowerName.includes('dost')) {
-      // Delivery Van
-      const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.1, 1.1), bodyMat);
-      cabin.position.set(0, 1.05, 1.0);
-      vehicleGroup.add(cabin);
-
-      const win = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.55, 0.08), glassMat);
-      win.position.set(0, 1.2, 1.54);
-      win.rotation.x = -0.15;
-      vehicleGroup.add(win);
-
-      const box = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.4, 2.1), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 }));
-      box.position.set(0, 1.25, -0.5);
-      vehicleGroup.add(box);
-
-      const bump = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.25, 0.25), trimMat);
-      bump.position.set(0, 0.45, 1.55);
-      vehicleGroup.add(bump);
-
-      const hlL = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.15, 0.08), lightMat);
-      hlL.position.set(-0.55, 0.75, 1.55);
-      vehicleGroup.add(hlL);
-
-      const hlR = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.15, 0.08), lightMat);
-      hlR.position.set(0.55, 0.75, 1.55);
-      vehicleGroup.add(hlR);
-
-      const wFL = makeWheel(0.32, 0.18);
-      wFL.position.set(-0.75, 0.32, 0.9);
-      vehicleGroup.add(wFL);
-
-      const wFR = makeWheel(0.32, 0.18);
-      wFR.position.set(0.75, 0.32, 0.9);
-      vehicleGroup.add(wFR);
-
-      const wRL = makeWheel(0.32, 0.22);
-      wRL.position.set(-0.75, 0.32, -0.85);
-      vehicleGroup.add(wRL);
-
-      const wRR = makeWheel(0.32, 0.22);
-      wRR.position.set(0.75, 0.32, -0.85);
-      vehicleGroup.add(wRR);
-    } else {
-      // Pickup Truck
-      const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.35, 1.0, 1.1), bodyMat);
-      cabin.position.set(0, 1.0, 0.75);
-      vehicleGroup.add(cabin);
-
-      const win = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.48, 0.08), glassMat);
-      win.position.set(0, 1.15, 1.3);
-      win.rotation.x = -0.2;
-      vehicleGroup.add(win);
-
-      // Bed
-      const bed = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.5, 1.8), bodyMat);
-      bed.position.set(0, 0.75, -0.65);
-      vehicleGroup.add(bed);
-
-      const bump = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.25, 0.25), trimMat);
-      bump.position.set(0, 0.45, 1.35);
-      vehicleGroup.add(bump);
-
-      const hlL = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.15, 0.08), lightMat);
-      hlL.position.set(-0.5, 0.7, 1.32);
-      vehicleGroup.add(hlL);
-
-      const hlR = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.15, 0.08), lightMat);
-      hlR.position.set(0.5, 0.7, 1.32);
-      vehicleGroup.add(hlR);
-
-      const wFL = makeWheel(0.32, 0.2);
-      wFL.position.set(-0.72, 0.32, 0.85);
-      vehicleGroup.add(wFL);
-
-      const wFR = makeWheel(0.32, 0.2);
-      wFR.position.set(0.72, 0.32, 0.85);
-      vehicleGroup.add(wFR);
-
-      const wRL = makeWheel(0.32, 0.22);
-      wRL.position.set(-0.72, 0.32, -0.9);
-      vehicleGroup.add(wRL);
-
-      const wRR = makeWheel(0.32, 0.22);
-      wRR.position.set(0.72, 0.32, -0.9);
-      vehicleGroup.add(wRR);
-    }
-
-    // Pedestal Disc
-    const disc = new THREE.Mesh(
-      new THREE.CylinderGeometry(2.2, 2.3, 0.08, 32),
-      new THREE.MeshStandardMaterial({ color: isLight ? 0xe2e8f0 : 0x1e293b, roughness: 0.5, metalness: 0.2 })
-    );
-    disc.position.y = -0.04;
-    scene.add(disc);
-
-    scene.add(vehicleGroup);
-
-    // Initial angle
-    vehicleGroup.rotation.y = Math.PI / 4;
-
-    // Hover interactive tilt
-    let mouseOver = false;
-    const onEnter = () => { mouseOver = true; };
-    const onLeave = () => { mouseOver = false; };
-    container.addEventListener('mouseenter', onEnter);
-    container.addEventListener('mouseleave', onLeave);
-
-    // Resize handling
-    const onResize = () => {
-      if (!container || !renderer || !camera) return;
-      const w = container.clientWidth || 240;
-      const h = container.clientHeight || 120;
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
-    };
-    window.addEventListener('resize', onResize);
-
-    // Loop
-    let animId;
-    const renderLoop = () => {
-      animId = requestAnimationFrame(renderLoop);
-      if (vehicleGroup) {
-        vehicleGroup.rotation.y += mouseOver ? 0.025 : 0.008;
-      }
-      renderer.render(scene, camera);
-    };
-    renderLoop();
-
-    return () => {
-      cancelAnimationFrame(animId);
-      window.removeEventListener('resize', onResize);
-      container.removeEventListener('mouseenter', onEnter);
-      container.removeEventListener('mouseleave', onLeave);
-      if (container && renderer.domElement) {
-        container.removeChild(renderer.domElement);
-      }
-      renderer.dispose();
-    };
-  }, [vehicle, isLight]);
+  const handleMouseLeave = () => {
+    setIsHovered(false);
+    setTilt({ x: 0, y: 0, scale: 1 });
+  };
 
   return (
-    <div 
-      ref={mountRef} 
-      className={`w-full h-32 sm:h-36 rounded-2xl overflow-hidden relative ${className}`}
-      title={`${vehicle?.name} 3D Preview (hover to spin faster)`}
-    />
+    <div
+      ref={containerRef}
+      onMouseMove={handleMouseMove}
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
+      className={`relative w-full h-[155px] sm:h-[170px] rounded-2xl overflow-hidden flex items-center justify-center select-none transition-all duration-300 ${
+        isLight 
+          ? 'bg-gradient-to-b from-slate-100 via-slate-50 to-slate-200/90 border border-slate-200/90' 
+          : 'bg-gradient-to-b from-[#1c2128] via-[#161b22] to-[#0d1117] border border-white/5'
+      } ${className}`}
+      style={{ perspective: 800 }}
+    >
+      {/* Dynamic Ambient Background Glow */}
+      <div 
+        className="absolute inset-0 pointer-events-none transition-opacity duration-500"
+        style={{
+          background: `radial-gradient(circle at 50% 60%, ${visualData.glowColor} 0%, transparent 70%)`,
+          opacity: isHovered ? 0.75 : 0.35
+        }}
+      />
+
+      {/* Grid Floor Texture */}
+      <div 
+        className="absolute inset-x-0 bottom-0 h-28 opacity-15 pointer-events-none"
+        style={{
+          backgroundImage: `
+            linear-gradient(to right, rgba(120, 120, 120, 0.2) 1px, transparent 1px),
+            linear-gradient(to bottom, rgba(120, 120, 120, 0.2) 1px, transparent 1px)
+          `,
+          backgroundSize: '20px 20px',
+          transform: 'perspective(200px) rotateX(60deg) translateY(10px) scale(1.6)',
+          transformOrigin: 'bottom center'
+        }}
+      />
+
+      {/* Pedestal Stage Ring */}
+      <div 
+        className="absolute bottom-3 w-40 sm:w-48 h-12 rounded-full border transition-all duration-300 pointer-events-none"
+        style={{
+          transform: `rotateX(68deg) scale(${isHovered ? 1.08 : 1})`,
+          borderColor: isHovered ? visualData.accentColor : 'rgba(255, 255, 255, 0.15)',
+          boxShadow: isHovered 
+            ? `0 0 20px 2px ${visualData.glowColor}, inset 0 0 15px 1px ${visualData.glowColor}` 
+            : 'none',
+          backgroundColor: isLight ? 'rgba(0,0,0,0.03)' : 'rgba(255,255,255,0.02)'
+        }}
+      />
+
+      {/* Ground Contact Shadow */}
+      <div 
+        className="absolute bottom-2.5 w-36 sm:w-44 h-6 bg-black/60 rounded-full blur-md pointer-events-none transition-transform duration-300"
+        style={{
+          transform: `scale(${isHovered ? 1.08 : 1}) translateY(${tilt.x * 0.2}px)`
+        }}
+      />
+
+      {/* OEM Model Badge */}
+      <div className="absolute top-2.5 left-2.5 z-10 flex items-center space-x-1 px-2 py-0.5 rounded-lg text-[9px] font-black uppercase tracking-wider bg-black/50 text-slate-200 backdrop-blur-md border border-white/10 shadow-sm">
+        <CheckCircle2 className="w-2.5 h-2.5 text-emerald-400" />
+        <span>Original Model</span>
+      </div>
+
+      {/* Manufacturer Tag */}
+      <div className="absolute top-2.5 right-2.5 z-10 text-[9px] font-bold text-slate-400 dark:text-slate-400">
+        {visualData.manufacturer.split(' ')[0]}
+      </div>
+
+      {/* Authentic Original Vehicle Model Image with 3D Tilt */}
+      <div 
+        className="relative z-10 flex items-center justify-center p-2 transition-transform duration-150 ease-out pointer-events-none"
+        style={{
+          transform: `rotateX(${tilt.x}deg) rotateY(${tilt.y}deg) scale(${tilt.scale})`,
+          transformStyle: 'preserve-3d'
+        }}
+      >
+        <img
+          src={visualData.image}
+          alt={visualData.name}
+          draggable="false"
+          className="w-auto h-24 sm:h-28 object-contain drop-shadow-[0_12px_16px_rgba(0,0,0,0.7)] transition-all"
+        />
+
+        {/* Specular sheen flash on hover */}
+        {isHovered && (
+          <div 
+            className="absolute inset-0 pointer-events-none opacity-30 mix-blend-overlay animate-pulse"
+            style={{
+              background: 'linear-gradient(120deg, transparent 20%, rgba(255,255,255,0.9) 50%, transparent 80%)'
+            }}
+          />
+        )}
+      </div>
+
+      {/* Hover action prompt */}
+      <div className="absolute bottom-2 right-2 px-2 py-0.5 rounded-lg text-[9px] font-black uppercase tracking-wider bg-amber-500 text-black backdrop-blur-md shadow-md opacity-0 group-hover/canvas:opacity-100 transition-opacity flex items-center space-x-1 pointer-events-none">
+        <Sparkles className="w-2.5 h-2.5" />
+        <span>Inspect in 3D</span>
+      </div>
+    </div>
   );
 }
