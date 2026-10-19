@@ -40,6 +40,8 @@ import {
 import { exportAoaToExcel } from '../utils/excelExport';
 import ConfirmModal from './ConfirmModal';
 import { useNavigate, useLocation } from 'react-router-dom';
+import Vehicle3DStudio from './Vehicle3DStudio';
+import Vehicle3DCardPreview from './Vehicle3DCardPreview';
 
 function formatCurrency(val) {
   const num = Number(val) || 0;
@@ -118,6 +120,7 @@ export default function MaterialSourcingDashboard({
   const [vehicleModal, setVehicleModal] = useState({ isOpen: false, vehicle: null });
   const [allocationModal, setAllocationModal] = useState({ isOpen: false, allocation: null });
   const [deleteConfirm, setDeleteConfirm] = useState(null);
+  const [selected3DVehicleId, setSelected3DVehicleId] = useState(null);
 
   // Fetch all Sourcing Data
   const fetchAllData = useCallback(async () => {
@@ -836,119 +839,160 @@ export default function MaterialSourcingDashboard({
       {/* SECTION 3: VEHICLE FLEET MANAGEMENT                                        */}
       {/* ========================================================================= */}
       {activeTab === 'vehicles' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-          {filteredVehicles.length === 0 ? (
-            <div className="col-span-full p-10 text-center border border-dashed rounded-[24px] text-slate-400 text-xs font-semibold">
-              No fleet vehicles registered. Click "+ Add Vehicle" above to register a company vehicle.
-            </div>
-          ) : (
-            filteredVehicles.map((v) => {
-              const isAvailable = v.status === 'available';
-              const isOnTrip = v.status === 'on_trip';
-              const isServiceDue = (v.service_status || '').toLowerCase().includes('due') || (v.service_status || '').toLowerCase().includes('repair');
+        <div className="space-y-6">
+          {/* Interactive 3D Fleet Showcase Studio */}
+          {vehicles.length > 0 && (
+            <Vehicle3DStudio
+              vehicles={vehicles}
+              selectedVehicleId={selected3DVehicleId || vehicles[0]?.id}
+              onSelectVehicle={setSelected3DVehicleId}
+              theme={theme}
+            />
+          )}
 
-              return (
-                <div
-                  key={v.id}
-                  className={`rounded-[24px] border p-4 sm:p-5 flex flex-col justify-between space-y-3.5 transition-all ios-card-interactive ${
-                    isLight ? 'bg-white/95 border-slate-200 hover:border-purple-400' : 'bg-[#161b22]/95 border-[#30363d] hover:border-purple-500'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2 border-b pb-3 border-slate-100 dark:border-slate-800">
-                    <div className="flex items-center space-x-3 min-w-0">
-                      <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-purple-500 to-indigo-600 text-white font-black text-sm flex items-center justify-center shrink-0 shadow-md shadow-purple-500/20">
-                        <Truck className="w-5 h-5" />
-                      </div>
-                      <div className="min-w-0">
-                        <h4 className="font-heading font-black text-sm text-slate-900 dark:text-white truncate">
-                          {v.name}
-                        </h4>
-                        <div className="font-mono text-xs font-extrabold text-amber-600 dark:text-amber-400">
-                          {v.reg_no}
+          {/* Vehicle Cards Grid */}
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+            {filteredVehicles.length === 0 ? (
+              <div className="col-span-full p-10 text-center border border-dashed rounded-[24px] text-slate-400 text-xs font-semibold">
+                No fleet vehicles registered. Click "+ Add Vehicle" above to register a company vehicle.
+              </div>
+            ) : (
+              filteredVehicles.map((v) => {
+                const isAvailable = v.status === 'available';
+                const isOnTrip = v.status === 'on_trip';
+                const isServiceDue = (v.service_status || '').toLowerCase().includes('due') || (v.service_status || '').toLowerCase().includes('repair');
+                const isSelectedIn3D = Number(selected3DVehicleId || vehicles[0]?.id) === Number(v.id);
+
+                return (
+                  <div
+                    key={v.id}
+                    className={`rounded-[24px] border p-4 sm:p-5 flex flex-col justify-between space-y-3.5 transition-all ios-card-interactive ${
+                      isSelectedIn3D 
+                        ? 'ring-2 ring-amber-500/80 border-amber-500 shadow-lg' 
+                        : isLight ? 'bg-white/95 border-slate-200 hover:border-purple-400' : 'bg-[#161b22]/95 border-[#30363d] hover:border-purple-500'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2 border-b pb-3 border-slate-100 dark:border-slate-800">
+                      <div className="flex items-center space-x-3 min-w-0">
+                        <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-purple-500 to-indigo-600 text-white font-black text-sm flex items-center justify-center shrink-0 shadow-md shadow-purple-500/20">
+                          <Truck className="w-5 h-5" />
+                        </div>
+                        <div className="min-w-0">
+                          <h4 className="font-heading font-black text-sm text-slate-900 dark:text-white truncate">
+                            {v.name}
+                          </h4>
+                          <div className="font-mono text-xs font-extrabold text-amber-600 dark:text-amber-400">
+                            {v.reg_no}
+                          </div>
                         </div>
                       </div>
-                    </div>
 
-                    <div className="flex items-center space-x-1 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => setVehicleModal({ isOpen: true, vehicle: v })}
-                        className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-purple-500 cursor-pointer"
-                        title="Edit Vehicle"
-                      >
-                        <Edit2 className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setDeleteConfirm({
-                          title: 'Delete Vehicle',
-                          message: `Are you sure you want to delete vehicle "${v.name}" (${v.reg_no})?`,
-                          endpoint: '/api/sourcing/vehicles',
-                          id: v.id
-                        })}
-                        className="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-400 hover:text-rose-500 cursor-pointer"
-                        title="Delete Vehicle"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Vehicle Details */}
-                  <div className="space-y-2 text-xs">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-slate-400">Type / Fuel:</span>
-                      <span className="font-semibold text-slate-700 dark:text-slate-300">{v.type} • {v.fuel_type}</span>
-                    </div>
-
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-slate-400">Fleet Status:</span>
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase border ${
-                        isAvailable
-                          ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/30'
-                          : isOnTrip
-                          ? 'bg-amber-500/15 text-amber-600 border-amber-500/40 animate-pulse'
-                          : 'bg-slate-500/10 text-slate-500 border-slate-500/30'
-                      }`}>
-                        {v.status}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-slate-400">Service Health:</span>
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
-                        isServiceDue
-                          ? 'bg-rose-500/10 text-rose-600 border-rose-500/30 font-black'
-                          : 'bg-emerald-500/10 text-emerald-600 border-emerald-500/30'
-                      }`}>
-                        {v.service_status || 'Good Condition'}
-                      </span>
-                    </div>
-
-                    {v.current_odometer > 0 && (
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-slate-400">Odometer:</span>
-                        <span className="font-mono font-bold text-slate-700 dark:text-slate-300">{v.current_odometer.toLocaleString()} km</span>
+                      <div className="flex items-center space-x-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setVehicleModal({ isOpen: true, vehicle: v })}
+                          className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-purple-500 cursor-pointer"
+                          title="Edit Vehicle"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteConfirm({
+                            title: 'Delete Vehicle',
+                            message: `Are you sure you want to delete vehicle "${v.name}" (${v.reg_no})?`,
+                            endpoint: '/api/sourcing/vehicles',
+                            id: v.id
+                          })}
+                          className="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-400 hover:text-rose-500 cursor-pointer"
+                          title="Delete Vehicle"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
                       </div>
-                    )}
+                    </div>
 
-                    {v.insurance_expiry && (
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-slate-400">Insurance Exp:</span>
-                        <span className="text-[11px] font-semibold text-slate-500">{formatDateDisplay(v.insurance_expiry)}</span>
+                    {/* Interactive 3D Model Card Viewport */}
+                    <div 
+                      onClick={() => setSelected3DVehicleId(v.id)}
+                      className={`relative group/canvas cursor-pointer rounded-2xl overflow-hidden transition-all ${
+                        isSelectedIn3D
+                          ? 'ring-2 ring-amber-500 shadow-md bg-gradient-to-b from-amber-500/10 to-amber-500/5'
+                          : isLight 
+                            ? 'bg-gradient-to-b from-slate-100/70 to-slate-200/50 hover:border-amber-400/60 border border-slate-200' 
+                            : 'bg-gradient-to-b from-[#21262d]/70 to-[#161b22]/70 hover:border-amber-500/50 border border-white/5'
+                      }`}
+                      title="Click to inspect this vehicle in 3D Studio"
+                    >
+                      <Vehicle3DCardPreview vehicle={v} isLight={isLight} />
+                      <div className="absolute bottom-2 right-2 px-2 py-0.5 rounded-lg text-[9px] font-black uppercase tracking-wider bg-black/60 text-white backdrop-blur-md border border-white/10 opacity-0 group-hover/canvas:opacity-100 transition-opacity flex items-center space-x-1">
+                        <Sparkles className="w-2.5 h-2.5 text-amber-400" />
+                        <span>Inspect in 3D</span>
                       </div>
+                      {isSelectedIn3D && (
+                        <div className="absolute top-2 left-2 px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider bg-amber-500 text-slate-950 shadow-sm flex items-center space-x-1">
+                          <span className="w-1.5 h-1.5 rounded-full bg-slate-950 animate-ping" />
+                          <span>Active in 3D</span>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Vehicle Details */}
+                    <div className="space-y-2 text-xs">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-slate-400">Type / Fuel:</span>
+                        <span className="font-semibold text-slate-700 dark:text-slate-300">{v.type} • {v.fuel_type}</span>
+                      </div>
+
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-slate-400">Fleet Status:</span>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase border ${
+                          isAvailable
+                            ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/30'
+                            : isOnTrip
+                            ? 'bg-amber-500/15 text-amber-600 border-amber-500/40 animate-pulse'
+                            : 'bg-slate-500/10 text-slate-500 border-slate-500/30'
+                        }`}>
+                          {v.status}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-slate-400">Service Health:</span>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                          isServiceDue
+                            ? 'bg-rose-500/10 text-rose-600 border-rose-500/30 font-black'
+                            : 'bg-emerald-500/10 text-emerald-600 border-emerald-500/30'
+                        }`}>
+                          {v.service_status || 'Good Condition'}
+                        </span>
+                      </div>
+
+                      {v.current_odometer > 0 && (
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold text-slate-400">Odometer:</span>
+                          <span className="font-mono font-bold text-slate-700 dark:text-slate-300">{v.current_odometer.toLocaleString()} km</span>
+                        </div>
+                      )}
+
+                      {v.insurance_expiry && (
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold text-slate-400">Insurance Exp:</span>
+                          <span className="text-[11px] font-semibold text-slate-500">{formatDateDisplay(v.insurance_expiry)}</span>
+                        </div>
+                      )}
+                    </div>
+
+                    {v.notes && (
+                      <p className="text-[11px] text-slate-400 pt-2 border-t border-slate-100 dark:border-slate-800 line-clamp-2 italic">
+                        "{v.notes}"
+                      </p>
                     )}
                   </div>
-
-                  {v.notes && (
-                    <p className="text-[11px] text-slate-400 pt-2 border-t border-slate-100 dark:border-slate-800 line-clamp-2 italic">
-                      "{v.notes}"
-                    </p>
-                  )}
-                </div>
-              );
-            })
-          )}
+                );
+              })
+            )}
+          </div>
         </div>
       )}
 
