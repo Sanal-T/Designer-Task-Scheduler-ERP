@@ -250,9 +250,9 @@ export default function MaterialSourcingDashboard({
       ]);
       exportAoaToExcel([headers, ...rows], `Driver_Allocations_${today}`);
     } else if (activeTab === 'drivers') {
-      const headers = ['Name', 'Phone', 'Status', 'License No', 'License Expiry', 'Blood Group', 'Emergency Contact', 'Experience', 'Notes'];
+      const headers = ['Name', 'Phone', 'Status', 'License No', 'License Expiry', 'Blood Group', 'Emergency Contact', 'Notes'];
       const rows = filteredDrivers.map(d => [
-        d.name, d.phone, d.status.toUpperCase(), d.license_no, d.license_expiry, d.blood_group, d.emergency_contact, `${d.experience_years} Years`, d.notes
+        d.name, d.phone, d.status.toUpperCase(), d.license_no, d.license_expiry, d.blood_group, d.emergency_contact, d.notes
       ]);
       exportAoaToExcel([headers, ...rows], `Company_Drivers_Roster_${today}`);
     } else if (activeTab === 'vehicles') {
@@ -746,9 +746,6 @@ export default function MaterialSourcingDashboard({
                         <h4 className="font-heading font-black text-sm text-slate-900 dark:text-white truncate">
                           {d.name}
                         </h4>
-                        <div className="text-[11px] text-slate-400">
-                          {d.experience_years ? `${d.experience_years} yrs exp` : 'Staff Driver'}
-                        </div>
                       </div>
                     </div>
 
@@ -1247,7 +1244,6 @@ function DriverModal({ driver, onClose, onSave, isLight }) {
     status: driver?.status || 'available',
     emergency_contact: driver?.emergency_contact || '',
     blood_group: driver?.blood_group || 'O+ve',
-    experience_years: driver?.experience_years || 5,
     notes: driver?.notes || ''
   });
 
