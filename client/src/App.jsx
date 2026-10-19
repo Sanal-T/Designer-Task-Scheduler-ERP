@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { io } from 'socket.io-client';
 import { RotateCcw, ShieldAlert, LogOut } from 'lucide-react';
@@ -2146,8 +2147,8 @@ export default function App() {
       )}
 
       {/* Professional In-App Workstation Session Terminated Security Modal */}
-      {forceLogoutNotice && (
-        <div class="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md animate-backdrop-fade">
+      {forceLogoutNotice && typeof document !== 'undefined' && createPortal(
+        <div class="fixed inset-0 z-[200] flex items-center justify-center p-4 modal-backdrop-overlay animate-backdrop-fade">
           <div class={`border rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl relative animate-modal-enter ${
             theme === 'light' 
               ? 'bg-white border-slate-200 text-slate-900 shadow-slate-900/10' 
@@ -2195,7 +2196,8 @@ export default function App() {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
     </div>

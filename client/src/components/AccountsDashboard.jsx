@@ -68,12 +68,18 @@ import {
   Edit2
 } from 'lucide-react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
+import { createPortal } from 'react-dom';
 import { formatIndianTime, formatIndianReportDate, formatDurationExact, parseUtcDate } from '../utils/timeUtils';
 import { exportAoaToExcel } from '../utils/excelExport';
 import ConfirmModal from './ConfirmModal';
 import FilePreviewModal from './FilePreviewModal';
 import SpotlightCard from './ios/SpotlightCard';
 import ShinyText from './ios/ShinyText';
+
+function ModalPortal({ children }) {
+  if (typeof document === 'undefined') return null;
+  return createPortal(children, document.body);
+}
 
 export default function AccountsDashboard({
   currentUser,
@@ -4984,10 +4990,12 @@ export default function AccountsDashboard({
         </div>
       )}
 
-      {/* ========================================================= */}
-      {/* MODAL: ADD PURCHASE ORDER                                 */}
-      {/* ========================================================= */}
-      {isPurchaseModalOpen && (
+      {/* Portaled Dashboard Modals (Apple-grade frosted glass, rendered at document.body) */}
+      <ModalPortal>
+        {/* ========================================================= */}
+        {/* MODAL: ADD PURCHASE ORDER                                 */}
+        {/* ========================================================= */}
+        {isPurchaseModalOpen && (
         <div 
           onClick={() => setIsPurchaseModalOpen(false)}
           className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 modal-backdrop-overlay cursor-pointer animate-backdrop-fade"
@@ -8373,7 +8381,7 @@ export default function AccountsDashboard({
       {renameModal.isOpen && renameModal.file && (
         <div
           onClick={() => setRenameModal({ isOpen: false, file: null, newName: '', submitting: false })}
-          className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md cursor-pointer animate-backdrop-fade"
+          className="fixed inset-0 z-[120] flex items-center justify-center p-4 modal-backdrop-overlay cursor-pointer animate-backdrop-fade"
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -8469,7 +8477,7 @@ export default function AccountsDashboard({
       {alertDialog.isOpen && (
         <div
           onClick={() => setAlertDialog((prev) => ({ ...prev, isOpen: false }))}
-          className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md cursor-pointer animate-backdrop-fade"
+          className="fixed inset-0 z-[110] flex items-center justify-center p-4 modal-backdrop-overlay cursor-pointer animate-backdrop-fade"
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -8762,6 +8770,7 @@ export default function AccountsDashboard({
           </div>
         </div>
       )}
+      </ModalPortal>
 
     </div>
   );
@@ -8789,7 +8798,7 @@ function AccountsPoModal({ po, onClose, onSave, isLight }) {
     onSave(formData, isEditing, po?.id);
   };
 
-  return (
+  const modalContent = (
     <div
       onClick={onClose}
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 modal-backdrop-overlay cursor-pointer animate-backdrop-fade"
@@ -8988,5 +8997,7 @@ function AccountsPoModal({ po, onClose, onSave, isLight }) {
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 }
 

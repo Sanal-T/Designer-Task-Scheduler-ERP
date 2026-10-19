@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { 
   Search, CheckCircle2, Clock, AlertTriangle, User, ShieldCheck, 
   Plus, History, Sun, Moon, ArrowRight, LayoutDashboard,
@@ -1193,7 +1194,7 @@ export default function CommandPalette({
 
   if (!isOpen) return null;
 
-  return (
+  const modalContent = (
     <div 
       onClick={onClose}
       onWheel={(e) => {
@@ -1616,4 +1617,6 @@ export default function CommandPalette({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 }

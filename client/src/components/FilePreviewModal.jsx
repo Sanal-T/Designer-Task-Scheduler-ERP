@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import * as XLSX from 'xlsx';
 import mammoth from 'mammoth';
 import {
@@ -152,7 +153,7 @@ export default function FilePreviewModal({
     setTimeout(() => setCopiedText(false), 2000);
   };
 
-  return (
+  const modalContent = (
     <div
       onClick={onClose}
       className="fixed inset-0 z-[100] flex items-center justify-center p-2 sm:p-4 md:p-6 modal-backdrop-overlay cursor-pointer animate-backdrop-fade"
@@ -527,4 +528,6 @@ export default function FilePreviewModal({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 }

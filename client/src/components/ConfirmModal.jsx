@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertTriangle, Trash2, X, RotateCcw } from 'lucide-react';
 import { useScrollLock } from '../utils/scrollLock';
 import { useEscapeKey } from '../utils/escapeStack';
@@ -64,7 +65,7 @@ export default function ConfirmModal({
 
   if (!isOpen) return null;
 
-  return (
+  const modalContent = (
     <div
       onClick={handleClose}
       onWheel={(e) => {
@@ -185,4 +186,6 @@ export default function ConfirmModal({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 }
