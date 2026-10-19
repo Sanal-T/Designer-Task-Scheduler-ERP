@@ -39,6 +39,7 @@ import {
 } from 'lucide-react';
 import { exportAoaToExcel } from '../utils/excelExport';
 import ConfirmModal from './ConfirmModal';
+import SpotlightCard from './ios/SpotlightCard';
 import { useNavigate, useLocation } from 'react-router-dom';
 
 function formatCurrency(val) {
@@ -266,16 +267,24 @@ export default function MaterialSourcingDashboard({
   };
 
   return (
-    <div className="w-full max-w-full overflow-x-hidden space-y-4 sm:space-y-6 animate-fade-slide">
+    <div className="w-full max-w-full overflow-x-hidden px-3.5 sm:px-6 lg:px-8 pt-3 sm:pt-4 pb-12 space-y-3 sm:space-y-4 animate-fade-slide">
       {/* Header Banner */}
-      <div className={`p-4 sm:p-5 lg:p-6 rounded-2xl sm:rounded-3xl border shadow-lg relative overflow-hidden transition-all ${
+      <div className={`p-3.5 sm:p-4 lg:p-5 rounded-2xl sm:rounded-3xl border shadow-lg relative overflow-hidden transition-all ${
         isLight
-          ? 'bg-gradient-to-br from-white via-amber-50/30 to-amber-100/20 text-slate-900 border-amber-200/80 shadow-amber-500/5'
+          ? 'bg-gradient-to-br from-white via-amber-50/25 to-slate-50 text-slate-900 border-slate-200/90 shadow-slate-200/50'
           : 'bg-gradient-to-br from-[#161b22] via-[#1c2128] to-[#0d1117] text-white border-[#30363d] shadow-black/40'
       }`}>
-        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1.5">
-            <div className="flex items-center space-x-2">
+        {/* Subtle Decorative Ambient Glow */}
+        <div className={`absolute -top-24 -right-24 w-80 h-80 rounded-full blur-3xl pointer-events-none ${
+          isLight ? 'bg-amber-400/15' : 'bg-amber-500/15'
+        }`} />
+        <div className={`absolute -bottom-24 -left-24 w-80 h-80 rounded-full blur-3xl pointer-events-none ${
+          isLight ? 'bg-amber-400/15' : 'bg-amber-500/10'
+        }`} />
+
+        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-3.5 sm:gap-4">
+          <div className="space-y-1 sm:space-y-1.5">
+            <div className="flex items-center space-x-2.5">
               <div className={`h-8 w-8 rounded-xl border flex items-center justify-center shrink-0 shadow-inner ${
                 isLight ? 'bg-amber-50 text-amber-600 border-amber-200/80 shadow-2xs' : 'bg-gradient-to-br from-amber-500/20 to-orange-500/20 border-amber-400/30 text-amber-400'
               }`}>
@@ -285,7 +294,7 @@ export default function MaterialSourcingDashboard({
                 isLight ? 'bg-amber-50/80 border-amber-200/80 text-amber-700 shadow-2xs' : 'bg-amber-500/15 border-amber-400/30 text-amber-300'
               }`}>
                 <Sparkles className="w-3 h-3 mr-1 text-amber-500" />
-                <span>Sourcing & Fleet Section</span>
+                <span>Sourcing &amp; Fleet Section</span>
               </div>
             </div>
 
@@ -337,186 +346,199 @@ export default function MaterialSourcingDashboard({
         </div>
       </div>
 
-      {/* Harmonized 6-Column KPI Metric Ribbon */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
-        {/* Metric 1: Fleet Vehicles */}
-        <div
-          onClick={() => { handleTabChange('vehicles'); setStatusFilter('all'); }}
-          className={`p-4 rounded-[22px] border transition-all ios-card-interactive cursor-pointer ${
+      {/* Sourcing Executive KPI Ribbon (ReactBits SpotlightCard & iOS Squircle) */}
+      <div className="grid gap-3 sm:gap-3.5 grid-cols-1 sm:grid-cols-3">
+        {/* 1. Company Fleet */}
+        <SpotlightCard
+          isLight={isLight}
+          spotlightColor="rgba(168, 85, 247, 0.15)"
+          className={`ios-card-interactive p-4 rounded-[22px] border cursor-pointer ${
             activeTab === 'vehicles'
               ? 'ring-2 ring-purple-500/60 border-purple-500 shadow-md'
               : isLight ? 'bg-white border-slate-200 shadow-sm' : 'bg-[#161b22] border-[#30363d]'
           }`}
+          onClick={() => { handleTabChange('vehicles'); setStatusFilter('all'); }}
         >
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">Fleet</span>
-            <div className="p-2 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Company Fleet</span>
+            <div className="w-8 h-8 rounded-xl bg-purple-500/10 text-purple-500 flex items-center justify-center shadow-xs">
               <Truck className="w-4 h-4 stroke-[2.5]" />
             </div>
           </div>
           <div className="text-2xl sm:text-3xl font-heading font-black font-mono tracking-tight text-slate-900 dark:text-white">
             {vehicles.length}
           </div>
-          <div className="text-[11px] text-purple-600 dark:text-purple-400 font-bold mt-1">Company Fleet</div>
-        </div>
+          <div className="mt-2 flex items-center">
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 truncate">
+              {vehicles.filter(v => v.status === 'available').length} Vehicles Available • {vehicles.filter(v => v.status === 'in_use').length} On Duty
+            </span>
+          </div>
+        </SpotlightCard>
 
-        {/* Metric 2: Drivers Roster */}
-        <div
-          onClick={() => { handleTabChange('drivers'); setStatusFilter('all'); }}
-          className={`p-4 rounded-[22px] border transition-all ios-card-interactive cursor-pointer ${
+        {/* 2. Trip Allocations */}
+        <SpotlightCard
+          isLight={isLight}
+          spotlightColor="rgba(245, 158, 11, 0.15)"
+          className={`ios-card-interactive p-4 rounded-[22px] border cursor-pointer ${
+            activeTab === 'allocations'
+              ? 'ring-2 ring-amber-500/60 border-amber-500 shadow-md'
+              : isLight ? 'bg-white border-slate-200 shadow-sm' : 'bg-[#161b22] border-[#30363d]'
+          }`}
+          onClick={() => { handleTabChange('allocations'); setStatusFilter('all'); }}
+        >
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Trip Allocations</span>
+            <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center shadow-xs">
+              <Navigation className="w-4 h-4 stroke-[2.5]" />
+            </div>
+          </div>
+          <div className="text-2xl sm:text-3xl font-heading font-black font-mono tracking-tight text-slate-900 dark:text-white">
+            {allocations.length}
+          </div>
+          <div className="mt-2 flex items-center">
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 truncate">
+              {allocations.filter(a => a.status === 'on_trip').length} Active Trips • {allocations.filter(a => a.status === 'scheduled').length} Scheduled
+            </span>
+          </div>
+        </SpotlightCard>
+
+        {/* 3. Drivers Roster */}
+        <SpotlightCard
+          isLight={isLight}
+          spotlightColor="rgba(59, 130, 246, 0.15)"
+          className={`ios-card-interactive p-4 rounded-[22px] border cursor-pointer ${
             activeTab === 'drivers'
               ? 'ring-2 ring-blue-500/60 border-blue-500 shadow-md'
               : isLight ? 'bg-white border-slate-200 shadow-sm' : 'bg-[#161b22] border-[#30363d]'
           }`}
+          onClick={() => { handleTabChange('drivers'); setStatusFilter('all'); }}
         >
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">Drivers</span>
-            <div className="p-2 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Drivers Roster</span>
+            <div className="w-8 h-8 rounded-xl bg-blue-500/10 text-blue-500 flex items-center justify-center shadow-xs">
               <Users className="w-4 h-4 stroke-[2.5]" />
             </div>
           </div>
           <div className="text-2xl sm:text-3xl font-heading font-black font-mono tracking-tight text-slate-900 dark:text-white">
             {drivers.length}
           </div>
-          <div className="text-[11px] text-blue-600 dark:text-blue-400 font-bold mt-1">Registered Drivers</div>
-        </div>
-
-        {/* Metric 3: Active Dispatches On Trip */}
-        <div
-          onClick={() => { handleTabChange('allocations'); setStatusFilter('on_trip'); }}
-          className={`p-4 rounded-[22px] border transition-all ios-card-interactive cursor-pointer ${
-            activeTab === 'allocations' && statusFilter === 'on_trip'
-              ? 'ring-2 ring-amber-500/60 border-amber-500 shadow-md'
-              : isLight ? 'bg-white border-slate-200 shadow-sm' : 'bg-[#161b22] border-[#30363d]'
-          }`}
-        >
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">On Trip</span>
-            <div className="p-2 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400">
-              <Navigation className="w-4 h-4 stroke-[2.5]" />
-            </div>
+          <div className="mt-2 flex items-center">
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 truncate">
+              {drivers.filter(d => d.status === 'available').length} Ready • {drivers.filter(d => d.status === 'on_duty').length} Assigned
+            </span>
           </div>
-          <div className="text-2xl sm:text-3xl font-heading font-black font-mono tracking-tight text-slate-900 dark:text-white">
-            {allocations.filter(a => a.status === 'on_trip').length}
-          </div>
-          <div className="text-[11px] text-amber-600 dark:text-amber-400 font-bold mt-1">Dispatches Active</div>
-        </div>
-
-        {/* Metric 4: Scheduled Dispatches */}
-        <div
-          onClick={() => { handleTabChange('allocations'); setStatusFilter('scheduled'); }}
-          className={`p-4 rounded-[22px] border transition-all ios-card-interactive cursor-pointer ${
-            activeTab === 'allocations' && statusFilter === 'scheduled'
-              ? 'ring-2 ring-sky-500/60 border-sky-500 shadow-md'
-              : isLight ? 'bg-white border-slate-200 shadow-sm' : 'bg-[#161b22] border-[#30363d]'
-          }`}
-        >
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">Scheduled</span>
-            <div className="p-2 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400">
-              <Clock className="w-4 h-4 stroke-[2.5]" />
-            </div>
-          </div>
-          <div className="text-2xl sm:text-3xl font-heading font-black font-mono tracking-tight text-slate-900 dark:text-white">
-            {allocations.filter(a => a.status === 'scheduled').length}
-          </div>
-          <div className="text-[11px] text-sky-600 dark:text-sky-400 font-bold mt-1">Pending Departure</div>
-        </div>
-
-        {/* Metric 5: Completed Deliveries */}
-        <div
-          onClick={() => { handleTabChange('allocations'); setStatusFilter('completed'); }}
-          className={`p-4 rounded-[22px] border transition-all ios-card-interactive cursor-pointer ${
-            activeTab === 'allocations' && statusFilter === 'completed'
-              ? 'ring-2 ring-emerald-500/60 border-emerald-500 shadow-md'
-              : isLight ? 'bg-white border-slate-200 shadow-sm' : 'bg-[#161b22] border-[#30363d]'
-          }`}
-        >
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">Completed</span>
-            <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-              <Check className="w-4 h-4 stroke-[2.5]" />
-            </div>
-          </div>
-          <div className="text-2xl sm:text-3xl font-heading font-black font-mono tracking-tight text-slate-900 dark:text-white">
-            {allocations.filter(a => a.status === 'completed').length}
-          </div>
-          <div className="text-[11px] text-emerald-600 dark:text-emerald-400 font-bold mt-1">Fulfillments Done</div>
-        </div>
-
-        {/* Metric 6: Available Vehicles */}
-        <div
-          onClick={() => { handleTabChange('vehicles'); setStatusFilter('available'); }}
-          className={`p-4 rounded-[22px] border transition-all ios-card-interactive cursor-pointer ${
-            activeTab === 'vehicles' && statusFilter === 'available'
-              ? 'ring-2 ring-emerald-500/60 border-emerald-500 shadow-md'
-              : isLight ? 'bg-white border-slate-200 shadow-sm' : 'bg-[#161b22] border-[#30363d]'
-          }`}
-        >
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">Ready</span>
-            <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-              <ShieldCheck className="w-4 h-4 stroke-[2.5]" />
-            </div>
-          </div>
-          <div className="text-2xl sm:text-3xl font-heading font-black font-mono tracking-tight text-slate-900 dark:text-white">
-            {vehicles.filter(v => v.status === 'available').length}
-          </div>
-          <div className="text-[11px] text-emerald-600 dark:text-emerald-400 font-bold mt-1">Vehicles Available</div>
-        </div>
+        </SpotlightCard>
       </div>
 
-      {/* Tabs and Controls Bar */}
-      <div className={`p-4 rounded-[24px] border flex flex-col md:flex-row md:items-center justify-between gap-4 transition-all ${
-        isLight ? 'bg-white/90 border-slate-200 shadow-sm' : 'bg-[#161b22]/90 border-[#30363d]'
+      {/* Primary Workflow Tabs (iOS Segmented Track & Spring Haptics) */}
+      <div className={`p-1.5 rounded-[20px] border flex items-center space-x-1.5 overflow-x-auto no-scrollbar scroll-smooth transition-all ${
+        isLight 
+          ? 'bg-black/[0.04] border-black/[0.06] shadow-inner' 
+          : 'bg-white/[0.05] border-white/[0.08] shadow-[inset_0_1px_3px_rgba(0,0,0,0.5)]'
       }`}>
-        {/* Segmented Tab Pill */}
-        <div className={`segmented-pill-track p-1 rounded-2xl border flex items-center space-x-1 shrink-0 overflow-x-auto ${
-          isLight ? 'bg-slate-100/90 border-slate-200' : 'bg-[#21262d]/90 border-[#30363d]'
+        <button
+          type="button"
+          onClick={() => handleTabChange('allocations')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center space-x-2 shrink-0 cursor-pointer ios-btn-spring select-none ${
+            activeTab === 'allocations'
+              ? isLight
+                ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-black/5 font-black'
+                : 'bg-white/[0.14] text-white shadow-[0_2px_12px_rgba(0,0,0,0.3)] ring-1 ring-white/15 font-black backdrop-blur-md'
+              : isLight ? 'text-slate-600 hover:text-slate-950 hover:bg-white/60 font-medium' : 'text-slate-400 hover:text-white hover:bg-white/[0.06] font-medium'
+          }`}
+        >
+          <Navigation className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+          <span>Driver Allocations</span>
+          <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono shrink-0 transition-all font-bold ${
+            activeTab === 'allocations'
+              ? 'bg-amber-500/20 text-amber-600 dark:text-amber-300 border border-amber-500/30'
+              : 'bg-slate-200/80 text-slate-700 dark:bg-white/10 dark:text-slate-300'
+          }`}>
+            {allocations.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => handleTabChange('drivers')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center space-x-2 shrink-0 cursor-pointer ios-btn-spring select-none ${
+            activeTab === 'drivers'
+              ? isLight
+                ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-black/5 font-black'
+                : 'bg-white/[0.14] text-white shadow-[0_2px_12px_rgba(0,0,0,0.3)] ring-1 ring-white/15 font-black backdrop-blur-md'
+              : isLight ? 'text-slate-600 hover:text-slate-950 hover:bg-white/60 font-medium' : 'text-slate-400 hover:text-white hover:bg-white/[0.06] font-medium'
+          }`}
+        >
+          <Users className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+          <span>Drivers Roster</span>
+          <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono shrink-0 transition-all font-bold ${
+            activeTab === 'drivers'
+              ? 'bg-amber-500/20 text-amber-600 dark:text-amber-300 border border-amber-500/30'
+              : 'bg-slate-200/80 text-slate-700 dark:bg-white/10 dark:text-slate-300'
+          }`}>
+            {drivers.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => handleTabChange('vehicles')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center space-x-2 shrink-0 cursor-pointer ios-btn-spring select-none ${
+            activeTab === 'vehicles'
+              ? isLight
+                ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-black/5 font-black'
+                : 'bg-white/[0.14] text-white shadow-[0_2px_12px_rgba(0,0,0,0.3)] ring-1 ring-white/15 font-black backdrop-blur-md'
+              : isLight ? 'text-slate-600 hover:text-slate-950 hover:bg-white/60 font-medium' : 'text-slate-400 hover:text-white hover:bg-white/[0.06] font-medium'
+          }`}
+        >
+          <Truck className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+          <span>Vehicle Fleet</span>
+          <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono shrink-0 transition-all font-bold ${
+            activeTab === 'vehicles'
+              ? 'bg-amber-500/20 text-amber-600 dark:text-amber-300 border border-amber-500/30'
+              : 'bg-slate-200/80 text-slate-700 dark:bg-white/10 dark:text-slate-300'
+          }`}>
+            {vehicles.length}
+          </span>
+        </button>
+      </div>
+
+      {/* Filter & Search Toolbar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+        {/* Status Filter Segmented Controls */}
+        <div className={`p-1 rounded-xl border flex items-center space-x-1 overflow-x-auto no-scrollbar shrink-0 ${
+          isLight ? 'bg-black/[0.04] border-black/[0.06]' : 'bg-white/[0.05] border-white/[0.08]'
         }`}>
-          <button
-            type="button"
-            onClick={() => handleTabChange('allocations')}
-            className={`ios-btn-spring px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer select-none flex items-center space-x-1.5 ${
-              activeTab === 'allocations' ? 'ios-tab-active' : 'ios-tab-inactive'
-            }`}
-          >
-            <Navigation className="w-3.5 h-3.5" />
-            <span>Driver Allocations ({allocations.length})</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleTabChange('drivers')}
-            className={`ios-btn-spring px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer select-none flex items-center space-x-1.5 ${
-              activeTab === 'drivers' ? 'ios-tab-active' : 'ios-tab-inactive'
-            }`}
-          >
-            <Users className="w-3.5 h-3.5" />
-            <span>Drivers Roster ({drivers.length})</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleTabChange('vehicles')}
-            className={`ios-btn-spring px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer select-none flex items-center space-x-1.5 ${
-              activeTab === 'vehicles' ? 'ios-tab-active' : 'ios-tab-inactive'
-            }`}
-          >
-            <Truck className="w-3.5 h-3.5" />
-            <span>Vehicle Fleet ({vehicles.length})</span>
-          </button>
+          {(activeTab === 'allocations'
+            ? ['all', 'on_trip', 'scheduled', 'completed', 'cancelled']
+            : activeTab === 'drivers'
+            ? ['all', 'available', 'on_duty', 'on_leave']
+            : ['all', 'available', 'in_use', 'maintenance']
+          ).map((st) => (
+            <button
+              key={st}
+              type="button"
+              onClick={() => setStatusFilter(st)}
+              className={`px-3 py-1 rounded-lg text-xs font-bold uppercase transition-all cursor-pointer ios-btn-spring select-none shrink-0 ${
+                statusFilter === st
+                  ? 'btn-premium-primary text-white shadow-xs'
+                  : isLight ? 'text-slate-600 hover:text-slate-950 hover:bg-white/70' : 'text-slate-400 hover:text-white hover:bg-white/10'
+              }`}
+            >
+              {st.replace('_', ' ')}
+            </button>
+          ))}
         </div>
 
-        {/* Search, Filter & Export */}
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="relative w-full sm:w-56">
+        {/* Search & Export Buttons */}
+        <div className="flex items-center space-x-2.5">
+          <div className="relative w-full sm:w-64">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search..."
+              placeholder={`Search ${activeTab}...`}
               className={`w-full pl-8 pr-7 py-1.5 rounded-xl text-xs font-semibold border focus:outline-none transition ${
                 isLight ? 'bg-slate-50 border-slate-200 text-slate-900 focus:bg-white' : 'bg-[#21262d] border-[#30363d] text-white'
               }`}
@@ -535,12 +557,12 @@ export default function MaterialSourcingDashboard({
           <button
             type="button"
             onClick={handleExportTab}
-            className={`ios-btn-spring px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center space-x-1.5 cursor-pointer shadow-2xs ${
-              isLight ? 'bg-white border-slate-300 hover:bg-slate-50 text-slate-700' : 'bg-white/10 border-white/20 hover:bg-white/20 text-white'
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center space-x-1.5 border ios-btn-spring cursor-pointer select-none shrink-0 ${
+              isLight ? 'bg-white/80 hover:bg-slate-100 border-slate-300 text-slate-700 shadow-2xs' : 'bg-white/5 hover:bg-white/10 border-white/10 text-slate-200'
             }`}
             title="Export this section to Excel"
           >
-            <Download className="w-3.5 h-3.5" />
+            <Download className="w-3.5 h-3.5 text-amber-500" />
             <span>Export Excel</span>
           </button>
         </div>
