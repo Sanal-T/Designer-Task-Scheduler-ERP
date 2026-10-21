@@ -252,10 +252,14 @@ export default function MaterialSourcingDashboard({
       ]);
       exportAoaToExcel([headers, ...rows], `Driver_Allocations_${today}`);
     } else if (activeTab === 'drivers') {
-      const headers = ['Name', 'Phone', 'Status', 'License No', 'License Expiry', 'Blood Group', 'Emergency Contact', 'Notes'];
-      const rows = filteredDrivers.map(d => [
-        d.name, d.phone, d.status.toUpperCase(), d.license_no, d.license_expiry, d.blood_group, d.emergency_contact, d.notes
-      ]);
+      const headers = ['Name', 'Phone', 'Status', 'License No', 'License Expiry', 'Blood Group', 'Emergency Contact', 'Emergency Relation', 'Notes'];
+      const rows = filteredDrivers.map(d => {
+        const cleanEmergency = d.emergency_contact ? d.emergency_contact.replace(/\s*\(.*\)/, '').trim() : '';
+        const rel = d.emergency_contact_relation || (d.emergency_contact?.match(/\(([^)]+)\)/)?.[1] || '');
+        return [
+          d.name, d.phone, d.status.toUpperCase(), d.license_no, d.license_expiry, d.blood_group, cleanEmergency, rel, d.notes
+        ];
+      });
       exportAoaToExcel([headers, ...rows], `Company_Drivers_Roster_${today}`);
     } else if (activeTab === 'vehicles') {
       const headers = ['Vehicle Name', 'Reg No', 'Type', 'Fuel', 'Status', 'Service Health', 'Odometer (km)', 'Insurance Expiry', 'Fitness Expiry', 'Pollution Expiry'];
@@ -862,6 +866,29 @@ export default function MaterialSourcingDashboard({
                       <div className="flex items-center justify-between">
                         <span className="text-[11px] font-bold text-slate-400">Blood Group:</span>
                         <span className="px-1.5 py-0.5 rounded bg-rose-500/10 text-rose-600 font-extrabold text-[10px]">{d.blood_group}</span>
+                      </div>
+                    )}
+
+                    {d.emergency_contact && (
+                      <div className="flex items-center justify-between gap-1 pt-1 border-t border-dashed border-slate-200/60 dark:border-slate-800/80">
+                        <span className="text-[11px] font-bold text-slate-400 flex items-center space-x-1 shrink-0">
+                          <AlertCircle className="w-3 h-3 text-rose-500" />
+                          <span>Emergency:</span>
+                        </span>
+                        <div className="flex items-center space-x-1.5 text-right flex-wrap justify-end">
+                          <a
+                            href={`tel:${d.emergency_contact.replace(/\s*\(.*\)/, '').trim()}`}
+                            className="text-xs font-bold text-rose-600 dark:text-rose-400 hover:underline"
+                            title="Call Emergency Contact"
+                          >
+                            {d.emergency_contact.replace(/\s*\(.*\)/, '').trim()}
+                          </a>
+                          {(d.emergency_contact_relation || (d.emergency_contact.match(/\(([^)]+)\)/)?.[1])) && (
+                            <span className="px-1.5 py-0.5 rounded bg-rose-500/10 text-rose-600 dark:text-rose-400 text-[10px] font-extrabold border border-rose-500/20">
+                              {d.emergency_contact_relation || d.emergency_contact.match(/\(([^)]+)\)/)?.[1]}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     )}
                   </div>
@@ -1661,7 +1688,8 @@ function DriverModal({ driver, onClose, onSave, isLight }) {
     license_no: driver?.license_no || '',
     license_expiry: driver?.license_expiry || '',
     status: driver?.status || 'available',
-    emergency_contact: driver?.emergency_contact || '',
+    emergency_contact: driver?.emergency_contact ? driver.emergency_contact.replace(/\s*\([^)]*\)/, '').trim() : '',
+    emergency_contact_relation: driver?.emergency_contact_relation || (driver?.emergency_contact?.match(/\(([^)]+)\)/)?.[1] || ''),
     blood_group: driver?.blood_group || 'O+ve',
     notes: driver?.notes || ''
   });
@@ -1700,7 +1728,7 @@ function DriverModal({ driver, onClose, onSave, isLight }) {
     >
       <div 
         onClick={(e) => e.stopPropagation()}
-        className={`w-full max-w-md rounded-3xl border shadow-2xl p-6 ${
+        className={`w-full max-w-md max-h-[90vh] overflow-y-auto rounded-3xl border shadow-2xl p-6 ${
           isLight ? 'bg-white border-slate-200 text-slate-900 shadow-slate-900/20' : 'bg-[#161b22] border-[#30363d] text-white shadow-black/80'
         }`}
       >
@@ -1791,10 +1819,10 @@ function DriverModal({ driver, onClose, onSave, isLight }) {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-xs font-bold text-slate-400">Emergency Contact</label>
+              <label className="text-xs font-bold text-slate-400">Emergency Phone</label>
               <input
                 type="text"
-                placeholder="e.g. 9847990011 (Wife)"
+                placeholder="e.g. 9847990011"
                 value={formData.emergency_contact}
                 onChange={(e) => setFormData({ ...formData, emergency_contact: e.target.value })}
                 className={`w-full mt-1 px-3 py-2 rounded-xl text-xs font-semibold border ${
@@ -1802,6 +1830,31 @@ function DriverModal({ driver, onClose, onSave, isLight }) {
                 }`}
               />
             </div>
+            <CustomSelect
+              label="Emergency Relation"
+              value={formData.emergency_contact_relation}
+              onChange={(val) => setFormData({ ...formData, emergency_contact_relation: val })}
+              options={[
+                'Father',
+                'Mother',
+                'Spouse',
+                'Wife',
+                'Husband',
+                'Brother',
+                'Sister',
+                'Son',
+                'Daughter',
+                'Friend',
+                'Relative',
+                'Guardian'
+              ]}
+              placeholder="Select relation..."
+              customPlaceholder="e.g. Uncle, Neighbour..."
+              isLight={isLight}
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
             <CustomSelect
               label="Blood Group"
               value={formData.blood_group}

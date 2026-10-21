@@ -89,13 +89,14 @@ router.get('/drivers', (req, res) => {
 });
 
 router.post('/drivers', (req, res) => {
-  const {
+  let {
     name,
     phone,
     license_no,
     license_expiry,
     status = 'available',
     emergency_contact,
+    emergency_contact_relation,
     blood_group,
     experience_years = 5,
     notes
@@ -105,12 +106,31 @@ router.post('/drivers', (req, res) => {
     return res.status(400).json({ error: 'Driver Name and Phone Number are required.' });
   }
 
+  if (emergency_contact && !emergency_contact_relation) {
+    const match = emergency_contact.match(/^([^(]+?)(?:\s*\(([^)]+)\))?$/);
+    if (match && match[2]) {
+      emergency_contact = match[1].trim();
+      emergency_contact_relation = match[2].trim();
+    }
+  }
+
   const stmt = db.prepare(`
-    INSERT INTO sourcing_drivers (name, phone, license_no, license_expiry, status, emergency_contact, blood_group, experience_years, notes)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO sourcing_drivers (name, phone, license_no, license_expiry, status, emergency_contact, emergency_contact_relation, blood_group, experience_years, notes)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
-  stmt.run([name, phone, license_no || null, license_expiry || null, status, emergency_contact || null, blood_group || null, experience_years || 5, notes || null], function(err) {
+  stmt.run([
+    name,
+    phone,
+    license_no || null,
+    license_expiry || null,
+    status,
+    emergency_contact || null,
+    emergency_contact_relation || null,
+    blood_group || null,
+    experience_years || 5,
+    notes || null
+  ], function(err) {
     if (err) return res.status(500).json({ error: err.message });
     const insertedId = this.lastID;
     db.get('SELECT * FROM sourcing_drivers WHERE id = ?', [insertedId], (getErr, row) => {
@@ -122,17 +142,26 @@ router.post('/drivers', (req, res) => {
 
 router.put('/drivers/:id', (req, res) => {
   const { id } = req.params;
-  const {
+  let {
     name,
     phone,
     license_no,
     license_expiry,
     status,
     emergency_contact,
+    emergency_contact_relation,
     blood_group,
     experience_years,
     notes
   } = req.body;
+
+  if (emergency_contact && emergency_contact_relation === undefined) {
+    const match = emergency_contact.match(/^([^(]+?)(?:\s*\(([^)]+)\))?$/);
+    if (match && match[2]) {
+      emergency_contact = match[1].trim();
+      emergency_contact_relation = match[2].trim();
+    }
+  }
 
   db.run(
     `UPDATE sourcing_drivers SET
@@ -142,12 +171,13 @@ router.put('/drivers/:id', (req, res) => {
       license_expiry = COALESCE(?, license_expiry),
       status = COALESCE(?, status),
       emergency_contact = COALESCE(?, emergency_contact),
+      emergency_contact_relation = COALESCE(?, emergency_contact_relation),
       blood_group = COALESCE(?, blood_group),
       experience_years = COALESCE(?, experience_years),
       notes = COALESCE(?, notes),
       updated_at = CURRENT_TIMESTAMP
      WHERE id = ?`,
-    [name, phone, license_no, license_expiry, status, emergency_contact, blood_group, experience_years, notes, id],
+    [name, phone, license_no, license_expiry, status, emergency_contact, emergency_contact_relation, blood_group, experience_years, notes, id],
     function(err) {
       if (err) return res.status(500).json({ error: err.message });
       db.get('SELECT * FROM sourcing_drivers WHERE id = ?', [id], (getErr, row) => {

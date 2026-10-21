@@ -696,6 +696,7 @@ db.serialize(() => {
       license_expiry TEXT,
       status TEXT CHECK(status IN ('available', 'on_trip', 'off_duty', 'on_leave')) DEFAULT 'available',
       emergency_contact TEXT,
+      emergency_contact_relation TEXT,
       blood_group TEXT,
       experience_years INTEGER DEFAULT 5,
       notes TEXT,
@@ -703,6 +704,27 @@ db.serialize(() => {
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
   `);
+
+  db.run(`ALTER TABLE sourcing_drivers ADD COLUMN emergency_contact_relation TEXT`, () => {
+    // Migrate existing emergency_contact containing "(Relation)" to standalone emergency_contact_relation
+    db.all(`SELECT id, emergency_contact, emergency_contact_relation FROM sourcing_drivers`, [], (err, rows) => {
+      if (!err && rows) {
+        rows.forEach(r => {
+          if (r.emergency_contact && !r.emergency_contact_relation) {
+            const match = r.emergency_contact.match(/^([^(]+?)(?:\s*\(([^)]+)\))?$/);
+            if (match && match[2]) {
+              const cleanPhone = match[1].trim();
+              const rel = match[2].trim();
+              db.run(
+                `UPDATE sourcing_drivers SET emergency_contact = ?, emergency_contact_relation = ? WHERE id = ?`,
+                [cleanPhone, rel, r.id]
+              );
+            }
+          }
+        });
+      }
+    });
+  });
 
   // 2. Company Vehicle Fleet Table
   db.run(`
