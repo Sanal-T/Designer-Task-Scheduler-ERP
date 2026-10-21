@@ -587,7 +587,7 @@ export default function MaterialSourcingDashboard({
                 return (
                   <div
                     key={a.id}
-                    className={`rounded-[24px] border p-4 sm:p-5 flex flex-col justify-between space-y-3.5 transition-all ios-card-interactive ${
+                    className={`rounded-[24px] border p-4 sm:p-5 flex flex-col justify-between h-full space-y-3.5 transition-all ios-card-interactive ${
                       isOnTrip
                         ? isLight ? 'bg-amber-50/50 border-amber-300 ring-1 ring-amber-400/30' : 'bg-[#1c1917] border-amber-700/60 ring-1 ring-amber-500/20'
                         : isCompleted
@@ -780,7 +780,7 @@ export default function MaterialSourcingDashboard({
               return (
                 <div
                   key={d.id}
-                  className={`rounded-[24px] border p-4 sm:p-5 flex flex-col justify-between space-y-3.5 transition-all ios-card-interactive ${
+                  className={`rounded-[24px] border p-4 sm:p-5 flex flex-col justify-between h-full space-y-3.5 transition-all ios-card-interactive ${
                     isLight ? 'bg-white/95 border-slate-200 hover:border-blue-400' : 'bg-[#161b22]/95 border-[#30363d] hover:border-blue-500'
                   }`}
                 >
@@ -898,7 +898,7 @@ export default function MaterialSourcingDashboard({
                 return (
                   <div
                     key={v.id}
-                    className={`rounded-[24px] border p-4 sm:p-5 flex flex-col justify-between space-y-3.5 transition-all ios-card-interactive ${
+                    className={`rounded-[24px] border p-4 sm:p-5 flex flex-col justify-between h-full space-y-3.5 transition-all ios-card-interactive ${
                       isLight ? 'bg-white/95 border-slate-200 hover:border-purple-400' : 'bg-[#161b22]/95 border-[#30363d] hover:border-purple-500'
                     }`}
                   >

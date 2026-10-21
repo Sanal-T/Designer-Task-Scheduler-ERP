@@ -4054,7 +4054,7 @@ export default function DirectorDashboard({
                       : 0;
 
                     return (
-                      <div key={m.id} class={`p-5 rounded-2xl border transition-all hover:border-amber-500/60 hover:shadow-lg ${
+                      <div key={m.id} class={`p-5 rounded-2xl border transition-all hover:border-amber-500/60 hover:shadow-lg flex flex-col justify-between h-full ${
                         isLight ? 'bg-gradient-to-br from-white via-amber-50/15 to-white border-amber-200' : 'bg-gradient-to-br from-[#161b22] via-[#241a0d]/40 to-[#161b22] border-amber-900/50'
                       }`}>
                         <div class="flex items-start justify-between mb-3">
@@ -4164,7 +4164,7 @@ export default function DirectorDashboard({
                       : 0;
 
                     return (
-                      <div key={m.id} class={`p-5 rounded-2xl border transition-all hover:border-amber-500/50 hover:shadow-md ${
+                      <div key={m.id} class={`p-5 rounded-2xl border transition-all hover:border-amber-500/50 hover:shadow-md flex flex-col justify-between h-full ${
                         isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
                       }`}>
                         <div class="flex items-start justify-between mb-3">

@@ -2716,7 +2716,7 @@ export default function DesignerPopup({
             return (
               <div
                 key={task.id}
-                class={`rounded-[24px] p-5.5 border transition-all duration-200 shadow-sm flex flex-col justify-between ios-card-interactive ${
+                class={`rounded-[24px] p-5.5 border transition-all duration-200 shadow-sm flex flex-col justify-between h-full ios-card-interactive ${
                   isRunning
                     ? (isLight ? 'bg-white/95 border-emerald-500 ring-2 ring-emerald-500/20' : 'border-emerald-600 bg-emerald-950/40 glow-emerald animate-live-pulse')
                     : isCompleted
@@ -2730,7 +2730,7 @@ export default function DesignerPopup({
               >
                 <div 
                   onClick={() => setSelectedDetailsTask(task)}
-                  class="space-y-3 cursor-pointer group/card"
+                  class="flex-1 flex flex-col space-y-3 cursor-pointer group/card"
                   title="Click anywhere on card to open full task details modal"
                 >
                   
@@ -2906,30 +2906,31 @@ export default function DesignerPopup({
                   })()}
 
                   {/* Title & Specs */}
-                  <div>
+                  <div className="min-h-[2.75rem] flex flex-col justify-start">
                     <h3 
-                      class={`text-base font-extrabold leading-snug group-hover/card:text-amber-500 transition ${
+                      class={`text-base font-extrabold leading-snug group-hover/card:text-amber-500 transition line-clamp-2 ${
                         isCompleted 
                           ? 'line-through text-slate-400' 
                           : (isLight ? 'text-slate-900' : 'text-slate-100')
                       }`}
+                      title={task.title}
                     >
                       {task.title}
                     </h3>
 
                     {task.description && (
                       <p 
-                        class={`text-xs mt-2.5 leading-relaxed rounded-xl p-3 border font-medium cursor-default transition ${
+                        class={`text-xs mt-2 leading-relaxed rounded-xl p-2.5 border font-medium cursor-default transition line-clamp-2 ${
                           isLight 
                             ? 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100' 
                             : 'bg-slate-950 border-slate-800 text-slate-300 hover:bg-slate-800'
                         }`}
+                        title={task.description}
                       >
                         {task.description}
                       </p>
                     )}
                   </div>
-                </div>
 
                 {/* Live Work Time Tracker & Timestamp Section */}
                 {(() => {
@@ -3143,9 +3144,10 @@ export default function DesignerPopup({
                       </p>
                     </div>
                   )}
+                </div>
 
-                {/* Live Timer Controls & Action Buttons */}
-                <div class="mt-4 pt-3.5 border-t border-slate-200 dark:border-slate-800 space-y-2">
+                {/* Live Timer Controls & Action Buttons (Pinned to Bottom with mt-auto) */}
+                <div class="mt-auto pt-3.5 border-t border-slate-200 dark:border-slate-800 space-y-2" onClick={(e) => e.stopPropagation()}>
                   
                   {Number(task.user_id) !== Number(designer?.id) ? (
                     <div className="space-y-2">
@@ -3907,7 +3909,7 @@ export default function DesignerPopup({
                     return (
                       <div
                         key={task.id}
-                        className={`p-4 rounded-2xl border transition-all duration-200 shadow-2xs flex flex-col justify-between space-y-3 ${
+                        className={`p-4 rounded-2xl border transition-all duration-200 shadow-2xs flex flex-col justify-between h-full space-y-3 ${
                           stageModalData.key === 'issues' || isIncomplete || hasReason
                             ? (isLight ? 'bg-rose-50/60 border-rose-200 hover:border-rose-300' : 'bg-rose-950/30 border-rose-900/60')
                             : isRunning
@@ -3992,7 +3994,7 @@ export default function DesignerPopup({
                         </div>
 
                         {/* Action buttons */}
-                        <div className="flex items-center space-x-2 pt-1">
+                        <div className="flex items-center space-x-2 mt-auto pt-2">
                           {(isCompleted || isIncomplete) && canReopenCompletedTask(activeUser, task) && (
                             <button
                               type="button"

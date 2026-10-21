@@ -3217,7 +3217,7 @@ export default function AccountsDashboard({
                     return (
                       <div
                         key={p.id}
-                        className={`rounded-2xl border p-4 sm:p-5 flex flex-col justify-between space-y-3.5 transition-all shadow-xs ${
+                        className={`rounded-2xl border p-4 sm:p-5 flex flex-col justify-between h-full space-y-3.5 transition-all shadow-xs ${
                           isLight ? 'bg-white/95 border-slate-200 hover:border-amber-400' : 'bg-[#161b22]/95 border-[#30363d] hover:border-amber-500'
                         }`}
                       >
