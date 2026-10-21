@@ -1332,18 +1332,18 @@ export default function DesignerPopup({
     switch (priority) {
       case 'high':
         return (
-          <span class={`inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border ${
+          <span class={`inline-flex items-center space-x-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${
             isLight 
               ? 'bg-rose-50 text-rose-700 border-rose-200' 
               : 'bg-rose-950/40 text-rose-400 border-rose-800/60'
           }`}>
-            <Flame class="w-3.5 h-3.5 text-rose-500" />
+            <Flame class="w-3 h-3 text-rose-500" />
             <span>High Priority</span>
           </span>
         );
       case 'medium':
         return (
-          <span class={`inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border ${
+          <span class={`inline-flex items-center space-x-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${
             isLight 
               ? 'bg-amber-50 text-amber-700 border-amber-200' 
               : 'bg-amber-950/40 text-amber-400 border-amber-800/60'
@@ -1353,7 +1353,7 @@ export default function DesignerPopup({
         );
       default:
         return (
-          <span class={`inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border ${
+          <span class={`inline-flex items-center space-x-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${
             isLight 
               ? 'bg-emerald-50 text-emerald-700 border-emerald-200' 
               : 'bg-emerald-950/40 text-emerald-400 border-emerald-800/60'
@@ -2716,7 +2716,7 @@ export default function DesignerPopup({
             return (
               <div
                 key={task.id}
-                class={`rounded-[24px] p-5.5 border transition-all duration-200 shadow-sm flex flex-col justify-between h-full ios-card-interactive ${
+                class={`rounded-2xl p-3.5 sm:p-4 border transition-all duration-200 shadow-xs flex flex-col justify-between h-full ios-card-interactive ${
                   isRunning
                     ? (isLight ? 'bg-white/95 border-emerald-500 ring-2 ring-emerald-500/20' : 'border-emerald-600 bg-emerald-950/40 glow-emerald animate-live-pulse')
                     : isCompleted
@@ -2730,31 +2730,31 @@ export default function DesignerPopup({
               >
                 <div 
                   onClick={() => setSelectedDetailsTask(task)}
-                  class="flex-1 flex flex-col space-y-3 cursor-pointer group/card"
+                  class="flex-1 flex flex-col space-y-2.5 cursor-pointer group/card"
                   title="Click anywhere on card to open full task details modal"
                 >
                   
                   {/* Priority & Status Badges */}
-                  <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center justify-between gap-1.5">
                     <div class="shrink-0">
                       {getPriorityBadge(task.priority)}
                     </div>
 
-                    <div class="flex items-center space-x-1.5 flex-wrap gap-1">
+                    <div class="flex items-center space-x-1 flex-wrap gap-1">
                       {task.is_midday === 1 && (
-                        <span class="px-2.5 py-0.5 rounded text-[11px] font-bold bg-amber-500 text-amber-950 uppercase tracking-wider shrink-0">
+                        <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500 text-amber-950 uppercase tracking-wider shrink-0">
                           Mid-Day Push
                         </span>
                       )}
 
                       {isRunning && (
-                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-600 text-white animate-pulse flex items-center space-x-1 shrink-0">
+                        <span class="px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-emerald-600 text-white animate-pulse flex items-center space-x-1 shrink-0">
                           <span>● Live Working</span>
                         </span>
                       )}
 
                       {isPaused && (
-                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/30 shrink-0">
+                        <span class="px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/30 shrink-0">
                           Work Paused
                         </span>
                       )}
@@ -2766,14 +2766,14 @@ export default function DesignerPopup({
                             e.stopPropagation();
                             onOpenTaskModal(null, task);
                           }}
-                          class={`p-1 rounded-lg border transition ${
+                          class={`p-1 rounded-md border transition ${
                             isLight
                               ? 'bg-slate-100 hover:bg-amber-50 hover:border-amber-300 text-slate-500 hover:text-amber-600 border-slate-200'
                               : 'bg-slate-800 hover:bg-amber-950/40 hover:border-amber-500 text-slate-400 hover:text-amber-400 border-slate-700'
                           }`}
                           title="Edit Task Details"
                         >
-                          <Edit3 class="w-3.5 h-3.5" />
+                          <Edit3 class="w-3 h-3" />
                         </button>
                       )}
                     </div>
@@ -2816,22 +2816,22 @@ export default function DesignerPopup({
                     };
 
                     return (
-                      <div className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 text-xs transition-all ${
+                      <div className={`py-1.5 px-2.5 rounded-xl border flex items-center justify-between gap-1.5 text-[11px] transition-all ${
                         urgencyStyles[urgency] || urgencyStyles.normal
                       }`}>
-                        <div className="flex items-center space-x-2 min-w-0">
-                          <Clock className={`w-3.5 h-3.5 shrink-0 ${
+                        <div className="flex items-center space-x-1.5 min-w-0">
+                          <Clock className={`w-3 h-3 shrink-0 ${
                             isOverdue ? 'text-rose-600 dark:text-rose-400' : urgency === 'critical' ? 'text-rose-500 animate-pulse' : urgency === 'warning' ? 'text-amber-500' : 'text-amber-500'
                           }`} />
                           <div className="truncate">
-                            <span className="text-[11px] font-medium opacity-75 mr-1">Deadline:</span>
-                            <strong className="font-heading font-extrabold text-xs">{formattedDeadline}</strong>
+                            <span className="text-[10px] font-medium opacity-75 mr-1">Deadline:</span>
+                            <strong className="font-heading font-extrabold text-[11px]">{formattedDeadline}</strong>
                           </div>
                         </div>
-                        <span className={`px-2.5 py-0.5 rounded-lg text-[11px] font-mono tracking-tight shrink-0 flex items-center space-x-1 ${
+                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-mono tracking-tight shrink-0 flex items-center space-x-1 ${
                           badgeStyles[urgency] || badgeStyles.normal
                         }`}>
-                          {isOverdue && <AlertTriangle className="w-3 h-3 mr-0.5 inline shrink-0" />}
+                          {isOverdue && <AlertTriangle className="w-2.5 h-2.5 mr-0.5 inline shrink-0" />}
                           <span>{countdownText}</span>
                         </span>
                       </div>
@@ -2843,31 +2843,31 @@ export default function DesignerPopup({
                     const info = getTaskAssignmentInfo(task);
                     if (activeTab === 'assigned') {
                       return (
-                        <div class="flex flex-wrap items-center gap-2">
-                          <div class="flex items-center space-x-1.5 px-2.5 py-1 rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20 text-xs font-bold w-fit">
-                            <UserCheck class="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                        <div class="flex flex-wrap items-center gap-1.5">
+                          <div class="flex items-center space-x-1 px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20 text-[10px] font-bold w-fit">
+                            <UserCheck class="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
                             <span>Assigned To: <span class="font-extrabold underline">{Number(task.user_id) === Number(designer?.id) ? `Myself (${designer.name})` : (safeDesigners.find(d => Number(d.id) === Number(task.user_id))?.name || task.assigned_to_name || task.user_name || 'Team Colleague')}</span></span>
                           </div>
                           {info.hasTwoLayers ? (
-                            <div class="flex items-center gap-2 flex-wrap">
-                              <div class="flex items-center space-x-1 px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 w-fit">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                              <div class="flex items-center space-x-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 w-fit">
                                 <span class="opacity-75">Manager:</span>
                                 <strong class="font-semibold text-slate-800 dark:text-slate-100">{info.assignerName}</strong>
                                 {info.assignerRole && (
-                                  <span class="text-[10px] opacity-75">({info.assignerRole})</span>
+                                  <span class="text-[9px] opacity-75">({info.assignerRole})</span>
                                 )}
                               </div>
-                              <div class="flex items-center space-x-1 px-2 py-0.5 rounded text-[11px] font-medium bg-amber-500/10 text-amber-800 dark:text-amber-200 border border-amber-500/20 w-fit">
+                              <div class="flex items-center space-x-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-500/10 text-amber-800 dark:text-amber-200 border border-amber-500/20 w-fit">
                                 <span class="opacity-75">Via Senior:</span>
                                 <strong class="font-semibold">{info.delegatorName}</strong>
                               </div>
                             </div>
                           ) : info.assignerName ? (
-                            <div class="flex items-center space-x-1 px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 w-fit">
+                            <div class="flex items-center space-x-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 w-fit">
                               <span class="opacity-75">By:</span>
                               <strong class="font-semibold text-slate-800 dark:text-slate-100">{info.assignerName}</strong>
                               {info.assignerRole && (
-                                <span class="text-[10px] opacity-75">({info.assignerRole})</span>
+                                <span class="text-[9px] opacity-75">({info.assignerRole})</span>
                               )}
                             </div>
                           ) : null}
@@ -2876,15 +2876,15 @@ export default function DesignerPopup({
                     } else {
                       if (info.hasTwoLayers) {
                         return (
-                          <div class="flex items-center gap-2 flex-wrap">
-                            <div class="flex items-center space-x-1 px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 w-fit">
+                          <div class="flex items-center gap-1.5 flex-wrap">
+                            <div class="flex items-center space-x-1 px-2 py-0.5 rounded-md text-[10px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 w-fit">
                               <span class="opacity-70">Assigned by:</span>
                               <strong class="font-semibold text-slate-800 dark:text-slate-100">{info.assignerName}</strong>
                               {info.assignerRole && (
-                                <span class="text-[10px] opacity-75">({info.assignerRole})</span>
+                                <span class="text-[9px] opacity-75">({info.assignerRole})</span>
                               )}
                             </div>
-                            <div class="flex items-center space-x-1 px-2 py-0.5 rounded text-[11px] font-medium bg-amber-500/10 text-amber-800 dark:text-amber-200 border border-amber-500/20 w-fit">
+                            <div class="flex items-center space-x-1 px-2 py-0.5 rounded-md text-[10px] font-medium bg-amber-500/10 text-amber-800 dark:text-amber-200 border border-amber-500/20 w-fit">
                               <span class="opacity-70">Via Senior:</span>
                               <strong class="font-semibold">{info.delegatorName}</strong>
                             </div>
@@ -2892,11 +2892,11 @@ export default function DesignerPopup({
                         );
                       } else if (info.assignerName) {
                         return (
-                          <div class="flex items-center space-x-1 px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 w-fit">
+                          <div class="flex items-center space-x-1 px-2 py-0.5 rounded-md text-[10px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 w-fit">
                             <span class="opacity-70">Assigned by:</span>
                             <strong class="font-semibold text-slate-800 dark:text-slate-100">{info.assignerName}</strong>
                             {info.assignerRole && (
-                              <span class="text-[10px] opacity-75">({info.assignerRole})</span>
+                              <span class="text-[9px] opacity-75">({info.assignerRole})</span>
                             )}
                           </div>
                         );
@@ -2906,9 +2906,9 @@ export default function DesignerPopup({
                   })()}
 
                   {/* Title & Specs */}
-                  <div className="min-h-[2.75rem] flex flex-col justify-start">
+                  <div className="min-h-[2.25rem] flex flex-col justify-start">
                     <h3 
-                      class={`text-base font-extrabold leading-snug group-hover/card:text-amber-500 transition line-clamp-2 ${
+                      class={`text-sm font-extrabold leading-snug group-hover/card:text-amber-500 transition line-clamp-2 ${
                         isCompleted 
                           ? 'line-through text-slate-400' 
                           : (isLight ? 'text-slate-900' : 'text-slate-100')
@@ -2920,7 +2920,7 @@ export default function DesignerPopup({
 
                     {task.description && (
                       <p 
-                        class={`text-xs mt-2 leading-relaxed rounded-xl p-2.5 border font-medium cursor-default transition line-clamp-2 ${
+                        class={`text-[11px] mt-1.5 leading-relaxed rounded-lg p-2 border font-medium cursor-default transition line-clamp-2 ${
                           isLight 
                             ? 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100' 
                             : 'bg-slate-950 border-slate-800 text-slate-300 hover:bg-slate-800'
@@ -2960,33 +2960,33 @@ export default function DesignerPopup({
                   return (
                     <div 
                       onClick={(e) => e.stopPropagation()}
-                      class={`p-3.5 rounded-xl border space-y-2 text-xs font-mono font-semibold cursor-default select-text ${
+                      class={`p-2.5 rounded-xl border space-y-1.5 text-[11px] font-mono font-semibold cursor-default select-text ${
                         isRunning 
                           ? (isLight ? 'bg-slate-50 border-slate-200 text-slate-800' : 'bg-emerald-950/60 border-emerald-700 text-emerald-200')
                           : (isLight ? 'bg-slate-50 border-slate-200 text-slate-800' : 'bg-slate-950 border-slate-800 text-slate-200')
                       }`}
                     >
-                      <div class="flex items-center justify-between text-[11px] font-sans font-bold opacity-80 border-b pb-1.5 border-slate-200 dark:border-slate-800">
+                      <div class="flex items-center justify-between text-[10px] font-sans font-bold opacity-80 border-b pb-1 border-slate-200 dark:border-slate-800">
                         <span class="flex items-center space-x-1">
-                          <Clock class="w-3.5 h-3.5 text-amber-500" />
+                          <Clock class="w-3 h-3 text-amber-500" />
                           <span>Start: {startDisplay}</span>
                         </span>
                         <span class="flex items-center space-x-1">
-                          <CheckCircle2 class="w-3.5 h-3.5 text-emerald-500" />
+                          <CheckCircle2 class="w-3 h-3 text-emerald-500" />
                           <span>{isCompleted ? 'Delivered:' : 'End / Pause:'} {endDisplay}</span>
                         </span>
                       </div>
 
                       <div class="flex items-center justify-between pt-0.5">
-                        <span class="text-[11px] font-sans uppercase font-bold text-slate-400">
+                        <span class="text-[10px] font-sans uppercase font-bold text-slate-400">
                           {isTransferredToMe ? 'My Work Duration:' : 'Total Work Duration:'}
                         </span>
                         <div class="text-right">
-                          <span class="text-sm font-extrabold text-amber-600 dark:text-amber-400">
+                          <span class="text-xs font-mono font-extrabold text-amber-600 dark:text-amber-400">
                             {formatSeconds(displaySec)}
                           </span>
                           {isTransferredToMe && (
-                            <div class="text-[10px] font-bold text-slate-400 dark:text-slate-500">
+                            <div class="text-[9px] font-bold text-slate-400 dark:text-slate-500">
                               Project Total: <span class="font-mono text-slate-600 dark:text-slate-300">{formatSeconds(activeSec)}</span>
                             </div>
                           )}
@@ -2994,8 +2994,8 @@ export default function DesignerPopup({
                       </div>
 
                       {logs.length > 0 && (
-                        <div class="pt-1.5 border-t border-slate-200/60 dark:border-slate-800/60 space-y-2">
-                          <div class="flex items-center justify-between text-[10px] font-sans text-slate-500">
+                        <div class="pt-1 border-t border-slate-200/60 dark:border-slate-800/60 space-y-1.5">
+                          <div class="flex items-center justify-between text-[9px] font-sans text-slate-500">
                             <span>Logged Sessions: <strong class="font-mono text-amber-600 dark:text-amber-400">{logs.length} {logs.length === 1 ? 'interval' : 'intervals'}</strong></span>
                             <button
                               type="button"
@@ -3004,14 +3004,14 @@ export default function DesignerPopup({
                                 e.stopPropagation();
                                 setExpandedTaskSessions(prev => ({ ...prev, [task.id]: !prev[task.id] }));
                               }}
-                              class="text-[10px] text-amber-500 font-bold hover:underline cursor-pointer flex items-center space-x-1"
+                              class="text-[9px] text-amber-500 font-bold hover:underline cursor-pointer flex items-center space-x-0.5"
                             >
                               <span>{expandedTaskSessions[task.id] ? 'Hide Intervals ▲' : 'View All Pauses & Intervals ▼'}</span>
                             </button>
                           </div>
 
                             {expandedTaskSessions[task.id] && (
-                              <div class="rounded-lg border overflow-hidden mt-1 text-[11px] font-sans">
+                              <div class="rounded-lg border overflow-hidden mt-1 text-[10px] font-sans">
                                 <table class="w-full text-left border-collapse">
                                   <thead>
                                     <tr class={`text-[9px] uppercase font-bold border-b ${
@@ -3123,23 +3123,23 @@ export default function DesignerPopup({
                   {(isIncomplete || (task.reason && String(task.reason).trim() !== '')) && (
                     <div 
                       onClick={(e) => e.stopPropagation()}
-                      className={`border rounded-xl p-3 text-xs space-y-1 ${
+                      className={`border rounded-xl p-2.5 text-[11px] space-y-0.5 ${
                         task.reason && task.reason.startsWith('Reopened on')
                           ? isLight ? 'bg-amber-50 border-amber-200 text-amber-950' : 'bg-amber-950/40 border-amber-800/60 text-amber-200'
                           : isLight ? 'bg-rose-50 border-rose-200 text-rose-900' : 'bg-rose-950/40 border-rose-800/60 text-rose-300'
                       }`}
                     >
-                      <div className={`font-bold flex items-center space-x-1 ${
+                      <div className={`font-bold flex items-center space-x-1 text-[10px] ${
                         task.reason && task.reason.startsWith('Reopened on') ? 'text-amber-700 dark:text-amber-400' : 'text-rose-700 dark:text-rose-400'
                       }`}>
                         {task.reason && task.reason.startsWith('Reopened on') ? (
-                          <RotateCcw className="w-4 h-4" />
+                          <RotateCcw className="w-3 h-3" />
                         ) : (
-                          <AlertTriangle className="w-4 h-4" />
+                          <AlertTriangle className="w-3 h-3" />
                         )}
                         <span>{task.reason && task.reason.startsWith('Reopened on') ? 'Reopened for Continuation:' : 'Reported Issue / Reason:'}</span>
                       </div>
-                      <p className={`italic text-xs font-medium ${isLight ? 'text-slate-800' : 'text-slate-200'}`}>
+                      <p className={`italic text-[11px] font-medium leading-snug ${isLight ? 'text-slate-800' : 'text-slate-200'}`}>
                         "{task.reason}"
                       </p>
                     </div>
@@ -3147,25 +3147,25 @@ export default function DesignerPopup({
                 </div>
 
                 {/* Live Timer Controls & Action Buttons (Pinned to Bottom with mt-auto) */}
-                <div class="mt-auto pt-3.5 border-t border-slate-200 dark:border-slate-800 space-y-2" onClick={(e) => e.stopPropagation()}>
+                <div class="mt-auto pt-2.5 border-t border-slate-200 dark:border-slate-800 space-y-2" onClick={(e) => e.stopPropagation()}>
                   
                   {Number(task.user_id) !== Number(designer?.id) ? (
-                    <div className="space-y-2">
-                      <div className={`p-2.5 rounded-xl border text-xs flex items-center justify-between ${
+                    <div className="space-y-1.5">
+                      <div className={`py-1.5 px-2.5 rounded-xl border text-[11px] flex items-center justify-between ${
                         isLight ? 'bg-purple-50/70 border-purple-200 text-purple-900' : 'bg-purple-950/30 border-purple-800/50 text-purple-200'
                       }`}>
-                        <div className="flex items-center space-x-2">
-                          <ArrowRightLeft className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+                        <div className="flex items-center space-x-1.5">
+                          <ArrowRightLeft className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
                           <span>Transferred to <strong>{task.user_name || 'Colleague'}</strong></span>
                         </div>
-                        <span className="font-bold text-[11px] opacity-80">
+                        <span className="font-bold text-[10px] opacity-80">
                           {task.status === 'completed' ? 'Delivered' : isRunning ? 'In Progress' : 'Pending'}
                         </span>
                       </div>
                     </div>
                   ) : activeTab === 'assigned' ? (
                     <div class="space-y-2">
-                      <div class={`p-2.5 rounded-xl border text-xs flex items-center justify-between ${
+                      <div class={`py-1.5 px-2.5 rounded-xl border text-[11px] flex items-center justify-between ${
                         isRunning
                           ? (isLight ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-emerald-950/40 border-emerald-800 text-emerald-200')
                           : isPaused
@@ -3174,18 +3174,18 @@ export default function DesignerPopup({
                           ? (isLight ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-amber-950/40 border-amber-800 text-amber-200')
                           : (isLight ? 'bg-slate-50 border-slate-200 text-slate-700' : 'bg-slate-900 border-slate-800 text-slate-300')
                       }`}>
-                        <div class="flex items-center space-x-2">
-                          <span class={`h-2.5 w-2.5 rounded-full ${
+                        <div class="flex items-center space-x-1.5">
+                          <span class={`h-2 w-2 rounded-full ${
                             isRunning ? 'bg-emerald-500 animate-pulse' : isPaused ? 'bg-amber-500' : isCompleted ? 'bg-amber-500' : 'bg-slate-400'
                           }`} />
                           <span class="font-bold">
                             {isRunning ? 'Colleague Live on Clock' : isPaused ? 'Colleague Paused Work' : isCompleted ? 'Task Delivered' : 'Pending Start'}
                           </span>
                         </div>
-                        <span class="font-mono font-bold">{formatSeconds(activeSec)}</span>
+                        <span class="font-mono font-bold text-[10px]">{formatSeconds(activeSec)}</span>
                       </div>
 
-                      <div class="flex items-center gap-2">
+                      <div class="flex items-center gap-1.5">
                         {onOpenTaskModal && (isSenior || Number(task.assigned_by_id) === Number(designer.id)) && (
                           <button
                             type="button"
@@ -3193,38 +3193,38 @@ export default function DesignerPopup({
                               e.stopPropagation();
                               onOpenTaskModal(null, task);
                             }}
-                            class="flex-1 py-2 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1.5 btn-premium-primary text-white shadow-sm active:scale-95 cursor-pointer"
+                            class="flex-1 py-1.5 px-2.5 rounded-lg text-[11px] font-bold transition flex items-center justify-center space-x-1 btn-premium-primary text-white shadow-xs active:scale-95 cursor-pointer"
                             title="Edit task specifications, priority, deadline, or assigned colleague"
                           >
-                            <Edit3 class="w-3.5 h-3.5" />
+                            <Edit3 class="w-3 h-3" />
                             <span>Edit Task</span>
                           </button>
                         )}
 
                         <button
                           onClick={() => setSelectedDetailsTask(task)}
-                          class={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1 border active:scale-95 ${
+                          class={`flex-1 py-1.5 px-2.5 rounded-lg text-[11px] font-bold transition flex items-center justify-center space-x-1 border active:scale-95 ${
                             isLight
                               ? 'bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-700'
                               : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
                           }`}
                         >
-                          <Eye class="w-3.5 h-3.5" />
+                          <Eye class="w-3 h-3" />
                           <span>Details</span>
                         </button>
                       </div>
                     </div>
                   ) : !isCompleted ? (
-                    <div className="space-y-2.5">
+                    <div className="space-y-2">
                       {/* Type of Work Selector Dropdown */}
-                      <div className={`p-2.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-xs ${
+                      <div className={`py-1.5 px-2.5 rounded-xl border flex items-center justify-between gap-1.5 shadow-2xs ${
                         isLight ? 'bg-slate-50 border-slate-200' : 'bg-slate-900/90 border-slate-800'
                       }`}>
-                        <label className="text-[11px] font-extrabold flex items-center space-x-1.5 shrink-0 text-slate-700 dark:text-slate-300">
-                          <Layers className="w-3.5 h-3.5 text-amber-500" />
-                          <span>Type of Work:</span>
+                        <label className="text-[10px] font-extrabold flex items-center space-x-1 shrink-0 text-slate-700 dark:text-slate-300">
+                          <Layers className="w-3 h-3 text-amber-500" />
+                          <span>Type:</span>
                         </label>
-                        <div className="flex items-center gap-1.5 flex-1 w-full min-w-0">
+                        <div className="flex items-center gap-1 flex-1 min-w-0">
                           <select
                             value={
                               selectedWorkTypes[task.id] ||
@@ -3243,7 +3243,7 @@ export default function DesignerPopup({
                                 }
                               }
                             }}
-                            className={`flex-1 min-w-0 py-1.5 px-2.5 rounded-lg text-xs font-bold border focus:outline-none focus:ring-1 focus:ring-amber-500 cursor-pointer transition ${
+                            className={`flex-1 min-w-0 py-1 px-2 rounded-lg text-[11px] font-bold border focus:outline-none focus:ring-1 focus:ring-amber-500 cursor-pointer transition ${
                               isLight
                                 ? 'bg-white border-slate-300 text-slate-800 hover:border-amber-500'
                                 : 'bg-[#161b22] border-slate-700 text-white hover:border-amber-400'
@@ -3265,15 +3265,15 @@ export default function DesignerPopup({
                               setNewTypeName('');
                               setIsAddTypeModalOpen(true);
                             }}
-                            className={`px-2 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1 shrink-0 active:scale-95 cursor-pointer border ${
+                            className={`px-1.5 py-1 rounded-lg text-[10px] font-bold transition flex items-center space-x-0.5 shrink-0 active:scale-95 cursor-pointer border ${
                               isLight
                                 ? 'bg-amber-50 hover:bg-amber-100 text-amber-600 border-amber-200'
                                 : 'bg-amber-950/40 hover:bg-amber-900/60 text-amber-400 border-amber-800'
                             }`}
                             title="Add a new custom type of work to the list"
                           >
-                            <Plus className="w-3.5 h-3.5" />
-                            <span className="text-[11px] hidden sm:inline">Add</span>
+                            <Plus className="w-3 h-3" />
+                            <span>Add</span>
                           </button>
 
                           <button
@@ -3283,28 +3283,28 @@ export default function DesignerPopup({
                               setEditingTypeItem(null);
                               setIsManageTypesModalOpen(true);
                             }}
-                            className={`px-2 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1 shrink-0 active:scale-95 cursor-pointer border ${
+                            className={`px-1.5 py-1 rounded-lg text-[10px] font-bold transition flex items-center space-x-0.5 shrink-0 active:scale-95 cursor-pointer border ${
                               isLight
                                 ? 'bg-amber-50 hover:bg-amber-100 text-amber-700 border-amber-200'
                                 : 'bg-amber-950/40 hover:bg-amber-900/60 text-amber-400 border-amber-800'
                             }`}
                             title="Edit, rename, or delete types in this list"
                           >
-                            <Edit3 className="w-3.5 h-3.5" />
-                            <span className="text-[11px]">Edit List</span>
+                            <Edit3 className="w-3 h-3" />
+                            <span>Edit</span>
                           </button>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-1.5">
                         {isRunning ? (
                           <button
                             onClick={() => handleTimerAction(task.id, 'pause')}
-                            className="flex-1 py-2.5 px-3 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1.5 shadow-sm ios-btn-spring cursor-pointer"
+                            className="flex-1 py-2 px-2.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1 shadow-xs ios-btn-spring cursor-pointer"
                             title="Temporarily stop timer to switch tasks"
                           >
-                            <Pause className="w-4 h-4" />
-                            <span>Stop Work (Pause)</span>
+                            <Pause className="w-3.5 h-3.5" />
+                            <span>Stop (Pause)</span>
                           </button>
                         ) : (
                           <button
@@ -3317,38 +3317,38 @@ export default function DesignerPopup({
                                 '3D Design';
                               handleTimerAction(task.id, 'start', { activity_type: chosen });
                             }}
-                            className="flex-1 py-2.5 px-3 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1.5 shadow-sm ios-btn-spring cursor-pointer"
+                            className="flex-1 py-2 px-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1 shadow-xs ios-btn-spring cursor-pointer"
                             title="Start or resume working on this task"
                           >
-                            <Play className="w-4 h-4" />
+                            <Play className="w-3.5 h-3.5" />
                             <span>{isPaused ? 'Resume Work' : 'Start Work'}</span>
                           </button>
                         )}
 
                         <button
                           onClick={() => handleTimerAction(task.id, 'complete')}
-                          className="flex-1 py-2.5 px-3 btn-premium-primary text-white rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1.5 shadow-sm ios-btn-spring cursor-pointer"
+                          className="flex-1 py-2 px-2.5 btn-premium-primary text-white rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1 shadow-xs ios-btn-spring cursor-pointer"
                           title="Finish work and mark task fully complete"
                         >
-                          <CheckCircle2 className="w-4 h-4" />
-                          <span>Complete Work</span>
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>Complete</span>
                         </button>
                       </div>
 
-                      <div class="flex items-center gap-2">
+                      <div class="flex items-center gap-1.5">
                         {/* Report Issue Button */}
                         <button
                           onClick={() => onOpenReportModal(task)}
-                          class={`flex-1 py-1.5 px-2.5 rounded-xl text-xs font-semibold transition flex items-center justify-center space-x-1 ios-btn-spring ${
+                          class={`flex-1 py-1.5 px-2 rounded-lg text-[11px] font-semibold transition flex items-center justify-center space-x-1 ios-btn-spring ${
                             isIncomplete
-                              ? 'bg-rose-600 text-white shadow-sm hover:bg-rose-700 font-bold'
+                              ? 'bg-rose-600 text-white shadow-xs hover:bg-rose-700 font-bold'
                               : isLight
                               ? 'bg-rose-50/80 text-rose-700 hover:bg-rose-100 border border-rose-200/80'
                               : 'bg-rose-950/30 hover:bg-rose-900/40 text-rose-300 border border-rose-800/40'
                           }`}
                         >
-                          <AlertTriangle class="w-3.5 h-3.5" />
-                          <span>{isIncomplete ? 'Update Reason' : 'Report Issue'}</span>
+                          <AlertTriangle class="w-3 h-3" />
+                          <span>{isIncomplete ? 'Update Issue' : 'Report Issue'}</span>
                         </button>
 
                         {/* Delegate / Transfer Task to Colleague */}
@@ -3359,32 +3359,32 @@ export default function DesignerPopup({
                             setTransferReason('');
                             setTransferError('');
                           }}
-                          class={`flex-1 py-1.5 px-2.5 rounded-xl text-xs font-semibold transition flex items-center justify-center space-x-1 ios-btn-spring ${
+                          class={`flex-1 py-1.5 px-2 rounded-lg text-[11px] font-semibold transition flex items-center justify-center space-x-1 ios-btn-spring ${
                             isLight 
                               ? 'bg-amber-50/80 text-amber-800 hover:bg-amber-100 border border-amber-200/80' 
                               : 'bg-amber-950/30 hover:bg-amber-900/40 text-amber-300 border border-amber-800/40'
                           }`}
                         >
-                          <Share2 class="w-3.5 h-3.5" />
-                          <span>Transfer Task</span>
+                          <Share2 class="w-3 h-3" />
+                          <span>Transfer</span>
                         </button>
                       </div>
                     </div>
                   ) : (
-                    <div className="flex items-center gap-2 pt-1">
-                      <div className="flex items-center justify-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex-1">
-                        <CheckCircle2 className="w-3.5 h-3.5" />
+                    <div className="flex items-center gap-1.5 pt-0.5">
+                      <div className="flex items-center justify-center space-x-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex-1">
+                        <CheckCircle2 className="w-3 h-3" />
                         <span>Delivered / Completed</span>
                       </div>
                       {canReopenCompletedTask(activeUser, task) && (
                         <button
                           type="button"
                           onClick={() => handlePromptReopen(task)}
-                          className="px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1.5 bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 border border-amber-500/30 active:scale-95 cursor-pointer shadow-2xs"
+                          className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition flex items-center justify-center space-x-1 bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 border border-amber-500/30 active:scale-95 cursor-pointer shadow-2xs"
                           title="Reopen for client revisions & edits (preserves and continues time)"
                         >
-                          <RotateCcw className="w-3.5 h-3.5" />
-                          <span>Reopen (Continue)</span>
+                          <RotateCcw className="w-3 h-3" />
+                          <span>Reopen</span>
                         </button>
                       )}
                     </div>
