@@ -5,14 +5,10 @@ import {
   Layers, Check, Eye, AlertCircle, ArrowRight, Wrench, Sparkles, Filter
 } from 'lucide-react';
 import WorkReportModal from './WorkReportModal';
-import Navbar from './Navbar';
 
 export default function EmployeeWorkstation({
   currentUser,
-  theme = 'light',
-  toggleTheme,
-  onLogout,
-  onOpenStartupGuide
+  theme = 'light'
 }) {
   const isLight = theme === 'light';
 
@@ -53,15 +49,7 @@ export default function EmployeeWorkstation({
   });
 
   return (
-    <div className={`min-h-screen ${isLight ? 'bg-slate-50 text-slate-900' : 'bg-[#0d1117] text-[#c9d1d9]'}`}>
-      <Navbar
-        currentUser={currentUser}
-        theme={theme}
-        toggleTheme={toggleTheme}
-        onLogout={onLogout}
-        onOpenStartupGuide={onOpenStartupGuide}
-      />
-
+    <div className={`w-full ${isLight ? 'text-slate-900' : 'text-[#c9d1d9]'}`}>
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         {/* Profile Banner */}
         <div className={`p-6 rounded-3xl border shadow-sm relative overflow-hidden ${

@@ -21,7 +21,17 @@ const PRESET_MANAGER_ROLES = [
   'Accounts Manager',
   'Finance Manager',
   'Billing & Accounts Executive',
-  'Cashier & Accounts Assistant'
+  'Cashier & Accounts Assistant',
+  'Welder',
+  'Signage Welder',
+  'Fabrication Manager',
+  'Sign Technician',
+  'CNC Operator',
+  'Driver',
+  'Site Supervisor',
+  'Sales Executive',
+  'House Keeping',
+  'Staff'
 ];
 
 export default function EditManagerModal({ manager, currentUser, onClose, onMinimize, onSubmit, onDelete, theme }) {
@@ -47,7 +57,7 @@ export default function EditManagerModal({ manager, currentUser, onClose, onMini
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!name.trim()) {
-      setError('Please enter personal name for manager');
+      setError('Please enter employee name');
       return;
     }
 

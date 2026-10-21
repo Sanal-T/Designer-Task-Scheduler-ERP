@@ -1788,9 +1788,6 @@ export default function App() {
                 <EmployeeWorkstation
                   currentUser={currentUser}
                   theme={theme}
-                  toggleTheme={toggleTheme}
-                  onLogout={handleLogout}
-                  onOpenStartupGuide={() => setIsStartupGuideOpen(true)}
                 />
               )
             }
