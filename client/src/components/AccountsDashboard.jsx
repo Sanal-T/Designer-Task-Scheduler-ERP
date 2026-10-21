@@ -209,6 +209,7 @@ export default function AccountsDashboard({
     paymentMode: 'Bank Transfer',
     notes: ''
   });
+  const [isCustomPoConvertPaymentMode, setIsCustomPoConvertPaymentMode] = useState(false);
   const [isWorkModalOpen, setIsWorkModalOpen] = useState(false);
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
   const [isQuotationModalOpen, setIsQuotationModalOpen] = useState(false);
@@ -5263,18 +5264,61 @@ export default function AccountsDashboard({
                   <span className="text-[10px] text-slate-400 mt-0.5 block">Leave 0 if payment is pending</span>
                 </div>
                 <div>
-                  <label className="block mb-1 text-slate-400 uppercase tracking-wider text-[11px]">Payment Mode</label>
-                  <select
-                    value={poConvertModal.paymentMode}
-                    onChange={(e) => setPoConvertModal({ ...poConvertModal, paymentMode: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border ios-input cursor-pointer"
-                  >
-                    <option value="Bank Transfer">Bank Transfer</option>
-                    <option value="UPI">UPI</option>
-                    <option value="Cheque">Cheque</option>
-                    <option value="Cash">Cash</option>
-                    <option value="Credit">Credit</option>
-                  </select>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-slate-400 uppercase tracking-wider text-[11px]">
+                      Payment Mode {isCustomPoConvertPaymentMode && <span className="text-amber-500 font-bold">(Custom)</span>}
+                    </label>
+                    {isCustomPoConvertPaymentMode && (
+                      <button
+                        type="button"
+                        onClick={() => { setIsCustomPoConvertPaymentMode(false); setPoConvertModal({ ...poConvertModal, paymentMode: 'Bank Transfer' }); }}
+                        className="text-[10px] text-amber-500 font-bold hover:underline cursor-pointer"
+                      >
+                        Choose from list
+                      </button>
+                    )}
+                  </div>
+                  {isCustomPoConvertPaymentMode ? (
+                    <div className="relative">
+                      <input
+                        type="text"
+                        required
+                        autoFocus
+                        placeholder="e.g. Credit Card, PDC, RTGS..."
+                        value={poConvertModal.paymentMode}
+                        onChange={(e) => setPoConvertModal({ ...poConvertModal, paymentMode: e.target.value })}
+                        className="w-full px-3 py-2 pr-8 rounded-xl border ios-input font-bold"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => { setIsCustomPoConvertPaymentMode(false); setPoConvertModal({ ...poConvertModal, paymentMode: 'Bank Transfer' }); }}
+                        className="absolute right-2 top-2 p-1 text-slate-400 hover:text-rose-500 cursor-pointer"
+                        title="Cancel custom payment mode"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ) : (
+                    <select
+                      value={poConvertModal.paymentMode}
+                      onChange={(e) => {
+                        if (e.target.value === '__custom__') {
+                          setIsCustomPoConvertPaymentMode(true);
+                          setPoConvertModal({ ...poConvertModal, paymentMode: '' });
+                        } else {
+                          setPoConvertModal({ ...poConvertModal, paymentMode: e.target.value });
+                        }
+                      }}
+                      className="w-full px-3 py-2 rounded-xl border ios-input cursor-pointer"
+                    >
+                      <option value="Bank Transfer">Bank Transfer</option>
+                      <option value="UPI">UPI</option>
+                      <option value="Cheque">Cheque</option>
+                      <option value="Cash">Cash</option>
+                      <option value="Credit">Credit</option>
+                      <option value="__custom__" className="text-amber-600 dark:text-amber-400 font-extrabold">+ Custom Payment Mode...</option>
+                    </select>
+                  )}
                 </div>
               </div>
 
@@ -8808,6 +8852,9 @@ function AccountsPoModal({ po, onClose, onSave, isLight }) {
     payment_terms: po?.payment_terms || 'Credit 30 Days',
     notes: po?.notes || ''
   });
+  const [isCustomCategory, setIsCustomCategory] = useState(!['Raw Materials', 'Hardware & Fittings', 'Plywood & Boards', 'Acrylic & ACP Sheets', 'Glass & Mirrors', 'Lighting & Electrical', 'Finishes & Paint', 'Tools & Consumables'].includes(po?.category || 'Raw Materials'));
+  const [isCustomStatus, setIsCustomStatus] = useState(!['placed', 'in_transit', 'received', 'cancelled'].includes(po?.status || 'placed'));
+  const [isCustomPaymentTerms, setIsCustomPaymentTerms] = useState(!['Credit 30 Days', 'Credit 15 Days', '50% Advance / 50% Delivery', '100% Advance', 'Cash on Delivery'].includes(po?.payment_terms || 'Credit 30 Days'));
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -8889,22 +8936,64 @@ function AccountsPoModal({ po, onClose, onSave, isLight }) {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block mb-1 text-slate-400 uppercase tracking-wider text-[11px]">Category</label>
-              <select
-                value={formData.category}
-                onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border ios-input cursor-pointer"
-              >
-                <option value="Raw Materials">Raw Materials</option>
-                <option value="Hardware & Fittings">Hardware & Fittings</option>
-                <option value="Plywood & Boards">Plywood & Boards</option>
-                <option value="Acrylic & ACP Sheets">Acrylic & ACP Sheets</option>
-                <option value="Glass & Mirrors">Glass & Mirrors</option>
-                <option value="Lighting & Electrical">Lighting & Electrical</option>
-                <option value="Finishes & Paint">Finishes & Paint</option>
-                <option value="Tools & Consumables">Tools & Consumables</option>
-                <option value="Other">Other</option>
-              </select>
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-slate-400 uppercase tracking-wider text-[11px]">
+                  Category {isCustomCategory && <span className="text-amber-500 font-bold">(Custom)</span>}
+                </label>
+                {isCustomCategory && (
+                  <button
+                    type="button"
+                    onClick={() => { setIsCustomCategory(false); setFormData({ ...formData, category: 'Raw Materials' }); }}
+                    className="text-[10px] text-amber-500 font-bold hover:underline cursor-pointer"
+                  >
+                    Choose from list
+                  </button>
+                )}
+              </div>
+              {isCustomCategory ? (
+                <div className="relative">
+                  <input
+                    type="text"
+                    required
+                    autoFocus
+                    placeholder="Enter custom category..."
+                    value={formData.category}
+                    onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                    className="w-full px-3 py-2 pr-8 rounded-xl border ios-input font-bold"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => { setIsCustomCategory(false); setFormData({ ...formData, category: 'Raw Materials' }); }}
+                    className="absolute right-2 top-2 p-1 text-slate-400 hover:text-rose-500 cursor-pointer"
+                    title="Cancel custom category"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ) : (
+                <select
+                  value={formData.category}
+                  onChange={(e) => {
+                    if (e.target.value === '__custom__') {
+                      setIsCustomCategory(true);
+                      setFormData({ ...formData, category: '' });
+                    } else {
+                      setFormData({ ...formData, category: e.target.value });
+                    }
+                  }}
+                  className="w-full px-3 py-2 rounded-xl border ios-input cursor-pointer"
+                >
+                  <option value="Raw Materials">Raw Materials</option>
+                  <option value="Hardware & Fittings">Hardware & Fittings</option>
+                  <option value="Plywood & Boards">Plywood & Boards</option>
+                  <option value="Acrylic & ACP Sheets">Acrylic & ACP Sheets</option>
+                  <option value="Glass & Mirrors">Glass & Mirrors</option>
+                  <option value="Lighting & Electrical">Lighting & Electrical</option>
+                  <option value="Finishes & Paint">Finishes & Paint</option>
+                  <option value="Tools & Consumables">Tools & Consumables</option>
+                  <option value="__custom__" className="text-amber-600 dark:text-amber-400 font-extrabold">+ Add Custom Category...</option>
+                </select>
+              )}
             </div>
             <div>
               <label className="block mb-1 text-slate-400 uppercase tracking-wider text-[11px]">Estimated Amount (₹) *</label>
@@ -8942,34 +9031,120 @@ function AccountsPoModal({ po, onClose, onSave, isLight }) {
               />
             </div>
             <div>
-              <label className="block mb-1 text-slate-400 uppercase tracking-wider text-[11px]">Status</label>
-              <select
-                value={formData.status}
-                onChange={(e) => setFormData({ ...formData, status: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border ios-input cursor-pointer"
-              >
-                <option value="placed">Placed (Awaiting Dispatch)</option>
-                <option value="in_transit">In Transit</option>
-                <option value="received">Received / Delivered</option>
-                <option value="cancelled">Cancelled</option>
-              </select>
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-slate-400 uppercase tracking-wider text-[11px]">
+                  Status {isCustomStatus && <span className="text-amber-500 font-bold">(Custom)</span>}
+                </label>
+                {isCustomStatus && (
+                  <button
+                    type="button"
+                    onClick={() => { setIsCustomStatus(false); setFormData({ ...formData, status: 'placed' }); }}
+                    className="text-[10px] text-amber-500 font-bold hover:underline cursor-pointer"
+                  >
+                    Choose from list
+                  </button>
+                )}
+              </div>
+              {isCustomStatus ? (
+                <div className="relative">
+                  <input
+                    type="text"
+                    required
+                    autoFocus
+                    placeholder="Enter custom status..."
+                    value={formData.status}
+                    onChange={(e) => setFormData({ ...formData, status: e.target.value })}
+                    className="w-full px-3 py-2 pr-8 rounded-xl border ios-input font-bold"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => { setIsCustomStatus(false); setFormData({ ...formData, status: 'placed' }); }}
+                    className="absolute right-2 top-2 p-1 text-slate-400 hover:text-rose-500 cursor-pointer"
+                    title="Cancel custom status"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ) : (
+                <select
+                  value={formData.status}
+                  onChange={(e) => {
+                    if (e.target.value === '__custom__') {
+                      setIsCustomStatus(true);
+                      setFormData({ ...formData, status: '' });
+                    } else {
+                      setFormData({ ...formData, status: e.target.value });
+                    }
+                  }}
+                  className="w-full px-3 py-2 rounded-xl border ios-input cursor-pointer"
+                >
+                  <option value="placed">Placed (Awaiting Dispatch)</option>
+                  <option value="in_transit">In Transit</option>
+                  <option value="received">Received / Delivered</option>
+                  <option value="cancelled">Cancelled</option>
+                  <option value="__custom__" className="text-amber-600 dark:text-amber-400 font-extrabold">+ Custom Status...</option>
+                </select>
+              )}
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block mb-1 text-slate-400 uppercase tracking-wider text-[11px]">Payment Terms</label>
-              <select
-                value={formData.payment_terms}
-                onChange={(e) => setFormData({ ...formData, payment_terms: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border ios-input cursor-pointer"
-              >
-                <option value="Credit 30 Days">Credit 30 Days</option>
-                <option value="Credit 15 Days">Credit 15 Days</option>
-                <option value="50% Advance / 50% Delivery">50% Advance / 50% Delivery</option>
-                <option value="100% Advance">100% Advance</option>
-                <option value="Cash on Delivery">Cash on Delivery</option>
-              </select>
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-slate-400 uppercase tracking-wider text-[11px]">
+                  Payment Terms {isCustomPaymentTerms && <span className="text-amber-500 font-bold">(Custom)</span>}
+                </label>
+                {isCustomPaymentTerms && (
+                  <button
+                    type="button"
+                    onClick={() => { setIsCustomPaymentTerms(false); setFormData({ ...formData, payment_terms: 'Credit 30 Days' }); }}
+                    className="text-[10px] text-amber-500 font-bold hover:underline cursor-pointer"
+                  >
+                    Choose from list
+                  </button>
+                )}
+              </div>
+              {isCustomPaymentTerms ? (
+                <div className="relative">
+                  <input
+                    type="text"
+                    required
+                    autoFocus
+                    placeholder="e.g. Net 45 Days, 30% Advance..."
+                    value={formData.payment_terms}
+                    onChange={(e) => setFormData({ ...formData, payment_terms: e.target.value })}
+                    className="w-full px-3 py-2 pr-8 rounded-xl border ios-input font-bold"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => { setIsCustomPaymentTerms(false); setFormData({ ...formData, payment_terms: 'Credit 30 Days' }); }}
+                    className="absolute right-2 top-2 p-1 text-slate-400 hover:text-rose-500 cursor-pointer"
+                    title="Cancel custom payment terms"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ) : (
+                <select
+                  value={formData.payment_terms}
+                  onChange={(e) => {
+                    if (e.target.value === '__custom__') {
+                      setIsCustomPaymentTerms(true);
+                      setFormData({ ...formData, payment_terms: '' });
+                    } else {
+                      setFormData({ ...formData, payment_terms: e.target.value });
+                    }
+                  }}
+                  className="w-full px-3 py-2 rounded-xl border ios-input cursor-pointer"
+                >
+                  <option value="Credit 30 Days">Credit 30 Days</option>
+                  <option value="Credit 15 Days">Credit 15 Days</option>
+                  <option value="50% Advance / 50% Delivery">50% Advance / 50% Delivery</option>
+                  <option value="100% Advance">100% Advance</option>
+                  <option value="Cash on Delivery">Cash on Delivery</option>
+                  <option value="__custom__" className="text-amber-600 dark:text-amber-400 font-extrabold">+ Custom Payment Terms...</option>
+                </select>
+              )}
             </div>
             <div>
               <label className="block mb-1 text-slate-400 uppercase tracking-wider text-[11px]">Vendor Address / Location</label>

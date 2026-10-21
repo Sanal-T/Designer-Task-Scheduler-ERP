@@ -1063,11 +1063,177 @@ export default function MaterialSourcingDashboard({
 }
 
 // ----------------------------------------------------
+// REUSABLE CUSTOM SELECT WITH '+ OTHER / CUSTOM' OPTION
+// ----------------------------------------------------
+
+function CustomSelect({
+  label,
+  value,
+  onChange,
+  options = [],
+  placeholder = 'Select an option...',
+  customPlaceholder = 'Enter custom value...',
+  isLight,
+  required = false,
+  className = '',
+  containerClassName = ''
+}) {
+  const normalizedOptions = useMemo(() => {
+    return options.map(opt => {
+      if (typeof opt === 'object' && opt !== null) {
+        return { value: String(opt.value), label: String(opt.label || opt.value) };
+      }
+      return { value: String(opt), label: String(opt) };
+    });
+  }, [options]);
+
+  const [isCustomMode, setIsCustomMode] = useState(() => {
+    if (!value) return false;
+    return !normalizedOptions.some(opt => opt.value.toLowerCase() === String(value).toLowerCase());
+  });
+
+  const [customText, setCustomText] = useState(() => {
+    const known = normalizedOptions.some(opt => opt.value.toLowerCase() === String(value || '').toLowerCase());
+    return known ? '' : (value || '');
+  });
+
+  // Keep in sync if value changes externally (e.g. editing a different item)
+  useEffect(() => {
+    const known = normalizedOptions.some(opt => opt.value.toLowerCase() === String(value || '').toLowerCase());
+    if (!known && value) {
+      setIsCustomMode(true);
+      setCustomText(String(value));
+    } else if (known && !isCustomMode) {
+      setCustomText('');
+    }
+  }, [value, normalizedOptions]);
+
+  const handleSelectChange = (e) => {
+    const val = e.target.value;
+    if (val === '__custom__') {
+      setIsCustomMode(true);
+      const nextCustom = customText || '';
+      onChange(nextCustom);
+    } else {
+      setIsCustomMode(false);
+      onChange(val);
+    }
+  };
+
+  const handleCustomInputChange = (e) => {
+    const val = e.target.value;
+    setCustomText(val);
+    onChange(val);
+  };
+
+  const handleRevertToList = () => {
+    setIsCustomMode(false);
+    const defaultVal = normalizedOptions[0]?.value || '';
+    setCustomText('');
+    onChange(defaultVal);
+  };
+
+  const selectValue = useMemo(() => {
+    if (isCustomMode) return '__custom__';
+    const match = normalizedOptions.find(opt => opt.value.toLowerCase() === String(value || '').toLowerCase());
+    return match ? match.value : (normalizedOptions[0]?.value || '');
+  }, [isCustomMode, value, normalizedOptions]);
+
+  return (
+    <div className={containerClassName}>
+      {label && (
+        <div className="flex items-center justify-between mb-1">
+          <label className="text-xs font-bold text-slate-400">
+            {label}
+            {isCustomMode && (
+              <span className="ml-1.5 text-[10px] font-extrabold text-amber-500 uppercase tracking-wider">
+                (Custom)
+              </span>
+            )}
+          </label>
+          {isCustomMode && (
+            <button
+              type="button"
+              onClick={handleRevertToList}
+              className="text-[10px] font-bold text-slate-400 hover:text-amber-500 flex items-center space-x-1 cursor-pointer transition select-none"
+              title="Switch back to predefined options"
+            >
+              <span>Choose from list</span>
+              <RotateCcw className="w-2.5 h-2.5" />
+            </button>
+          )}
+        </div>
+      )}
+
+      {isCustomMode ? (
+        <div className="relative mt-1">
+          <input
+            type="text"
+            required={required}
+            autoFocus
+            placeholder={customPlaceholder}
+            value={customText}
+            onChange={handleCustomInputChange}
+            className={`w-full px-3 py-2 pr-8 rounded-xl text-xs font-bold border transition ${
+              isLight 
+                ? 'bg-amber-50/50 border-amber-300 text-slate-900 focus:border-amber-500 focus:ring-1 focus:ring-amber-500' 
+                : 'bg-amber-950/20 border-amber-500/50 text-white focus:border-amber-400 focus:ring-1 focus:ring-amber-400'
+            } ${className}`}
+          />
+          <button
+            type="button"
+            onClick={handleRevertToList}
+            className="absolute right-2 top-2 p-1 rounded-md text-slate-400 hover:text-rose-500 cursor-pointer transition"
+            title="Cancel custom value and choose from list"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      ) : (
+        <select
+          value={selectValue}
+          onChange={handleSelectChange}
+          required={required}
+          className={`w-full mt-1 px-3 py-2 rounded-xl text-xs font-bold border cursor-pointer transition ${
+            isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-white'
+          } ${className}`}
+        >
+          {normalizedOptions.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+          <option value="__custom__" className="text-amber-600 dark:text-amber-400 font-extrabold">
+            + Other / Custom...
+          </option>
+        </select>
+      )}
+    </div>
+  );
+}
+
+// ----------------------------------------------------
 // SUB-MODALS (Allocation, Driver, Vehicle, PO, Purchase)
 // ----------------------------------------------------
 
 function AllocationModal({ allocation, drivers, vehicles, onClose, onSave, isLight }) {
   const isEditing = Boolean(allocation);
+
+  const isCustomDriverInit = useMemo(() => {
+    if (!allocation?.driver_name && !allocation?.driver_id) return false;
+    if (!allocation.driver_id) return true;
+    return !drivers.some(d => Number(d.id) === Number(allocation.driver_id));
+  }, [allocation, drivers]);
+
+  const isCustomVehicleInit = useMemo(() => {
+    if (!allocation?.vehicle_name && !allocation?.vehicle_id) return false;
+    if (!allocation.vehicle_id) return true;
+    return !vehicles.some(v => Number(v.id) === Number(allocation.vehicle_id));
+  }, [allocation, vehicles]);
+
+  const [isCustomDriver, setIsCustomDriver] = useState(isCustomDriverInit);
+  const [isCustomVehicle, setIsCustomVehicle] = useState(isCustomVehicleInit);
+
   const [formData, setFormData] = useState({
     allocation_no: allocation?.allocation_no || `TRIP-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
     client_name: allocation?.client_name || '',
@@ -1190,36 +1356,183 @@ function AllocationModal({ allocation, drivers, vehicles, onClose, onSave, isLig
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-xs font-bold text-slate-400">Select Driver</label>
-              <select
-                value={formData.driver_id}
-                onChange={(e) => handleDriverChange(e.target.value)}
-                className={`w-full mt-1 px-3 py-2 rounded-xl text-xs font-bold border cursor-pointer ${
-                  isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
-                }`}
-              >
-                {drivers.map(d => (
-                  <option key={d.id} value={d.id}>
-                    {d.name} ({d.status})
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-xs font-bold text-slate-400">
+                  Select Driver
+                  {isCustomDriver && (
+                    <span className="ml-1.5 text-[10px] font-extrabold text-amber-500 uppercase tracking-wider">
+                      (Custom)
+                    </span>
+                  )}
+                </label>
+                {isCustomDriver && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsCustomDriver(false);
+                      if (drivers.length > 0) handleDriverChange(drivers[0].id);
+                    }}
+                    className="text-[10px] font-bold text-slate-400 hover:text-amber-500 flex items-center space-x-1 cursor-pointer transition select-none"
+                    title="Choose from registered drivers"
+                  >
+                    <span>Choose from roster</span>
+                    <RotateCcw className="w-2.5 h-2.5" />
+                  </button>
+                )}
+              </div>
+
+              {isCustomDriver ? (
+                <div className="space-y-1.5 mt-1">
+                  <div className="relative">
+                    <input
+                      type="text"
+                      required
+                      autoFocus
+                      placeholder="Custom driver name (e.g. Shaji - Agency)"
+                      value={formData.driver_name}
+                      onChange={(e) => setFormData({ ...formData, driver_name: e.target.value })}
+                      className={`w-full px-3 py-2 pr-8 rounded-xl text-xs font-bold border transition ${
+                        isLight ? 'bg-amber-50/50 border-amber-300 text-slate-900' : 'bg-amber-950/20 border-amber-500/50 text-white'
+                      }`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsCustomDriver(false);
+                        if (drivers.length > 0) handleDriverChange(drivers[0].id);
+                      }}
+                      className="absolute right-2 top-2 p-1 rounded-md text-slate-400 hover:text-rose-500 cursor-pointer"
+                      title="Cancel custom driver"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    placeholder="Driver phone number"
+                    value={formData.driver_phone}
+                    onChange={(e) => setFormData({ ...formData, driver_phone: e.target.value })}
+                    className={`w-full px-3 py-1.5 rounded-xl text-xs font-semibold border ${
+                      isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+                    }`}
+                  />
+                </div>
+              ) : (
+                <select
+                  value={formData.driver_id}
+                  onChange={(e) => {
+                    if (e.target.value === '__custom__') {
+                      setIsCustomDriver(true);
+                      setFormData(prev => ({ ...prev, driver_id: '', driver_name: prev.driver_name || '', driver_phone: prev.driver_phone || '' }));
+                    } else {
+                      setIsCustomDriver(false);
+                      handleDriverChange(e.target.value);
+                    }
+                  }}
+                  className={`w-full mt-1 px-3 py-2 rounded-xl text-xs font-bold border cursor-pointer ${
+                    isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+                  }`}
+                >
+                  {drivers.map(d => (
+                    <option key={d.id} value={d.id}>
+                      {d.name} ({d.status})
+                    </option>
+                  ))}
+                  <option value="__custom__" className="text-amber-600 dark:text-amber-400 font-extrabold">
+                    + Other / Custom Driver...
                   </option>
-                ))}
-              </select>
+                </select>
+              )}
             </div>
+
             <div>
-              <label className="text-xs font-bold text-slate-400">Select Vehicle</label>
-              <select
-                value={formData.vehicle_id}
-                onChange={(e) => handleVehicleChange(e.target.value)}
-                className={`w-full mt-1 px-3 py-2 rounded-xl text-xs font-bold border cursor-pointer ${
-                  isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
-                }`}
-              >
-                {vehicles.map(v => (
-                  <option key={v.id} value={v.id}>
-                    {v.name} - {v.reg_no}
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-xs font-bold text-slate-400">
+                  Select Vehicle
+                  {isCustomVehicle && (
+                    <span className="ml-1.5 text-[10px] font-extrabold text-amber-500 uppercase tracking-wider">
+                      (Custom)
+                    </span>
+                  )}
+                </label>
+                {isCustomVehicle && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsCustomVehicle(false);
+                      if (vehicles.length > 0) handleVehicleChange(vehicles[0].id);
+                    }}
+                    className="text-[10px] font-bold text-slate-400 hover:text-amber-500 flex items-center space-x-1 cursor-pointer transition select-none"
+                    title="Choose from company fleet"
+                  >
+                    <span>Choose from fleet</span>
+                    <RotateCcw className="w-2.5 h-2.5" />
+                  </button>
+                )}
+              </div>
+
+              {isCustomVehicle ? (
+                <div className="space-y-1.5 mt-1">
+                  <div className="relative">
+                    <input
+                      type="text"
+                      required
+                      autoFocus
+                      placeholder="Custom vehicle model (e.g. Hired Eicher 14ft)"
+                      value={formData.vehicle_name}
+                      onChange={(e) => setFormData({ ...formData, vehicle_name: e.target.value })}
+                      className={`w-full px-3 py-2 pr-8 rounded-xl text-xs font-bold border transition ${
+                        isLight ? 'bg-amber-50/50 border-amber-300 text-slate-900' : 'bg-amber-950/20 border-amber-500/50 text-white'
+                      }`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsCustomVehicle(false);
+                        if (vehicles.length > 0) handleVehicleChange(vehicles[0].id);
+                      }}
+                      className="absolute right-2 top-2 p-1 rounded-md text-slate-400 hover:text-rose-500 cursor-pointer"
+                      title="Cancel custom vehicle"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    placeholder="Registration number (e.g. KL-07-XX-9999)"
+                    value={formData.vehicle_reg_no}
+                    onChange={(e) => setFormData({ ...formData, vehicle_reg_no: e.target.value.toUpperCase() })}
+                    className={`w-full px-3 py-1.5 rounded-xl text-xs font-mono font-bold border ${
+                      isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+                    }`}
+                  />
+                </div>
+              ) : (
+                <select
+                  value={formData.vehicle_id}
+                  onChange={(e) => {
+                    if (e.target.value === '__custom__') {
+                      setIsCustomVehicle(true);
+                      setFormData(prev => ({ ...prev, vehicle_id: '', vehicle_name: prev.vehicle_name || '', vehicle_reg_no: prev.vehicle_reg_no || '' }));
+                    } else {
+                      setIsCustomVehicle(false);
+                      handleVehicleChange(e.target.value);
+                    }
+                  }}
+                  className={`w-full mt-1 px-3 py-2 rounded-xl text-xs font-bold border cursor-pointer ${
+                    isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+                  }`}
+                >
+                  {vehicles.map(v => (
+                    <option key={v.id} value={v.id}>
+                      {v.name} - {v.reg_no}
+                    </option>
+                  ))}
+                  <option value="__custom__" className="text-amber-600 dark:text-amber-400 font-extrabold">
+                    + Other / Custom Vehicle...
                   </option>
-                ))}
-              </select>
+                </select>
+              )}
             </div>
           </div>
 
@@ -1289,21 +1602,20 @@ function AllocationModal({ allocation, drivers, vehicles, onClose, onSave, isLig
                 }`}
               />
             </div>
-            <div>
-              <label className="text-xs font-bold text-slate-400">Trip Status</label>
-              <select
-                value={formData.status}
-                onChange={(e) => setFormData({ ...formData, status: e.target.value })}
-                className={`w-full mt-1 px-3 py-2 rounded-xl text-xs font-bold border cursor-pointer ${
-                  isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
-                }`}
-              >
-                <option value="scheduled">Scheduled</option>
-                <option value="on_trip">On Trip (Active)</option>
-                <option value="completed">Completed</option>
-                <option value="cancelled">Cancelled</option>
-              </select>
-            </div>
+            <CustomSelect
+              label="Trip Status"
+              value={formData.status}
+              onChange={(val) => setFormData({ ...formData, status: val })}
+              options={[
+                { value: 'scheduled', label: 'Scheduled' },
+                { value: 'on_trip', label: 'On Trip (Active)' },
+                { value: 'completed', label: 'Completed' },
+                { value: 'cancelled', label: 'Cancelled' }
+              ]}
+              customPlaceholder="e.g. Delayed, Rescheduled..."
+              isLight={isLight}
+              required
+            />
           </div>
 
           <div>
@@ -1435,21 +1747,20 @@ function DriverModal({ driver, onClose, onSave, isLight }) {
                 }`}
               />
             </div>
-            <div>
-              <label className="text-xs font-bold text-slate-400">Availability Status</label>
-              <select
-                value={formData.status}
-                onChange={(e) => setFormData({ ...formData, status: e.target.value })}
-                className={`w-full mt-1 px-3 py-2 rounded-xl text-xs font-bold border cursor-pointer ${
-                  isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
-                }`}
-              >
-                <option value="available">Available</option>
-                <option value="on_trip">On Trip</option>
-                <option value="off_duty">Off Duty</option>
-                <option value="on_leave">On Leave</option>
-              </select>
-            </div>
+            <CustomSelect
+              label="Availability Status"
+              value={formData.status}
+              onChange={(val) => setFormData({ ...formData, status: val })}
+              options={[
+                { value: 'available', label: 'Available' },
+                { value: 'on_trip', label: 'On Trip' },
+                { value: 'off_duty', label: 'Off Duty' },
+                { value: 'on_leave', label: 'On Leave' }
+              ]}
+              customPlaceholder="e.g. Half Day, Night Shift, Backup..."
+              isLight={isLight}
+              required
+            />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -1491,18 +1802,14 @@ function DriverModal({ driver, onClose, onSave, isLight }) {
                 }`}
               />
             </div>
-            <div>
-              <label className="text-xs font-bold text-slate-400">Blood Group</label>
-              <input
-                type="text"
-                placeholder="e.g. O+ve"
-                value={formData.blood_group}
-                onChange={(e) => setFormData({ ...formData, blood_group: e.target.value })}
-                className={`w-full mt-1 px-3 py-2 rounded-xl text-xs font-semibold border ${
-                  isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
-                }`}
-              />
-            </div>
+            <CustomSelect
+              label="Blood Group"
+              value={formData.blood_group}
+              onChange={(val) => setFormData({ ...formData, blood_group: val })}
+              options={['O+ve', 'O-ve', 'A+ve', 'A-ve', 'B+ve', 'B-ve', 'AB+ve', 'AB-ve', 'Unknown / Not Tested']}
+              customPlaceholder="e.g. Bombay Blood Group..."
+              isLight={isLight}
+            />
           </div>
 
           <div>
@@ -1639,69 +1946,50 @@ function VehicleModal({ vehicle, drivers, onClose, onSave, isLight }) {
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs font-bold text-slate-400">Vehicle Type</label>
-              <select
-                value={formData.type}
-                onChange={(e) => setFormData({ ...formData, type: e.target.value })}
-                className={`w-full mt-1 px-3 py-2 rounded-xl text-xs font-bold border cursor-pointer ${
-                  isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
-                }`}
-              >
-                <option value="Pickup Truck">Pickup Truck</option>
-                <option value="Van / Lorry">Van / Lorry</option>
-                <option value="Delivery Auto">Delivery Auto</option>
-                <option value="Two Wheeler">Two Wheeler</option>
-                <option value="Executive Car">Executive Car</option>
-              </select>
-            </div>
-            <div>
-              <label className="text-xs font-bold text-slate-400">Fuel Type</label>
-              <select
-                value={formData.fuel_type}
-                onChange={(e) => setFormData({ ...formData, fuel_type: e.target.value })}
-                className={`w-full mt-1 px-3 py-2 rounded-xl text-xs font-bold border cursor-pointer ${
-                  isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
-                }`}
-              >
-                <option value="Diesel">Diesel</option>
-                <option value="Petrol">Petrol</option>
-                <option value="CNG">CNG</option>
-                <option value="Electric">Electric</option>
-              </select>
-            </div>
+            <CustomSelect
+              label="Vehicle Type"
+              value={formData.type}
+              onChange={(val) => setFormData({ ...formData, type: val })}
+              options={['Pickup Truck', 'Van / Lorry', 'Delivery Auto', 'Two Wheeler', 'Executive Car']}
+              customPlaceholder="e.g. Flatbed, Tractor, E-Rickshaw..."
+              isLight={isLight}
+              required
+            />
+            <CustomSelect
+              label="Fuel Type"
+              value={formData.fuel_type}
+              onChange={(val) => setFormData({ ...formData, fuel_type: val })}
+              options={['Diesel', 'Petrol', 'CNG', 'Electric']}
+              customPlaceholder="e.g. Hybrid, Bio-Diesel, LPG..."
+              isLight={isLight}
+              required
+            />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs font-bold text-slate-400">Fleet Status</label>
-              <select
-                value={formData.status}
-                onChange={(e) => setFormData({ ...formData, status: e.target.value })}
-                className={`w-full mt-1 px-3 py-2 rounded-xl text-xs font-bold border cursor-pointer ${
-                  isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
-                }`}
-              >
-                <option value="available">Available</option>
-                <option value="on_trip">On Trip</option>
-                <option value="maintenance">Maintenance</option>
-                <option value="inactive">Inactive</option>
-              </select>
-            </div>
-            <div>
-              <label className="text-xs font-bold text-slate-400">Service Health</label>
-              <select
-                value={formData.service_status}
-                onChange={(e) => setFormData({ ...formData, service_status: e.target.value })}
-                className={`w-full mt-1 px-3 py-2 rounded-xl text-xs font-bold border cursor-pointer ${
-                  isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
-                }`}
-              >
-                <option value="Good Condition">Good Condition</option>
-                <option value="Service Due">Service Due</option>
-                <option value="Under Repair">Under Repair</option>
-              </select>
-            </div>
+            <CustomSelect
+              label="Fleet Status"
+              value={formData.status}
+              onChange={(val) => setFormData({ ...formData, status: val })}
+              options={[
+                { value: 'available', label: 'Available' },
+                { value: 'on_trip', label: 'On Trip' },
+                { value: 'maintenance', label: 'Maintenance' },
+                { value: 'inactive', label: 'Inactive' }
+              ]}
+              customPlaceholder="e.g. Standby, In Yard, Under Inspection..."
+              isLight={isLight}
+              required
+            />
+            <CustomSelect
+              label="Service Health"
+              value={formData.service_status}
+              onChange={(val) => setFormData({ ...formData, service_status: val })}
+              options={['Good Condition', 'Service Due', 'Under Repair']}
+              customPlaceholder="e.g. Oil Change Needed, Inspection Passed..."
+              isLight={isLight}
+              required
+            />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
