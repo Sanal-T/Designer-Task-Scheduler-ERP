@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { Search, User, Check, ChevronDown, X, Briefcase, Sparkles } from 'lucide-react';
 
 export default function SearchableAccountSelect({
@@ -13,8 +14,10 @@ export default function SearchableAccountSelect({
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [highlightedIndex, setHighlightedIndex] = useState(0);
+  const [dropdownPos, setDropdownPos] = useState({ top: 0, left: 0, width: 0, openUpwards: false, maxHeight: 280 });
 
   const containerRef = useRef(null);
+  const dropdownRef = useRef(null);
   const inputRef = useRef(null);
   const listRef = useRef(null);
 
@@ -27,10 +30,45 @@ export default function SearchableAccountSelect({
     }
   }, [value]);
 
-  // Click outside listener to close dropdown
+  // Dynamically compute viewport position so dropdown never gets clipped by any container
+  const updateDropdownPos = useCallback(() => {
+    if (containerRef.current) {
+      const rect = containerRef.current.getBoundingClientRect();
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const spaceAbove = rect.top;
+      const minPreferred = 240;
+      const openUpwards = spaceBelow < minPreferred && spaceAbove > spaceBelow;
+      const availableHeight = openUpwards ? spaceAbove - 12 : spaceBelow - 12;
+      const finalMaxHeight = Math.min(280, Math.max(160, availableHeight));
+
+      setDropdownPos({
+        top: openUpwards ? rect.top - 6 : rect.bottom + 6,
+        left: rect.left,
+        width: rect.width,
+        openUpwards,
+        maxHeight: finalMaxHeight
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isOpen) {
+      updateDropdownPos();
+      window.addEventListener('resize', updateDropdownPos);
+      window.addEventListener('scroll', updateDropdownPos, true);
+      return () => {
+        window.removeEventListener('resize', updateDropdownPos);
+        window.removeEventListener('scroll', updateDropdownPos, true);
+      };
+    }
+  }, [isOpen, updateDropdownPos]);
+
+  // Click outside listener to close dropdown (checks both container and portaled dropdown)
   useEffect(() => {
     const handleClickOutside = (event) => {
-      if (containerRef.current && !containerRef.current.contains(event.target)) {
+      const clickedContainer = containerRef.current && containerRef.current.contains(event.target);
+      const clickedDropdown = dropdownRef.current && dropdownRef.current.contains(event.target);
+      if (!clickedContainer && !clickedDropdown) {
         setIsOpen(false);
         // If query was typed but nothing selected, restore previous selection or clear
         if (value) {
@@ -223,17 +261,27 @@ export default function SearchableAccountSelect({
         </div>
       </div>
 
-      {/* Floating Filtered Dropdown Menu */}
-      {isOpen && (
+      {/* Floating Filtered Dropdown Menu (via Portal to document.body) */}
+      {isOpen && typeof document !== 'undefined' && createPortal(
         <div
-          className={`absolute left-0 right-0 top-full mt-1.5 z-50 rounded-2xl border shadow-2xl overflow-hidden backdrop-blur-md transition-all animate-fade-slide ${
+          ref={dropdownRef}
+          style={{
+            position: 'fixed',
+            left: `${dropdownPos.left}px`,
+            width: `${dropdownPos.width}px`,
+            top: dropdownPos.openUpwards ? 'auto' : `${dropdownPos.top}px`,
+            bottom: dropdownPos.openUpwards ? `${window.innerHeight - dropdownPos.top}px` : 'auto',
+            maxHeight: `${dropdownPos.maxHeight || 280}px`,
+            zIndex: 99999
+          }}
+          className={`rounded-2xl border shadow-2xl flex flex-col overflow-hidden backdrop-blur-md transition-all animate-fade-slide ${
             isLight
-              ? 'bg-white/95 border-slate-200 text-slate-900 shadow-slate-300/60'
-              : 'bg-[#161b22]/95 border-[#30363d] text-[#e6edf3] shadow-black/80'
+              ? 'bg-white/98 border-slate-200 text-slate-900 shadow-slate-400/50'
+              : 'bg-[#161b22]/98 border-[#30363d] text-[#e6edf3] shadow-black/90'
           }`}
         >
           {/* Header Stats Bar */}
-          <div className={`px-3.5 py-2 border-b flex items-center justify-between text-[11px] font-bold ${
+          <div className={`px-3.5 py-2 border-b shrink-0 flex items-center justify-between text-[11px] font-bold ${
             isLight ? 'bg-slate-50 border-slate-200 text-slate-500' : 'bg-[#1c2128] border-[#30363d] text-slate-400'
           }`}>
             <span>
@@ -245,14 +293,14 @@ export default function SearchableAccountSelect({
           {/* Accounts List */}
           <ul
             ref={listRef}
-            className="max-h-64 sm:max-h-72 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/60"
+            className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/60"
           >
             {filteredAccounts.length === 0 ? (
               <li className="p-6 text-center text-xs text-slate-400 italic flex flex-col items-center justify-center space-y-1.5">
                 <Search className="w-5 h-5 text-slate-400 opacity-60" />
                 <span>No accounts match "{searchQuery}"</span>
                 <span className="text-[10px] font-normal not-italic text-slate-500">
-                  Try typing first name, last name, or department
+                  Try typing name, role, or department
                 </span>
               </li>
             ) : (
@@ -265,7 +313,7 @@ export default function SearchableAccountSelect({
                     key={acc.id || acc.name}
                     onClick={() => handleSelect(acc)}
                     onMouseEnter={() => setHighlightedIndex(idx)}
-                    className={`px-3.5 py-2.5 transition flex items-center justify-between gap-3 cursor-pointer select-none ${
+                    className={`px-3.5 py-2 transition flex items-center justify-between gap-3 cursor-pointer select-none ${
                       isHighlighted
                         ? isLight
                           ? 'bg-amber-500/10'
@@ -318,7 +366,8 @@ export default function SearchableAccountSelect({
               })
             )}
           </ul>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
