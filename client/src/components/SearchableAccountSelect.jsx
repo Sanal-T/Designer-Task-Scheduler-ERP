@@ -194,7 +194,7 @@ export default function SearchableAccountSelect({
             <button
               type="button"
               onClick={handleClear}
-              className="p-1 rounded-md text-slate-400 hover:text-slate-600 dark:hover:text-white transition cursor-pointer"
+              className="p-1 rounded-md text-slate-400 hover:text-slate-600 dark:hover:text-white transition cursor-pointer focus:outline-none focus:ring-0"
               title="Clear selection and search"
             >
               <X className="w-3.5 h-3.5" />
@@ -210,7 +210,7 @@ export default function SearchableAccountSelect({
                 if (!isOpen && inputRef.current) inputRef.current.focus();
               }
             }}
-            className="p-1 rounded-md text-slate-400 hover:text-slate-600 dark:hover:text-white transition cursor-pointer"
+            className="p-1 rounded-md text-slate-400 hover:text-slate-600 dark:hover:text-white transition cursor-pointer focus:outline-none focus:ring-0"
             title={isOpen ? 'Close accounts menu' : 'Open all accounts'}
           >
             <ChevronDown

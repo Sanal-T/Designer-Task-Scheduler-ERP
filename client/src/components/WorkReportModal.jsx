@@ -238,20 +238,6 @@ export default function WorkReportModal({
                   isLight={isLight}
                   placeholder="Type name, welder, technician, driver, operator..."
                 />
-                {selectedEmployeeObj && (
-                  <div className="mt-2 p-2.5 rounded-xl border bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs">
-                    <div className="flex items-center space-x-2">
-                      <div className="w-7 h-7 rounded-lg bg-amber-500/10 text-amber-600 font-extrabold text-xs flex items-center justify-center">
-                        {selectedEmployeeObj.name ? selectedEmployeeObj.name.charAt(0) : 'E'}
-                      </div>
-                      <div>
-                        <span className="font-extrabold text-slate-900 dark:text-white block">{selectedEmployeeObj.name}</span>
-                        <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">{selectedEmployeeObj.specialization || 'Staff'}</span>
-                      </div>
-                    </div>
-                    <span className="text-[11px] text-slate-400 font-medium">{selectedEmployeeObj.department || 'Operations'}</span>
-                  </div>
-                )}
               </div>
 
               {/* Work Title */}
