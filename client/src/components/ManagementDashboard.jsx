@@ -822,15 +822,7 @@ export default function ManagementDashboard({
           >
             Ledger View
           </button>
-          <button
-            type="button"
-            onClick={() => navigate('/sourcing/allocations')}
-            className="ios-btn-spring px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer select-none flex items-center space-x-1.5 ios-tab-inactive"
-            title="Open dedicated Material Sourcing & Fleet section"
-          >
-            <Truck className="w-3.5 h-3.5 text-amber-500" />
-            <span>Material Sourcing & Fleet &rarr;</span>
-          </button>
+          
         </div>
       </div>
 

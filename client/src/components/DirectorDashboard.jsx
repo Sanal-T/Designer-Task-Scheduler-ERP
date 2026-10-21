@@ -6,7 +6,7 @@ import {
   Search, Filter, Plus, UserPlus, RefreshCw, Eye, ArrowRightLeft, 
   BarChart3, Layers, FileText, ChevronLeft, ChevronRight, Sparkles, TrendingUp, Mail, Edit3, Edit,
   X, ExternalLink, Zap, Calendar, XCircle, Briefcase, Printer, Download, Table, LayoutList,
-  Palette, Ruler, Coffee, FileSpreadsheet, Trophy, Truck
+  Palette, Ruler, Coffee, FileSpreadsheet, Trophy
 } from 'lucide-react';
 import TaskDetailsModal from './TaskDetailsModal';
 import WorkTransferDetailsModal from './WorkTransferDetailsModal';
@@ -2959,15 +2959,6 @@ export default function DirectorDashboard({
         >
           <Trophy className="w-4 h-4 shrink-0 text-amber-500" />
           <span>Leaderboard<span className="hidden md:inline"> & Standings</span></span>
-        </button>
-
-        <button
-          onClick={() => navigate('/sourcing/allocations')}
-          className="shrink-0 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer ios-btn-spring select-none ios-tab-inactive"
-          title="Material Sourcing, Purchase Orders, Fleet Vehicles & Drivers"
-        >
-          <Truck className="w-4 h-4 shrink-0 text-amber-500" />
-          <span>Material Sourcing & Fleet &rarr;</span>
         </button>
       </div>
 
