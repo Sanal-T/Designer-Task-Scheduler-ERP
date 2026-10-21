@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Sparkles, Power, Moon, Sun, LogOut, ShieldCheck, ShieldAlert, User, Monitor, Code, Settings, Edit3, KeyRound, RotateCcw, RotateCw, Building2, ChevronDown, Mail, UserCheck, History, Search, Keyboard, Briefcase, Receipt, Bell, BellOff, Truck, ShoppingBag, ClipboardList } from 'lucide-react';
+import { Sparkles, Power, Moon, Sun, LogOut, ShieldCheck, ShieldAlert, User, Code, Settings, Edit3, KeyRound, RotateCcw, RotateCw, Building2, ChevronDown, Mail, UserCheck, History, Search, Keyboard, Briefcase, Receipt, Bell, BellOff, Truck, ShoppingBag, ClipboardList } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import Logo from './Logo';
 import { isAccountsUser, isSourcingUser } from '../App';
@@ -381,37 +381,6 @@ export default function Navbar({
               <Keyboard class="w-4 h-4 text-amber-500" />
             </button>
           )}
-
-          {/* Real-time Connection Indicator */}
-          <div
-            class={`hidden lg:flex items-center space-x-2 text-[11px] font-bold px-2.5 py-1 rounded-xl border transition-all ${
-              isLiveSyncConnected 
-                ? isLight ? 'bg-emerald-50/80 border-emerald-200/80 text-emerald-700 shadow-xs' : 'bg-emerald-950/40 border-emerald-800/40 text-emerald-400'
-                : isLight ? 'bg-amber-50/80 border-amber-200/80 text-amber-700' : 'bg-amber-950/40 border-amber-800/40 text-amber-400'
-            }`}
-            title={isLiveSyncConnected ? 'Real-Time WebSocket Sync Active' : 'Connecting to Real-Time Server...'}
-          >
-            <div class="relative flex items-center justify-center">
-              <div class={`w-2 h-2 rounded-full ${isLiveSyncConnected ? 'bg-emerald-500' : 'bg-amber-500'}`} />
-              {isLiveSyncConnected && (
-                <div class="absolute w-2 h-2 rounded-full bg-emerald-500 animate-ping opacity-75" />
-              )}
-            </div>
-            <span class="tracking-tight">{isLiveSyncConnected ? 'Live Sync' : 'Syncing...'}</span>
-          </div>
-
-          {/* Windows Auto-Start Guide (Wide Desktop Only) */}
-          <button
-            onClick={onOpenStartupGuide}
-            class={`hidden xl:flex p-2 rounded-xl text-xs font-bold transition-all border active:scale-95 cursor-pointer shadow-xs ${
-              isLight
-                ? 'bg-slate-50 hover:bg-slate-100/80 border-slate-200 text-slate-700 hover:text-amber-600'
-                : 'bg-[#21262d] hover:bg-[#30363d] border-white/10 text-[#c9d1d9] hover:text-white'
-            }`}
-            title="Windows Auto-Start Setup"
-          >
-            <Monitor class="w-4 h-4 text-amber-500" />
-          </button>
 
           {/* Windows System Push Notification Bell Button */}
           {onRequestNotifications && (
