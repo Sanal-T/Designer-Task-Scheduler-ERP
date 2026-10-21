@@ -88,7 +88,7 @@ router.get('/drivers', (req, res) => {
   });
 });
 
-// Helper to pick primary expiry date from license validities array
+// Helper to pick primary expiry date from license validity details array
 const extractPrimaryExpiry = (validities, fallback) => {
   if (!validities) return fallback || null;
   let parsed = validities;
@@ -100,7 +100,11 @@ const extractPrimaryExpiry = (validities, fallback) => {
     }
   }
   if (!Array.isArray(parsed) || parsed.length === 0) return fallback || null;
-  const tr = parsed.find(v => v.mode && /TR/i.test(v.mode) && v.expiry_date);
+  // Transport (TR) validity is the primary commercial expiry for drivers
+  const tr = parsed.find(v => {
+    const cat = v.category || v.mode;
+    return cat && /TR|TRANSPORT/i.test(cat) && !/NON/i.test(cat) && v.expiry_date;
+  });
   if (tr && tr.expiry_date) return tr.expiry_date;
   const firstWithDate = parsed.find(v => v.expiry_date);
   return firstWithDate ? firstWithDate.expiry_date : (fallback || null);

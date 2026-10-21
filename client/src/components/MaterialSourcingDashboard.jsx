@@ -63,6 +63,31 @@ function formatDateDisplay(dateStr) {
   return dateStr;
 }
 
+function getCategoryInfo(rawCat) {
+  const cat = String(rawCat || '').trim();
+  const upper = cat.toUpperCase();
+  if (upper === 'TR' || (upper.includes('TRANSPORT') && !upper.includes('NON'))) {
+    return { badge: 'TR', title: 'Transport', full: 'Transport (TR)' };
+  }
+  if (upper === 'NT' || upper.includes('NON-TRANSPORT') || upper.includes('NON TRANSPORT')) {
+    return { badge: 'NT', title: 'Non-Transport', full: 'Non-Transport (NT)' };
+  }
+  if (upper.includes('HAZMAT') || upper.includes('HAZARDOUS')) {
+    return { badge: 'HAZ', title: 'Hazardous Goods', full: 'Hazardous (HazMat)' };
+  }
+  if (upper.includes('PSV')) {
+    return { badge: 'PSV', title: 'PSV Badge', full: 'PSV Badge' };
+  }
+  if (upper.includes('HILL')) {
+    return { badge: 'HILL', title: 'Hill Driving', full: 'Hill Driving' };
+  }
+  return { 
+    badge: cat ? cat.slice(0, 4).toUpperCase() : 'GEN', 
+    title: cat || 'General', 
+    full: cat || 'General' 
+  };
+}
+
 export default function MaterialSourcingDashboard({
   currentUser,
   theme = 'light'
@@ -252,7 +277,7 @@ export default function MaterialSourcingDashboard({
       ]);
       exportAoaToExcel([headers, ...rows], `Driver_Allocations_${today}`);
     } else if (activeTab === 'drivers') {
-      const headers = ['Name', 'Phone', 'Status', 'License No', 'License Validities', 'Blood Group', 'Emergency Contact', 'Emergency Relation', 'Notes'];
+      const headers = ['Name', 'Phone', 'Status', 'License No', 'Validity Details', 'Blood Group', 'Emergency Contact', 'Emergency Relation', 'Notes'];
       const rows = filteredDrivers.map(d => {
         const cleanEmergency = d.emergency_contact ? d.emergency_contact.replace(/\s*\(.*\)/, '').trim() : '';
         const rel = d.emergency_contact_relation || (d.emergency_contact?.match(/\(([^)]+)\)/)?.[1] || '');
@@ -261,7 +286,10 @@ export default function MaterialSourcingDashboard({
           try {
             const arr = typeof d.license_validities === 'string' ? JSON.parse(d.license_validities) : d.license_validities;
             if (Array.isArray(arr) && arr.length > 0) {
-              validitiesText = arr.map(v => `${v.mode || 'TR'}: ${v.expiry_date || 'N/A'}`).join(' | ');
+              validitiesText = arr.map(v => {
+                const info = getCategoryInfo(v.category || v.mode);
+                return `${info.full}: ${v.expiry_date || 'N/A'}`;
+              }).join(' | ');
             }
           } catch {
             validitiesText = d.license_expiry || '';
@@ -797,13 +825,13 @@ export default function MaterialSourcingDashboard({
                   try {
                     const arr = typeof d.license_validities === 'string' ? JSON.parse(d.license_validities) : d.license_validities;
                     if (Array.isArray(arr) && arr.length > 0) {
-                      return arr.filter(v => v.expiry_date || v.mode);
+                      return arr.filter(v => v.expiry_date || v.category || v.mode);
                     }
                   } catch {
                     // ignore
                   }
                 }
-                return d.license_expiry ? [{ mode: 'TR', expiry_date: d.license_expiry }] : [];
+                return d.license_expiry ? [{ category: 'Transport (TR)', expiry_date: d.license_expiry }] : [];
               })();
 
               return (
@@ -884,32 +912,39 @@ export default function MaterialSourcingDashboard({
                       validities.length === 1 ? (
                         <div className="flex items-center justify-between">
                           <span className="text-[11px] font-bold text-slate-400">
-                            Valid Till{validities[0].mode ? ` (${validities[0].mode})` : ''}:
+                            {getCategoryInfo(validities[0].category || validities[0].mode).title} Valid Till:
                           </span>
                           <span className="text-[11px] font-semibold text-slate-500">{formatDateDisplay(validities[0].expiry_date)}</span>
                         </div>
                       ) : (
                         <div className="space-y-1.5 pt-1 border-t border-slate-100 dark:border-slate-800/60">
                           <div className="flex items-center justify-between text-[11px] font-bold text-slate-400">
-                            <span>License Validities:</span>
-                            <span className="text-[10px] font-bold text-blue-500 dark:text-blue-400">({validities.length} modes)</span>
+                            <span>Validity Details:</span>
                           </div>
                           <div className="space-y-1">
                             {validities.map((val, idx) => {
+                              const info = getCategoryInfo(val.category || val.mode);
                               const isExpired = val.expiry_date && new Date(val.expiry_date) < new Date();
                               const isExpiringSoon = val.expiry_date && !isExpired && (new Date(val.expiry_date) - new Date() < 45 * 24 * 60 * 60 * 1000);
                               return (
-                                <div key={idx} className="flex items-center justify-between py-1 px-2 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
-                                  <span className="px-1.5 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-blue-500/10 text-blue-600 dark:text-blue-400">
-                                    {val.mode || 'TR'}
-                                  </span>
-                                  <span className={`text-[11px] font-bold flex items-center space-x-1 ${
-                                    isExpired ? 'text-rose-500' : isExpiringSoon ? 'text-amber-500' : 'text-slate-600 dark:text-slate-300'
-                                  }`}>
-                                    <span>{formatDateDisplay(val.expiry_date)}</span>
-                                    {isExpired && <span className="text-[9px] uppercase px-1 rounded bg-rose-500/10 text-rose-500 font-extrabold">Exp</span>}
+                                <div key={idx} className="flex items-center justify-between py-1 px-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
+                                  <div className="flex items-center space-x-2 min-w-0">
+                                    <span className="px-1.5 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-blue-500/10 text-blue-600 dark:text-blue-400 shrink-0">
+                                      {info.badge}
+                                    </span>
+                                    <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300 truncate">
+                                      {info.title}
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center space-x-1 shrink-0 ml-2">
+                                    <span className={`text-[11px] font-bold ${
+                                      isExpired ? 'text-rose-500' : isExpiringSoon ? 'text-amber-500' : 'text-slate-600 dark:text-slate-300'
+                                    }`}>
+                                      {formatDateDisplay(val.expiry_date)}
+                                    </span>
+                                    {isExpired && <span className="text-[9px] uppercase px-1 rounded bg-rose-500/10 text-rose-500 font-extrabold">Expired</span>}
                                     {isExpiringSoon && <span className="text-[9px] uppercase px-1 rounded bg-amber-500/10 text-amber-500 font-extrabold">Soon</span>}
-                                  </span>
+                                  </div>
                                 </div>
                               );
                             })}
@@ -1745,12 +1780,20 @@ function DriverModal({ driver, onClose, onSave, isLight }) {
         const arr = typeof driver.license_validities === 'string' ? JSON.parse(driver.license_validities) : driver.license_validities;
         if (Array.isArray(arr) && arr.length > 0) {
           return arr.map(v => {
-            const standardModes = ['TR', 'NT', 'TR (Transport)', 'NT (Non-Transport)', 'HazMat', 'PSV Badge'];
-            const isCustom = !standardModes.includes(v.mode);
+            const rawCat = v.category || v.mode || 'Transport (TR)';
+            const standardCategories = ['Transport (TR)', 'Non-Transport (NT)', 'Hazardous (HazMat)', 'Hill Driving', 'PSV Badge'];
+            let matchedCat = standardCategories.find(c => c.toLowerCase() === rawCat.toLowerCase());
+            if (!matchedCat) {
+              if (/^tr$/i.test(rawCat) || (/transport/i.test(rawCat) && !/non/i.test(rawCat))) matchedCat = 'Transport (TR)';
+              else if (/^nt$/i.test(rawCat) || /non-?transport/i.test(rawCat)) matchedCat = 'Non-Transport (NT)';
+              else if (/haz/i.test(rawCat)) matchedCat = 'Hazardous (HazMat)';
+              else if (/psv/i.test(rawCat)) matchedCat = 'PSV Badge';
+              else if (/hill/i.test(rawCat)) matchedCat = 'Hill Driving';
+            }
             return {
-              mode: v.mode || 'TR',
+              category: matchedCat || rawCat,
               expiry_date: v.expiry_date || '',
-              _custom: isCustom
+              _custom: !matchedCat
             };
           });
         }
@@ -1759,11 +1802,11 @@ function DriverModal({ driver, onClose, onSave, isLight }) {
       }
     }
     if (driver?.license_expiry) {
-      return [{ mode: 'TR', expiry_date: driver.license_expiry, _custom: false }];
+      return [{ category: 'Transport (TR)', expiry_date: driver.license_expiry, _custom: false }];
     }
     return [
-      { mode: 'TR', expiry_date: '', _custom: false },
-      { mode: 'NT', expiry_date: '', _custom: false }
+      { category: 'Transport (TR)', expiry_date: '', _custom: false },
+      { category: 'Non-Transport (NT)', expiry_date: '', _custom: false }
     ];
   }, [driver]);
 
@@ -1785,7 +1828,7 @@ function DriverModal({ driver, onClose, onSave, isLight }) {
       ...prev,
       license_validities: [
         ...prev.license_validities,
-        { mode: 'NT', expiry_date: '', _custom: false }
+        { category: 'Non-Transport (NT)', expiry_date: '', _custom: false }
       ]
     }));
   };
@@ -1811,13 +1854,13 @@ function DriverModal({ driver, onClose, onSave, isLight }) {
     const method = isEditing ? 'PUT' : 'POST';
 
     const sanitizedValidities = formData.license_validities
-      .filter(v => (v.mode && v.mode.trim()) || v.expiry_date)
+      .filter(v => (v.category && v.category.trim()) || v.expiry_date)
       .map(v => ({
-        mode: (v.mode || 'TR').trim(),
+        category: (v.category || 'Transport (TR)').trim(),
         expiry_date: v.expiry_date || ''
       }));
 
-    const primaryTR = sanitizedValidities.find(v => /TR/i.test(v.mode) && v.expiry_date);
+    const primaryTR = sanitizedValidities.find(v => /TR|TRANSPORT/i.test(v.category) && !/NON/i.test(v.category) && v.expiry_date);
     const primaryDate = primaryTR ? primaryTR.expiry_date : (sanitizedValidities.find(v => v.expiry_date)?.expiry_date || formData.license_expiry);
 
     const payload = {
@@ -1931,7 +1974,7 @@ function DriverModal({ driver, onClose, onSave, isLight }) {
             />
           </div>
 
-          {/* Multiple Valid Till Dates per License Mode */}
+          {/* Multiple Valid Till Dates by License Category (Transport TR, Non-Transport NT, etc.) */}
           <div className={`p-3 rounded-2xl border space-y-2.5 ${
             isLight ? 'bg-slate-50/80 border-slate-200' : 'bg-[#1c2128] border-[#30363d]'
           }`}>
@@ -1939,9 +1982,9 @@ function DriverModal({ driver, onClose, onSave, isLight }) {
               <div>
                 <label className="text-xs font-extrabold text-slate-700 dark:text-slate-200 flex items-center space-x-1.5">
                   <Calendar className="w-3.5 h-3.5 text-blue-500" />
-                  <span>License Modes & Valid Till Dates</span>
+                  <span>License Validity Details</span>
                 </label>
-                <p className="text-[10px] text-slate-400">Multiple validities per mode (TR, NT, HazMat, etc.)</p>
+                <p className="text-[10px] text-slate-400">Validity dates by category (Transport, Non-Transport, etc.)</p>
               </div>
               <button
                 type="button"
@@ -1949,95 +1992,99 @@ function DriverModal({ driver, onClose, onSave, isLight }) {
                 className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center space-x-1 transition cursor-pointer"
               >
                 <Plus className="w-3 h-3" />
-                <span>Add Mode</span>
+                <span>Add Category</span>
               </button>
             </div>
 
             <div className="space-y-2">
-              {formData.license_validities.map((item, idx) => (
-                <div 
-                  key={idx} 
-                  className={`p-2.5 rounded-xl border flex items-start space-x-2 ${
-                    isLight ? 'bg-white border-slate-200/90 shadow-2xs' : 'bg-[#161b22] border-[#30363d]'
-                  }`}
-                >
-                  <div className="w-1/2">
-                    <label className="text-[10px] font-bold text-slate-400 block mb-1">Mode / Category</label>
-                    <select
-                      value={item._custom ? '__custom__' : item.mode}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        if (val === '__custom__') {
-                          updateValidity(idx, '_custom', true);
-                          updateValidity(idx, 'mode', '');
-                        } else {
-                          updateValidity(idx, '_custom', false);
-                          updateValidity(idx, 'mode', val);
-                        }
-                      }}
-                      className={`w-full px-2.5 py-1.5 rounded-lg text-xs font-bold border ${
-                        isLight ? 'bg-slate-50 border-slate-200 text-slate-800' : 'bg-[#21262d] border-[#30363d] text-white'
-                      }`}
-                    >
-                      <option value="TR">TR (Transport / Commercial)</option>
-                      <option value="NT">NT (Non-Transport / Private)</option>
-                      <option value="HazMat">HazMat (Hazardous Material)</option>
-                      <option value="PSV Badge">PSV Badge (Public Service)</option>
-                      <option value="__custom__">+ Custom Mode...</option>
-                    </select>
-
-                    {item._custom && (
-                      <input
-                        type="text"
-                        placeholder="e.g. HGV, Heavy, Tractor..."
-                        value={item.mode}
-                        onChange={(e) => updateValidity(idx, 'mode', e.target.value)}
-                        className={`w-full mt-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border ${
-                          isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
-                        }`}
-                        autoFocus
-                      />
-                    )}
-                  </div>
-
-                  <div className="flex-1">
-                    <label className="text-[10px] font-bold text-slate-400 block mb-1">Valid Till Date</label>
-                    <input
-                      type="date"
-                      value={item.expiry_date}
-                      onChange={(e) => updateValidity(idx, 'expiry_date', e.target.value)}
-                      className={`w-full px-2.5 py-1.5 rounded-lg text-xs font-semibold border ${
-                        isLight ? 'bg-slate-50 border-slate-200 text-slate-800' : 'bg-[#21262d] border-[#30363d] text-white'
-                      }`}
-                    />
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => removeValidity(idx)}
-                    className="p-1.5 mt-5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
-                    title="Remove validity date"
+              {formData.license_validities.map((item, idx) => {
+                const isCustom = item._custom;
+                return (
+                  <div 
+                    key={idx} 
+                    className={`p-2.5 rounded-xl border flex items-start space-x-2 ${
+                      isLight ? 'bg-white border-slate-200/90 shadow-2xs' : 'bg-[#161b22] border-[#30363d]'
+                    }`}
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              ))}
+                    <div className="w-1/2">
+                      <label className="text-[10px] font-bold text-slate-400 block mb-1">License Category</label>
+                      <select
+                        value={isCustom ? '__custom__' : item.category}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          if (val === '__custom__') {
+                            updateValidity(idx, '_custom', true);
+                            updateValidity(idx, 'category', '');
+                          } else {
+                            updateValidity(idx, '_custom', false);
+                            updateValidity(idx, 'category', val);
+                          }
+                        }}
+                        className={`w-full px-2.5 py-1.5 rounded-lg text-xs font-bold border ${
+                          isLight ? 'bg-slate-50 border-slate-200 text-slate-800' : 'bg-[#21262d] border-[#30363d] text-white'
+                        }`}
+                      >
+                        <option value="Transport (TR)">Transport (TR)</option>
+                        <option value="Non-Transport (NT)">Non-Transport (NT)</option>
+                        <option value="Hazardous (HazMat)">Hazardous (HazMat)</option>
+                        <option value="Hill Driving">Hill Driving</option>
+                        <option value="PSV Badge">PSV Badge (Public Service)</option>
+                        <option value="__custom__">+ Custom Category...</option>
+                      </select>
+
+                      {isCustom && (
+                        <input
+                          type="text"
+                          placeholder="e.g. Heavy Goods, Defense, Tractor..."
+                          value={item.category}
+                          onChange={(e) => updateValidity(idx, 'category', e.target.value)}
+                          className={`w-full mt-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border ${
+                            isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+                          }`}
+                          autoFocus
+                        />
+                      )}
+                    </div>
+
+                    <div className="flex-1">
+                      <label className="text-[10px] font-bold text-slate-400 block mb-1">Valid Till Date</label>
+                      <input
+                        type="date"
+                        value={item.expiry_date}
+                        onChange={(e) => updateValidity(idx, 'expiry_date', e.target.value)}
+                        className={`w-full px-2.5 py-1.5 rounded-lg text-xs font-semibold border ${
+                          isLight ? 'bg-slate-50 border-slate-200 text-slate-800' : 'bg-[#21262d] border-[#30363d] text-white'
+                        }`}
+                      />
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => removeValidity(idx)}
+                      className="p-1.5 mt-5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
+                      title="Remove validity date"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                );
+              })}
 
               {formData.license_validities.length === 0 && (
                 <div className="text-center py-2.5 text-xs text-slate-400">
-                  <p className="italic">No validity dates specified.</p>
+                  <p className="italic">No validity details specified.</p>
                   <button
                     type="button"
                     onClick={() => setFormData(prev => ({
                       ...prev,
                       license_validities: [
-                        { mode: 'TR', expiry_date: '', _custom: false },
-                        { mode: 'NT', expiry_date: '', _custom: false }
+                        { category: 'Transport (TR)', expiry_date: '', _custom: false },
+                        { category: 'Non-Transport (NT)', expiry_date: '', _custom: false }
                       ]
                     }))}
                     className="mt-1 text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
                   >
-                    + Add Standard TR & NT Modes
+                    + Add Standard Transport (TR) & Non-Transport (NT)
                   </button>
                 </div>
               )}

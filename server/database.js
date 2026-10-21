@@ -734,7 +734,7 @@ db.serialize(() => {
         rows.forEach(r => {
           if (r.license_expiry && !r.license_validities) {
             const defaultValidities = JSON.stringify([
-              { mode: 'TR (Transport)', expiry_date: r.license_expiry }
+              { category: 'Transport (TR)', expiry_date: r.license_expiry }
             ]);
             db.run(`UPDATE sourcing_drivers SET license_validities = ? WHERE id = ?`, [defaultValidities, r.id]);
           }
