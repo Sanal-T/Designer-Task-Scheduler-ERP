@@ -88,12 +88,31 @@ router.get('/drivers', (req, res) => {
   });
 });
 
+// Helper to pick primary expiry date from license validities array
+const extractPrimaryExpiry = (validities, fallback) => {
+  if (!validities) return fallback || null;
+  let parsed = validities;
+  if (typeof validities === 'string') {
+    try {
+      parsed = JSON.parse(validities);
+    } catch {
+      return fallback || null;
+    }
+  }
+  if (!Array.isArray(parsed) || parsed.length === 0) return fallback || null;
+  const tr = parsed.find(v => v.mode && /TR/i.test(v.mode) && v.expiry_date);
+  if (tr && tr.expiry_date) return tr.expiry_date;
+  const firstWithDate = parsed.find(v => v.expiry_date);
+  return firstWithDate ? firstWithDate.expiry_date : (fallback || null);
+};
+
 router.post('/drivers', (req, res) => {
   let {
     name,
     phone,
     license_no,
     license_expiry,
+    license_validities,
     status = 'available',
     emergency_contact,
     emergency_contact_relation,
@@ -114,9 +133,15 @@ router.post('/drivers', (req, res) => {
     }
   }
 
+  if (!license_expiry && license_validities) {
+    license_expiry = extractPrimaryExpiry(license_validities, license_expiry);
+  }
+
+  const validitiesStr = typeof license_validities === 'object' ? JSON.stringify(license_validities) : (license_validities || null);
+
   const stmt = db.prepare(`
-    INSERT INTO sourcing_drivers (name, phone, license_no, license_expiry, status, emergency_contact, emergency_contact_relation, blood_group, experience_years, notes)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO sourcing_drivers (name, phone, license_no, license_expiry, license_validities, status, emergency_contact, emergency_contact_relation, blood_group, experience_years, notes)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
   stmt.run([
@@ -124,6 +149,7 @@ router.post('/drivers', (req, res) => {
     phone,
     license_no || null,
     license_expiry || null,
+    validitiesStr,
     status,
     emergency_contact || null,
     emergency_contact_relation || null,
@@ -147,6 +173,7 @@ router.put('/drivers/:id', (req, res) => {
     phone,
     license_no,
     license_expiry,
+    license_validities,
     status,
     emergency_contact,
     emergency_contact_relation,
@@ -163,12 +190,23 @@ router.put('/drivers/:id', (req, res) => {
     }
   }
 
+  if (license_validities !== undefined) {
+    if (!license_expiry) {
+      license_expiry = extractPrimaryExpiry(license_validities, license_expiry);
+    }
+  }
+
+  const validitiesStr = license_validities !== undefined 
+    ? (typeof license_validities === 'object' ? JSON.stringify(license_validities) : license_validities)
+    : null;
+
   db.run(
     `UPDATE sourcing_drivers SET
       name = COALESCE(?, name),
       phone = COALESCE(?, phone),
       license_no = COALESCE(?, license_no),
       license_expiry = COALESCE(?, license_expiry),
+      license_validities = CASE WHEN ? IS NOT NULL THEN ? ELSE license_validities END,
       status = COALESCE(?, status),
       emergency_contact = COALESCE(?, emergency_contact),
       emergency_contact_relation = COALESCE(?, emergency_contact_relation),
@@ -177,7 +215,7 @@ router.put('/drivers/:id', (req, res) => {
       notes = COALESCE(?, notes),
       updated_at = CURRENT_TIMESTAMP
      WHERE id = ?`,
-    [name, phone, license_no, license_expiry, status, emergency_contact, emergency_contact_relation, blood_group, experience_years, notes, id],
+    [name, phone, license_no, license_expiry, validitiesStr, validitiesStr, status, emergency_contact, emergency_contact_relation, blood_group, experience_years, notes, id],
     function(err) {
       if (err) return res.status(500).json({ error: err.message });
       db.get('SELECT * FROM sourcing_drivers WHERE id = ?', [id], (getErr, row) => {

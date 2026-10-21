@@ -694,6 +694,7 @@ db.serialize(() => {
       phone TEXT NOT NULL,
       license_no TEXT,
       license_expiry TEXT,
+      license_validities TEXT,
       status TEXT CHECK(status IN ('available', 'on_trip', 'off_duty', 'on_leave')) DEFAULT 'available',
       emergency_contact TEXT,
       emergency_contact_relation TEXT,
@@ -720,6 +721,22 @@ db.serialize(() => {
                 [cleanPhone, rel, r.id]
               );
             }
+          }
+        });
+      }
+    });
+  });
+
+  db.run(`ALTER TABLE sourcing_drivers ADD COLUMN license_validities TEXT`, () => {
+    // Initialize license_validities for existing drivers from license_expiry if not yet set
+    db.all(`SELECT id, license_expiry, license_validities FROM sourcing_drivers`, [], (err, rows) => {
+      if (!err && rows) {
+        rows.forEach(r => {
+          if (r.license_expiry && !r.license_validities) {
+            const defaultValidities = JSON.stringify([
+              { mode: 'TR (Transport)', expiry_date: r.license_expiry }
+            ]);
+            db.run(`UPDATE sourcing_drivers SET license_validities = ? WHERE id = ?`, [defaultValidities, r.id]);
           }
         });
       }
