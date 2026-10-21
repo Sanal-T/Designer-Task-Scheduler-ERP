@@ -5,9 +5,10 @@ import {
   CheckSquare, Bell, Flame, Trophy, Play, Pause, Square, Coffee, Users, Send, Share2, Eye, FileText, Edit3, Medal, Crown, Award, Palette, Ruler,
   Plus, UserCheck, User, Layers, Trash2, Search, Check, X, Settings, ShieldCheck,
   Filter, LayoutGrid, Columns, Kanban, Activity, Maximize2, ExternalLink, RotateCcw, GripVertical, Briefcase, Utensils, Wrench, MapPin,
-  ArrowRightLeft
+  ArrowRightLeft, ClipboardList
 } from 'lucide-react';
 import AnimatedModal from './AnimatedModal';
+import WorkReportModal from './WorkReportModal';
 import { io } from 'socket.io-client';
 import TaskDetailsModal from './TaskDetailsModal';
 import DesignerLeaderboard from './DesignerLeaderboard';
@@ -259,6 +260,28 @@ export default function DesignerPopup({
     setSearchParams({ tab: tabName }, { replace: true });
   };
   const [, setTick] = useState(0);
+
+  // Work Reports State (New section in employee profile)
+  const [designerWorkReports, setDesignerWorkReports] = useState([]);
+  const [isSubmitWorkReportOpen, setIsSubmitWorkReportOpen] = useState(false);
+  const [selectedTaskForWorkReport, setSelectedTaskForWorkReport] = useState(null);
+
+  const fetchDesignerWorkReports = async () => {
+    if (!activeUser?.id) return;
+    try {
+      const res = await fetch(`/api/work-reports?userId=${activeUser.id}`);
+      if (res.ok) {
+        const data = await res.json();
+        setDesignerWorkReports(data);
+      }
+    } catch (e) {
+      console.error('Failed to load designer work reports:', e);
+    }
+  };
+
+  useEffect(() => {
+    fetchDesignerWorkReports();
+  }, [activeUser?.id]);
 
   // Task Reopen Continuation State (Restricted to Seniors, Managers, Director, Admin)
   const [reopeningTask, setReopeningTask] = useState(null);
@@ -1991,6 +2014,26 @@ export default function DesignerPopup({
               </span>
             </button>
           )}
+
+          {/* Work Reports Tab (Employee Work Reports & Allocations Section) */}
+          <button
+            onClick={() => setActiveTab('work-reports')}
+            className={`shrink-0 px-3.5 sm:px-4 py-2 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-1.5 sm:space-x-2 whitespace-nowrap cursor-pointer ios-btn-spring select-none ${
+              activeTab === 'work-reports'
+                ? 'ios-tab-active'
+                : 'ios-tab-inactive'
+            }`}
+          >
+            <ClipboardList className="w-4 h-4 shrink-0 text-cyan-500" />
+            <span>Work Reports</span>
+            {designerWorkReports.length > 0 && (
+              <span className={`ml-1 px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold ${
+                activeTab === 'work-reports' ? 'bg-cyan-500/20 text-cyan-600 dark:text-cyan-300' : isLight ? 'bg-slate-200/80 text-slate-700' : 'bg-white/10 text-[#c9d1d9]'
+              }`}>
+                {designerWorkReports.length}
+              </span>
+            )}
+          </button>
         </div>
 
         <div class="flex items-center space-x-2 shrink-0">
@@ -2019,6 +2062,169 @@ export default function DesignerPopup({
             tasks={tasks}
             theme={theme}
           />
+        </div>
+      ) : activeTab === 'work-reports' ? (
+        <div key="work-reports" className="space-y-6 animate-fade-slide">
+          {/* Header & Action Bar */}
+          <div className={`p-6 rounded-3xl border ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-center space-x-3.5">
+                <div className="w-12 h-12 rounded-2xl bg-cyan-500/10 border border-cyan-500/20 text-cyan-600 dark:text-cyan-400 flex items-center justify-center">
+                  <ClipboardList className="w-6 h-6" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-black text-slate-900 dark:text-white">
+                    Designer Work Reports & Task Allocations
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Submit work progress, report hours, and track allocated directives.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center space-x-2">
+                <button
+                  type="button"
+                  onClick={fetchDesignerWorkReports}
+                  className="p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 transition"
+                  title="Refresh reports"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedTaskForWorkReport(null);
+                    setIsSubmitWorkReportOpen(true);
+                  }}
+                  className="px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-600 text-slate-950 font-black text-xs transition shadow-md flex items-center space-x-1.5 active:scale-95 cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Give Work Report</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Quick Metrics */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-5 pt-4 border-t border-slate-100 dark:border-slate-800">
+              <div className={`p-3 rounded-xl border ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-slate-900 border-slate-800'}`}>
+                <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">Total Allocations</span>
+                <div className="text-xl font-black font-mono text-slate-900 dark:text-white mt-0.5">{designerWorkReports.length}</div>
+              </div>
+              <div className={`p-3 rounded-xl border ${isLight ? 'bg-emerald-50/50 border-emerald-200' : 'bg-emerald-950/20 border-emerald-800/40'}`}>
+                <span className="text-[10px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Reports Submitted</span>
+                <div className="text-xl font-black font-mono text-emerald-600 dark:text-emerald-400 mt-0.5">
+                  {designerWorkReports.filter(r => r.status === 'reported' || r.status === 'completed').length}
+                </div>
+              </div>
+              <div className={`p-3 rounded-xl border ${isLight ? 'bg-amber-50/50 border-amber-200' : 'bg-amber-950/20 border-amber-800/40'}`}>
+                <span className="text-[10px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400">Pending Tasks</span>
+                <div className="text-xl font-black font-mono text-amber-600 dark:text-amber-400 mt-0.5">
+                  {designerWorkReports.filter(r => r.status === 'pending').length}
+                </div>
+              </div>
+              <div className={`p-3 rounded-xl border ${isLight ? 'bg-cyan-50/50 border-cyan-200' : 'bg-cyan-950/20 border-cyan-800/40'}`}>
+                <span className="text-[10px] font-black uppercase tracking-wider text-cyan-600 dark:text-cyan-400">Reported Hours</span>
+                <div className="text-xl font-black font-mono text-cyan-600 dark:text-cyan-400 mt-0.5">
+                  {designerWorkReports.reduce((acc, r) => acc + (Number(r.hours_spent) || 0), 0)} hrs
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* List of Reports */}
+          <div className="space-y-3">
+            {designerWorkReports.length === 0 ? (
+              <div className="p-12 text-center border border-dashed rounded-3xl border-slate-300 dark:border-slate-800">
+                <ClipboardList className="w-10 h-10 mx-auto text-slate-400 mb-2 opacity-50" />
+                <h4 className="text-sm font-extrabold text-slate-700 dark:text-slate-300">No Work Reports or Allocations Yet</h4>
+                <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
+                  Allocated work tasks and your submitted reports will appear here.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedTaskForWorkReport(null);
+                    setIsSubmitWorkReportOpen(true);
+                  }}
+                  className="mt-4 px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-600 text-slate-950 font-black text-xs transition"
+                >
+                  + Give Direct Daily Report
+                </button>
+              </div>
+            ) : (
+              designerWorkReports.map(rep => {
+                const isReported = rep.status === 'reported' || rep.status === 'completed';
+                return (
+                  <div
+                    key={rep.id}
+                    className={`p-5 rounded-2xl border transition-all ${
+                      isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+                    }`}
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 mb-2 border-b border-slate-100 dark:border-slate-800">
+                      <div>
+                        <div className="flex items-center space-x-2">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${
+                            isReported
+                              ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400'
+                              : 'bg-amber-500/20 text-amber-600 dark:text-amber-400'
+                          }`}>
+                            {rep.status}
+                          </span>
+                          <span className="text-xs text-slate-400 font-bold">
+                            Target: {rep.target_date || 'N/A'} ({rep.shift || 'Day Shift'})
+                          </span>
+                        </div>
+                        <h4 className="text-base font-extrabold text-slate-900 dark:text-white mt-1">
+                          {rep.title}
+                        </h4>
+                      </div>
+
+                      {!isReported && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedTaskForWorkReport(rep);
+                            setIsSubmitWorkReportOpen(true);
+                          }}
+                          className="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-black text-xs shadow-sm flex items-center space-x-1.5 active:scale-95 cursor-pointer self-start sm:self-center"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>Submit Report</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {rep.description && (
+                      <p className="text-xs text-slate-600 dark:text-slate-300 mb-2">
+                        {rep.description}
+                      </p>
+                    )}
+
+                    {isReported && rep.report_summary && (
+                      <div className="mt-2 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs">
+                        <div className="font-extrabold text-emerald-700 dark:text-emerald-300">
+                          Work Report Summary: {rep.report_summary}
+                        </div>
+                        {rep.report_details && (
+                          <div className="mt-1 text-slate-600 dark:text-slate-300 whitespace-pre-wrap">
+                            {rep.report_details}
+                          </div>
+                        )}
+                        <div className="mt-2 pt-2 border-t border-emerald-500/20 flex flex-wrap gap-4 text-[11px] text-slate-500">
+                          <span>Hours: <strong>{rep.hours_spent || 0} hrs</strong></span>
+                          <span>Progress: <strong>{rep.progress_percent || 100}%</strong></span>
+                          <span>Status: <strong className="capitalize">{(rep.report_status || '').replace('_', ' ')}</strong></span>
+                          {rep.obstacles_remarks && <span>Remarks: <strong>{rep.obstacles_remarks}</strong></span>}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
         </div>
       ) : (
         <div key={activeTab} className="space-y-4 animate-fade-slide">
@@ -4182,6 +4388,26 @@ export default function DesignerPopup({
             </div>
           </div>
         </AnimatedModal>
+      )}
+
+      {/* Work Report Submission Modal */}
+      {isSubmitWorkReportOpen && (
+        <WorkReportModal
+          isOpen={isSubmitWorkReportOpen}
+          mode="submit_report"
+          reportItem={selectedTaskForWorkReport}
+          currentUser={activeUser}
+          onClose={() => {
+            setIsSubmitWorkReportOpen(false);
+            setSelectedTaskForWorkReport(null);
+          }}
+          onSuccess={() => {
+            fetchDesignerWorkReports();
+            setIsSubmitWorkReportOpen(false);
+            setSelectedTaskForWorkReport(null);
+          }}
+          theme={theme}
+        />
       )}
 
     </div>

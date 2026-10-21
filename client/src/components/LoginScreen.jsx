@@ -5,7 +5,7 @@ import Logo from './Logo';
 import ShinyText from './ios/ShinyText';
 import SearchableAccountSelect from './SearchableAccountSelect';
 
-export default function LoginScreen({ designers, managers = [], accountsStaff = [], director, developer, onLogin, theme, toggleTheme, onOpenStartupGuide }) {
+export default function LoginScreen({ designers, managers = [], accountsStaff = [], director, developer, employees = [], onLogin, theme, toggleTheme, onOpenStartupGuide }) {
   const isLight = theme === 'light';
 
   const [activeTab, setActiveTab] = useState('login'); // 'login' | 'reset'
@@ -36,7 +36,8 @@ export default function LoginScreen({ designers, managers = [], accountsStaff = 
     ...(developer ? [developer] : []),
     ...managers,
     ...accountsStaff,
-    ...designers
+    ...designers,
+    ...(employees || [])
   ];
 
   const selectedAccountObj = selectedName ? allAccounts.find(a => a.name === selectedName) : null;

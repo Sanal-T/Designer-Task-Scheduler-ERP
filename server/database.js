@@ -949,6 +949,138 @@ db.serialize(() => {
       alStmt.finalize();
     }
   });
+
+  // 5. Employee Work Reports Table
+  db.run(`
+    CREATE TABLE IF NOT EXISTS employee_work_reports (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      allocated_by_id INTEGER,
+      allocated_by_name TEXT,
+      title TEXT NOT NULL,
+      description TEXT,
+      department TEXT,
+      category TEXT DEFAULT 'daily_work',
+      priority TEXT DEFAULT 'medium',
+      target_date DATE,
+      shift TEXT DEFAULT 'Day Shift',
+      status TEXT DEFAULT 'pending',
+      progress_percent INTEGER DEFAULT 0,
+      report_summary TEXT,
+      report_details TEXT,
+      report_submission_time DATETIME,
+      hours_spent REAL DEFAULT 0,
+      materials_used TEXT,
+      obstacles_remarks TEXT,
+      report_status TEXT,
+      current_reporting_stage INTEGER DEFAULT 1,
+      current_reviewer_id INTEGER,
+      current_reviewer_name TEXT,
+      reporting_flow_data TEXT,
+      review_notes TEXT,
+      reviewed_at DATETIME,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )
+  `);
+
+  // Ensure all 72 company employees exist in users table
+  const COMPANY_72_EMPLOYEES = [
+    { sl: 1, name: "Abhishek Shaji", designation: "Graphic Designer", dept: "Signage", role: "designer" },
+    { sl: 2, name: "AJEESH VIJAYAN", designation: "Purchase Manager", dept: "Executive Management", role: "management" },
+    { sl: 3, name: "Ajith Ravi", designation: "Welder", dept: "Fabrication & Welding", role: "employee" },
+    { sl: 4, name: "Ajith Reghunath", designation: "Graphic Designer", dept: "Signage", role: "designer" },
+    { sl: 5, name: "Akash Rana", designation: "Sign Technician", dept: "Signage Production", role: "employee" },
+    { sl: 6, name: "Akhil AK", designation: "Welder", dept: "Fabrication & Welding", role: "employee" },
+    { sl: 7, name: "AKHIL P KUMAR", designation: "Graphic Designer", dept: "Signage", role: "designer" },
+    { sl: 8, name: "Anandhu Raj", designation: "Welder", dept: "Fabrication & Welding", role: "employee" },
+    { sl: 9, name: "ANANDHU SUNIL", designation: "CNC Operator", dept: "CNC & Machine Operations", role: "employee" },
+    { sl: 10, name: "Aneesh Ahammed", designation: "Welder", dept: "Fabrication & Welding", role: "employee" },
+    { sl: 11, name: "Anil Rana", designation: "Welder", dept: "Fabrication & Welding", role: "employee" },
+    { sl: 12, name: "Anishkumar M K", designation: "General Manager", dept: "Executive Management", role: "management" },
+    { sl: 13, name: "Arun George", designation: "Welder", dept: "Fabrication & Welding", role: "employee" },
+    { sl: 14, name: "Arun P Madhu", designation: "Staff", dept: "Operations", role: "employee" },
+    { sl: 15, name: "Ashik", designation: "Driver", dept: "Fleet & Logistics", role: "employee" },
+    { sl: 16, name: "Bimal Rana", designation: "Sign Technician", dept: "Signage Production", role: "employee" },
+    { sl: 17, name: "BINDHU JOSE", designation: "Accountant", dept: "Accounts & Finance", role: "accounts" },
+    { sl: 18, name: "Binu Ajith", designation: "House Keeping", dept: "Facility & Maintenance", role: "employee" },
+    { sl: 19, name: "Deepthy K C", designation: "Interior Designer", dept: "Interior & Exterior", role: "designer" },
+    { sl: 20, name: "Devadas E K", designation: "Sign Technician", dept: "Signage Production", role: "employee" },
+    { sl: 21, name: "Faiyaj Ansari", designation: "Welder", dept: "Fabrication & Welding", role: "employee" },
+    { sl: 22, name: "Fardeen", designation: "Welder", dept: "Fabrication & Welding", role: "employee" },
+    { sl: 23, name: "GEORGE THOMAS", designation: "Senior Designer", dept: "Interior & Exterior", role: "designer" },
+    { sl: 24, name: "Ginesh", designation: "Welder", dept: "Fabrication & Welding", role: "employee" },
+    { sl: 25, name: "GOKUL K", designation: "Interior Designer", dept: "Interior & Exterior", role: "designer" },
+    { sl: 26, name: "Gopal (soma)", designation: "Welder", dept: "Fabrication & Welding", role: "employee" },
+    { sl: 27, name: "Gopal barikdar", designation: "Welder", dept: "Fabrication & Welding", role: "employee" },
+    { sl: 28, name: "James TM", designation: "Sales Executive", dept: "Sales & Marketing", role: "employee" },
+    { sl: 29, name: "Joshy Vasu", designation: "Sign Technician", dept: "Signage Production", role: "employee" },
+    { sl: 30, name: "Mahin KJ", designation: "Driver", dept: "Fleet & Logistics", role: "employee" },
+    { sl: 31, name: "Manu Mahesh", designation: "Marketing Manager", dept: "Sales & Marketing", role: "management" },
+    { sl: 32, name: "Mohammed Gulfam", designation: "Welder", dept: "Fabrication & Welding", role: "employee" },
+    { sl: 33, name: "MS Arjun", designation: "AI Engineer", dept: "Engineering & Technology", role: "developer" },
+    { sl: 34, name: "Nav Raj Rana", designation: "Sign Technician", dept: "Signage Production", role: "employee" },
+    { sl: 35, name: "Neethu Vijayan", designation: "Front office Manager", dept: "Front Office Operations", role: "manager" },
+    { sl: 36, name: "NIJI MANOJ", designation: "Sign Technician", dept: "Signage Production", role: "employee" },
+    { sl: 37, name: "Niranjan Bose", designation: "Graphic Designer", dept: "Signage", role: "designer" },
+    { sl: 38, name: "Pappu kumar Rana", designation: "Sign Technician", dept: "Signage Production", role: "employee" },
+    { sl: 39, name: "PRASANTH E.M", designation: "Site Supervisor", dept: "Site Operations", role: "employee" },
+    { sl: 40, name: "PRATHEESH K S", designation: "Project Head IE", dept: "Executive Management", role: "management" },
+    { sl: 41, name: "Rahul Das", designation: "Driver", dept: "Fleet & Logistics", role: "employee" },
+    { sl: 42, name: "Rahul R Nair", designation: "Sign Technician", dept: "Signage Production", role: "employee" },
+    { sl: 43, name: "Raj Kumar Rana", designation: "Sign Technician", dept: "Signage Production", role: "employee" },
+    { sl: 44, name: "Rajani Kanta Sabar", designation: "Sign Technician", dept: "Signage Production", role: "employee" },
+    { sl: 45, name: "RAJI KANNAN", designation: "Sign Technician", dept: "Signage Production", role: "employee" },
+    { sl: 46, name: "Raju Rana", designation: "Sign Technician", dept: "Signage Production", role: "employee" },
+    { sl: 47, name: "Ratheesh K S", designation: "Sign Technician", dept: "Signage Production", role: "employee" },
+    { sl: 48, name: "Ratheesh P R", designation: "Siganage Welder", dept: "Fabrication & Welding", role: "employee" },
+    { sl: 49, name: "REBEESH K S", designation: "Finance Manager", dept: "Accounts & Finance", role: "accounts" },
+    { sl: 50, name: "REKHA MADHU", designation: "Sign Technician", dept: "Signage Production", role: "employee" },
+    { sl: 51, name: "Remanan N N", designation: "Fabrication Manager", dept: "Fabrication & Welding", role: "employee" },
+    { sl: 52, name: "Sabu (Joseph Antony)", designation: "Welder", dept: "Fabrication & Welding", role: "employee" },
+    { sl: 53, name: "Saif Ali", designation: "Welder", dept: "Fabrication & Welding", role: "employee" },
+    { sl: 54, name: "Sandeep C", designation: "Welder", dept: "Fabrication & Welding", role: "employee" },
+    { sl: 55, name: "SHAHANA JABBAR", designation: "Graphic Designer", dept: "Signage", role: "designer" },
+    { sl: 56, name: "SHINODH N T", designation: "Project Head Signage", dept: "Executive Management", role: "management" },
+    { sl: 57, name: "SHYAM MURALI", designation: "Estimator", dept: "Executive Management", role: "management" },
+    { sl: 58, name: "Siju Thomas", designation: "Site Supervisor", dept: "Site Operations", role: "employee" },
+    { sl: 59, name: "Sineesh Sasi", designation: "Interior Designer", dept: "Interior & Exterior", role: "designer" },
+    { sl: 60, name: "Sino V K", designation: "Accounts Manager", dept: "Accounts & Finance", role: "accounts" },
+    { sl: 61, name: "Sona Francis", designation: "Graphic Designer", dept: "Signage", role: "designer" },
+    { sl: 62, name: "Sreekuttan", designation: "Welder", dept: "Fabrication & Welding", role: "employee" },
+    { sl: 63, name: "Sreelakshmi R", designation: "Front office Manager", dept: "Front Office Operations", role: "manager" },
+    { sl: 64, name: "Sreeraj V S", designation: "Welder", dept: "Fabrication & Welding", role: "employee" },
+    { sl: 65, name: "Stephin Pious", designation: "Driver", dept: "Fleet & Logistics", role: "employee" },
+    { sl: 66, name: "Sukanto Mishal", designation: "CNC Operator", dept: "CNC & Machine Operations", role: "employee" },
+    { sl: 67, name: "Sumesh B", designation: "Welder", dept: "Fabrication & Welding", role: "employee" },
+    { sl: 68, name: "Sunil Aliyar", designation: "Welder", dept: "Fabrication & Welding", role: "employee" },
+    { sl: 69, name: "Sunil Rana", designation: "Welder", dept: "Fabrication & Welding", role: "employee" },
+    { sl: 70, name: "Sunil. C. M", designation: "House Keeping", dept: "Facility & Maintenance", role: "employee" },
+    { sl: 71, name: "Tufail Alam Danish", designation: "Welder", dept: "Fabrication & Welding", role: "employee" },
+    { sl: 72, name: "Vijesh A V", designation: "Site Supervisor", dept: "Site Operations", role: "employee" }
+  ];
+
+  db.all("SELECT id, name, role FROM users", [], (err, existing) => {
+    if (err) return;
+    const cleanStr = (s) => (s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const insertStmt = db.prepare("INSERT INTO users (name, role, specialization, department, email, password, status) VALUES (?, ?, ?, ?, ?, ?, ?)");
+    
+    COMPANY_72_EMPLOYEES.forEach((emp) => {
+      const c = cleanStr(emp.name);
+      let found = (existing || []).find(u => cleanStr(u.name) === c);
+      if (!found) {
+        if (c === 'anishkumarmk' && existing.find(u => cleanStr(u.name) === 'anishkumar')) found = true;
+        if (c === 'msarjun' && existing.find(u => cleanStr(u.name) === 'msarjun')) found = true;
+        if (c === 'sinovk' && existing.find(u => cleanStr(u.name) === 'sino')) found = true;
+        if (c === 'shinodhnt' && existing.find(u => cleanStr(u.name) === 'shinodnt')) found = true;
+      }
+      if (!found) {
+        insertStmt.run(emp.name, emp.role, emp.designation, emp.dept, c + '@company.com', 'Staff@123', 'active');
+      }
+    });
+    insertStmt.finalize();
+  });
 });
 
 module.exports = db;

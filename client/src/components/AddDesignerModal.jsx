@@ -38,6 +38,19 @@ const ACCOUNTS_ROLES = [
   'Cashier & Accounts Assistant'
 ];
 
+const EMPLOYEE_ROLES = [
+  'Welder',
+  'Signage Welder',
+  'Fabrication Manager',
+  'Sign Technician',
+  'CNC Operator',
+  'Driver',
+  'Site Supervisor',
+  'Sales Executive',
+  'House Keeping',
+  'Staff'
+];
+
 export default function AddDesignerModal({ onClose, onMinimize, onSubmit, theme, initialAccountRole = 'designer' }) {
   const isLight = theme === 'light';
 
@@ -62,6 +75,8 @@ export default function AddDesignerModal({ onClose, onMinimize, onSubmit, theme,
       setSelectedRole('General Manager');
     } else if (newRole === 'accounts') {
       setSelectedRole('Accountant');
+    } else if (newRole === 'employee') {
+      setSelectedRole('Welder');
     } else {
       setSelectedRole('Signage Designer');
     }
@@ -88,7 +103,7 @@ export default function AddDesignerModal({ onClose, onMinimize, onSubmit, theme,
 
     onSubmit({
       name: name.trim(),
-      role: accountRole === 'designer' ? 'designer' : accountRole === 'management' ? 'management' : accountRole === 'accounts' ? 'accounts' : 'manager',
+      role: accountRole,
       department: accountRole === 'designer' ? (isInterior ? 'Interior & Exterior' : 'Signage') : accountRole === 'accounts' ? 'Accounts & Finance' : null,
       specialization: finalSpecialization,
       email: email.trim(),
@@ -102,6 +117,8 @@ export default function AddDesignerModal({ onClose, onMinimize, onSubmit, theme,
     ? MANAGEMENT_ROLES
     : accountRole === 'accounts'
     ? ACCOUNTS_ROLES
+    : accountRole === 'employee'
+    ? EMPLOYEE_ROLES
     : DESIGNER_ROLES;
 
   return (
@@ -132,7 +149,7 @@ export default function AddDesignerModal({ onClose, onMinimize, onSubmit, theme,
               <label class={`block text-xs font-bold mb-1.5 uppercase tracking-wider ${isLight ? 'text-slate-700' : 'text-[#c9d1d9]'}`}>
                 Account System Role
               </label>
-              <div class={`grid grid-cols-2 sm:grid-cols-4 p-1 rounded-xl border text-xs font-bold gap-1 ${
+              <div class={`grid grid-cols-2 sm:grid-cols-5 p-1 rounded-xl border text-xs font-bold gap-1 ${
                 isLight ? 'bg-slate-100 border-slate-200' : 'bg-[#161b22] border-[#30363d]'
               }`}>
                 <button
@@ -149,6 +166,21 @@ export default function AddDesignerModal({ onClose, onMinimize, onSubmit, theme,
                   }`}
                 >
                   Designer
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleAccountRoleChange('employee')}
+                  class={`py-2 rounded-lg transition text-center ${
+                    accountRole === 'employee'
+                      ? isLight
+                        ? 'bg-white text-amber-600 shadow-sm font-extrabold'
+                        : 'bg-[#21262d] text-amber-400 shadow-sm font-extrabold'
+                      : isLight
+                        ? 'text-slate-600 hover:text-slate-900'
+                        : 'text-[#8b949e] hover:text-white'
+                  }`}
+                >
+                  Staff / Technical
                 </button>
                 <button
                   type="button"
@@ -193,7 +225,7 @@ export default function AddDesignerModal({ onClose, onMinimize, onSubmit, theme,
                         : 'text-[#8b949e] hover:text-white'
                   }`}
                 >
-                  Accounts & Finance
+                  Accounts
                 </button>
               </div>
             </div>

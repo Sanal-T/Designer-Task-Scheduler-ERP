@@ -12,6 +12,8 @@ import DeveloperPortal from './components/DeveloperPortal';
 import AccountsDashboard from './components/AccountsDashboard';
 import ManagementDashboard from './components/ManagementDashboard';
 import MaterialSourcingDashboard from './components/MaterialSourcingDashboard';
+import EmployeeWorkstation from './components/EmployeeWorkstation';
+import EmployeeProfileModal from './components/EmployeeProfileModal';
 import TaskModal from './components/TaskModal';
 import AddDesignerModal from './components/AddDesignerModal';
 import EditDesignerModal from './components/EditDesignerModal';
@@ -118,6 +120,7 @@ export const getDashboardPathForUser = (user) => {
   if (role === 'developer') return '/developer';
   if (role === 'management') return '/management/executives';
   if (role === 'manager') return '/dashboard';
+  if (role === 'employee') return '/workstation';
   return '/designer';
 };
 
@@ -147,6 +150,8 @@ export default function App() {
   const [designers, setDesigners] = useState([]);
   const [managers, setManagers] = useState([]);
   const [accountsStaff, setAccountsStaff] = useState([]);
+  const [employees, setEmployees] = useState([]);
+  const [allEmployees, setAllEmployees] = useState([]);
   const [director, setDirector] = useState(null);
   const [developer, setDeveloper] = useState(null);
   const [tasks, setTasks] = useState([]);
@@ -691,12 +696,15 @@ export default function App() {
       const accountsList = data.filter((u) => isAccountsUser(u));
       const managerList = data.filter((u) => (u.role === 'manager' || u.role === 'management') && !isAccountsUser(u));
       const designerList = data.filter((u) => u.role === 'designer' && !isAccountsUser(u));
+      const employeeList = data.filter((u) => u.role === 'employee' || (!isAccountsUser(u) && u.role !== 'manager' && u.role !== 'management' && u.role !== 'designer' && u.role !== 'developer' && u.role !== 'director'));
       const dev = data.find((u) => u.role === 'developer');
       const dir = data.find((u) => u.role === 'director');
       
       setDesigners(designerList);
       setManagers(managerList);
       setAccountsStaff(accountsList);
+      setEmployees(employeeList);
+      setAllEmployees(data);
       if (dev) setDeveloper(dev);
       if (dir) setDirector(dir);
 
@@ -1639,6 +1647,7 @@ export default function App() {
                   designers={designers}
                   managers={managers}
                   accountsStaff={accountsStaff}
+                  employees={employees}
                   director={director}
                   developer={developer}
                   onLogin={handleLogin}
@@ -1661,6 +1670,8 @@ export default function App() {
                   currentUser={currentUser}
                   designers={designers}
                   managers={managers}
+                  employees={employees}
+                  allEmployees={allEmployees}
                   tasks={tasks}
                   taskTransfers={taskTransfers}
                   onOpenTaskModal={handleOpenTaskModal}
@@ -1734,6 +1745,8 @@ export default function App() {
             element={
               !currentUser ? (
                 <Navigate to="/login" replace />
+              ) : currentUser.role === 'employee' ? (
+                <Navigate to="/workstation" replace />
               ) : (isAccountsUser(currentUser) || isSourcingUser(currentUser)) ? (
                 <Navigate to={getDashboardPathForUser(currentUser)} replace />
               ) : (
@@ -1741,6 +1754,7 @@ export default function App() {
                   designer={currentUser}
                   currentUser={currentUser}
                   designers={designers}
+                  allEmployees={allEmployees}
                   tasks={tasks}
                   taskTransfers={taskTransfers}
                   onUpdateTaskStatus={handleUpdateTaskStatus}
@@ -1759,6 +1773,24 @@ export default function App() {
                   onOpenHistory={() => setIsHistoryOpen(true)}
                   historyCount={undoStack.length + redoStack.length}
                   pushUndoAction={pushUndoAction}
+                />
+              )
+            }
+          />
+
+          {/* Employee Workstation Route */}
+          <Route
+            path="/workstation"
+            element={
+              !currentUser ? (
+                <Navigate to="/login" replace />
+              ) : (
+                <EmployeeWorkstation
+                  currentUser={currentUser}
+                  theme={theme}
+                  toggleTheme={toggleTheme}
+                  onLogout={handleLogout}
+                  onOpenStartupGuide={() => setIsStartupGuideOpen(true)}
                 />
               )
             }
