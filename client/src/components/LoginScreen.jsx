@@ -344,7 +344,6 @@ export default function LoginScreen({ designers, managers = [], accountsStaff = 
                   }}
                   isLight={isLight}
                   placeholder="Type to filter name or role..."
-                  autoFocus={true}
                 />
               </div>
 

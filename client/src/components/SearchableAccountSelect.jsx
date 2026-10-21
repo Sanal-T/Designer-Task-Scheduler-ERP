@@ -1,5 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { createPortal } from 'react-dom';
+import React, { useState, useEffect, useRef } from 'react';
 import { Search, User, Check, ChevronDown, X, Briefcase, Sparkles } from 'lucide-react';
 
 export default function SearchableAccountSelect({
@@ -8,16 +7,13 @@ export default function SearchableAccountSelect({
   onChange,
   placeholder = 'Type name or role to search...',
   isLight = true,
-  disabled = false,
-  autoFocus = false
+  disabled = false
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [highlightedIndex, setHighlightedIndex] = useState(0);
-  const [dropdownPos, setDropdownPos] = useState({ top: 0, left: 0, width: 0, openUpwards: false, maxHeight: 280 });
 
   const containerRef = useRef(null);
-  const dropdownRef = useRef(null);
   const inputRef = useRef(null);
   const listRef = useRef(null);
 
@@ -30,45 +26,10 @@ export default function SearchableAccountSelect({
     }
   }, [value]);
 
-  // Dynamically compute viewport position so dropdown never gets clipped by any container
-  const updateDropdownPos = useCallback(() => {
-    if (containerRef.current) {
-      const rect = containerRef.current.getBoundingClientRect();
-      const spaceBelow = window.innerHeight - rect.bottom;
-      const spaceAbove = rect.top;
-      const minPreferred = 240;
-      const openUpwards = spaceBelow < minPreferred && spaceAbove > spaceBelow;
-      const availableHeight = openUpwards ? spaceAbove - 12 : spaceBelow - 12;
-      const finalMaxHeight = Math.min(280, Math.max(160, availableHeight));
-
-      setDropdownPos({
-        top: openUpwards ? rect.top - 6 : rect.bottom + 6,
-        left: rect.left,
-        width: rect.width,
-        openUpwards,
-        maxHeight: finalMaxHeight
-      });
-    }
-  }, []);
-
-  useEffect(() => {
-    if (isOpen) {
-      updateDropdownPos();
-      window.addEventListener('resize', updateDropdownPos);
-      window.addEventListener('scroll', updateDropdownPos, true);
-      return () => {
-        window.removeEventListener('resize', updateDropdownPos);
-        window.removeEventListener('scroll', updateDropdownPos, true);
-      };
-    }
-  }, [isOpen, updateDropdownPos]);
-
-  // Click outside listener to close dropdown (checks both container and portaled dropdown)
+  // Click outside listener to close dropdown
   useEffect(() => {
     const handleClickOutside = (event) => {
-      const clickedContainer = containerRef.current && containerRef.current.contains(event.target);
-      const clickedDropdown = dropdownRef.current && dropdownRef.current.contains(event.target);
-      if (!clickedContainer && !clickedDropdown) {
+      if (containerRef.current && !containerRef.current.contains(event.target)) {
         setIsOpen(false);
         // If query was typed but nothing selected, restore previous selection or clear
         if (value) {
@@ -219,11 +180,9 @@ export default function SearchableAccountSelect({
             setSearchQuery(e.target.value);
             setIsOpen(true);
           }}
-          onFocus={() => setIsOpen(true)}
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
           disabled={disabled}
-          autoFocus={autoFocus}
           className={`flex-1 min-w-0 py-3 pr-2 text-sm font-bold bg-transparent border-0 focus:outline-none focus:ring-0 ${
             isLight ? 'text-slate-900 placeholder-slate-400' : 'text-[#e6edf3] placeholder-[#8b949e]'
           }`}
@@ -261,23 +220,13 @@ export default function SearchableAccountSelect({
         </div>
       </div>
 
-      {/* Floating Filtered Dropdown Menu (via Portal to document.body) */}
-      {isOpen && typeof document !== 'undefined' && createPortal(
+      {/* Floating Filtered Dropdown Menu */}
+      {isOpen && (
         <div
-          ref={dropdownRef}
-          style={{
-            position: 'fixed',
-            left: `${dropdownPos.left}px`,
-            width: `${dropdownPos.width}px`,
-            top: dropdownPos.openUpwards ? 'auto' : `${dropdownPos.top}px`,
-            bottom: dropdownPos.openUpwards ? `${window.innerHeight - dropdownPos.top}px` : 'auto',
-            maxHeight: `${dropdownPos.maxHeight || 280}px`,
-            zIndex: 99999
-          }}
-          className={`rounded-2xl border shadow-2xl flex flex-col overflow-hidden backdrop-blur-md transition-all animate-fade-slide ${
+          className={`absolute left-0 right-0 top-full mt-1.5 z-40 rounded-2xl border shadow-2xl flex flex-col overflow-hidden transition-all animate-fade-slide ${
             isLight
-              ? 'bg-white/98 border-slate-200 text-slate-900 shadow-slate-400/50'
-              : 'bg-[#161b22]/98 border-[#30363d] text-[#e6edf3] shadow-black/90'
+              ? 'bg-white border-slate-200 text-slate-900 shadow-slate-300/60'
+              : 'bg-[#161b22] border-[#30363d] text-[#e6edf3] shadow-black/80'
           }`}
         >
           {/* Header Stats Bar */}
@@ -293,7 +242,7 @@ export default function SearchableAccountSelect({
           {/* Accounts List */}
           <ul
             ref={listRef}
-            className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/60"
+            className="max-h-60 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/60"
           >
             {filteredAccounts.length === 0 ? (
               <li className="p-6 text-center text-xs text-slate-400 italic flex flex-col items-center justify-center space-y-1.5">
@@ -366,8 +315,7 @@ export default function SearchableAccountSelect({
               })
             )}
           </ul>
-        </div>,
-        document.body
+        </div>
       )}
     </div>
   );
