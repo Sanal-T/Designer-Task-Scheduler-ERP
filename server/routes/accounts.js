@@ -1800,6 +1800,8 @@ router.post('/daily-tasks', (req, res) => {
     task_date,
     priority = 'medium',
     status = 'pending',
+    deadline_at = null,
+    is_midday = 0,
     notes = ''
   } = req.body;
 
@@ -1816,14 +1818,14 @@ router.post('/daily-tasks', (req, res) => {
       INSERT INTO accounts_daily_tasks (
         user_id, assigned_to_name, assigned_by_id, assigned_by_name, is_self_task,
         title, description, category,
-        task_date, priority, status, notes
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        task_date, priority, status, deadline_at, is_midday, notes
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `;
 
     const params = [
       user_id, finalAssignedName, assigned_by_id || null, assigned_by_name || '', is_self_task ? 1 : 0,
       title.trim(), description, category,
-      currentDate, priority, status, notes
+      currentDate, priority, status, deadline_at || null, is_midday ? 1 : 0, notes
     ];
 
     db.run(sql, params, function (err) {
@@ -1850,6 +1852,8 @@ router.put('/daily-tasks/:id', (req, res) => {
     category,
     priority,
     status,
+    deadline_at,
+    is_midday,
     timer_status,
     total_active_seconds,
     notes,
@@ -1868,6 +1872,8 @@ router.put('/daily-tasks/:id', (req, res) => {
       category = COALESCE(?, category),
       priority = COALESCE(?, priority),
       status = COALESCE(?, status),
+      deadline_at = COALESCE(?, deadline_at),
+      is_midday = COALESCE(?, is_midday),
       timer_status = COALESCE(?, timer_status),
       total_active_seconds = COALESCE(?, total_active_seconds),
       notes = COALESCE(?, notes),
@@ -1878,6 +1884,8 @@ router.put('/daily-tasks/:id', (req, res) => {
 
   const params = [
     title, description, category, priority, status,
+    deadline_at !== undefined ? deadline_at : null,
+    is_midday !== undefined ? (is_midday ? 1 : 0) : null,
     timer_status, total_active_seconds, notes, finalCompletedAt, id
   ];
 

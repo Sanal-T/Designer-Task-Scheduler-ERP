@@ -431,6 +431,8 @@ db.serialize(() => {
   db.run(`ALTER TABLE accounts_daily_tasks ADD COLUMN assigned_by_id INTEGER`, () => {});
   db.run(`ALTER TABLE accounts_daily_tasks ADD COLUMN assigned_by_name TEXT`, () => {});
   db.run(`ALTER TABLE accounts_daily_tasks ADD COLUMN is_self_task INTEGER DEFAULT 0`, () => {});
+  db.run(`ALTER TABLE accounts_daily_tasks ADD COLUMN deadline_at TEXT`, () => {});
+  db.run(`ALTER TABLE accounts_daily_tasks ADD COLUMN is_midday INTEGER DEFAULT 0`, () => {});
 
   // 5. Accounts Quotations Table
   db.run(`

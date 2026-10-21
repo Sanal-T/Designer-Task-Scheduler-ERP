@@ -34,6 +34,7 @@ import {
   Receipt,
   Layers,
   Sparkles,
+  Zap,
   RefreshCw,
   Eye,
   Check,
@@ -312,6 +313,8 @@ export default function AccountsDashboard({
     category: 'Purchase & Vendor Payment',
     task_date: new Date().toISOString().split('T')[0],
     priority: 'medium',
+    deadline_at: `${new Date().toISOString().split('T')[0]}T18:00`,
+    is_midday: false,
     notes: ''
   });
 
@@ -347,6 +350,22 @@ export default function AccountsDashboard({
   });
   const [isTaskCustomCat, setIsTaskCustomCat] = useState(false);
   const [customTaskCatInput, setCustomTaskCatInput] = useState('');
+
+  const [customTaskPriorities, setCustomTaskPriorities] = useState(() => {
+    try {
+      const saved = localStorage.getItem('accounts_custom_task_priorities');
+      return saved ? JSON.parse(saved) : [];
+    } catch { return []; }
+  });
+  const [isTaskCustomPriority, setIsTaskCustomPriority] = useState(false);
+  const [customTaskPriorityInput, setCustomTaskPriorityInput] = useState('');
+
+  const getTodayDateStr = () => new Date().toISOString().split('T')[0];
+  const getTomorrowDateStr = () => {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    return d.toISOString().split('T')[0];
+  };
 
   const [customPurchaseCategories, setCustomPurchaseCategories] = useState(() => {
     try {
@@ -2068,6 +2087,7 @@ export default function AccountsDashboard({
 
   // Modal Opening Helpers: Self Task vs Assign to Others
   const handleOpenSelfTaskModal = () => {
+    const today = getTodayDateStr();
     setTaskAssignmentMode('self');
     setTaskForm({
       user_id: currentUser ? currentUser.id : '',
@@ -2075,16 +2095,21 @@ export default function AccountsDashboard({
       title: '',
       description: '',
       category: 'General Accounts',
-      task_date: new Date().toISOString().split('T')[0],
+      task_date: today,
       priority: 'medium',
+      deadline_at: `${today}T18:00`,
+      is_midday: false,
       notes: ''
     });
     setIsTaskCustomCat(false);
     setCustomTaskCatInput('');
+    setIsTaskCustomPriority(false);
+    setCustomTaskPriorityInput('');
     setIsTaskModalOpen(true);
   };
 
   const handleOpenAssignTaskModal = () => {
+    const today = getTodayDateStr();
     setTaskAssignmentMode('assign');
     const defaultUser = (accountsUsers || []).find(u => Number(u.id) !== Number(currentUser?.id)) || accountsUsers[0] || currentUser;
     setTaskForm({
@@ -2093,12 +2118,16 @@ export default function AccountsDashboard({
       title: '',
       description: '',
       category: 'Purchase & Vendor Payment',
-      task_date: new Date().toISOString().split('T')[0],
+      task_date: today,
       priority: 'medium',
+      deadline_at: `${today}T18:00`,
+      is_midday: false,
       notes: ''
     });
     setIsTaskCustomCat(false);
     setCustomTaskCatInput('');
+    setIsTaskCustomPriority(false);
+    setCustomTaskPriorityInput('');
     setIsTaskModalOpen(true);
   };
 
@@ -2115,6 +2144,16 @@ export default function AccountsDashboard({
       try { localStorage.setItem('accounts_custom_task_cats', JSON.stringify(updated)); } catch {}
     }
 
+    const finalPriority = (isTaskCustomPriority && customTaskPriorityInput.trim())
+      ? customTaskPriorityInput.trim()
+      : taskForm.priority;
+
+    if (isTaskCustomPriority && customTaskPriorityInput.trim() && !customTaskPriorities.includes(customTaskPriorityInput.trim())) {
+      const updatedPriorities = [...customTaskPriorities, customTaskPriorityInput.trim()];
+      setCustomTaskPriorities(updatedPriorities);
+      try { localStorage.setItem('accounts_custom_task_priorities', JSON.stringify(updatedPriorities)); } catch {}
+    }
+
     try {
       const isSelf = taskAssignmentMode === 'self' || Number(taskForm.user_id) === Number(currentUser?.id);
       const targetUserId = isSelf ? (currentUser?.id || taskForm.user_id) : (taskForm.user_id || currentUser?.id);
@@ -2126,11 +2165,14 @@ export default function AccountsDashboard({
       const payload = {
         ...taskForm,
         category: finalCategory,
+        priority: finalPriority,
         user_id: targetUserId,
         assigned_to_name: targetUserName,
         assigned_by_id: currentUser?.id || null,
         assigned_by_name: currentUser?.name || '',
-        is_self_task: isSelf ? 1 : 0
+        is_self_task: isSelf ? 1 : 0,
+        deadline_at: taskForm.deadline_at || null,
+        is_midday: taskForm.is_midday ? 1 : 0
       };
       const res = await fetch('/api/accounts/daily-tasks', {
         method: 'POST',
@@ -2154,15 +2196,20 @@ export default function AccountsDashboard({
         setIsTaskModalOpen(false);
         setIsTaskCustomCat(false);
         setCustomTaskCatInput('');
+        setIsTaskCustomPriority(false);
+        setCustomTaskPriorityInput('');
         const defaultUser = checkIsAccountsUser(currentUser) ? currentUser : (accountsUsers[0] || currentUser);
+        const today = getTodayDateStr();
         setTaskForm({
           user_id: defaultUser ? defaultUser.id : '',
           assigned_to_name: defaultUser ? defaultUser.name : '',
           title: '',
           description: '',
           category: 'Purchase & Vendor Payment',
-          task_date: new Date().toISOString().split('T')[0],
+          task_date: today,
           priority: 'medium',
+          deadline_at: `${today}T18:00`,
+          is_midday: false,
           notes: ''
         });
       }
@@ -3942,7 +3989,7 @@ export default function AccountsDashboard({
                       </button>
 
                       <div>
-                        <div className="flex items-center space-x-2">
+                        <div className="flex items-center space-x-2 flex-wrap gap-y-1">
                           <span className={`font-heading font-black text-sm ${isCompleted ? 'line-through text-slate-400' : ''}`}>
                             {t.title}
                           </span>
@@ -3953,6 +4000,18 @@ export default function AccountsDashboard({
                           }`}>
                             {t.priority}
                           </span>
+                          {Boolean(t.is_midday) && (
+                            <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 flex items-center gap-1">
+                              <Zap className="w-3 h-3 text-amber-500" />
+                              <span>Urgent Push</span>
+                            </span>
+                          )}
+                          {t.deadline_at && (
+                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/25 flex items-center gap-1">
+                              <Clock className="w-3 h-3 text-amber-500" />
+                              <span>Deadline: {formatIndianTime(t.deadline_at)}</span>
+                            </span>
+                          )}
                         </div>
                         <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
                           <span>Category: <strong className="text-amber-600 dark:text-amber-400">{t.category}</strong></span>
@@ -5663,7 +5722,7 @@ export default function AccountsDashboard({
         >
           <div 
             onClick={(e) => e.stopPropagation()}
-            className={`w-full max-w-md p-4 sm:p-6 rounded-2xl sm:rounded-3xl border shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto cursor-default ${
+            className={`w-full max-w-lg p-4 sm:p-6 rounded-2xl sm:rounded-3xl border shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto cursor-default ${
             isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
           }`}>
             <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-[#30363d]">
@@ -5843,27 +5902,273 @@ export default function AccountsDashboard({
                   )}
                 </div>
                 <div>
-                  <label className="block mb-1 text-slate-400 uppercase">Priority</label>
-                  <select
-                    value={taskForm.priority}
-                    onChange={(e) => setTaskForm({ ...taskForm, priority: e.target.value })}
-                    className={`w-full p-2.5 rounded-xl border focus:outline-none ${isLight ? 'bg-slate-50 border-slate-300' : 'bg-[#21262d] border-[#30363d]'}`}
-                  >
-                    <option value="low">Low</option>
-                    <option value="medium">Medium</option>
-                    <option value="high">High</option>
-                  </select>
+                  <label className="block mb-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">Priority Level</label>
+                  {isTaskCustomPriority ? (
+                    <div className="relative">
+                      <input
+                        type="text"
+                        required
+                        placeholder="Type custom priority..."
+                        value={customTaskPriorityInput}
+                        onChange={(e) => setCustomTaskPriorityInput(e.target.value)}
+                        className={`w-full p-2.5 rounded-xl border focus:outline-none pr-8 font-bold ${
+                          isLight ? 'bg-slate-50 border-amber-500 text-slate-900 focus:border-amber-600' : 'bg-[#21262d] border-amber-500 text-white focus:border-amber-400'
+                        }`}
+                        autoFocus
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsTaskCustomPriority(false);
+                          setCustomTaskPriorityInput('');
+                        }}
+                        className="absolute right-2.5 top-2.5 text-slate-400 hover:text-rose-500"
+                        title="Cancel custom priority"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ) : (
+                    <select
+                      value={taskForm.priority}
+                      onChange={(e) => {
+                        if (e.target.value === '__custom__') {
+                          setIsTaskCustomPriority(true);
+                          setCustomTaskPriorityInput('');
+                        } else {
+                          setTaskForm({ ...taskForm, priority: e.target.value });
+                        }
+                      }}
+                      className={`w-full p-2.5 rounded-xl border focus:outline-none ${isLight ? 'bg-slate-50 border-slate-300' : 'bg-[#21262d] border-[#30363d]'}`}
+                    >
+                      <option value="low">Low</option>
+                      <option value="medium">Medium</option>
+                      <option value="high">High / Urgent</option>
+                      {customTaskPriorities.map((cp, idx) => (
+                        <option key={idx} value={cp}>{cp} (Custom)</option>
+                      ))}
+                      <option value="__custom__" className="text-amber-600 dark:text-amber-400 font-extrabold">+ Add Custom Priority...</option>
+                    </select>
+                  )}
                 </div>
               </div>
 
+              {/* Scheduled Date with Today & Tomorrow Quick Presets */}
               <div>
-                <label className="block mb-1 text-slate-400 uppercase">Task Date</label>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    Scheduled Date
+                  </label>
+                  <div className={`inline-flex items-center p-0.5 rounded-lg border text-xs font-semibold ${
+                    isLight ? 'bg-slate-100 border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+                  }`}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const today = getTodayDateStr();
+                        setTaskForm(prev => ({
+                          ...prev,
+                          task_date: today,
+                          deadline_at: prev.deadline_at ? `${today}T${prev.deadline_at.split('T')[1] || '18:00'}` : `${today}T18:00`
+                        }));
+                      }}
+                      className={`px-2.5 py-0.5 rounded-md text-[11px] transition-all font-semibold cursor-pointer ${
+                        taskForm.task_date === getTodayDateStr()
+                          ? (isLight ? 'bg-white text-amber-600 shadow-xs font-bold' : 'bg-[#2b303b] text-amber-400 shadow-xs font-bold')
+                          : (isLight ? 'text-slate-500 hover:text-slate-800' : 'text-[#8b949e] hover:text-[#e6edf3]')
+                      }`}
+                    >
+                      Today
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const tomorrow = getTomorrowDateStr();
+                        setTaskForm(prev => ({
+                          ...prev,
+                          task_date: tomorrow,
+                          deadline_at: prev.deadline_at ? `${tomorrow}T${prev.deadline_at.split('T')[1] || '18:00'}` : `${tomorrow}T18:00`
+                        }));
+                      }}
+                      className={`px-2.5 py-0.5 rounded-md text-[11px] transition-all font-semibold cursor-pointer ${
+                        taskForm.task_date === getTomorrowDateStr()
+                          ? (isLight ? 'bg-white text-amber-600 shadow-xs font-bold' : 'bg-[#2b303b] text-amber-400 shadow-xs font-bold')
+                          : (isLight ? 'text-slate-500 hover:text-slate-800' : 'text-[#8b949e] hover:text-[#e6edf3]')
+                      }`}
+                    >
+                      Tomorrow
+                    </button>
+                  </div>
+                </div>
                 <input
                   type="date"
                   value={taskForm.task_date}
-                  onChange={(e) => setTaskForm({ ...taskForm, task_date: e.target.value })}
+                  onChange={(e) => {
+                    const d = e.target.value;
+                    setTaskForm(prev => ({
+                      ...prev,
+                      task_date: d,
+                      deadline_at: d && prev.deadline_at ? `${d}T${prev.deadline_at.split('T')[1] || '18:00'}` : (d ? `${d}T18:00` : '')
+                    }));
+                  }}
                   className={`w-full p-2.5 rounded-xl border focus:outline-none ${isLight ? 'bg-slate-50 border-slate-300' : 'bg-[#21262d] border-[#30363d]'}`}
                 />
+              </div>
+
+              {/* Work Deadline (Date & Time) with Quick Presets */}
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    Work Deadline (Date & Time) <span className="text-slate-400 font-normal lowercase">(optional)</span>
+                  </label>
+                  {taskForm.deadline_at ? (
+                    <button
+                      type="button"
+                      onClick={() => setTaskForm(prev => ({ ...prev, deadline_at: '' }))}
+                      className="text-[11px] text-rose-500 hover:text-rose-600 font-bold transition flex items-center space-x-1 cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                      <span>Clear Deadline</span>
+                    </button>
+                  ) : (
+                    <span className="text-[11px] text-amber-600 dark:text-amber-400 font-semibold">
+                      No Deadline (ongoing)
+                    </span>
+                  )}
+                </div>
+
+                {/* Practical Presets */}
+                <div className="flex items-center flex-wrap gap-1.5 mb-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const today = getTodayDateStr();
+                      setTaskForm(prev => ({ ...prev, deadline_at: `${today}T13:30`, is_midday: true }));
+                    }}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition flex items-center space-x-1 cursor-pointer ${
+                      taskForm.deadline_at === `${getTodayDateStr()}T13:30`
+                        ? 'bg-amber-500 text-amber-950 border-amber-600 shadow-xs'
+                        : (isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200' : 'bg-[#21262d] hover:bg-[#30363d] text-slate-300 border-[#30363d]')
+                    }`}
+                    title="Mid-day Delivery (1:30 PM today)"
+                  >
+                    <Zap className="w-3 h-3 text-amber-500" />
+                    <span>Today 1:30 PM (Mid-day)</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const today = getTodayDateStr();
+                      setTaskForm(prev => ({ ...prev, deadline_at: `${today}T18:00` }));
+                    }}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition flex items-center space-x-1 cursor-pointer ${
+                      taskForm.deadline_at === `${getTodayDateStr()}T18:00`
+                        ? 'bg-amber-600 text-white border-amber-700 shadow-xs'
+                        : (isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200' : 'bg-[#21262d] hover:bg-[#30363d] text-slate-300 border-[#30363d]')
+                    }`}
+                    title="Standard Shift End Delivery (6:00 PM today)"
+                  >
+                    <Clock className="w-3 h-3 text-amber-500" />
+                    <span>Today 6:00 PM (Shift End)</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const tomorrow = getTomorrowDateStr();
+                      setTaskForm(prev => ({ ...prev, deadline_at: `${tomorrow}T13:30` }));
+                    }}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition flex items-center space-x-1 cursor-pointer ${
+                      taskForm.deadline_at === `${getTomorrowDateStr()}T13:30`
+                        ? 'bg-amber-600 text-white border-amber-700 shadow-xs'
+                        : (isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200' : 'bg-[#21262d] hover:bg-[#30363d] text-slate-300 border-[#30363d]')
+                    }`}
+                    title="Tomorrow Mid-day Delivery (1:30 PM)"
+                  >
+                    <Calendar className="w-3 h-3 text-emerald-500" />
+                    <span>Tomorrow 1:30 PM</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const tomorrow = getTomorrowDateStr();
+                      setTaskForm(prev => ({ ...prev, deadline_at: `${tomorrow}T18:00` }));
+                    }}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition flex items-center space-x-1 cursor-pointer ${
+                      taskForm.deadline_at === `${getTomorrowDateStr()}T18:00`
+                        ? 'bg-amber-600 text-white border-amber-700 shadow-xs'
+                        : (isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200' : 'bg-[#21262d] hover:bg-[#30363d] text-slate-300 border-[#30363d]')
+                    }`}
+                    title="Tomorrow Shift End Delivery (6:00 PM)"
+                  >
+                    <Calendar className="w-3 h-3 text-emerald-500" />
+                    <span>Tomorrow 6:00 PM (Shift End)</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const now = new Date();
+                      now.setHours(now.getHours() + 2);
+                      const y = now.getFullYear();
+                      const m = String(now.getMonth() + 1).padStart(2, '0');
+                      const d = String(now.getDate()).padStart(2, '0');
+                      const hh = String(now.getHours()).padStart(2, '0');
+                      const mm = String(now.getMinutes()).padStart(2, '0');
+                      setTaskForm(prev => ({
+                        ...prev,
+                        deadline_at: `${y}-${m}-${d}T${hh}:${mm}`,
+                        is_midday: true
+                      }));
+                    }}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition flex items-center space-x-1 cursor-pointer ${
+                      isLight ? 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200' : 'bg-rose-950/40 hover:bg-rose-900/50 text-rose-300 border-rose-800/40'
+                    }`}
+                    title="2 Hours from now (Urgent Push)"
+                  >
+                    <Zap className="w-3 h-3 text-rose-500" />
+                    <span>+2 Hrs (Urgent)</span>
+                  </button>
+                </div>
+
+                <input
+                  type="datetime-local"
+                  value={taskForm.deadline_at}
+                  onChange={(e) => setTaskForm(prev => ({ ...prev, deadline_at: e.target.value }))}
+                  className={`w-full p-2.5 rounded-xl border focus:outline-none ${isLight ? 'bg-slate-50 border-slate-300' : 'bg-[#21262d] border-[#30363d]'}`}
+                />
+                <p className="text-[11px] font-medium text-slate-400 mt-1">
+                  Standard Shift: 9:00 AM – 6:00 PM. Choose a practical preset above or customize date & delivery time.
+                </p>
+              </div>
+
+              {/* Mid-day Urgent Flag Checkbox */}
+              <div>
+                <label className={`flex items-center space-x-3 cursor-pointer p-3 rounded-xl border transition ${
+                  isLight
+                    ? 'bg-amber-50/70 border-amber-200 text-amber-950 hover:bg-amber-50'
+                    : 'bg-[#1e1910] border-amber-800/40 text-amber-300 hover:bg-amber-950/40'
+                }`}>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(taskForm.is_midday)}
+                    onChange={(e) => setTaskForm(prev => ({ ...prev, is_midday: e.target.checked }))}
+                    className="w-4 h-4 rounded text-amber-600 focus:ring-amber-500 border-slate-300 cursor-pointer"
+                  />
+                  <div>
+                    <span className="text-xs font-black flex items-center gap-1.5">
+                      <Zap className="w-3.5 h-3.5 text-amber-500" />
+                      <span>Mid-Day Urgent Push</span>
+                    </span>
+                    <span className="text-[11px] font-medium block opacity-85 mt-0.5">
+                      {taskAssignmentMode === 'self'
+                        ? 'Flags this self task as high urgency in your daily workflow'
+                        : 'Flags as urgent priority & alerts assigned staff member immediately'}
+                    </span>
+                  </div>
+                </label>
               </div>
 
               <div>
