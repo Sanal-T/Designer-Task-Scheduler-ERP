@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Sparkles, Power, Moon, Sun, LogOut, ShieldCheck, ShieldAlert, User, Monitor, Code, Settings, Edit3, KeyRound, RotateCcw, RotateCw, Building2, ChevronDown, Mail, UserCheck, History, Search, Keyboard, Briefcase, Receipt, Bell, BellOff, Truck, ShoppingBag } from 'lucide-react';
+import { Sparkles, Power, Moon, Sun, LogOut, ShieldCheck, ShieldAlert, User, Monitor, Code, Settings, Edit3, KeyRound, RotateCcw, RotateCw, Building2, ChevronDown, Mail, UserCheck, History, Search, Keyboard, Briefcase, Receipt, Bell, BellOff, Truck, ShoppingBag, ClipboardList } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import Logo from './Logo';
 import { isAccountsUser, isSourcingUser } from '../App';
@@ -75,6 +75,8 @@ export default function Navbar({
       goToRouteOrRefresh('/developer');
     } else if (currentUser.role === 'management') {
       goToRouteOrRefresh('/management/executives');
+    } else if (currentUser.role === 'employee') {
+      goToRouteOrRefresh('/workstation');
     } else {
       goToRouteOrRefresh('/dashboard');
     }
@@ -136,10 +138,17 @@ export default function Navbar({
             <span>{currentUser?.specialization || 'Front Office Manager'}</span>
           </span>
         );
+      case 'employee':
+        return (
+          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 flex items-center space-x-1">
+            <ClipboardList className="w-3 h-3 text-amber-500" />
+            <span>{currentUser?.specialization || 'Employee Workstation'}</span>
+          </span>
+        );
       default:
         return (
-          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-slate-100 text-slate-700 dark:bg-[#21262d] dark:text-[#c9d1d9] border border-slate-200 dark:border-[#30363d] flex items-center space-x-1">
-            <User class="w-3 h-3 text-amber-500" />
+          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-slate-100 text-slate-700 dark:bg-[#21262d] dark:text-[#c9d1d9] border border-slate-200 dark:border-[#30363d] flex items-center space-x-1">
+            <User className="w-3 h-3 text-amber-500" />
             <span>Designer Workstation</span>
           </span>
         );
@@ -479,6 +488,8 @@ export default function Navbar({
                           ? 'Front Office Manager'
                           : currentUser.role === 'developer'
                           ? 'Developer'
+                          : currentUser.role === 'employee'
+                          ? 'Staff Workstation'
                           : 'Designer'
                       )}
                     </span>

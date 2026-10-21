@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchParams, useNavigate } from 'react-router-dom';
+import { io } from 'socket.io-client';
 import { 
   Building2, Users, User, ShieldCheck, CheckCircle2, Clock, AlertTriangle, 
   Search, Filter, Plus, UserPlus, RefreshCw, Eye, ArrowRightLeft, 
@@ -555,6 +556,16 @@ export default function DirectorDashboard({
 
   useEffect(() => {
     fetchWorkReportsSummary();
+
+    const socket = io();
+    socket.on('work_report_allocated', () => fetchWorkReportsSummary());
+    socket.on('work_report_submitted', () => fetchWorkReportsSummary());
+    socket.on('work_report_updated', () => fetchWorkReportsSummary());
+    socket.on('work_report_deleted', () => fetchWorkReportsSummary());
+
+    return () => {
+      socket.disconnect();
+    };
   }, []);
 
   // Comprehensive list of all dispatchers (Managers, Management Staff & Senior Designers who assign tasks)

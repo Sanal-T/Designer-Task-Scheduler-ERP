@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { io } from 'socket.io-client';
 import { 
   ClipboardList, CheckCircle2, Clock, AlertTriangle, Send, 
   User, Briefcase, Calendar, ShieldCheck, RefreshCw, Plus, 
@@ -37,6 +38,26 @@ export default function EmployeeWorkstation({
 
   useEffect(() => {
     fetchMyReports();
+
+    const socket = io();
+    const handleUpdate = (data) => {
+      if (!data || Number(data.user_id) === Number(currentUser?.id) || data.id) {
+        fetchMyReports();
+      }
+    };
+
+    socket.on('work_report_allocated', handleUpdate);
+    socket.on('work_report_submitted', handleUpdate);
+    socket.on('work_report_updated', handleUpdate);
+    socket.on('work_report_deleted', handleUpdate);
+
+    return () => {
+      socket.off('work_report_allocated', handleUpdate);
+      socket.off('work_report_submitted', handleUpdate);
+      socket.off('work_report_updated', handleUpdate);
+      socket.off('work_report_deleted', handleUpdate);
+      socket.disconnect();
+    };
   }, [currentUser?.id]);
 
   const pendingAllocations = reports.filter(r => r.status === 'pending' || r.status === 'in_progress');

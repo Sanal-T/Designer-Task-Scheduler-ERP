@@ -188,7 +188,7 @@ export default function WorkReportModal({
       {() => (
         <div className="space-y-5">
           {/* Header */}
-          <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800">
+          <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800 pr-10">
             <div className="flex items-center space-x-3">
               <div className="w-10 h-10 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center">
                 <ClipboardList className="w-5 h-5" />
@@ -210,12 +210,6 @@ export default function WorkReportModal({
                 </p>
               </div>
             </div>
-            <button
-              onClick={onClose}
-              className="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
-            >
-              <X className="w-5 h-5" />
-            </button>
           </div>
 
           {error && (

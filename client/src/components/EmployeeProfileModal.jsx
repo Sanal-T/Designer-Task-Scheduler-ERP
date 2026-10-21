@@ -82,7 +82,7 @@ export default function EmployeeProfileModal({
                 </div>
               </div>
 
-              <div className="flex items-center space-x-2">
+              <div className="flex items-center space-x-2 pr-10">
                 <button
                   onClick={() => setIsAllocateOpen(true)}
                   className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs transition shadow-sm flex items-center space-x-1.5 active:scale-95 cursor-pointer"
@@ -90,12 +90,6 @@ export default function EmployeeProfileModal({
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Allocate Work</span>
-                </button>
-                <button
-                  onClick={onClose}
-                  className="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
-                >
-                  <X className="w-5 h-5" />
                 </button>
               </div>
             </div>

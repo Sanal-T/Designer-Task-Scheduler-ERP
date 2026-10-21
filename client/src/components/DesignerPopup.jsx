@@ -281,6 +281,25 @@ export default function DesignerPopup({
 
   useEffect(() => {
     fetchDesignerWorkReports();
+
+    const socket = io();
+    const handleUpdate = (data) => {
+      if (!data || Number(data.user_id) === Number(activeUser?.id) || data.id) {
+        fetchDesignerWorkReports();
+      }
+    };
+    socket.on('work_report_allocated', handleUpdate);
+    socket.on('work_report_submitted', handleUpdate);
+    socket.on('work_report_updated', handleUpdate);
+    socket.on('work_report_deleted', handleUpdate);
+
+    return () => {
+      socket.off('work_report_allocated', handleUpdate);
+      socket.off('work_report_submitted', handleUpdate);
+      socket.off('work_report_updated', handleUpdate);
+      socket.off('work_report_deleted', handleUpdate);
+      socket.disconnect();
+    };
   }, [activeUser?.id]);
 
   // Task Reopen Continuation State (Restricted to Seniors, Managers, Director, Admin)
