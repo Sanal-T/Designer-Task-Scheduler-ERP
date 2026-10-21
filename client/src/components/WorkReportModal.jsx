@@ -4,6 +4,7 @@ import {
   User, Briefcase, Calendar, ShieldCheck, FileText, Layers, Wrench, Check
 } from 'lucide-react';
 import AnimatedModal from './AnimatedModal';
+import SearchableAccountSelect from './SearchableAccountSelect';
 
 export default function WorkReportModal({
   isOpen,
@@ -22,7 +23,7 @@ export default function WorkReportModal({
 
   // Allocation State
   const [selectedUserId, setSelectedUserId] = useState(
-    targetEmployee?.id || reportItem?.user_id || allEmployees[0]?.id || ''
+    targetEmployee?.id || reportItem?.user_id || ''
   );
   const [title, setTitle] = useState(reportItem?.title || '');
   const [description, setDescription] = useState(reportItem?.description || '');
@@ -222,30 +223,33 @@ export default function WorkReportModal({
           {/* MODE: ALLOCATE WORK */}
           {mode === 'allocate' && (
             <form onSubmit={handleAllocateSubmit} className="space-y-4">
-              {/* Target Employee Selection */}
+              {/* Target Employee Selection with Instant Search */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                  Select Employee / Staff Profile
+                  Select Employee / Staff Profile <span className="text-amber-500">*</span>
                 </label>
-                <select
-                  value={selectedUserId}
-                  onChange={(e) => setSelectedUserId(e.target.value)}
-                  className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-bold transition focus:ring-2 focus:ring-amber-500 focus:outline-none ${
-                    isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-slate-900 border-slate-700 text-white'
-                  }`}
-                  required
-                >
-                  <option value="">-- Choose Employee --</option>
-                  {allEmployees.map(emp => (
-                    <option key={emp.id} value={emp.id}>
-                      {emp.name} ({emp.specialization || emp.role} - {emp.department || 'Operations'})
-                    </option>
-                  ))}
-                </select>
+                <SearchableAccountSelect
+                  accounts={allEmployees}
+                  value={selectedEmployeeObj?.name || ''}
+                  onChange={(name, acc) => {
+                    setSelectedUserId(acc ? acc.id : '');
+                    setError('');
+                  }}
+                  isLight={isLight}
+                  placeholder="Type name, welder, technician, driver, operator..."
+                />
                 {selectedEmployeeObj && (
-                  <div className="mt-1.5 flex items-center space-x-2 text-[11px] text-amber-600 dark:text-amber-400 font-semibold">
-                    <User className="w-3.5 h-3.5" />
-                    <span>{selectedEmployeeObj.name} &bull; {selectedEmployeeObj.specialization || 'Staff'} &bull; {selectedEmployeeObj.department}</span>
+                  <div className="mt-2 p-2.5 rounded-xl border bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs">
+                    <div className="flex items-center space-x-2">
+                      <div className="w-7 h-7 rounded-lg bg-amber-500/10 text-amber-600 font-extrabold text-xs flex items-center justify-center">
+                        {selectedEmployeeObj.name ? selectedEmployeeObj.name.charAt(0) : 'E'}
+                      </div>
+                      <div>
+                        <span className="font-extrabold text-slate-900 dark:text-white block">{selectedEmployeeObj.name}</span>
+                        <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">{selectedEmployeeObj.specialization || 'Staff'}</span>
+                      </div>
+                    </div>
+                    <span className="text-[11px] text-slate-400 font-medium">{selectedEmployeeObj.department || 'Operations'}</span>
                   </div>
                 )}
               </div>
