@@ -3,6 +3,7 @@ import { LogIn, ShieldCheck, Lock, ChevronDown, Eye, EyeOff, Send, CheckCircle2,
 import { getWorkstationIp } from '../utils/networkUtils';
 import Logo from './Logo';
 import ShinyText from './ios/ShinyText';
+import SearchableAccountSelect from './SearchableAccountSelect';
 
 export default function LoginScreen({ designers, managers = [], accountsStaff = [], director, developer, onLogin, theme, toggleTheme, onOpenStartupGuide }) {
   const isLight = theme === 'light';
@@ -328,38 +329,21 @@ export default function LoginScreen({ designers, managers = [], accountsStaff = 
               
               {/* Select Employee / Manager Name */}
               <div>
-                <label class={`block text-xs font-bold mb-1.5 uppercase tracking-wider ${isLight ? 'text-slate-700' : 'text-[#c9d1d9]'}`}>
-                  Select Account / Name <span class="text-amber-600 dark:text-amber-400">*</span>
+                <label className={`block text-xs font-bold mb-1.5 uppercase tracking-wider ${isLight ? 'text-slate-700' : 'text-[#c9d1d9]'}`}>
+                  Select Account / Name <span className="text-amber-600 dark:text-amber-400">*</span>
                 </label>
-                <div class="relative">
-                  <select
-                    value={selectedName}
-                    onChange={(e) => {
-                      setSelectedName(e.target.value);
-                      setResetName(e.target.value);
-                      setError('');
-                    }}
-                    class={`w-full border rounded-xl px-4 py-3 text-sm font-bold focus:outline-none transition appearance-none cursor-pointer pr-10 ${
-                      !selectedName
-                        ? isLight
-                          ? 'bg-slate-50 border-slate-300 text-slate-400 focus:border-amber-500 focus:ring-1 focus:ring-amber-500'
-                          : 'bg-[#21262d] border-[#30363d] text-slate-500 focus:border-amber-500 focus:ring-1 focus:ring-amber-500'
-                        : isLight
-                          ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-amber-500 focus:ring-1 focus:ring-amber-500'
-                          : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-amber-500 focus:ring-1 focus:ring-amber-500'
-                    }`}
-                  >
-                    <option value="" disabled class="text-slate-400">
-                      -- Select Account --
-                    </option>
-                    {allAccounts.map((acc) => (
-                      <option key={acc.id} value={acc.name} class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>
-                        {acc.name} ({acc.specialization || acc.role})
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown class="w-4 h-4 text-slate-400 absolute right-3.5 top-3.5 pointer-events-none" />
-                </div>
+                <SearchableAccountSelect
+                  accounts={allAccounts}
+                  value={selectedName}
+                  onChange={(name) => {
+                    setSelectedName(name);
+                    setResetName(name);
+                    setError('');
+                  }}
+                  isLight={isLight}
+                  placeholder="Type to filter name or role..."
+                  autoFocus={true}
+                />
               </div>
 
               {/* Selected Account Info Summary Pill */}
@@ -452,37 +436,19 @@ export default function LoginScreen({ designers, managers = [], accountsStaff = 
               {!otpSent ? (
                 <form onSubmit={handleSendOtp} class="space-y-4">
                   <div>
-                    <label class={`block text-xs font-bold mb-1.5 uppercase tracking-wider ${isLight ? 'text-slate-700' : 'text-[#c9d1d9]'}`}>
-                      Select Staff Account <span class="text-amber-600 dark:text-amber-400">*</span>
+                    <label className={`block text-xs font-bold mb-1.5 uppercase tracking-wider ${isLight ? 'text-slate-700' : 'text-[#c9d1d9]'}`}>
+                      Select Staff Account <span className="text-amber-600 dark:text-amber-400">*</span>
                     </label>
-                    <div class="relative">
-                      <select
-                        value={resetName || selectedName}
-                        onChange={(e) => {
-                          setResetName(e.target.value);
-                          setError('');
-                        }}
-                        class={`w-full border rounded-xl px-4 py-3 text-xs font-bold focus:outline-none transition appearance-none cursor-pointer pr-10 ${
-                          !(resetName || selectedName)
-                            ? isLight
-                              ? 'bg-slate-50 border-slate-300 text-slate-400 focus:border-amber-500'
-                              : 'bg-[#21262d] border-[#30363d] text-slate-500 focus:border-amber-500'
-                            : isLight
-                              ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-amber-500 focus:ring-1 focus:ring-amber-500'
-                              : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-amber-500 focus:ring-1 focus:ring-amber-500'
-                        }`}
-                      >
-                        <option value="" disabled class="text-slate-400">
-                          -- Select Account --
-                        </option>
-                        {allAccounts.map((acc) => (
-                          <option key={acc.id} value={acc.name} class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>
-                            {acc.name} ({acc.specialization || acc.role})
-                          </option>
-                        ))}
-                      </select>
-                      <ChevronDown class="w-4 h-4 text-slate-400 absolute right-3.5 top-3.5 pointer-events-none" />
-                    </div>
+                    <SearchableAccountSelect
+                      accounts={allAccounts}
+                      value={resetName || selectedName}
+                      onChange={(name) => {
+                        setResetName(name);
+                        setError('');
+                      }}
+                      isLight={isLight}
+                      placeholder="Type to filter name or role..."
+                    />
                   </div>
 
                   <div class={`p-3.5 rounded-2xl border text-xs space-y-1 ${
