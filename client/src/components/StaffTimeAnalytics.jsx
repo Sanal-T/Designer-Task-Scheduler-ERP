@@ -515,17 +515,19 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
               return (
                 <div
                   key={stat.user.id}
-                  onClick={() => setExpandedUserId(isExpanded ? null : stat.user.id)}
-                  class={`p-5 rounded-[24px] border transition-all duration-200 ios-card-interactive flex flex-col space-y-4 cursor-pointer select-none ${
+                  class={`p-5 rounded-[24px] border transition-colors duration-200 flex flex-col space-y-4 ${
                     isLight 
-                      ? 'bg-slate-50/70 border-slate-200 shadow-sm hover:bg-white hover:border-amber-400 hover:shadow-md' 
-                      : 'bg-[#21262d]/70 border-[#30363d] shadow-md hover:bg-[#21262d] hover:border-amber-500/50 hover:shadow-lg'
+                      ? 'bg-slate-50/70 border-slate-200 shadow-sm hover:border-amber-400/80 hover:shadow-md' 
+                      : 'bg-[#21262d]/70 border-[#30363d] shadow-md hover:border-amber-500/50 hover:shadow-lg'
                   } ${stat.runningTask ? 'ring-2 ring-emerald-500/40 glow-emerald' : ''} ${
                     isExpanded ? (isLight ? 'bg-white border-amber-300 ring-1 ring-amber-400/30 shadow-md' : 'bg-[#21262d] border-amber-500/40 ring-1 ring-amber-500/30 shadow-lg') : ''
                   }`}
-                  title={isExpanded ? 'Click anywhere to collapse task breakdown' : 'Click anywhere to expand task breakdown'}
                 >
-                  <div class="grid grid-cols-1 md:grid-cols-[1fr_minmax(280px,440px)_1fr] items-center gap-4">
+                  <div 
+                    onClick={() => setExpandedUserId(isExpanded ? null : stat.user.id)}
+                    class="grid grid-cols-1 md:grid-cols-[1fr_minmax(280px,440px)_1fr] items-center gap-4 cursor-pointer select-none group"
+                    title={isExpanded ? 'Click to collapse task breakdown' : 'Click to expand task breakdown'}
+                  >
                     
                     {/* Left: Rank Badge + Avatar + Name */}
                     <div class="flex items-center space-x-3 sm:space-x-4 min-w-0">
@@ -679,7 +681,7 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
                                   [String(stat.user.id)]: 'ledger'
                                 }));
                               }}
-                              class={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer select-none active:scale-95 ${
+                              class={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer select-none active:opacity-90 ${
                                 currentSubTab === 'ledger'
                                   ? 'bg-amber-500 text-slate-950 font-black shadow-sm ring-1 ring-amber-400'
                                   : isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700' : 'bg-[#161b22] hover:bg-[#30363d] text-slate-300'
@@ -703,7 +705,7 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
                                   [String(stat.user.id)]: 'tasks'
                                 }));
                               }}
-                              class={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer select-none active:scale-95 ${
+                              class={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer select-none active:opacity-90 ${
                                 currentSubTab === 'tasks'
                                   ? 'bg-amber-500 text-slate-950 font-black shadow-sm ring-1 ring-amber-400'
                                   : isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700' : 'bg-[#161b22] hover:bg-[#30363d] text-slate-300'
@@ -720,8 +722,11 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
                             </span>
                             <button
                               type="button"
-                              onClick={() => exportDesignerTimesheetExcel(stat)}
-                              class={`px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 active:scale-95 border cursor-pointer ${
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                exportDesignerTimesheetExcel(stat);
+                              }}
+                              class={`px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 active:opacity-90 border cursor-pointer ${
                                 isLight 
                                   ? 'bg-white hover:bg-slate-100 border-slate-300 text-slate-700' 
                                   : 'bg-[#161b22] hover:bg-[#30363d] border-[#30363d] text-slate-200'

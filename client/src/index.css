@@ -375,11 +375,11 @@ html.dark ::-webkit-scrollbar-thumb:hover {
 }
 
 .ios-card-interactive:hover {
-  transform: translateY(-2px);
+  transform: translateY(-1px);
 }
 
-.ios-card-interactive:active {
-  transform: scale(0.98);
+.ios-card-interactive:active:not(:has(button)):not(:has(select)):not(:has(input)):not(:has(table)) {
+  transform: scale(0.99);
 }
 
 /* Ensure select pointer ONLY appears on clickable elements / buttons / links */
