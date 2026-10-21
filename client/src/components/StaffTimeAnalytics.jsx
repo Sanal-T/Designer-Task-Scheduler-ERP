@@ -657,7 +657,7 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
                           return isDateInPeriod(t.task_date);
                         });
 
-                    const currentSubTab = expandedSubTab[stat.user.id] || 'ledger';
+                    const currentSubTab = expandedSubTab[stat.user.id] || expandedSubTab[String(stat.user.id)] || 'ledger';
                     const totalSessionSecs = userSessions.reduce((sum, s) => sum + (s.durationSeconds || 0), 0);
 
                     return (
@@ -670,31 +670,47 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
                           <div class="flex items-center space-x-1.5">
                             <button
                               type="button"
-                              onClick={() => setExpandedSubTab(prev => ({ ...prev, [stat.user.id]: 'ledger' }))}
-                              class={`px-3 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 ${
+                              onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                setExpandedSubTab(prev => ({
+                                  ...prev,
+                                  [stat.user.id]: 'ledger',
+                                  [String(stat.user.id)]: 'ledger'
+                                }));
+                              }}
+                              class={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer select-none active:scale-95 ${
                                 currentSubTab === 'ledger'
-                                    ? 'bg-amber-500 text-slate-950 font-black shadow-sm'
+                                  ? 'bg-amber-500 text-slate-950 font-black shadow-sm ring-1 ring-amber-400'
                                   : isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700' : 'bg-[#161b22] hover:bg-[#30363d] text-slate-300'
                               }`}
                             >
-                              <FileSpreadsheet class="w-3.5 h-3.5" />
-                              <span>Timesheet Ledger (IST)</span>
-                              <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-black/10 dark:bg-white/20 font-mono font-bold">
+                              <FileSpreadsheet class="w-3.5 h-3.5 pointer-events-none" />
+                              <span class="pointer-events-none">Timesheet Ledger (IST)</span>
+                              <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-black/10 dark:bg-white/20 font-mono font-bold pointer-events-none">
                                 {userSessions.length}
                               </span>
                             </button>
 
                             <button
                               type="button"
-                              onClick={() => setExpandedSubTab(prev => ({ ...prev, [stat.user.id]: 'tasks' }))}
-                              class={`px-3 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer ${
+                              onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                setExpandedSubTab(prev => ({
+                                  ...prev,
+                                  [stat.user.id]: 'tasks',
+                                  [String(stat.user.id)]: 'tasks'
+                                }));
+                              }}
+                              class={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer select-none active:scale-95 ${
                                 currentSubTab === 'tasks'
-                                  ? 'btn-premium-primary text-white font-extrabold shadow-sm'
+                                  ? 'bg-amber-500 text-slate-950 font-black shadow-sm ring-1 ring-amber-400'
                                   : isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700' : 'bg-[#161b22] hover:bg-[#30363d] text-slate-300'
                               }`}
                             >
-                              <ListChecks class="w-3.5 h-3.5" />
-                              <span>Task Cards ({displayedTasks.length})</span>
+                              <ListChecks class="w-3.5 h-3.5 pointer-events-none" />
+                              <span class="pointer-events-none">Task Cards ({displayedTasks.length})</span>
                             </button>
                           </div>
 
@@ -867,33 +883,36 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
                               {displayedTasks.map((t) => (
                                 <div
                                   key={t.id}
-                                  onClick={() => isArjun && setSelectedTaskForDetails(t)}
-                                  class={`p-3 rounded-xl border text-xs space-y-1.5 transition ${
-                                    isArjun ? 'cursor-pointer hover:border-amber-500 hover:shadow-sm' : ''
-                                  } ${
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setSelectedTaskForDetails(t);
+                                  }}
+                                  class={`p-3 rounded-xl border text-xs space-y-2 transition cursor-pointer hover:border-amber-500 hover:shadow-md active:scale-[0.99] select-none ${
                                     isLight ? 'bg-white border-slate-200 hover:border-amber-400' : 'bg-[#161b22] border-[#30363d] hover:border-amber-500/40'
                                   }`}
-                                  title={isArjun ? 'Click to inspect or adjust logged duration (M S Arjun Exclusive)' : undefined}
+                                  title="Click to view full task details & session logs"
                                 >
-                                  <div class="flex items-center justify-between font-bold">
-                                    <span class="truncate max-w-[150px]">{t.title}</span>
-                                    <div class="flex items-center space-x-1.5">
+                                  <div class="flex items-start justify-between gap-2 font-bold">
+                                    <span class="truncate flex-1 font-heading font-extrabold text-xs" title={t.title}>{t.title}</span>
+                                    <div class="flex items-center space-x-1.5 shrink-0">
                                       {isArjun && (
-                                        <span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-amber-500 text-amber-950 flex items-center space-x-0.5 shadow-xs">
+                                        <span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-amber-500 text-amber-950 flex items-center space-x-0.5 shadow-2xs">
                                           <Edit3 class="w-2.5 h-2.5" />
                                           <span>Adjust</span>
                                         </span>
                                       )}
                                       <span class={`px-2 py-0.5 rounded text-[10px] uppercase font-extrabold ${
-                                        t.status === 'completed' ? 'bg-emerald-500/10 text-emerald-500' : 'bg-amber-500/10 text-amber-500'
+                                        t.status === 'completed'
+                                          ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
+                                          : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20'
                                       }`}>
-                                        {t.status}
+                                        {t.status === 'completed' ? 'Delivered' : t.status}
                                       </span>
                                     </div>
                                   </div>
-                                  <div class="flex items-center justify-between text-[11px] text-slate-400 font-mono">
-                                    <span class="flex items-center gap-1"><Calendar class="w-3 h-3 text-slate-400" /> {t.task_date}</span>
-                                    <span class="text-amber-500 font-bold flex items-center gap-1"><Clock class="w-3 h-3" /> {formatDurationExact(getTaskActiveSecondsForPeriod(t))}</span>
+                                  <div class="flex items-center justify-between text-[11px] text-slate-400 font-mono pt-1 border-t border-slate-100 dark:border-slate-800">
+                                    <span class="flex items-center gap-1 font-sans"><Calendar class="w-3 h-3 text-slate-400" /> {t.task_date || 'N/A'}</span>
+                                    <span class="text-amber-600 dark:text-amber-400 font-bold flex items-center gap-1"><Clock class="w-3 h-3 text-amber-500" /> {formatDurationExact(getTaskActiveSecondsForPeriod(t))}</span>
                                   </div>
                                 </div>
                               ))}
