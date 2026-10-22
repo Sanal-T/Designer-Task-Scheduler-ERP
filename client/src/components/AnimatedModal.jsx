@@ -48,9 +48,18 @@ export default function AnimatedModal({
     }
   };
 
+  const mouseDownTargetRef = useRef(null);
+
   const modalContent = (
     <div 
-      onClick={handleClose}
+      onMouseDown={(e) => {
+        mouseDownTargetRef.current = e.target;
+      }}
+      onClick={(e) => {
+        if (mouseDownTargetRef.current === e.currentTarget && e.target === e.currentTarget) {
+          handleClose(e);
+        }
+      }}
       onWheel={(e) => {
         // Prevent background scroll chaining if scrolling on backdrop padding
         e.preventDefault();
