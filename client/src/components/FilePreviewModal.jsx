@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
+import { useEscapeKey } from '../utils/escapeStack';
 import * as XLSX from 'xlsx';
 import mammoth from 'mammoth';
 import {
@@ -63,6 +64,9 @@ export default function FilePreviewModal({
 
   // Ref to hold raw parsed workbook across renders
   const workbookRef = React.useRef(null);
+
+  // Close on Escape key press
+  useEscapeKey(onClose, !!file);
 
   // Fetch and parse file content based on type
   useEffect(() => {
