@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, Trash2, X, RotateCcw } from 'lucide-react';
 import { useScrollLock } from '../utils/scrollLock';
@@ -65,9 +65,18 @@ export default function ConfirmModal({
 
   if (!isOpen) return null;
 
+  const mouseDownTargetRef = useRef(null);
+
   const modalContent = (
     <div
-      onClick={handleClose}
+      onMouseDown={(e) => {
+        mouseDownTargetRef.current = e.target;
+      }}
+      onClick={(e) => {
+        if (mouseDownTargetRef.current === e.currentTarget && e.target === e.currentTarget) {
+          handleClose(e);
+        }
+      }}
       onWheel={(e) => {
         if (e.target === e.currentTarget) {
           e.preventDefault();
