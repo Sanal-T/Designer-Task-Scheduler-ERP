@@ -71,6 +71,51 @@ export const formatIndianTime = (dateStr, includeSeconds = true) => {
   }
 };
 
+// Accurately formats deadline string (e.g. "2026-10-30T18:00") into 12-hour format (e.g. "6:00 PM") with ZERO timezone skew
+export const formatDeadlineTime = (deadlineStr, includeDateIfDifferent = false) => {
+  if (!deadlineStr) return '';
+  try {
+    const raw = String(deadlineStr).trim();
+    if (!raw) return '';
+
+    // If it's a date-time ISO string like YYYY-MM-DDTHH:mm or YYYY-MM-DD HH:mm
+    if (raw.includes('T') || raw.includes(' ')) {
+      const separator = raw.includes('T') ? 'T' : ' ';
+      const [datePart, timePart] = raw.split(separator);
+      if (timePart) {
+        const [hStr, mStr] = timePart.split(':');
+        let hours = parseInt(hStr, 10);
+        const minutes = mStr ? mStr.substring(0, 2) : '00';
+        if (!isNaN(hours)) {
+          const ampm = hours >= 12 ? 'PM' : 'AM';
+          hours = hours % 12 || 12;
+          const timeFormatted = `${hours}:${minutes} ${ampm}`;
+          
+          if (includeDateIfDifferent && datePart) {
+            const today = getIndianDateString();
+            if (datePart !== today) {
+              return `${formatIndianReportDate(datePart)}, ${timeFormatted}`;
+            }
+          }
+          return timeFormatted;
+        }
+      }
+    }
+
+    const d = new Date(raw);
+    if (!isNaN(d.getTime())) {
+      let hours = d.getHours();
+      const ampm = hours >= 12 ? 'PM' : 'AM';
+      hours = hours % 12 || 12;
+      const mins = String(d.getMinutes()).padStart(2, '0');
+      return `${hours}:${mins} ${ampm}`;
+    }
+    return raw;
+  } catch (err) {
+    return deadlineStr;
+  }
+};
+
 // Formats calendar date for reports (e.g. "29-Sept-2026" or "21-Sept-2026")
 export const formatIndianReportDate = (dateStr) => {
   if (!dateStr) {
