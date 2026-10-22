@@ -2,13 +2,31 @@ import * as XLSX from 'xlsx';
 
 /**
  * Exports a 2D Array of data to a genuine Microsoft Excel (.xlsx) workbook file.
- * 
- * @param {string} filename - Base name of the file (without extension)
- * @param {string} sheetName - Title of the primary sheet (max 31 chars)
- * @param {Array<Array<any>>} data - 2D array of headers and row cells
+ * Polymorphic: supports both signatures:
+ *   1. exportAoaToExcel(data, filename, sheetName)
+ *   2. exportAoaToExcel(filename, sheetName, data)
  */
-export function exportAoaToExcel(filename, sheetName, data) {
-  if (!data || data.length === 0) return;
+export function exportAoaToExcel(arg1, arg2, arg3) {
+  let filename = 'Report.xlsx';
+  let sheetName = 'Report';
+  let data = null;
+
+  if (Array.isArray(arg1)) {
+    // Called as exportAoaToExcel(data, filename, sheetName)
+    data = arg1;
+    filename = typeof arg2 === 'string' ? arg2 : 'Report.xlsx';
+    sheetName = typeof arg3 === 'string' ? arg3 : 'Sheet1';
+  } else {
+    // Called as exportAoaToExcel(filename, sheetName, data)
+    filename = typeof arg1 === 'string' ? arg1 : 'Report.xlsx';
+    sheetName = typeof arg2 === 'string' ? arg2 : 'Sheet1';
+    data = Array.isArray(arg3) ? arg3 : (Array.isArray(arg2) ? arg2 : null);
+  }
+
+  if (!data || data.length === 0) {
+    console.warn('exportAoaToExcel: No data to export');
+    return;
+  }
 
   const ws = XLSX.utils.aoa_to_sheet(data);
 
