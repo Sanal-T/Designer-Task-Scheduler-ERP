@@ -310,7 +310,7 @@ export default function IpSecurityModal({ onClose, theme = 'dark', currentUser, 
               </div>
             </div>
 
-            <div class="flex items-center space-x-2 shrink-0">
+            <div class="flex items-center space-x-2 shrink-0 pr-20 sm:pr-24">
               <button
                 onClick={handleExportExcel}
                 class={`px-3 py-1.5 rounded-xl text-xs font-bold border transition flex items-center space-x-1.5 ${
@@ -536,7 +536,7 @@ export default function IpSecurityModal({ onClose, theme = 'dark', currentUser, 
               <div class={`p-1 rounded-xl border flex items-center space-x-1.5 ${
                 isLight ? 'bg-slate-100 border-slate-200' : 'bg-[#0d1117] border-[#30363d]'
               }`}>
-                <div class="flex items-center space-x-1.5 px-2 text-xs font-bold text-slate-500 dark:text-slate-400">
+                <div class="flex items-center space-x-1 px-1.5 text-xs font-bold text-slate-500 dark:text-slate-400">
                   <Calendar class="w-3.5 h-3.5 text-amber-500" />
                   <span>Date:</span>
                 </div>
@@ -544,13 +544,13 @@ export default function IpSecurityModal({ onClose, theme = 'dark', currentUser, 
                 <select
                   value={dateFilter}
                   onChange={(e) => setDateFilter(e.target.value)}
-                  class={`px-2 py-1 rounded-lg text-xs font-bold border-0 focus:outline-none transition cursor-pointer ${
+                  class={`px-2.5 py-1 rounded-lg text-xs font-bold border-0 focus:outline-none transition cursor-pointer ${
                     dateFilter !== 'all'
                       ? 'btn-premium-primary text-white shadow-xs'
                       : isLight ? 'bg-white text-slate-700' : 'bg-[#21262d] text-slate-200'
                   }`}
                 >
-                  <option value="all">📅 All Dates (Date-wise)</option>
+                  <option value="all">All Dates</option>
                   {availableDates.map(dStr => {
                     const today = new Date();
                     const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
@@ -560,18 +560,6 @@ export default function IpSecurityModal({ onClose, theme = 'dark', currentUser, 
                     );
                   })}
                 </select>
-
-                <input
-                  type="date"
-                  value={dateFilter === 'all' ? '' : dateFilter}
-                  onChange={(e) => setDateFilter(e.target.value || 'all')}
-                  class={`px-2 py-0.5 text-xs rounded-lg border font-semibold focus:outline-none transition cursor-pointer ${
-                    isLight 
-                      ? 'bg-white border-slate-300 text-slate-700' 
-                      : 'bg-[#21262d] border-[#30363d] text-slate-200'
-                  }`}
-                  title="Pick specific date"
-                />
 
                 {dateFilter !== 'all' && (
                   <button
