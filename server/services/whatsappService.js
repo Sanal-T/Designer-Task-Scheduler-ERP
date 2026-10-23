@@ -33,12 +33,13 @@ function formatTripWhatsAppMessage(trip) {
   const clientPurpose = trip.client_name 
     ? `${trip.purpose || 'Material Transport'} (${trip.client_name})`
     : (trip.purpose || 'Material Logistics');
-  const pickup = trip.pickup_location || 'Inter Ext Workshop / Yard, Aluva';
+  const pickup = trip.pickup_location || 'Inter Ext Pvt. Ltd. Office, Thodupuzha';
   const drop = trip.drop_location || trip.client_name || 'Client Site';
   const tripDate = trip.trip_date || 'Today';
   const startTime = trip.start_time || 'Immediate / As Scheduled';
   const expectedReturn = trip.expected_return || 'Same Day';
   const dispatchedBy = trip.allocated_by_name || 'Ajeesh Vijayan';
+  const supervisedBy = trip.supervised_by_name || '';
 
   let msg = `🚚 *NEW TRIP SCHEDULED*\n\n`;
   msg += `Hello *${driverName}*, a new company trip has been allocated to you.\n\n`;
@@ -52,8 +53,11 @@ function formatTripWhatsAppMessage(trip) {
   if (trip.notes && trip.notes.trim()) {
     msg += `📝 *Notes:* ${trip.notes.trim()}\n`;
   }
-  msg += `👤 *Dispatched By:* ${dispatchedBy}\n\n`;
-  msg += `_Please check vehicle documents and confirm your dispatch in the system._`;
+  msg += `👤 *Dispatched By:* ${dispatchedBy}\n`;
+  if (supervisedBy && supervisedBy.trim()) {
+    msg += `👔 *Under the Supervision of:* ${supervisedBy.trim()}\n`;
+  }
+  msg += `\n_Please check vehicle documents and confirm your dispatch in the system._`;
 
   return msg;
 }
@@ -247,7 +251,41 @@ async function dispatchTripNotification({ trip, db, io, req }) {
   return payload;
 }
 
+
+/**
+ * Formats a high-priority WhatsApp notification for Accounts & Compliance events
+ */
+function formatAccountsEventWhatsAppMessage(event, recipientName = 'Developer') {
+  const title = event.title || 'Accounts Deadline / Event';
+  const category = (event.event_category || 'Statutory / Bill').toUpperCase().replace('_', ' ');
+  const date = event.event_date || 'Upcoming';
+  const time = event.due_time || '17:00';
+  const amount = event.amount ? `₹ ${Number(event.amount).toLocaleString('en-IN')}` : null;
+  const fineRisk = event.fine_risk || (event.is_critical ? 'Late filing fees & compliance penalties applicable' : null);
+  const status = (event.status || 'pending').toUpperCase();
+
+  let msg = `📅 *ACCOUNTS & COMPLIANCE ALERT*\n\n`;
+  msg += `Hello *${recipientName}*,\n`;
+  msg += `The following Accounts Department event requires prompt attention:\n\n`;
+  msg += `📌 *Event / Task:* ${title}\n`;
+  msg += `🏷️ *Category:* ${category}\n`;
+  msg += `📅 *Due Date:* ${date}\n`;
+  msg += `⏰ *Cutoff Time:* ${time}\n`;
+  if (amount) {
+    msg += `💰 *Amount Due:* ${amount}\n`;
+  }
+  if (fineRisk) {
+    msg += `🚨 *Fines / Penalty Risk:* ${fineRisk}\n`;
+  }
+  msg += `📊 *Status:* ${status}\n\n`;
+  msg += `_Please review in the Accounts Calendar to ensure timely filing and avoid compliance fines._\n`;
+  msg += `_INTER EXT WORKFLOW ERP • Accounts Department_`;
+
+  return msg;
+}
+
 module.exports = {
+  formatAccountsEventWhatsAppMessage,
   cleanPhoneNumber,
   formatTripWhatsAppMessage,
   generateWhatsAppUrl,
