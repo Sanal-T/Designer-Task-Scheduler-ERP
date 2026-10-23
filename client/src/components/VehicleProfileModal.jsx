@@ -3,10 +3,12 @@ import { createPortal } from 'react-dom';
 import { 
   Truck, Fuel, Gauge, Calendar, AlertTriangle, ShieldCheck, CheckCircle2, 
   Clock, Plus, Trash2, Edit2, X, RefreshCw, FileText, ChevronRight, 
-  Activity, DollarSign, Check, AlertCircle, ArrowUpRight, Zap, Info, MapPin, User
+  Activity, DollarSign, Check, AlertCircle, ArrowUpRight, Zap, Info, MapPin, User,
+  Box, ExternalLink, Upload
 } from 'lucide-react';
 import { useEscapeKey } from '../utils/escapeStack';
 import { exportAoaToExcel } from '../utils/excelExport';
+import DailyFuelRatesModal, { FUEL_PRIORITY } from './DailyFuelRatesModal';
 
 function formatDateDisplay(isoStr) {
   if (!isoStr) return 'Not Set';
@@ -39,6 +41,8 @@ export default function VehicleProfileModal({
   // Sub-modal states
   const [showAddFuel, setShowAddFuel] = useState(false);
   const [showAddOdometer, setShowAddOdometer] = useState(false);
+  const [showDailyRatesModal, setShowDailyRatesModal] = useState(false);
+  const [fuelRates, setFuelRates] = useState([]);
   const [odometerInputMode, setOdometerInputMode] = useState('new_reading'); // 'new_reading' | 'add_km'
 
   // Fuel Form state
@@ -99,12 +103,29 @@ export default function VehicleProfileModal({
         road_tax_expiry: json.vehicle.road_tax_expiry || '',
         next_service_odometer: json.vehicle.next_service_odometer || '',
         next_service_date: json.vehicle.next_service_date || '',
-        notes: json.vehicle.notes || ''
+        notes: json.vehicle.notes || '',
+        model_3d_url: json.vehicle.model_3d_url || '',
+        color: json.vehicle.color || 'black'
       });
-      // Pre-populate fuel odometer
+
+      if (json.fuel_rates) {
+        const sorted = (json.fuel_rates || []).slice().sort((a, b) => {
+          const indexA = FUEL_PRIORITY.indexOf(a.fuel_type);
+          const indexB = FUEL_PRIORITY.indexOf(b.fuel_type);
+          return (indexA === -1 ? 99 : indexA) - (indexB === -1 ? 99 : indexB);
+        });
+        setFuelRates(sorted);
+      }
+      const vehicleFuelType = json.vehicle?.fuel_type || 'Diesel';
+      const matchedRate = json.fuel_rates?.find(r => r.fuel_type.toLowerCase() === vehicleFuelType.toLowerCase())?.rate;
+      const latestPrice = matchedRate 
+        ? String(matchedRate) 
+        : (json.fuel_logs?.[0]?.price_per_liter ? String(json.fuel_logs[0].price_per_liter) : (vehicleFuelType.toLowerCase().includes('petrol') ? '115.34' : '104.06'));
+
       setFuelForm(prev => ({
         ...prev,
-        odometer_reading: json.vehicle.current_odometer ? String(json.vehicle.current_odometer) : ''
+        odometer_reading: json.vehicle.current_odometer ? String(json.vehicle.current_odometer) : '',
+        price_per_liter: latestPrice
       }));
       setOdometerForm(prev => ({
         ...prev,
@@ -123,7 +144,9 @@ export default function VehicleProfileModal({
   }, [fetchProfile]);
 
   useEscapeKey(() => {
-    if (showAddOdometer) {
+    if (showDailyRatesModal) {
+      setShowDailyRatesModal(false);
+    } else if (showAddOdometer) {
       setShowAddOdometer(false);
     } else if (showAddFuel) {
       setShowAddFuel(false);
@@ -131,6 +154,27 @@ export default function VehicleProfileModal({
       onClose();
     }
   }, true);
+
+  // Quick update vehicle fuel type (outside the modal)
+  const handleUpdateVehicleFuelType = async (newType) => {
+    try {
+      const res = await fetch(`/api/sourcing/vehicles/${vehicleId}/fuel-type`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fuel_type: newType })
+      });
+      if (res.ok) {
+        const matched = fuelRates?.find(r => r.fuel_type.toLowerCase() === newType.toLowerCase());
+        if (matched) {
+          setFuelForm(prev => ({ ...prev, price_per_liter: String(matched.rate) }));
+        }
+        await fetchProfile();
+        triggerUpdate();
+      }
+    } catch (e) {
+      console.error('Error updating vehicle fuel type:', e);
+    }
+  };
 
   // Handle Fuel submit
   const handleFuelSubmit = async (e) => {
@@ -275,7 +319,7 @@ export default function VehicleProfileModal({
     const rows = fuelLogs.map(l => [
       l.fuel_date, v?.name, v?.reg_no, l.odometer_reading, l.km_since_last_fuel || 0, l.liters, l.total_amount, l.price_per_liter || 0, l.mileage_km_per_liter || 0, l.cost_per_km || 0, l.is_full_tank ? 'Yes' : 'No', l.station_name || '', l.logged_by || '', l.notes || ''
     ]);
-    exportAoaToExcel([headers, ...rows], `Fuel_Logs_${v?.reg_no || 'Vehicle'}_${new Date().toISOString().split('T')[0]}`);
+    exportAoaToExcel(`Fuel_Logs_${v?.reg_no || 'Vehicle'}_${new Date().toISOString().split('T')[0]}.xlsx`, 'Fuel History', [headers, ...rows]);
   };
 
   const mainModalPortal = typeof document !== 'undefined' ? createPortal(
@@ -803,6 +847,64 @@ export default function VehicleProfileModal({
                 </div>
               </div>
 
+              {/* Outside Record Fuel Window: Assigned Fuel Type Option & Daily Rates */}
+              {(() => {
+                const currentType = v?.fuel_type || 'Diesel';
+                const rateObj = (fuelRates || []).find(r => r.fuel_type.toLowerCase() === currentType.toLowerCase());
+                const currentRate = rateObj?.rate || (currentType === 'Petrol' ? 106.50 : 94.50);
+                const currentUnit = rateObj?.unit || 'L';
+                return (
+                  <div className={`p-4 rounded-2xl border flex flex-col md:flex-row md:items-center justify-between gap-3 ${
+                    isLight ? 'bg-amber-50/40 border-amber-200/80 shadow-2xs' : 'bg-[#1c2128] border-slate-800'
+                  }`}>
+                    <div className="flex items-center space-x-3">
+                      <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center font-black shrink-0 shadow-xs">
+                        <Fuel className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <div className="flex items-center space-x-2 flex-wrap gap-y-1">
+                          <label className="text-xs font-bold text-slate-500 dark:text-slate-400">Vehicle Fuel Type:</label>
+                          <select
+                            value={currentType}
+                            onChange={(e) => handleUpdateVehicleFuelType(e.target.value)}
+                            className={`px-3 py-1 rounded-xl text-xs font-black border cursor-pointer ${
+                              isLight ? 'bg-white border-amber-300 text-slate-900 shadow-2xs' : 'bg-[#21262d] border-[#30363d] text-white'
+                            }`}
+                          >
+                            {Array.from(new Set([...FUEL_PRIORITY, ...(fuelRates || []).map(r => r.fuel_type)])).filter(Boolean).map(ft => (
+                              <option key={ft} value={ft}>{ft}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <p className="text-[11px] text-slate-400 mt-1">
+                          Fuel profile determines daily benchmarks & running yield for this vehicle.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center space-x-3 self-end md:self-auto shrink-0">
+                      <div className="text-right">
+                        <span className="text-[10px] uppercase font-mono font-bold text-slate-400 block">
+                          Today's {currentType} Rate (Daily)
+                        </span>
+                        <span className="text-base font-mono font-black text-amber-600 dark:text-amber-400">
+                          ₹{currentRate} <span className="text-xs font-normal font-sans text-slate-400">/ {currentUnit}</span>
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowDailyRatesModal(true)}
+                        className="px-3 py-2 rounded-xl border text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer flex items-center space-x-1.5 transition active:scale-95"
+                        title="Fuel rates change daily. Click to edit today's rates."
+                      >
+                        <Edit2 className="w-3.5 h-3.5 text-amber-500" />
+                        <span>Update Daily Rates</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
+
               {/* Action Bar */}
               <div className="flex items-center justify-between gap-3 pt-2">
                 <div>
@@ -1151,16 +1253,31 @@ export default function VehicleProfileModal({
                       isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
                     }`}
                   >
-                    <option value="Diesel">Diesel</option>
-                    <option value="Petrol">Petrol</option>
-                    <option value="CNG">CNG</option>
-                    <option value="Electric">Electric</option>
+                    {Array.from(new Set([...FUEL_PRIORITY, ...(fuelRates || []).map(r => r.fuel_type)])).filter(Boolean).map(ft => (
+                      <option key={ft} value={ft}>{ft}</option>
+                    ))}
                   </select>
                 </div>
               </div>
 
               {/* Status and Health */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                <div>
+                  <label className="text-xs font-bold text-slate-400">Body Color</label>
+                  <select
+                    value={editForm.color || 'black'}
+                    onChange={(e) => setEditForm({ ...editForm, color: e.target.value })}
+                    className={`w-full mt-1 px-3 py-2 rounded-xl text-xs font-semibold border ${
+                      isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+                    }`}
+                  >
+                    <option value="black">Black (Deep / Metallic)</option>
+                    <option value="white">White</option>
+                    <option value="silver">Silver / Grey</option>
+                    <option value="red">Red</option>
+                    <option value="blue">Blue</option>
+                  </select>
+                </div>
                 <div>
                   <label className="text-xs font-bold text-slate-400">Fleet Status</label>
                   <select
@@ -1367,6 +1484,67 @@ export default function VehicleProfileModal({
                 />
               </div>
 
+              {/* 3D Digital Twin Model URL */}
+              <div className="pt-2">
+                <h5 className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 mb-2 flex items-center space-x-1.5">
+                  <Box className="w-3.5 h-3.5" />
+                  <span>4. 3D Digital Twin (Sketchfab Interactive Model)</span>
+                </h5>
+                <div>
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-bold text-slate-400">Sketchfab Link or .GLB File</label>
+                    <label className="text-[11px] font-black text-amber-500 hover:text-amber-400 cursor-pointer flex items-center space-x-1">
+                      <Upload className="w-3 h-3" />
+                      <span>Upload .GLB File</span>
+                      <input
+                        type="file"
+                        accept=".glb,.gltf"
+                        className="hidden"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          const body = new FormData();
+                          body.append('file', file);
+                          try {
+                            const res = await fetch('/api/sourcing/vehicles/upload-3d', { method: 'POST', body });
+                            const json = await res.json();
+                            if (json.url) {
+                              setEditForm(prev => ({ ...prev, model_3d_url: json.url }));
+                            }
+                          } catch(err) {
+                            console.error('3D upload error:', err);
+                          }
+                        }}
+                      />
+                    </label>
+                  </div>
+                  <div className="relative mt-1">
+                    <input
+                      type="text"
+                      placeholder="e.g. https://sketchfab.com/3d-models/... or upload .glb exported from Tripo3D"
+                      value={editForm.model_3d_url || ''}
+                      onChange={(e) => setEditForm({ ...editForm, model_3d_url: e.target.value })}
+                      className={`w-full px-3 py-2 pr-9 rounded-xl text-xs font-mono font-bold border ${
+                        isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+                      }`}
+                    />
+                    {editForm.model_3d_url ? (
+                      <button
+                        type="button"
+                        onClick={() => setEditForm({ ...editForm, model_3d_url: '' })}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-slate-200/60 dark:hover:bg-slate-700 transition cursor-pointer"
+                        title="Clear / Delete 3D Model"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    ) : null}
+                  </div>
+                  <p className="text-[10px] text-slate-400 mt-1">
+                    Supports Sketchfab links or direct .GLB files exported from Tripo3D / Blender.
+                  </p>
+                </div>
+              </div>
+
               <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end space-x-2">
                 <button
                   type="button"
@@ -1458,58 +1636,128 @@ export default function VehicleProfileModal({
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="text-xs font-bold text-slate-400">Fuel Quantity (Liters)</label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      required
-                      placeholder="e.g. 35.5"
-                      value={fuelForm.liters}
-                      onChange={(e) => {
-                        const l = e.target.value;
-                        const price = Number(fuelForm.price_per_liter) || 90;
-                        const cost = l ? (Number(l) * price).toFixed(0) : '';
-                        setFuelForm({ ...fuelForm, liters: l, total_amount: cost });
-                      }}
-                      className={`w-full mt-1 px-3 py-2 rounded-xl text-xs font-mono font-bold border ${
-                        isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
-                      }`}
-                    />
+                    <label className="text-xs font-bold text-slate-400">Total Fuel Cost (₹)</label>
+                    <div className="relative mt-1">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">₹</span>
+                      <input
+                        type="number"
+                        step="0.01"
+                        required
+                        placeholder="e.g. 1000"
+                        value={fuelForm.total_amount}
+                        onChange={(e) => {
+                          const amt = e.target.value;
+                          const p = Number(fuelForm.price_per_liter);
+                          let computedLiters = '';
+                          if (amt !== '' && p > 0) {
+                            computedLiters = (Number(amt) / p).toFixed(2);
+                          }
+                          setFuelForm(prev => ({ ...prev, total_amount: amt, liters: computedLiters }));
+                        }}
+                        className={`w-full pl-7 pr-3 py-2 rounded-xl text-xs font-mono font-bold border ${
+                          isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+                        }`}
+                      />
+                    </div>
+                    {/* Quick rupee preset chips: strictly 1000, 2000, 3000 */}
+                    <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
+                      <span className="text-[10px] text-slate-400 font-medium">Quick:</span>
+                      {[1000, 2000, 3000].map(val => (
+                        <button
+                          key={val}
+                          type="button"
+                          onClick={() => {
+                            const p = Number(fuelForm.price_per_liter) || 0;
+                            const computedLiters = p > 0 ? (val / p).toFixed(2) : fuelForm.liters;
+                            setFuelForm(prev => ({
+                              ...prev,
+                              total_amount: String(val),
+                              liters: computedLiters
+                            }));
+                          }}
+                          className={`text-[10px] px-2.5 py-0.5 rounded-lg border font-mono font-bold transition-all cursor-pointer ${
+                            Number(fuelForm.total_amount) === val
+                              ? 'bg-amber-500/20 text-amber-500 border-amber-500/50 shadow-xs'
+                              : isLight 
+                                ? 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200' 
+                                : 'bg-[#21262d] text-slate-300 border-[#30363d] hover:bg-[#30363d]'
+                          }`}
+                        >
+                          ₹{val.toLocaleString('en-IN')}
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* Calculation of amount below fuel cost when liters are entered */}
+                    {fuelForm.liters && fuelForm.price_per_liter && (
+                      <p className="text-[10px] text-slate-400 mt-1.5 font-mono truncate">
+                        {fuelForm.liters} L × ₹{fuelForm.price_per_liter} = ₹{fuelForm.total_amount || (Number(fuelForm.liters) * Number(fuelForm.price_per_liter)).toFixed(2)}
+                      </p>
+                    )}
                   </div>
 
                   <div>
-                    <label className="text-xs font-bold text-slate-400">Total Fuel Cost (₹)</label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      required
-                      placeholder="e.g. 3195"
-                      value={fuelForm.total_amount}
-                      onChange={(e) => {
-                        const amt = e.target.value;
-                        const l = Number(fuelForm.liters);
-                        const price = (amt && l > 0) ? (Number(amt) / l).toFixed(2) : fuelForm.price_per_liter;
-                        setFuelForm({ ...fuelForm, total_amount: amt, price_per_liter: price });
-                      }}
-                      className={`w-full mt-1 px-3 py-2 rounded-xl text-xs font-mono font-bold border ${
-                        isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
-                      }`}
-                    />
+                    <label className="text-xs font-bold text-slate-400">Fuel Quantity (Liters)</label>
+                    <div className="relative mt-1">
+                      <input
+                        type="number"
+                        step="0.01"
+                        required
+                        placeholder="e.g. 13.26"
+                        value={fuelForm.liters}
+                        onChange={(e) => {
+                          const l = e.target.value;
+                          const p = Number(fuelForm.price_per_liter);
+                          let computedCost = '';
+                          if (l !== '' && p > 0) {
+                            computedCost = (Number(l) * p).toFixed(2);
+                          }
+                          setFuelForm(prev => ({ ...prev, liters: l, total_amount: computedCost }));
+                        }}
+                        className={`w-full px-3 py-2 rounded-xl text-xs font-mono font-bold border ${
+                          isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+                        }`}
+                      />
+                    </div>
+
+                    {/* Calculation of liters below fuel quantity when amount is entered */}
+                    {fuelForm.total_amount && fuelForm.price_per_liter && (
+                      <p className="text-[10px] text-slate-400 mt-1.5 font-mono truncate">
+                        ₹{fuelForm.total_amount} ÷ ₹{fuelForm.price_per_liter}/L = {fuelForm.liters || (Number(fuelForm.total_amount) / Number(fuelForm.price_per_liter)).toFixed(2)} L
+                      </p>
+                    )}
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="text-xs font-bold text-slate-400">Price Per Liter (₹/L)</label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={fuelForm.price_per_liter}
-                      onChange={(e) => setFuelForm({ ...fuelForm, price_per_liter: e.target.value })}
-                      className={`w-full mt-1 px-3 py-2 rounded-xl text-xs font-mono font-bold border ${
-                        isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
-                      }`}
-                    />
+                    <div className="relative mt-1">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">₹</span>
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={fuelForm.price_per_liter}
+                        onChange={(e) => {
+                          const newPrice = e.target.value;
+                          const p = Number(newPrice);
+                          setFuelForm(prev => {
+                            let updated = { ...prev, price_per_liter: newPrice };
+                            if (p > 0) {
+                              if (prev.total_amount) {
+                                updated.liters = (Number(prev.total_amount) / p).toFixed(2);
+                              } else if (prev.liters) {
+                                updated.total_amount = (Number(prev.liters) * p).toFixed(2);
+                              }
+                            }
+                            return updated;
+                          });
+                        }}
+                        className={`w-full pl-7 pr-3 py-2 rounded-xl text-xs font-mono font-bold border ${
+                          isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+                        }`}
+                      />
+                    </div>
                   </div>
 
                   <div>
@@ -1750,6 +1998,24 @@ export default function VehicleProfileModal({
         </div>,
         document.body
       )}
+
+      {/* SUB-MODAL 3: DAILY FUEL RATES (Set daily rates for Petrol, Diesel, EV, etc.) */}
+      <DailyFuelRatesModal
+        isOpen={showDailyRatesModal}
+        onClose={() => setShowDailyRatesModal(false)}
+        currentUser={currentUser}
+        isLight={isLight}
+        onRatesUpdated={(newRates) => {
+          setFuelRates(newRates);
+          const currentType = v?.fuel_type || 'Diesel';
+          const matched = newRates.find(r => r.fuel_type.toLowerCase() === currentType.toLowerCase());
+          if (matched) {
+            setFuelForm(prev => ({ ...prev, price_per_liter: String(matched.rate) }));
+          }
+          fetchProfile();
+          triggerUpdate();
+        }}
+      />
     </>
   );
 }
