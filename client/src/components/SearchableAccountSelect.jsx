@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Search, User, Check, ChevronDown, X, Briefcase, Sparkles } from 'lucide-react';
+import { matchAccount, scoreAccountMatch } from '../utils/searchMatcher';
 
 export default function SearchableAccountSelect({
   accounts = [],
@@ -44,16 +45,14 @@ export default function SearchableAccountSelect({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [value]);
 
-  // Filter accounts based on partial name, specialization, role, or department
+  // Filter and rank accounts using smart flexible matching (handles initials, space-omitted queries like "ms" for "M S Arjun", etc.)
   const normalizedQuery = searchQuery.trim().toLowerCase();
-  const filteredAccounts = accounts.filter((acc) => {
-    if (!normalizedQuery) return true;
-    const nameMatch = (acc.name || '').toLowerCase().includes(normalizedQuery);
-    const roleMatch = (acc.role || '').toLowerCase().includes(normalizedQuery);
-    const specMatch = (acc.specialization || '').toLowerCase().includes(normalizedQuery);
-    const deptMatch = (acc.department || '').toLowerCase().includes(normalizedQuery);
-    return nameMatch || roleMatch || specMatch || deptMatch;
-  });
+  const filteredAccounts = accounts
+    .filter((acc) => matchAccount(acc, normalizedQuery))
+    .sort((a, b) => {
+      if (!normalizedQuery) return 0;
+      return scoreAccountMatch(b, normalizedQuery) - scoreAccountMatch(a, normalizedQuery);
+    });
 
   // Keep highlighted index in bounds
   useEffect(() => {

@@ -19,6 +19,7 @@ import { useScrollLock } from '../utils/scrollLock';
 import { useEscapeKey } from '../utils/escapeStack';
 import { formatIndianTime, formatIndianReportDate, formatDurationBrief, getTaskDeadlineInfo, getPersonDeduplicatedActiveSeconds, getUserAssociatedTasks, isBreakActivity, isBreakTask } from '../utils/timeUtils';
 import { exportAoaToExcel } from '../utils/excelExport';
+import { matchAccount, scoreAccountMatch } from '../utils/searchMatcher';
 
 const getDesignerDepartment = (user) => {
   if (!user) return 'signage';
@@ -4693,12 +4694,12 @@ export default function DirectorDashboard({
           }
 
           if (query) {
-            const nameMatch = (emp.name || '').toLowerCase().includes(query);
-            const specMatch = (emp.specialization || '').toLowerCase().includes(query);
-            const deptMatch = (emp.department || '').toLowerCase().includes(query);
-            return nameMatch || specMatch || deptMatch;
+            return matchAccount(emp, query);
           }
           return true;
+        }).sort((a, b) => {
+          if (!query) return 0;
+          return scoreAccountMatch(b, query) - scoreAccountMatch(a, query);
         });
 
         const totalWelders = fullEmployeeList.filter(e => (e.specialization || '').toLowerCase().includes('welder')).length;
