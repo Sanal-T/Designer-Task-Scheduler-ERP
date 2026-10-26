@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { io } from 'socket.io-client';
@@ -13,6 +13,7 @@ import AccountsDashboard from './components/AccountsDashboard';
 import ManagementDashboard from './components/ManagementDashboard';
 import MaterialSourcingDashboard from './components/MaterialSourcingDashboard';
 import EmployeeWorkstation from './components/EmployeeWorkstation';
+import SchedulePage from './components/SchedulePage';
 import EmployeeProfileModal from './components/EmployeeProfileModal';
 import UsersPage from './components/UsersPage';
 import TaskModal from './components/TaskModal';
@@ -113,6 +114,13 @@ export const isSourcingUser = (user) => {
   return spec.includes('sourcing') || name.includes('ajeesh');
 };
 
+export const isAjeeshUser = (user) => {
+  if (!user) return false;
+  const id = Number(user.id);
+  const name = (user.name || '').toLowerCase();
+  return id === 34 || name.includes('ajeesh');
+};
+
 export const getDashboardPathForUser = (user) => {
   if (!user) return '/login';
   const role = (user.role || '').toLowerCase();
@@ -195,9 +203,55 @@ export default function App() {
   // Work Transfers State
   const [taskTransfers, setTaskTransfers] = useState([]);
 
-  // Undo / Redo System State
-  const [undoStack, setUndoStack] = useState([]);
-  const [redoStack, setRedoStack] = useState([]);
+  // Undo / Redo System State (Persisted across browser refresh)
+  const UNDO_STORAGE_KEY = 'workflow_erp_undo_stack';
+  const REDO_STORAGE_KEY = 'workflow_erp_redo_stack';
+
+  const [undoStack, setUndoStack] = useState(() => {
+    try {
+      const saved = localStorage.getItem(UNDO_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (e) {
+      console.warn('Failed to parse saved undo stack:', e);
+    }
+    return [];
+  });
+  const [redoStack, setRedoStack] = useState(() => {
+    try {
+      const saved = localStorage.getItem(REDO_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (e) {
+      console.warn('Failed to parse saved redo stack:', e);
+    }
+    return [];
+  });
+
+  // Sync undo & redo stack to localStorage across refreshes
+  useEffect(() => {
+    try {
+      const serializableUndo = undoStack.map(item => {
+        const { undo, redo, ...rest } = item;
+        return rest;
+      });
+      localStorage.setItem(UNDO_STORAGE_KEY, JSON.stringify(serializableUndo));
+    } catch (e) {}
+  }, [undoStack]);
+
+  useEffect(() => {
+    try {
+      const serializableRedo = redoStack.map(item => {
+        const { undo, redo, ...rest } = item;
+        return rest;
+      });
+      localStorage.setItem(REDO_STORAGE_KEY, JSON.stringify(serializableRedo));
+    } catch (e) {}
+  }, [redoStack]);
   const [toastNotice, setToastNotice] = useState(null);
   const [notificationPopup, setNotificationPopup] = useState(null);
   const [notificationPermission, setNotificationPermission] = useState(() => getNotificationPermission());
@@ -396,6 +450,54 @@ export default function App() {
           fetchTransfers();
           showToast(`Cancelled transfer request for "${lastAction.taskTitle || 'task'}"`);
         }
+      } else if (lastAction.type === 'EMPLOYEE_PROFILE_UPDATE') {
+        const res = await fetch(`/api/employee-profiles/${lastAction.employeeId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(lastAction.prevData)
+        });
+        if (res.ok) {
+          setRedoStack((prev) => [...prev, lastAction]);
+          window.dispatchEvent(new CustomEvent('employee_profile_updated', { detail: { id: lastAction.employeeId } }));
+          showToast(lastAction.undoLabel || `Reverted profile changes for "${lastAction.employeeName || 'employee'}"`);
+        }
+      } else if (lastAction.type === 'SOURCING_DELETE_ALLOCATION' || lastAction.type === 'SOURCING_DELETE_DRIVER' || lastAction.type === 'SOURCING_DELETE_VEHICLE') {
+        if (lastAction.itemData && lastAction.endpoint) {
+          const res = await fetch(lastAction.endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(lastAction.itemData)
+          });
+          if (res.ok) {
+            setRedoStack((prev) => [...prev, lastAction]);
+            window.dispatchEvent(new CustomEvent('sourcing_erp_refresh'));
+            showToast(lastAction.undoLabel || 'Restored sourcing item');
+          }
+        }
+      } else if (lastAction.type === 'SOURCING_CREATE_ALLOCATION') {
+        await fetch(`/api/sourcing/allocations/${lastAction.itemId}`, { method: 'DELETE' });
+        window.dispatchEvent(new CustomEvent('sourcing_erp_refresh'));
+        setRedoStack((prev) => [...prev, lastAction]);
+        showToast(lastAction.undoLabel || 'Undone trip allocation');
+      } else if (lastAction.type === 'SOURCING_CREATE_DRIVER') {
+        await fetch(`/api/sourcing/drivers/${lastAction.itemId}`, { method: 'DELETE' });
+        window.dispatchEvent(new CustomEvent('sourcing_erp_refresh'));
+        setRedoStack((prev) => [...prev, lastAction]);
+        showToast(lastAction.undoLabel || 'Undone driver profile');
+      } else if (lastAction.type === 'SOURCING_CREATE_VEHICLE') {
+        await fetch(`/api/sourcing/vehicles/${lastAction.itemId}`, { method: 'DELETE' });
+        window.dispatchEvent(new CustomEvent('sourcing_erp_refresh'));
+        setRedoStack((prev) => [...prev, lastAction]);
+        showToast(lastAction.undoLabel || 'Undone vehicle registration');
+      } else if (lastAction.type === 'ORG_STRUCTURE_EDIT') {
+        await fetch('/api/company-organization', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(lastAction.prevData)
+        });
+        window.dispatchEvent(new CustomEvent('company_hierarchy_refresh'));
+        setRedoStack((prev) => [...prev, lastAction]);
+        showToast(lastAction.undoLabel || 'Reverted organization hierarchy');
       }
     } catch (err) {
       console.error('Failed to execute undo:', err);
@@ -563,6 +665,60 @@ export default function App() {
           fetchTransfers();
           showToast(`Redone transfer request for "${nextAction.taskTitle || 'task'}"`);
         }
+      } else if (nextAction.type === 'EMPLOYEE_PROFILE_UPDATE') {
+        const res = await fetch(`/api/employee-profiles/${nextAction.employeeId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(nextAction.newData)
+        });
+        if (res.ok) {
+          setUndoStack((prev) => [...prev, nextAction]);
+          window.dispatchEvent(new CustomEvent('employee_profile_updated', { detail: { id: nextAction.employeeId } }));
+          showToast(nextAction.redoLabel || `Re-applied profile changes for "${nextAction.employeeName || 'employee'}"`);
+        }
+      } else if (nextAction.type === 'SOURCING_DELETE_ALLOCATION' || nextAction.type === 'SOURCING_DELETE_DRIVER' || nextAction.type === 'SOURCING_DELETE_VEHICLE') {
+        if (nextAction.endpoint && nextAction.itemId) {
+          await fetch(`${nextAction.endpoint}/${nextAction.itemId}`, { method: 'DELETE' });
+          window.dispatchEvent(new CustomEvent('sourcing_erp_refresh'));
+          setUndoStack((prev) => [...prev, nextAction]);
+          showToast(nextAction.redoLabel || 'Deleted sourcing item');
+        }
+      } else if (nextAction.type === 'SOURCING_CREATE_ALLOCATION') {
+        await fetch('/api/sourcing/allocations', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(nextAction.itemData)
+        });
+        window.dispatchEvent(new CustomEvent('sourcing_erp_refresh'));
+        setUndoStack((prev) => [...prev, nextAction]);
+        showToast(nextAction.redoLabel || 'Allocated trip');
+      } else if (nextAction.type === 'SOURCING_CREATE_DRIVER') {
+        await fetch('/api/sourcing/drivers', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(nextAction.itemData)
+        });
+        window.dispatchEvent(new CustomEvent('sourcing_erp_refresh'));
+        setUndoStack((prev) => [...prev, nextAction]);
+        showToast(nextAction.redoLabel || 'Added driver profile');
+      } else if (nextAction.type === 'SOURCING_CREATE_VEHICLE') {
+        await fetch('/api/sourcing/vehicles', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(nextAction.itemData)
+        });
+        window.dispatchEvent(new CustomEvent('sourcing_erp_refresh'));
+        setUndoStack((prev) => [...prev, nextAction]);
+        showToast(nextAction.redoLabel || 'Added vehicle');
+      } else if (nextAction.type === 'ORG_STRUCTURE_EDIT') {
+        await fetch('/api/company-organization', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(nextAction.newData)
+        });
+        window.dispatchEvent(new CustomEvent('company_hierarchy_refresh'));
+        setUndoStack((prev) => [...prev, nextAction]);
+        showToast(nextAction.redoLabel || 'Re-applied organization hierarchy');
       }
     } catch (err) {
       console.error('Failed to execute redo:', err);
@@ -591,6 +747,10 @@ export default function App() {
   const handleClearHistory = () => {
     setUndoStack([]);
     setRedoStack([]);
+    try {
+      localStorage.removeItem(UNDO_STORAGE_KEY);
+      localStorage.removeItem(REDO_STORAGE_KEY);
+    } catch (e) {}
     showToast('Undo & redo history cleared.');
   };
 
@@ -601,6 +761,30 @@ export default function App() {
     exportTasksToCsv(tasksToExport, filename);
     showToast('Production schedule exported to Excel (.xlsx)!');
   };
+
+  // Universal System-Wide Undo/Redo Dispatcher Hub
+  const pushUndoActionRef = useRef(pushUndoAction);
+  pushUndoActionRef.current = pushUndoAction;
+  const handleUndoRef = useRef(handleUndo);
+  handleUndoRef.current = handleUndo;
+  const handleRedoRef = useRef(handleRedo);
+  handleRedoRef.current = handleRedo;
+
+  useEffect(() => {
+    const handleSystemPushUndo = (e) => {
+      if (e?.detail) {
+        pushUndoActionRef.current(e.detail);
+      }
+    };
+    window.addEventListener('system_push_undo', handleSystemPushUndo);
+    window.pushSystemUndoAction = (action) => pushUndoActionRef.current(action);
+    window.systemUndo = () => handleUndoRef.current();
+    window.systemRedo = () => handleRedoRef.current();
+
+    return () => {
+      window.removeEventListener('system_push_undo', handleSystemPushUndo);
+    };
+  }, []);
 
   // Global Keyboard Listener for Power-User Shortcuts
   useEffect(() => {
@@ -1763,6 +1947,11 @@ export default function App() {
                   onOpenAddDesignerModal={() => handleOpenAddDesignerModal('designer')}
                   onOpenEditDesignerModal={(designer) => setEditDesigner(designer)}
                   onOpenEditManagerModal={(manager) => setEditManager(manager)}
+                  onUndo={handleUndo}
+                  onRedo={handleRedo}
+                  canUndo={undoStack.length > 0}
+                  canRedo={redoStack.length > 0}
+                  pushUndoAction={pushUndoAction}
                 />
               ) : (
                 <Navigate to={getDashboardPathForUser(currentUser)} replace />
@@ -1858,6 +2047,23 @@ export default function App() {
                 <EmployeeWorkstation
                   currentUser={currentUser}
                   theme={theme}
+                  onOpenTaskModal={handleOpenTaskModal}
+                />
+              )
+            }
+          />
+
+          {/* Company Schedule & Calendar Route */}
+          <Route
+            path="/schedule"
+            element={
+              !currentUser ? (
+                <Navigate to="/login" replace />
+              ) : (
+                <SchedulePage
+                  currentUser={currentUser}
+                  theme={theme}
+                  onOpenTaskModal={handleOpenTaskModal}
                 />
               )
             }
