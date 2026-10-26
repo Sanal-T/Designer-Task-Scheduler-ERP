@@ -239,7 +239,7 @@ export default function AddDesignerModal({ onClose, onMinimize, onSubmit, theme,
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder={accountRole === 'accounts' ? "e.g. Sino / Rebeesh" : accountRole === 'management' ? "e.g. Director / Head of Ops" : accountRole === 'manager' ? "e.g. Neethu Shaiju" : "e.g. David Vance"}
+                placeholder={accountRole === 'accounts' ? "e.g. Sino V K / Rebeesh" : accountRole === 'management' ? "e.g. Director / Head of Ops" : accountRole === 'manager' ? "e.g. Neethu Shaiju" : "e.g. David Vance"}
                 class={`w-full border rounded-xl px-4 py-3 text-sm font-medium focus:outline-none transition ${
                   isLight
                     ? 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:border-amber-500 focus:bg-white'
