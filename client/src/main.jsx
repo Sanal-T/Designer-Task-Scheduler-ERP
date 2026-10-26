@@ -110,6 +110,59 @@ class ErrorBoundary extends React.Component {
   }
 }
 
+// Global Modal Backdrop Drag-Release Protection:
+// Prevents modals from closing when dragging/selecting text inside a modal and releasing the mouse outside on the backdrop.
+// Allows closing when clicking directly on the backdrop (both mousedown and mouseup on the backdrop).
+if (typeof window !== 'undefined') {
+  let lastPointerDownTarget = null;
+
+  const isBackdropOverlay = (el) => {
+    if (!el || !(el instanceof Element)) return false;
+    if (el.classList.contains('modal-backdrop-overlay')) return true;
+    if (el.classList.contains('fixed') && el.classList.contains('inset-0')) return true;
+    try {
+      const style = window.getComputedStyle(el);
+      if (style.position === 'fixed') {
+        const rect = el.getBoundingClientRect();
+        if (
+          rect.top <= 0 &&
+          rect.left <= 0 &&
+          rect.width >= window.innerWidth * 0.85 &&
+          rect.height >= window.innerHeight * 0.85
+        ) {
+          return true;
+        }
+      }
+    } catch (e) {}
+    return false;
+  };
+
+  window.addEventListener('mousedown', (e) => {
+    lastPointerDownTarget = e.target;
+  }, true);
+
+  window.addEventListener('touchstart', (e) => {
+    if (e.touches && e.touches[0]) {
+      lastPointerDownTarget = e.touches[0].target;
+    }
+  }, true);
+
+  window.addEventListener('click', (e) => {
+    if (lastPointerDownTarget && lastPointerDownTarget !== e.target && e.target instanceof Element) {
+      if (isBackdropOverlay(e.target) && e.target.contains(lastPointerDownTarget)) {
+        // Drag gesture started inside modal content and released on backdrop. Stop accidental close!
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        e.preventDefault();
+      }
+    }
+    // Reset after click evaluates
+    setTimeout(() => {
+      lastPointerDownTarget = null;
+    }, 50);
+  }, true);
+}
+
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <ErrorBoundary>
