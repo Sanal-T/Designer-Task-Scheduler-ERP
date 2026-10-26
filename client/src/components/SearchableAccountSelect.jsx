@@ -6,6 +6,7 @@ export default function SearchableAccountSelect({
   accounts = [],
   value = '',
   onChange,
+  onSelect,
   placeholder = 'Type name or role to search...',
   isLight = true,
   disabled = false
@@ -46,8 +47,9 @@ export default function SearchableAccountSelect({
   }, [value]);
 
   // Filter and rank accounts using smart flexible matching (handles initials, space-omitted queries like "ms" for "M S Arjun", etc.)
+  const safeAccounts = Array.isArray(accounts) ? accounts : [];
   const normalizedQuery = searchQuery.trim().toLowerCase();
-  const filteredAccounts = accounts
+  const filteredAccounts = safeAccounts
     .filter((acc) => matchAccount(acc, normalizedQuery))
     .sort((a, b) => {
       if (!normalizedQuery) {
@@ -74,10 +76,14 @@ export default function SearchableAccountSelect({
   }, [highlightedIndex, isOpen]);
 
   const handleSelect = (account) => {
+    if (!account) return;
     setSearchQuery(account.name);
     setIsOpen(false);
     if (onChange) {
       onChange(account.name, account);
+    }
+    if (onSelect) {
+      onSelect(account);
     }
   };
 
@@ -97,9 +103,20 @@ export default function SearchableAccountSelect({
     if (disabled) return;
 
     if (!isOpen) {
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter') {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const matched = selectedAccount || filteredAccounts[0];
+        if (matched) {
+          handleSelect(matched);
+          return;
+        }
+        setIsOpen(true);
+        return;
+      }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
         setIsOpen(true);
+        return;
       }
       return;
     }
@@ -114,6 +131,8 @@ export default function SearchableAccountSelect({
       e.preventDefault();
       if (filteredAccounts[highlightedIndex]) {
         handleSelect(filteredAccounts[highlightedIndex]);
+      } else if (filteredAccounts[0]) {
+        handleSelect(filteredAccounts[0]);
       }
     } else if (e.key === 'Escape') {
       e.preventDefault();
@@ -263,6 +282,7 @@ export default function SearchableAccountSelect({
                 return (
                   <li
                     key={acc.id || acc.name}
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={() => handleSelect(acc)}
                     onMouseEnter={() => setHighlightedIndex(idx)}
                     className={`px-3.5 py-2 transition flex items-center justify-between gap-3 cursor-pointer select-none ${
