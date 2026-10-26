@@ -27,7 +27,7 @@
   }
 
   .font-mono, kbd, code, pre {
-    font-family: "JetBrains Mono", monospace !important;
+    font-family: "JetBrains Mono", Consolas, "Segoe UI Mono", "SF Mono", "Roboto Mono", monospace !important;
   }
 
   /* Completely disable native Edge / IE / WebKit password eye reveal icons & clear buttons */
@@ -601,7 +601,8 @@ input[type="radio"] {
 }
 
 .segmented-pill-track button,
-.segmented-pill-track > * {
+.segmented-pill-track a,
+.segmented-pill-track [role="button"] {
   flex-shrink: 0 !important;
   white-space: nowrap !important;
   min-width: max-content !important;
@@ -609,7 +610,8 @@ input[type="radio"] {
 }
 
 .segmented-pill-track button:active:not(:disabled),
-.segmented-pill-track > *:active:not(:disabled) {
+.segmented-pill-track a:active,
+.segmented-pill-track [role="button"]:active {
   transform: scale(0.96) !important;
 }
 
