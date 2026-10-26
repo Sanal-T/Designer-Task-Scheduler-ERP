@@ -1,0 +1,2345 @@
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import { recordSystemEdit } from '../utils/undoRedoHub';
+import {
+  Calendar as CalendarIcon,
+  CalendarDays,
+  AlertTriangle,
+  Bell,
+  Link,
+  ExternalLink,
+  Share2,
+  CheckCircle2,
+  Clock,
+  CreditCard,
+  FileText,
+  Sparkles,
+  RefreshCw,
+  Plus,
+  Search,
+  Filter,
+  Trash2,
+  Edit3,
+  Phone,
+  MessageSquare,
+  Check,
+  X,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  ShieldAlert,
+  DollarSign,
+  Upload,
+  Info,
+  Layers,
+  ArrowRight
+} from 'lucide-react';
+
+import MonthYearQuickPicker from './MonthYearQuickPicker';
+
+const CATEGORY_CONFIG = {
+  statutory_tax: {
+    label: 'Statutory Tax',
+    badge: 'Tax / GST / TDS',
+    color: 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30',
+    dot: 'bg-rose-500',
+    fineLabel: 'Statutory Penalties'
+  },
+  bill_payment: {
+    label: 'Bill Payment',
+    badge: 'Bill / Utility',
+    color: 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30',
+    dot: 'bg-amber-500',
+    fineLabel: 'Late Surcharge'
+  },
+  vendor_due: {
+    label: 'Vendor Due',
+    badge: 'Vendor Invoice',
+    color: 'bg-purple-500/15 text-purple-600 dark:text-purple-400 border-purple-500/30',
+    dot: 'bg-purple-500',
+    fineLabel: 'Commercial Interest'
+  },
+  audit_filing: {
+    label: 'Audit & Filing',
+    badge: 'Audit / ROC',
+    color: 'bg-blue-500/15 text-blue-600 dark:text-blue-400 border-blue-500/30',
+    dot: 'bg-blue-500',
+    fineLabel: 'ROC Non-Compliance'
+  },
+  general_task: {
+    label: 'Accounts Task',
+    badge: 'Task / Reminder',
+    color: 'bg-slate-500/15 text-slate-600 dark:text-slate-400 border-slate-500/30',
+    dot: 'bg-slate-400',
+    fineLabel: 'Deadline Warning'
+  }
+};
+
+const COMMON_FINES_TEMPLATES = [
+  { label: 'GSTR-3B / GSTR-1 Late Fee', text: 'Late fee ₹50/day (₹20 for Nil return) + 18% p.a. interest under Section 50 of CGST Act' },
+  { label: 'TDS Late Deposit Interest', text: 'Penal interest @ 1.5% per month or part of a month under Section 201(1A)' },
+  { label: 'EPF / ESI Non-Payment', text: 'Damages from 5% to 25% + 12% penal interest per annum under Section 14B & 7Q' },
+  { label: 'Electricity / KSEB Surcharge', text: 'Disconnection notice on 15th day + 2% late surcharge per billing cycle' },
+  { label: 'Vendor Invoice Overdue', text: '18% p.a. interest under MSME Development Act if payment exceeds 45 days' }
+];
+
+export default function AccountsCalendarTab({ currentUser, theme, isLight, setConfirmDialog }) {
+  const [events, setEvents] = useState([]);
+  const [stats, setStats] = useState({
+    total_events: 0,
+    total_pending: 0,
+    critical_fines_count: 0,
+    total_amount_due: 0,
+    overdue_count: 0,
+    due_this_week_count: 0,
+    completed_count: 0
+  });
+  const [settings, setSettings] = useState({
+    google_calendar_url: '',
+    developer_whatsapp: '919876543210',
+    auto_remind_whatsapp: 1,
+    last_synced_at: null
+  });
+  const [loading, setLoading] = useState(true);
+  const [syncing, setSyncing] = useState(false);
+  const [syncMessage, setSyncMessage] = useState(null);
+  const [justSaved, setJustSaved] = useState(false);
+  const lastSavedSettingsRef = useRef({
+    google_calendar_url: '',
+    developer_whatsapp: '919876543210',
+    auto_remind_whatsapp: 1
+  });
+
+  // Calendar View State
+  const [currentDate, setCurrentDate] = useState(new Date(2026, 9, 29)); // Default to Oct 2026
+  const [selectedDateStr, setSelectedDateStr] = useState(new Date(2026, 9, 29).toISOString().split('T')[0]);
+  const [viewMode, setViewMode] = useState('month'); // 'month', 'agenda', 'google_embed'
+  const [categoryFilter, setCategoryFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [activeRadarFilter, setActiveRadarFilter] = useState(null); // 'critical' | 'pending' | 'payable' | 'completed' | null
+
+  // Modals
+  const mouseDownTargetRef = useRef(null);
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [editingEvent, setEditingEvent] = useState(null);
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [showWhatsAppModal, setShowWhatsAppModal] = useState(false);
+  const [activeWhatsAppData, setActiveWhatsAppData] = useState(null);
+  const [settlingEvent, setSettlingEvent] = useState(null);
+  const [settleForm, setSettleForm] = useState({
+    paid_ref: 'ONLINE-TRANSFER',
+    payment_mode: 'Bank Transfer / NEFT / RTGS',
+    settled_date: new Date().toISOString().split('T')[0],
+    notes: ''
+  });
+  const [copiedWhatsApp, setCopiedWhatsApp] = useState(false);
+
+  // Form State
+  const [formData, setFormData] = useState({
+    title: '',
+    description: '',
+    event_category: 'statutory_tax',
+    event_date: new Date().toISOString().split('T')[0],
+    due_time: '17:00',
+    amount: '',
+    fine_risk: 'Late fee ₹50/day + 18% p.a. interest under Section 50 of CGST Act',
+    is_critical: true,
+    status: 'pending',
+    recurrence: 'monthly',
+    reminder_days: 3,
+    notify_whatsapp: true
+  });
+
+  // Fetch Events & Settings
+  const fetchData = async () => {
+    try {
+      setLoading(true);
+      const [eventsRes, settingsRes] = await Promise.all([
+        fetch('/api/accounts/calendar-events'),
+        fetch('/api/accounts/calendar-settings')
+      ]);
+
+      if (eventsRes.ok) {
+        const data = await eventsRes.json();
+        setEvents(data.events || []);
+        if (data.stats) setStats(data.stats);
+      }
+
+      if (settingsRes.ok) {
+        const sData = await settingsRes.json();
+        if (sData.settings) {
+          const loaded = {
+            google_calendar_url: sData.settings.google_calendar_url || '',
+            developer_whatsapp: sData.settings.developer_whatsapp || '919876543210',
+            auto_remind_whatsapp: sData.settings.auto_remind_whatsapp ?? 1,
+            last_synced_at: sData.settings.last_synced_at
+          };
+          setSettings(loaded);
+          lastSavedSettingsRef.current = { ...loaded };
+        }
+      }
+    } catch (err) {
+      console.error('Error fetching accounts calendar data:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchData();
+  }, []);
+
+  // Save Settings / Google Calendar URL
+  const handleSaveSettings = async (customSettings = settings) => {
+    const prevSettings = { ...lastSavedSettingsRef.current };
+    const newSettings = { ...customSettings };
+    const hasChanged = JSON.stringify(prevSettings) !== JSON.stringify(newSettings);
+
+    try {
+      setSyncing(true);
+      const res = await fetch('/api/accounts/calendar-settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(customSettings)
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setJustSaved(true);
+        setTimeout(() => setJustSaved(false), 2500);
+        setSyncMessage({ type: 'success', text: 'Calendar & WhatsApp settings saved successfully!' });
+        lastSavedSettingsRef.current = { ...newSettings };
+
+        if (hasChanged) {
+          recordSystemEdit({
+            label: 'Updated Accounts Calendar & WhatsApp settings',
+            undoLabel: 'Reverted Calendar & WhatsApp settings',
+            redoLabel: 'Re-applied Calendar & WhatsApp settings',
+            undo: async () => {
+              setSettings(prevSettings);
+              lastSavedSettingsRef.current = { ...prevSettings };
+              await fetch('/api/accounts/calendar-settings', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(prevSettings)
+              });
+              fetchData();
+            },
+            redo: async () => {
+              setSettings(newSettings);
+              lastSavedSettingsRef.current = { ...newSettings };
+              await fetch('/api/accounts/calendar-settings', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(newSettings)
+              });
+              fetchData();
+            }
+          });
+        }
+
+        fetchData();
+      } else {
+        setSyncMessage({ type: 'error', text: data.error || 'Failed to save settings' });
+      }
+    } catch (err) {
+      setSyncMessage({ type: 'error', text: err.message });
+    } finally {
+      setSyncing(false);
+      setTimeout(() => setSyncMessage(null), 5000);
+    }
+  };
+
+  // Sync Google Calendar
+  const handleSyncCalendar = async () => {
+    if (!settings.google_calendar_url || !settings.google_calendar_url.trim()) {
+      setSyncMessage({ type: 'error', text: 'Please enter a Google Calendar URL or .ics link first.' });
+      setShowSettingsModal(true);
+      setTimeout(() => setSyncMessage(null), 5000);
+      return;
+    }
+
+    try {
+      setSyncing(true);
+      setSyncMessage({ type: 'info', text: 'Syncing events from Google Calendar...' });
+
+      const res = await fetch('/api/accounts/calendar-sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ calendar_url: settings.google_calendar_url.trim() })
+      });
+
+      const data = await res.json();
+      if (res.ok) {
+        setSyncMessage({
+          type: 'success',
+          text: data.message || `Sync complete! ${data.events_imported || 0} events imported.`
+        });
+        fetchData();
+      } else {
+        setSyncMessage({ type: 'error', text: data.error || 'Failed to sync calendar' });
+      }
+    } catch (err) {
+      setSyncMessage({ type: 'error', text: 'Sync error: ' + err.message });
+    } finally {
+      setSyncing(false);
+      setTimeout(() => setSyncMessage(null), 6000);
+    }
+  };
+
+  // Send Test WhatsApp to Developer
+  const handleTestWhatsApp = async () => {
+    try {
+      setSyncing(true);
+      // Auto-save any pending changes to phone before dispatching test
+      await fetch('/api/accounts/calendar-settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(settings)
+      });
+      const res = await fetch('/api/accounts/calendar/test-whatsapp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: settings.developer_whatsapp })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setActiveWhatsAppData(data);
+        setShowWhatsAppModal(true);
+      } else {
+        if (window.showGlobalToast) window.showGlobalToast(data.error || 'Failed to trigger test WhatsApp');
+      }
+    } catch (err) {
+      if (window.showGlobalToast) window.showGlobalToast('Error triggering test WhatsApp: ' + err.message);
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  // Dispatch WhatsApp Reminder for specific event
+  const handleSendEventWhatsApp = async (event) => {
+    try {
+      const res = await fetch(`/api/accounts/calendar-events/${event.id}/send-whatsapp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: settings.developer_whatsapp,
+          recipient_name: 'Developer'
+        })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setActiveWhatsAppData({
+          ...data,
+          eventTitle: event.title
+        });
+        setShowWhatsAppModal(true);
+        fetchData();
+      } else {
+        if (window.showGlobalToast) window.showGlobalToast(data.error || 'Could not send WhatsApp reminder');
+      }
+    } catch (err) {
+      if (window.showGlobalToast) window.showGlobalToast('WhatsApp dispatch error: ' + err.message);
+    }
+  };
+
+  // Open Payment Settlement Modal or Confirm Revert
+  const handleToggleStatus = (event) => {
+    if (event.status === 'pending') {
+      setSettlingEvent(event);
+      setSettleForm({
+        paid_ref: 'ONLINE-TRANSFER',
+        payment_mode: 'Bank Transfer / NEFT / RTGS',
+        settled_date: new Date().toISOString().split('T')[0],
+        notes: ''
+      });
+      return;
+    }
+
+    // If currently Paid or Completed, prompt confirmation to revert to Pending
+    if (setConfirmDialog) {
+      setConfirmDialog({
+        isOpen: true,
+        title: 'Reopen Compliance Deadline',
+        message: `Revert "${event.title}" back to Pending status?`,
+        subMessage: 'The payment reference will be cleared and deadline alerts will become active again.',
+        confirmText: 'Reopen to Pending',
+        cancelText: 'Cancel',
+        isDanger: false,
+        icon: RefreshCw,
+        onConfirm: async () => {
+          try {
+            const res = await fetch(`/api/accounts/calendar-events/${event.id}`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ status: 'pending', paid_ref: '' })
+            });
+            if (res.ok) {
+              if (window.showGlobalToast) window.showGlobalToast(`Reopened "${event.title}" to Pending status`);
+              fetchData();
+            }
+          } catch (err) {
+            console.error('Error reverting status:', err);
+          }
+        }
+      });
+    }
+  };
+
+  // Confirm Payment Settlement from Modal
+  const handleConfirmSettlement = async (e) => {
+    if (e) e.preventDefault();
+    if (!settlingEvent) return;
+    const event = settlingEvent;
+    const prevStatus = event.status;
+    const newStatus = event.amount > 0 ? 'paid' : 'completed';
+    const finalRef = settleForm.paid_ref.trim()
+      ? (settleForm.payment_mode ? `[${settleForm.payment_mode}] ${settleForm.paid_ref.trim()}` : settleForm.paid_ref.trim())
+      : settleForm.payment_mode;
+
+    try {
+      const res = await fetch(`/api/accounts/calendar-events/${event.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          status: newStatus,
+          paid_ref: finalRef
+        })
+      });
+      if (res.ok) {
+        setSettlingEvent(null);
+        if (window.showGlobalToast) {
+          window.showGlobalToast(`Settled & marked "${event.title}" as Paid (${finalRef})`);
+        }
+        recordSystemEdit({
+          label: `Settled & marked "${event.title}" as ${newStatus}`,
+          undoLabel: `Reverted "${event.title}" status to ${prevStatus}`,
+          redoLabel: `Re-marked "${event.title}" as ${newStatus}`,
+          undo: async () => {
+            await fetch(`/api/accounts/calendar-events/${event.id}`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ status: prevStatus, paid_ref: '' })
+            });
+            fetchData();
+          },
+          redo: async () => {
+            await fetch(`/api/accounts/calendar-events/${event.id}`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ status: newStatus, paid_ref: finalRef })
+            });
+            fetchData();
+          }
+        });
+        fetchData();
+      }
+    } catch (err) {
+      console.error('Error settling compliance bill:', err);
+      if (window.showGlobalToast) window.showGlobalToast('Error settling bill: ' + err.message);
+    }
+  };
+
+  // Delete Event
+  const handleDeleteEvent = async (id) => {
+    const ev = events.find(e => e.id === id);
+    const performDelete = async () => {
+      try {
+        const res = await fetch(`/api/accounts/calendar-events/${id}`, { method: 'DELETE' });
+        if (res.ok) {
+          if (ev) {
+            recordSystemEdit({
+              label: `Deleted calendar event "${ev.title}"`,
+              undoLabel: `Restored calendar event "${ev.title}"`,
+              redoLabel: `Re-deleted calendar event "${ev.title}"`,
+              undo: async () => {
+                await fetch('/api/accounts/calendar-events', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify(ev)
+                });
+                fetchData();
+              },
+              redo: async () => {
+                await fetch(`/api/accounts/calendar-events/${id}`, { method: 'DELETE' });
+                fetchData();
+              }
+            });
+          }
+          fetchData();
+        }
+      } catch (err) {
+        console.error('Error deleting event:', err);
+      }
+    };
+
+    if (setConfirmDialog) {
+      setConfirmDialog({
+        isOpen: true,
+        title: 'Delete Calendar Event',
+        message: `Are you sure you want to delete event "${ev?.title || 'this event'}"?`,
+        subMessage: 'This will remove the event from your accounts compliance calendar.',
+        confirmText: 'Delete Event',
+        cancelText: 'Cancel',
+        isDanger: true,
+        icon: Trash2,
+        onConfirm: performDelete
+      });
+      return;
+    }
+    performDelete();
+  };
+
+  // Save Add / Edit Event
+  const handleSaveEvent = async (e) => {
+    e.preventDefault();
+    if (!formData.title || !formData.event_date) return;
+
+    try {
+      const url = editingEvent ? `/api/accounts/calendar-events/${editingEvent.id}` : '/api/accounts/calendar-events';
+      const method = editingEvent ? 'PUT' : 'POST';
+
+      const res = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...formData,
+          created_by_name: currentUser?.name || 'Accounts Staff'
+        })
+      });
+
+      if (res.ok) {
+        setShowAddModal(false);
+        setEditingEvent(null);
+        if (window.showGlobalToast) window.showGlobalToast(editingEvent ? 'Calendar event updated successfully!' : 'New compliance event created!');
+        fetchData();
+      } else {
+        const errData = await res.json();
+        if (window.showGlobalToast) window.showGlobalToast(errData.error || 'Failed to save event');
+      }
+    } catch (err) {
+      if (window.showGlobalToast) window.showGlobalToast('Error saving event: ' + err.message);
+    }
+  };
+
+  // Open Edit Modal
+  const handleEditClick = (event) => {
+    setEditingEvent(event);
+    setFormData({
+      title: event.title,
+      description: event.description || '',
+      event_category: event.event_category || 'statutory_tax',
+      event_date: event.event_date,
+      due_time: event.due_time || '17:00',
+      amount: event.amount || '',
+      fine_risk: event.fine_risk || '',
+      is_critical: event.is_critical === 1,
+      status: event.status || 'pending',
+      recurrence: event.recurrence || 'none',
+      reminder_days: event.reminder_days || 3,
+      notify_whatsapp: false
+    });
+    setShowAddModal(true);
+  };
+
+  // Filtered Events
+  const filteredEvents = useMemo(() => {
+    return events.filter(ev => {
+      if (categoryFilter !== 'all' && ev.event_category !== categoryFilter) return false;
+      if (statusFilter !== 'all' && ev.status !== statusFilter) return false;
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        const matchTitle = (ev.title || '').toLowerCase().includes(q);
+        const matchDesc = (ev.description || '').toLowerCase().includes(q);
+        const matchFine = (ev.fine_risk || '').toLowerCase().includes(q);
+        if (!matchTitle && !matchDesc && !matchFine) return false;
+      }
+      return true;
+    });
+  }, [events, categoryFilter, statusFilter, searchQuery]);
+
+  // Calendar Grid Calculations
+  const year = currentDate.getFullYear();
+  const month = currentDate.getMonth();
+
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const firstDayIndex = new Date(year, month, 1).getDay(); // 0 is Sunday
+  // Sunday first: startOffset is firstDayIndex (0 = Sun, ..., 6 = Sat)
+  const startOffset = firstDayIndex;
+
+  const calendarDays = useMemo(() => {
+    const days = [];
+    const prevMonthLastDate = new Date(year, month, 0).getDate();
+
+    // Previous month padding days
+    for (let i = startOffset - 1; i >= 0; i--) {
+      const d = prevMonthLastDate - i;
+      const m = month === 0 ? 12 : month;
+      const y = month === 0 ? year - 1 : year;
+      const dateStr = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      days.push({ day: d, dateStr, isCurrentMonth: false });
+    }
+
+    // Current month days
+    for (let d = 1; d <= daysInMonth; d++) {
+      const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      days.push({ day: d, dateStr, isCurrentMonth: true });
+    }
+
+    // Next month padding days to fill 35 or 42 grid cells
+    const remaining = (7 - (days.length % 7)) % 7;
+    for (let d = 1; d <= remaining; d++) {
+      const m = month === 11 ? 1 : month + 2;
+      const y = month === 11 ? year + 1 : year;
+      const dateStr = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      days.push({ day: d, dateStr, isCurrentMonth: false });
+    }
+
+    return days;
+  }, [year, month, daysInMonth, startOffset]);
+
+  // Events grouped by date string
+  const eventsByDate = useMemo(() => {
+    const map = {};
+    filteredEvents.forEach(ev => {
+      if (!map[ev.event_date]) map[ev.event_date] = [];
+      map[ev.event_date].push(ev);
+    });
+    return map;
+  }, [filteredEvents]);
+
+  // Events for Selected Day
+  const selectedDayEvents = useMemo(() => {
+    return filteredEvents.filter(ev => ev.event_date === selectedDateStr);
+  }, [filteredEvents, selectedDateStr]);
+
+  // Events matching the active Top Radar Card filter
+  const radarEvents = useMemo(() => {
+    if (!activeRadarFilter) return [];
+    if (activeRadarFilter === 'critical') {
+      return events.filter(e => e.is_critical === 1 && (e.status === 'pending' || e.status === 'unpaid'));
+    }
+    if (activeRadarFilter === 'pending') {
+      return events.filter(e => e.status === 'pending' || e.status === 'unpaid');
+    }
+    if (activeRadarFilter === 'payable') {
+      return events.filter(e => Number(e.amount) > 0 && (e.status === 'pending' || e.status === 'unpaid'));
+    }
+    if (activeRadarFilter === 'completed') {
+      return events.filter(e => e.status === 'completed' || e.status === 'paid');
+    }
+    return [];
+  }, [events, activeRadarFilter]);
+
+  // Click on any of the Top Radar KPI Cards
+  const handleRadarCardClick = (filterKey) => {
+    if (activeRadarFilter === filterKey) {
+      setActiveRadarFilter(null);
+      return;
+    }
+    setActiveRadarFilter(filterKey);
+
+    // Auto-navigate calendar to the first matching event date if any
+    let matching = [];
+    if (filterKey === 'critical') {
+      matching = events.filter(e => e.is_critical === 1 && (e.status === 'pending' || e.status === 'unpaid'));
+    } else if (filterKey === 'pending') {
+      matching = events.filter(e => e.status === 'pending' || e.status === 'unpaid');
+    } else if (filterKey === 'payable') {
+      matching = events.filter(e => Number(e.amount) > 0 && (e.status === 'pending' || e.status === 'unpaid'));
+    } else if (filterKey === 'completed') {
+      matching = events.filter(e => e.status === 'completed' || e.status === 'paid');
+    }
+
+    if (matching.length > 0) {
+      const firstEvent = matching[0];
+      const [y, m] = firstEvent.event_date.split('-').map(Number);
+      setCurrentDate(new Date(y, m - 1, 1));
+      setSelectedDateStr(firstEvent.event_date);
+    }
+  };
+
+  const monthNames = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'
+  ];
+
+  return (
+    <div className="space-y-6 animate-fadeIn pb-12">
+      {/* ========================================================================= */}
+      {/* 1. TOP COMPLIANCE & FINANCIAL RADAR                                      */}
+      {/* ========================================================================= */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5">
+        {/* Metric 1: Critical Fines & Penalties */}
+        <div 
+          onClick={() => handleRadarCardClick('critical')}
+          className={`p-3.5 rounded-2xl border transition-all relative overflow-hidden group cursor-pointer select-none hover:-translate-y-0.5 ${
+            activeRadarFilter === 'critical'
+              ? 'ring-2 ring-rose-500 border-rose-500 shadow-md bg-rose-50 dark:bg-rose-950/40'
+              : isLight 
+              ? 'bg-rose-50/70 border-rose-200/80 hover:border-rose-400 shadow-xs' 
+              : 'bg-rose-950/20 border-rose-800/40 hover:border-rose-600/60 shadow-lg'
+          }`}
+          title="Click to view all Critical Fine & Penalty Deadlines"
+        >
+          <div className="flex items-center justify-between mb-1.5">
+            <span className="text-[10px] font-black uppercase tracking-wider text-rose-600 dark:text-rose-400 flex items-center gap-1.5">
+              <ShieldAlert className="w-3.5 h-3.5 animate-pulse" />
+              Fine &amp; Penalty Risk
+            </span>
+            <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-black transition-all ${
+              activeRadarFilter === 'critical' ? 'bg-rose-600 text-white shadow-xs' : 'bg-rose-500 text-white'
+            }`}>
+              {activeRadarFilter === 'critical' ? 'Showing List ▾' : 'Action Req.'}
+            </span>
+          </div>
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-xl sm:text-2xl font-black text-rose-600 dark:text-rose-300 font-mono tracking-tight">
+              {stats.critical_fines_count || 0}
+            </span>
+            <span className="text-[11px] text-rose-500 font-bold">Statutory Deadlines</span>
+          </div>
+          <div className="mt-1 flex items-center justify-between">
+            <p className="text-[10px] text-rose-600/80 dark:text-rose-300/70 leading-tight">
+              Fines &amp; interest apply if missed (GST, TDS, PF)
+            </p>
+            <span className="text-[10px] font-bold text-rose-500 dark:text-rose-400 shrink-0 ml-1">
+              {activeRadarFilter === 'critical' ? 'Hide ✕' : 'View →'}
+            </span>
+          </div>
+        </div>
+
+        {/* Metric 2: Total Pending Events */}
+        <div 
+          onClick={() => handleRadarCardClick('pending')}
+          className={`p-3.5 rounded-2xl border transition-all cursor-pointer select-none hover:-translate-y-0.5 ${
+            activeRadarFilter === 'pending'
+              ? 'ring-2 ring-amber-500 border-amber-500 shadow-md bg-amber-50 dark:bg-amber-950/40'
+              : isLight 
+              ? 'bg-amber-50/70 border-amber-200/80 hover:border-amber-400 shadow-xs' 
+              : 'bg-amber-950/20 border-amber-800/40 hover:border-amber-600/60 shadow-lg'
+          }`}
+          title="Click to view all Unpaid Tasks & Bills"
+        >
+          <div className="flex items-center justify-between mb-1.5">
+            <span className="text-[10px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
+              <Clock className="w-3.5 h-3.5" />
+              Pending Tasks &amp; Bills
+            </span>
+            <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-black transition-all ${
+              activeRadarFilter === 'pending'
+                ? 'bg-amber-500 text-slate-950 shadow-xs'
+                : 'bg-amber-500/20 text-amber-600 dark:text-amber-300 border border-amber-500/30'
+            }`}>
+              {activeRadarFilter === 'pending' ? 'Showing List ▾' : 'Active'}
+            </span>
+          </div>
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-xl sm:text-2xl font-black text-amber-600 dark:text-amber-300 font-mono tracking-tight">
+              {stats.total_pending || 0}
+            </span>
+            <span className="text-[11px] text-amber-500 font-bold">Items Unpaid / Due</span>
+          </div>
+          <div className="mt-1 flex items-center justify-between">
+            <p className="text-[10px] text-amber-600/80 dark:text-amber-300/70 leading-tight">
+              {stats.due_this_week_count || 0} events due within the next 7 days
+            </p>
+            <span className="text-[10px] font-bold text-amber-500 dark:text-amber-400 shrink-0 ml-1">
+              {activeRadarFilter === 'pending' ? 'Hide ✕' : 'View →'}
+            </span>
+          </div>
+        </div>
+
+        {/* Metric 3: Total Amount Payable */}
+        <div 
+          onClick={() => handleRadarCardClick('payable')}
+          className={`p-3.5 rounded-2xl border transition-all cursor-pointer select-none hover:-translate-y-0.5 ${
+            activeRadarFilter === 'payable'
+              ? 'ring-2 ring-emerald-500 border-emerald-500 shadow-md bg-emerald-50 dark:bg-emerald-950/40'
+              : isLight 
+              ? 'bg-emerald-50/70 border-emerald-200/80 hover:border-emerald-400 shadow-xs' 
+              : 'bg-emerald-950/20 border-emerald-800/40 hover:border-emerald-600/60 shadow-lg'
+          }`}
+          title="Click to view all Bills & Liabilities Breakdown"
+        >
+          <div className="flex items-center justify-between mb-1.5">
+            <span className="text-[10px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+              <CreditCard className="w-3.5 h-3.5" />
+              Total Amount Payable
+            </span>
+            <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-black transition-all ${
+              activeRadarFilter === 'payable'
+                ? 'bg-emerald-600 text-white shadow-xs'
+                : 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30'
+            }`}>
+              {activeRadarFilter === 'payable' ? 'Showing List ▾' : '₹ INR'}
+            </span>
+          </div>
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-lg sm:text-xl font-black text-emerald-600 dark:text-emerald-300 font-mono tracking-tight">
+              ₹ {Number(stats.total_amount_due || 0).toLocaleString('en-IN')}
+            </span>
+          </div>
+          <div className="mt-1 flex items-center justify-between">
+            <p className="text-[10px] text-emerald-600/80 dark:text-emerald-300/70 leading-tight">
+              Reconciliation &amp; vendor disbursements
+            </p>
+            <span className="text-[10px] font-bold text-emerald-500 dark:text-emerald-400 shrink-0 ml-1">
+              {activeRadarFilter === 'payable' ? 'Hide ✕' : 'View →'}
+            </span>
+          </div>
+        </div>
+
+        {/* Metric 4: Completed / Paid */}
+        <div 
+          onClick={() => handleRadarCardClick('completed')}
+          className={`p-3.5 rounded-2xl border transition-all cursor-pointer select-none hover:-translate-y-0.5 ${
+            activeRadarFilter === 'completed'
+              ? 'ring-2 ring-blue-500 border-blue-500 shadow-md bg-blue-50 dark:bg-blue-950/40'
+              : isLight 
+              ? 'bg-blue-50/70 border-blue-200/80 hover:border-blue-400 shadow-xs' 
+              : 'bg-blue-950/20 border-blue-800/40 hover:border-blue-600/60 shadow-lg'
+          }`}
+          title="Click to view all Completed & Settled Items"
+        >
+          <div className="flex items-center justify-between mb-1.5">
+            <span className="text-[10px] font-black uppercase tracking-wider text-blue-600 dark:text-blue-400 flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              Completed / Paid
+            </span>
+            <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-black transition-all ${
+              activeRadarFilter === 'completed'
+                ? 'bg-blue-600 text-white shadow-xs'
+                : 'bg-blue-500/20 text-blue-600 dark:text-blue-300 border border-blue-500/30'
+            }`}>
+              {activeRadarFilter === 'completed' ? 'Showing List ▾' : 'Compliant'}
+            </span>
+          </div>
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-xl sm:text-2xl font-black text-blue-600 dark:text-blue-300 font-mono tracking-tight">
+              {stats.completed_count || 0}
+            </span>
+            <span className="text-[11px] text-blue-500 font-bold">Filed &amp; Settled</span>
+          </div>
+          <div className="mt-1 flex items-center justify-between">
+            <p className="text-[10px] text-blue-600/80 dark:text-blue-300/70 leading-tight">
+              Zero fine compliance track record
+            </p>
+            <span className="text-[10px] font-bold text-blue-500 dark:text-blue-400 shrink-0 ml-1">
+              {activeRadarFilter === 'completed' ? 'Hide ✕' : 'View →'}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* ========================================================================= */}
+      {/* 1.1 RADAR FILTERED RESULTS VIEW (Instant Breakdown upon clicking any card) */}
+      {/* ========================================================================= */}
+      {activeRadarFilter && (
+        <div className={`p-4 sm:p-5 rounded-2xl border transition-all animate-fadeIn ${
+          activeRadarFilter === 'critical'
+            ? isLight ? 'bg-rose-50/70 border-rose-300 shadow-sm' : 'bg-rose-950/25 border-rose-800/60 shadow-xl'
+            : activeRadarFilter === 'pending'
+            ? isLight ? 'bg-amber-50/70 border-amber-300 shadow-sm' : 'bg-amber-950/25 border-amber-800/60 shadow-xl'
+            : activeRadarFilter === 'payable'
+            ? isLight ? 'bg-emerald-50/70 border-emerald-300 shadow-sm' : 'bg-emerald-950/25 border-emerald-800/60 shadow-xl'
+            : isLight ? 'bg-blue-50/70 border-blue-300 shadow-sm' : 'bg-blue-950/25 border-blue-800/60 shadow-xl'
+        }`}>
+          {/* Header */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-black/5 dark:border-white/10 mb-4">
+            <div className="flex items-center gap-2.5">
+              <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold shadow-xs ${
+                activeRadarFilter === 'critical' ? 'bg-rose-500 text-white' :
+                activeRadarFilter === 'pending' ? 'bg-amber-500 text-slate-950' :
+                activeRadarFilter === 'payable' ? 'bg-emerald-500 text-white' :
+                'bg-blue-500 text-white'
+              }`}>
+                {activeRadarFilter === 'critical' ? <ShieldAlert className="w-5 h-5" /> :
+                 activeRadarFilter === 'pending' ? <Clock className="w-5 h-5" /> :
+                 activeRadarFilter === 'payable' ? <CreditCard className="w-5 h-5" /> :
+                 <CheckCircle2 className="w-5 h-5" />}
+              </div>
+              <div>
+                <h4 className="text-sm font-black font-heading tracking-wide flex items-center gap-2 text-slate-900 dark:text-white">
+                  <span>
+                    {activeRadarFilter === 'critical' && 'Critical Statutory Penalties & Fine Risks'}
+                    {activeRadarFilter === 'pending' && 'Active Unpaid Deadlines & Bills'}
+                    {activeRadarFilter === 'payable' && 'Accounts Liabilities & Payable Amounts'}
+                    {activeRadarFilter === 'completed' && 'Compliant & Settled Records'}
+                  </span>
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-black ${
+                    activeRadarFilter === 'critical' ? 'bg-rose-500 text-white' :
+                    activeRadarFilter === 'pending' ? 'bg-amber-500 text-slate-950' :
+                    activeRadarFilter === 'payable' ? 'bg-emerald-500 text-white' :
+                    'bg-blue-500 text-white'
+                  }`}>
+                    {radarEvents.length} Items Found
+                  </span>
+                </h4>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  {activeRadarFilter === 'critical' && 'Review fine risks below. Click "Jump to Date" on any item to view its position on the calendar.'}
+                  {activeRadarFilter === 'pending' && 'Showing all tasks and bills awaiting payment or filing.'}
+                  {activeRadarFilter === 'payable' && 'Showing all records with active financial disbursements.'}
+                  {activeRadarFilter === 'completed' && 'Showing all compliance items successfully paid and settled.'}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setActiveRadarFilter(null)}
+              className="self-start sm:self-auto px-3 py-1.5 rounded-xl text-xs font-bold border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-white/10 transition flex items-center gap-1.5 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+              <span>Close Results</span>
+            </button>
+          </div>
+
+          {/* Results Cards Grid */}
+          {radarEvents.length === 0 ? (
+            <div className="py-8 text-center text-xs font-bold text-slate-400">
+              No matching records found for this category.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {radarEvents.map((ev) => {
+                const cat = CATEGORY_CONFIG[ev.event_category] || CATEGORY_CONFIG.general_task;
+                const isDone = ev.status === 'completed' || ev.status === 'paid';
+
+                return (
+                  <div
+                    key={ev.id}
+                    className={`p-4 rounded-xl border flex flex-col justify-between transition-all ${
+                      isLight ? 'bg-white border-slate-200 shadow-xs hover:shadow-md' : 'bg-[#161b22] border-white/10 shadow-md hover:border-white/20'
+                    }`}
+                  >
+                    <div>
+                      {/* Date & Category */}
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-black bg-slate-900 text-white dark:bg-white dark:text-slate-950">
+                          📅 {ev.event_date}
+                        </span>
+                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider border ${cat.color}`}>
+                          {cat.badge}
+                        </span>
+                      </div>
+
+                      {/* Title */}
+                      <h5 className="text-xs font-black text-slate-900 dark:text-white">
+                        {ev.title}
+                      </h5>
+
+                      {ev.description && (
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">
+                          {ev.description}
+                        </p>
+                      )}
+
+                      {/* Fine / Penalty Alert Box */}
+                      {ev.fine_risk && (
+                        <div className="mt-2.5 p-2 rounded-lg bg-rose-500/10 border border-rose-500/25 text-[10px] text-rose-600 dark:text-rose-300 font-medium">
+                          <span className="font-bold flex items-center gap-1 mb-0.5">
+                            <ShieldAlert className="w-3 h-3 shrink-0" />
+                            Penalty &amp; Fines:
+                          </span>
+                          <span>{ev.fine_risk}</span>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Bottom Metadata & Action Buttons */}
+                    <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-white/10">
+                      <div className="flex items-center justify-between mb-2 text-xs font-mono">
+                        <span className="text-slate-400 text-[10px]">Cutoff: {ev.due_time}</span>
+                        {ev.amount > 0 && (
+                          <span className="font-black text-emerald-600 dark:text-emerald-400">
+                            ₹ {Number(ev.amount).toLocaleString('en-IN')}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center justify-between gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const [y, m] = ev.event_date.split('-').map(Number);
+                            setCurrentDate(new Date(y, m - 1, 1));
+                            setSelectedDateStr(ev.event_date);
+                            const calEl = document.getElementById('accounts-calendar-grid');
+                            if (calEl) calEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                          }}
+                          className="px-2.5 py-1 rounded-lg text-[11px] font-bold border border-slate-200 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-white/10 text-slate-700 dark:text-slate-200 transition flex items-center gap-1 cursor-pointer"
+                        >
+                          <CalendarDays className="w-3 h-3 text-amber-500" />
+                          <span>Jump to Day</span>
+                        </button>
+
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleStatus(ev)}
+                            className={`px-2 py-1 rounded-lg text-[10px] font-bold transition flex items-center gap-1 cursor-pointer ${
+                              isDone
+                                ? 'bg-slate-200 dark:bg-white/10 text-slate-700 dark:text-slate-300'
+                                : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                            }`}
+                          >
+                            <Check className="w-3 h-3" />
+                            <span>{isDone ? 'Paid' : 'Mark Paid'}</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleSendEventWhatsApp(ev)}
+                            className="p-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 transition cursor-pointer"
+                            title="Send WhatsApp Reminder to Developer"
+                          >
+                            <Share2 className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* 2. GOOGLE CALENDAR LINK FIELD & WHATSAPP CONFIG BAR        */}
+      {/* ========================================================================= */}
+      <div className={`p-4 sm:p-5 rounded-2xl border transition-all ${
+        isLight 
+          ? 'bg-white border-slate-200/90 shadow-sm' 
+          : 'bg-[#161b22] border-white/10 shadow-xl'
+      }`}>
+        <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
+          <div className="flex-1 w-full">
+            <div className="flex items-center gap-2 mb-1.5">
+              <span className="p-1.5 rounded-lg bg-amber-500/10 text-amber-500 border border-amber-500/20">
+                <Link className="w-4 h-4" />
+              </span>
+              <h3 className="text-sm font-black text-slate-900 dark:text-white uppercase tracking-wider">
+                Google Calendar Integration &amp; Developer WhatsApp Dispatch
+              </h3>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Provide your Google Calendar public/secret iCal (.ics) link or Embed URL below. The system automatically syncs compliance dates, bill deadlines, and sends high-priority WhatsApp alerts to the developer.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 w-full lg:w-auto shrink-0">
+            <button
+              type="button"
+              onClick={handleSyncCalendar}
+              disabled={syncing}
+              className="px-4 py-2 rounded-xl text-xs font-black bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-md transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
+              <span>{syncing ? 'Syncing...' : 'Sync Calendar Now'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowSettingsModal(true)}
+              className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all flex items-center gap-1.5 cursor-pointer ${
+                isLight 
+                  ? 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200' 
+                  : 'bg-white/5 border-white/10 text-slate-200 hover:bg-white/10'
+              }`}
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              <span>Configure Feed</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Direct Quick Input Field for Calendar URL */}
+        <div className="mt-3.5 pt-3.5 border-t border-slate-200/80 dark:border-white/5 flex flex-col md:flex-row items-center gap-2.5">
+          <div className="relative flex-1 w-full">
+            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
+              <CalendarDays className="w-4 h-4" />
+            </span>
+            <input
+              type="text"
+              placeholder="Paste Google Calendar .ics link or Embed URL (e.g. https://calendar.google.com/calendar/ical/.../basic.ics)"
+              value={settings.google_calendar_url}
+              onChange={(e) => setSettings({ ...settings, google_calendar_url: e.target.value })}
+              onBlur={() => handleSaveSettings()}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleSaveSettings();
+                  e.currentTarget.blur();
+                }
+              }}
+              className={`w-full pl-9 pr-16 py-2 text-xs rounded-xl border font-mono transition-all focus:outline-none focus:ring-2 focus:ring-amber-500/50 ${
+                isLight 
+                  ? 'bg-slate-50 border-slate-300 text-slate-900 placeholder:text-slate-400' 
+                  : 'bg-black/30 border-white/10 text-white placeholder:text-slate-500'
+              }`}
+            />
+            <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
+              {justSaved ? (
+                <span className="flex items-center gap-1 text-[10px] font-bold text-emerald-500 bg-emerald-500/10 px-1.5 py-0.5 rounded-md border border-emerald-500/20 animate-fadeIn">
+                  <Check className="w-3 h-3" />
+                  <span>Saved</span>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => handleSaveSettings()}
+                  title="Save Calendar URL (or press Enter ↵)"
+                  className="px-2 py-0.5 rounded-md text-[10px] font-bold text-slate-400 hover:text-amber-500 hover:bg-amber-500/10 border border-transparent hover:border-amber-500/20 transition cursor-pointer"
+                >
+                  Save ↵
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 w-full md:w-auto shrink-0">
+            <div className="relative w-full md:w-56">
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-emerald-500">
+                <Phone className="w-3.5 h-3.5" />
+              </span>
+              <input
+                type="text"
+                placeholder="Developer WhatsApp"
+                value={settings.developer_whatsapp}
+                onChange={(e) => setSettings({ ...settings, developer_whatsapp: e.target.value })}
+                onBlur={() => handleSaveSettings()}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleSaveSettings();
+                    e.currentTarget.blur();
+                  }
+                }}
+                className={`w-full pl-8 pr-16 py-2 text-xs rounded-xl border font-mono transition-all focus:outline-none focus:ring-2 focus:ring-emerald-500/50 ${
+                  isLight 
+                    ? 'bg-slate-50 border-slate-300 text-slate-900 placeholder:text-slate-400' 
+                    : 'bg-black/30 border-white/10 text-white placeholder:text-slate-500'
+                }`}
+              />
+              <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                {justSaved ? (
+                  <span className="flex items-center gap-1 text-[10px] font-bold text-emerald-500 bg-emerald-500/10 px-1.5 py-0.5 rounded-md border border-emerald-500/20 animate-fadeIn">
+                    <Check className="w-3 h-3" />
+                    <span>Saved</span>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleSaveSettings()}
+                    title="Save WhatsApp number (or press Enter ↵)"
+                    className="px-2 py-0.5 rounded-md text-[10px] font-bold text-slate-400 hover:text-emerald-500 hover:bg-emerald-500/10 border border-transparent hover:border-emerald-500/20 transition cursor-pointer"
+                  >
+                    Save ↵
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleTestWhatsApp}
+              disabled={syncing}
+              className="px-3 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs transition-all flex items-center gap-1 cursor-pointer shrink-0"
+              title="Send a sample WhatsApp compliance reminder to the developer phone"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              <span>Test WhatsApp</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Sync Status Banner */}
+        {syncMessage && (
+          <div className={`mt-3 p-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 animate-fadeIn ${
+            syncMessage.type === 'success' 
+              ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30' 
+              : syncMessage.type === 'error'
+              ? 'bg-rose-500/15 text-rose-600 dark:text-rose-300 border border-rose-500/30'
+              : 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/30'
+          }`}>
+            <Info className="w-4 h-4 shrink-0" />
+            <span>{syncMessage.text}</span>
+          </div>
+        )}
+
+        {settings.last_synced_at && (
+          <div className="mt-2 text-[10px] text-slate-400 dark:text-slate-500 flex items-center gap-1 font-mono">
+            <Clock className="w-3 h-3" />
+            <span>Last Synced: {new Date(settings.last_synced_at).toLocaleString()}</span>
+          </div>
+        )}
+      </div>
+
+      {/* ========================================================================= */}
+      {/* 3. CALENDAR CONTROLS & EVENT FILTER BAR                                   */}
+      {/* ========================================================================= */}
+      <div className={`p-4 rounded-2xl border transition-all flex flex-col md:flex-row items-center justify-between gap-3 ${
+        isLight 
+          ? 'bg-white border-slate-200/90 shadow-xs' 
+          : 'bg-[#161b22] border-white/10 shadow-lg'
+      }`}>
+        {/* Left: Full Calendar Navigator (Fixed Width to prevent layout jump) */}
+        <div className="flex items-center gap-2 w-full md:w-auto shrink-0">
+          <div className="flex items-center justify-between rounded-xl border border-slate-200 dark:border-white/10 p-1 bg-slate-50 dark:bg-black/20 w-[295px] shrink-0">
+            {/* -1 Year Stepper */}
+            <button
+              type="button"
+              onClick={() => {
+                const newD = new Date(year - 1, month, 1);
+                setCurrentDate(newD);
+                setSelectedDateStr(newD.toISOString().split('T')[0]);
+              }}
+              className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-200 dark:hover:bg-white/10 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition cursor-pointer shrink-0"
+              title="Previous Year (-1 Year)"
+            >
+              <ChevronsLeft className="w-3.5 h-3.5" />
+            </button>
+
+            {/* -1 Month Stepper */}
+            <button
+              type="button"
+              onClick={() => {
+                const newD = new Date(year, month - 1, 1);
+                setCurrentDate(newD);
+                setSelectedDateStr(newD.toISOString().split('T')[0]);
+              }}
+              className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-200 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300 transition cursor-pointer shrink-0"
+              title="Previous Month (-1 Month)"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+
+            {/* Direct Interactive Month-Year Quick Picker Popover */}
+            <MonthYearQuickPicker
+              currentDate={currentDate}
+              onChange={(newDate) => {
+                setCurrentDate(newDate);
+                setSelectedDateStr(newDate.toISOString().split('T')[0]);
+              }}
+              isLight={isLight}
+            />
+
+            {/* +1 Month Stepper */}
+            <button
+              type="button"
+              onClick={() => {
+                const newD = new Date(year, month + 1, 1);
+                setCurrentDate(newD);
+                setSelectedDateStr(newD.toISOString().split('T')[0]);
+              }}
+              className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-200 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300 transition cursor-pointer shrink-0"
+              title="Next Month (+1 Month)"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+
+            {/* +1 Year Stepper */}
+            <button
+              type="button"
+              onClick={() => {
+                const newD = new Date(year + 1, month, 1);
+                setCurrentDate(newD);
+                setSelectedDateStr(newD.toISOString().split('T')[0]);
+              }}
+              className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-200 dark:hover:bg-white/10 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition cursor-pointer shrink-0"
+              title="Next Year (+1 Year)"
+            >
+              <ChevronsRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              const now = new Date(2026, 9, 29);
+              setCurrentDate(now);
+              setSelectedDateStr(now.toISOString().split('T')[0]);
+            }}
+            className="px-3 py-1.5 rounded-xl text-xs font-bold border border-amber-500/30 text-amber-600 dark:text-amber-400 bg-amber-500/10 hover:bg-amber-500/20 transition cursor-pointer shrink-0"
+          >
+            Today
+          </button>
+        </div>
+
+        {/* Center: Search & Category Filter */}
+        <div className="flex items-center gap-2 w-full md:w-auto flex-1 max-w-md">
+          <div className="relative flex-1">
+            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              placeholder="Search compliance tasks, fines, bills..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className={`w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border focus:outline-none focus:ring-2 focus:ring-amber-500/40 ${
+                isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-black/20 border-white/10 text-white'
+              }`}
+            />
+          </div>
+
+          <select
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+            className={`px-3 py-1.5 text-xs font-bold rounded-xl border focus:outline-none ${
+              isLight ? 'bg-slate-50 border-slate-300 text-slate-700' : 'bg-[#1c2128] border-white/10 text-slate-200'
+            }`}
+          >
+            <option value="all">All Categories</option>
+            <option value="statutory_tax">Statutory Tax &amp; GST</option>
+            <option value="bill_payment">Bills &amp; Utilities</option>
+            <option value="vendor_due">Vendor Payments</option>
+            <option value="audit_filing">Audit &amp; ROC</option>
+            <option value="general_task">General Tasks</option>
+          </select>
+        </div>
+
+        {/* Right: Actions */}
+        <div className="flex items-center gap-2 w-full md:w-auto shrink-0 justify-end">
+          <div className="flex items-center rounded-xl border border-slate-200 dark:border-white/10 p-0.5 bg-slate-50 dark:bg-black/20">
+            <button
+              type="button"
+              onClick={() => setViewMode('month')}
+              className={`px-2.5 py-1 text-xs font-bold rounded-lg transition ${
+                viewMode === 'month' 
+                  ? 'bg-amber-500 text-slate-950 font-black shadow-xs' 
+                  : 'text-slate-500 hover:text-slate-900 dark:text-slate-400'
+              }`}
+            >
+              Month
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('agenda')}
+              className={`px-2.5 py-1 text-xs font-bold rounded-lg transition ${
+                viewMode === 'agenda' 
+                  ? 'bg-amber-500 text-slate-950 font-black shadow-xs' 
+                  : 'text-slate-500 hover:text-slate-900 dark:text-slate-400'
+              }`}
+            >
+              Agenda
+            </button>
+            {settings.google_calendar_url && (
+              <button
+                type="button"
+                onClick={() => setViewMode('google_embed')}
+                className={`px-2.5 py-1 text-xs font-bold rounded-lg transition ${
+                  viewMode === 'google_embed' 
+                    ? 'bg-amber-500 text-slate-950 font-black shadow-xs' 
+                    : 'text-slate-500 hover:text-slate-900 dark:text-slate-400'
+                }`}
+              >
+                Live Embed
+              </button>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setEditingEvent(null);
+              setFormData({
+                title: '',
+                description: '',
+                event_category: 'statutory_tax',
+                event_date: selectedDateStr || new Date().toISOString().split('T')[0],
+                due_time: '17:00',
+                amount: '',
+                fine_risk: 'Late fee ₹50/day + 18% p.a. interest under Section 50 of CGST Act',
+                is_critical: true,
+                status: 'pending',
+                recurrence: 'monthly',
+                reminder_days: 3,
+                notify_whatsapp: true
+              });
+              setShowAddModal(true);
+            }}
+            className="px-3.5 py-1.5 rounded-xl text-xs font-black bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-md transition-all flex items-center gap-1.5 cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Add Event / Bill</span>
+          </button>
+        </div>
+      </div>
+
+      {/* ========================================================================= */}
+      {/* 4. MAIN WORKSPACE VIEW (CALENDAR GRID + DAY AGENDA PANEL)                  */}
+      {/* ========================================================================= */}
+      {viewMode === 'google_embed' ? (
+        <div className={`p-4 rounded-2xl border ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-white/10'}`}>
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center gap-2">
+              <CalendarIcon className="w-4 h-4 text-amber-500" />
+              <span className="text-xs font-bold text-slate-900 dark:text-white">Google Calendar Live View</span>
+            </div>
+            <a
+              href={settings.google_calendar_url}
+              target="_blank"
+              rel="noreferrer"
+              className="text-xs text-amber-500 hover:underline flex items-center gap-1"
+            >
+              <span>Open in New Tab</span>
+              <ExternalLink className="w-3 h-3" />
+            </a>
+          </div>
+          <iframe
+            src={settings.google_calendar_url.replace('/basic.ics', '')}
+            style={{ border: 0, width: '100%', height: '650px', borderRadius: '12px' }}
+            frameBorder="0"
+            scrolling="no"
+            title="Google Calendar Embed"
+          />
+        </div>
+      ) : (
+        <div id="accounts-calendar-grid" className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* LEFT: CALENDAR MONTH GRID (8 COLS) */}
+          <div className={`lg:col-span-8 p-4 sm:p-5 rounded-2xl border transition-all ${
+            isLight ? 'bg-white border-slate-200 shadow-xs' : 'bg-[#161b22] border-white/10 shadow-xl'
+          }`}>
+            {/* Weekday Headers */}
+            <div className="grid grid-cols-7 gap-1.5 mb-2 text-center">
+              {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day, idx) => (
+                <div key={day} className={`py-1.5 text-[11px] font-black uppercase tracking-wider ${
+                  (idx === 0 || idx === 6) ? 'text-rose-500' : 'text-slate-400'
+                }`}>
+                  {day}
+                </div>
+              ))}
+            </div>
+
+            {/* Date Cells */}
+            <div className="grid grid-cols-7 gap-1.5">
+              {calendarDays.map((cell, idx) => {
+                const dayEvents = eventsByDate[cell.dateStr] || [];
+                const isSelected = cell.dateStr === selectedDateStr;
+                const isToday = cell.dateStr === '2026-10-29'; // system current date
+                const hasCritical = dayEvents.some(e => e.is_critical === 1 && e.status === 'pending');
+                const hasPending = dayEvents.some(e => e.status === 'pending');
+                const hasRadarMatch = activeRadarFilter && dayEvents.some(e => {
+                  if (activeRadarFilter === 'critical') return e.is_critical === 1 && (e.status === 'pending' || e.status === 'unpaid');
+                  if (activeRadarFilter === 'pending') return e.status === 'pending' || e.status === 'unpaid';
+                  if (activeRadarFilter === 'payable') return Number(e.amount) > 0 && (e.status === 'pending' || e.status === 'unpaid');
+                  if (activeRadarFilter === 'completed') return e.status === 'completed' || e.status === 'paid';
+                  return false;
+                });
+
+                return (
+                  <div
+                    key={idx}
+                    onClick={() => setSelectedDateStr(cell.dateStr)}
+                    className={`min-h-[92px] p-1.5 rounded-xl border flex flex-col justify-between transition-all cursor-pointer relative group ${
+                      hasRadarMatch
+                        ? 'ring-2 ring-rose-500 border-rose-500 bg-rose-500/10 shadow-md'
+                        : !cell.isCurrentMonth
+                        ? 'opacity-35 hover:opacity-70 bg-slate-100/40 dark:bg-white/[0.02] border-transparent'
+                        : isSelected
+                        ? 'ring-2 ring-amber-500 border-amber-500/80 bg-amber-500/5 shadow-md'
+                        : isToday
+                        ? 'border-amber-400/80 bg-amber-400/5'
+                        : isLight
+                        ? 'bg-slate-50/60 border-slate-200/80 hover:bg-slate-100/80'
+                        : 'bg-white/[0.03] border-white/5 hover:bg-white/[0.06]'
+                    }`}
+                  >
+                    {/* Top Row: Date Number & Badges */}
+                    <div className="flex items-center justify-between mb-1">
+                      <span className={`text-xs font-mono font-bold px-1.5 py-0.5 rounded-md ${
+                        isToday 
+                          ? 'bg-amber-500 text-slate-950 font-black shadow-xs' 
+                          : isSelected
+                          ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-950 font-black'
+                          : 'text-slate-700 dark:text-slate-300'
+                      }`}>
+                        {cell.day}
+                      </span>
+
+                      {dayEvents.length > 0 && (
+                        <div className="flex items-center gap-0.5">
+                          {hasCritical && (
+                            <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" title="Critical Fines Applicable" />
+                          )}
+                          <span className={`text-[9px] font-mono font-bold px-1 rounded-full ${
+                            hasPending ? 'bg-amber-500/20 text-amber-600 dark:text-amber-400' : 'bg-emerald-500/20 text-emerald-600'
+                          }`}>
+                            {dayEvents.length}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Middle: Event Chips (Up to 2 chips) */}
+                    <div className="space-y-1 overflow-hidden">
+                      {dayEvents.slice(0, 2).map((ev) => {
+                        const cat = CATEGORY_CONFIG[ev.event_category] || CATEGORY_CONFIG.general_task;
+                        const isDone = ev.status === 'completed' || ev.status === 'paid';
+
+                        return (
+                          <div
+                            key={ev.id}
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-semibold truncate border flex items-center gap-1 ${
+                              isDone
+                                ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 line-through opacity-70'
+                                : ev.is_critical
+                                ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30'
+                                : cat.color
+                            }`}
+                            title={`${ev.title} ${ev.amount ? `(₹${ev.amount})` : ''} - ${ev.fine_risk || ''}`}
+                          >
+                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isDone ? 'bg-emerald-500' : cat.dot}`} />
+                            <span className="truncate">{ev.title}</span>
+                          </div>
+                        );
+                      })}
+
+                      {dayEvents.length > 2 && (
+                        <div className="text-[9px] font-bold text-slate-400 text-right pr-1">
+                          +{dayEvents.length - 2} more
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Bottom: Pending Amount if any */}
+                    <div className="mt-1">
+                      {dayEvents.some(e => e.amount > 0 && e.status === 'pending') && (
+                        <span className="text-[9px] font-mono font-black text-emerald-600 dark:text-emerald-400 block truncate">
+                          ₹{dayEvents.filter(e => e.status === 'pending').reduce((sum, e) => sum + (e.amount || 0), 0).toLocaleString('en-IN')}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* RIGHT: SELECTED DAY AGENDA & COMPLIANCE DETAIL (4 COLS) */}
+          <div className={`lg:col-span-4 p-4 sm:p-5 rounded-2xl border transition-all ${
+            isLight ? 'bg-white border-slate-200 shadow-xs' : 'bg-[#161b22] border-white/10 shadow-xl'
+          }`}>
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200/80 dark:border-white/5 mb-4">
+              <div>
+                <span className="text-[10px] font-black uppercase tracking-wider text-amber-500">Day Agenda &amp; Compliance</span>
+                <h4 className="text-sm font-black text-slate-900 dark:text-white font-mono">
+                  {selectedDateStr}
+                </h4>
+              </div>
+              <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-amber-500/20 text-amber-600 dark:text-amber-300 border border-amber-500/30 font-mono">
+                {selectedDayEvents.length} Events
+              </span>
+            </div>
+
+            {selectedDayEvents.length === 0 ? (
+              <div className="py-12 text-center">
+                <CalendarDays className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto mb-2 opacity-50" />
+                <p className="text-xs font-bold text-slate-500 dark:text-slate-400">No events or deadlines on this day</p>
+                <p className="text-[11px] text-slate-400 mt-1">Select another date or add a new bill/compliance task.</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingEvent(null);
+                    setFormData({
+                      title: '',
+                      description: '',
+                      event_category: 'statutory_tax',
+                      event_date: selectedDateStr,
+                      due_time: '17:00',
+                      amount: '',
+                      fine_risk: 'Late fee ₹50/day + 18% p.a. interest under Section 50 of CGST Act',
+                      is_critical: true,
+                      status: 'pending',
+                      recurrence: 'monthly',
+                      reminder_days: 3,
+                      notify_whatsapp: true
+                    });
+                    setShowAddModal(true);
+                  }}
+                  className="mt-3 px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/30 transition cursor-pointer"
+                >
+                  + Add Event for {selectedDateStr}
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-3.5 max-h-[600px] overflow-y-auto pr-1">
+                {selectedDayEvents.map((ev) => {
+                  const cat = CATEGORY_CONFIG[ev.event_category] || CATEGORY_CONFIG.general_task;
+                  const isDone = ev.status === 'completed' || ev.status === 'paid';
+
+                  return (
+                    <div
+                      key={ev.id}
+                      className={`p-3.5 rounded-xl border transition-all ${
+                        isDone
+                          ? 'bg-emerald-500/5 border-emerald-500/20 opacity-80'
+                          : ev.is_critical
+                          ? 'bg-rose-500/5 border-rose-500/30 ring-1 ring-rose-500/20 shadow-xs'
+                          : isLight
+                          ? 'bg-slate-50 border-slate-200'
+                          : 'bg-white/[0.04] border-white/10'
+                      }`}
+                    >
+                      {/* Top Category & Status Badge */}
+                      <div className="flex items-center justify-between mb-1.5">
+                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider border ${cat.color}`}>
+                          {cat.badge}
+                        </span>
+
+                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold font-mono ${
+                          isDone 
+                            ? 'bg-emerald-500 text-white' 
+                            : 'bg-amber-500 text-slate-950 font-black'
+                        }`}>
+                          {isDone ? 'COMPLIANT / PAID' : 'PENDING'}
+                        </span>
+                      </div>
+
+                      {/* Title & Description */}
+                      <h5 className={`text-xs font-black text-slate-900 dark:text-white ${isDone ? 'line-through text-slate-400' : ''}`}>
+                        {ev.title}
+                      </h5>
+
+                      {ev.description && (
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">
+                          {ev.description}
+                        </p>
+                      )}
+
+                      {/* Time & Amount */}
+                      <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-200/60 dark:border-white/5 text-[11px] font-mono">
+                        <span className="text-slate-400 flex items-center gap-1">
+                          <Clock className="w-3 h-3" />
+                          Cutoff: {ev.due_time}
+                        </span>
+
+                        {ev.amount > 0 && (
+                          <span className="font-black text-emerald-600 dark:text-emerald-400">
+                            ₹ {Number(ev.amount).toLocaleString('en-IN')}
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Fine / Penalty Risk Alert Box */}
+                      {ev.fine_risk && !isDone && (
+                        <div className="mt-2.5 p-2 rounded-lg bg-rose-500/10 border border-rose-500/20 text-[10px] text-rose-600 dark:text-rose-300 font-medium">
+                          <span className="font-bold flex items-center gap-1 mb-0.5">
+                            <ShieldAlert className="w-3 h-3 shrink-0" />
+                            Penalty / Fines Warning:
+                          </span>
+                          <span>{ev.fine_risk}</span>
+                        </div>
+                      )}
+
+                      {/* Action Buttons */}
+                      <div className="mt-3 flex items-center justify-between gap-1.5 pt-2 border-t border-slate-200/60 dark:border-white/5">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleStatus(ev)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition flex items-center gap-1 cursor-pointer ${
+                            isDone
+                              ? 'bg-slate-200 dark:bg-white/10 text-slate-700 dark:text-slate-300'
+                              : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs'
+                          }`}
+                        >
+                          <Check className="w-3 h-3" />
+                          <span>{isDone ? 'Mark Pending' : 'Mark as Paid'}</span>
+                        </button>
+
+                        <div className="flex items-center gap-1">
+                          {/* Send WhatsApp Reminder */}
+                          <button
+                            type="button"
+                            onClick={() => handleSendEventWhatsApp(ev)}
+                            className="p-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 transition cursor-pointer"
+                            title="Dispatch WhatsApp Alert to Developer"
+                          >
+                            <Share2 className="w-3.5 h-3.5" />
+                          </button>
+
+                          {/* Edit */}
+                          <button
+                            type="button"
+                            onClick={() => handleEditClick(ev)}
+                            className="p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-white/10 text-slate-500 hover:text-slate-900 dark:hover:text-white transition cursor-pointer"
+                            title="Edit Event"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+
+                          {/* Delete */}
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteEvent(ev.id)}
+                            className="p-1.5 rounded-lg hover:bg-rose-500/10 text-rose-500 transition cursor-pointer"
+                            title="Delete Event"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* 5. ADD / EDIT CALENDAR EVENT MODAL                                        */}
+      {/* ========================================================================= */}
+      {showAddModal && typeof document !== 'undefined' && createPortal(
+        <div 
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-fadeIn"
+          onMouseDown={(e) => { mouseDownTargetRef.current = e.target; }}
+          onClick={(e) => {
+            if (mouseDownTargetRef.current === e.currentTarget) {
+              setShowAddModal(false);
+            }
+          }}
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full max-w-lg rounded-2xl border p-5 shadow-2xl overflow-y-auto max-h-[90vh] ${
+            isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#161b22] border-white/15 text-white'
+          }`}>
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-white/10 mb-4">
+              <div className="flex items-center gap-2">
+                <span className="p-2 rounded-xl bg-amber-500/10 text-amber-500 border border-amber-500/20">
+                  <CalendarDays className="w-5 h-5" />
+                </span>
+                <div>
+                  <h4 className="text-sm font-black uppercase tracking-wider">
+                    {editingEvent ? 'Edit Accounts Deadline' : 'Add Compliance Deadline & Bill'}
+                  </h4>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Avoid fines by setting up proper reminders &amp; developer notifications
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAddModal(false)}
+                className="p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-white/10 text-slate-400 transition"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEvent} className="space-y-4 text-xs">
+              {/* Event Title */}
+              <div>
+                <label className="block font-bold mb-1 text-slate-700 dark:text-slate-300">
+                  Event / Task Title *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. GSTR-3B Return Filing, KSEB Electricity Bill, TDS Payment"
+                  value={formData.title}
+                  onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                  className={`w-full px-3 py-2 rounded-xl border focus:outline-none focus:ring-2 focus:ring-amber-500/50 ${
+                    isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-black/30 border-white/10 text-white'
+                  }`}
+                />
+              </div>
+
+              {/* Category & Recurrence */}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold mb-1 text-slate-700 dark:text-slate-300">
+                    Category
+                  </label>
+                  <select
+                    value={formData.event_category}
+                    onChange={(e) => setFormData({ ...formData, event_category: e.target.value })}
+                    className={`w-full px-3 py-2 rounded-xl border focus:outline-none ${
+                      isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-black/30 border-white/10 text-white'
+                    }`}
+                  >
+                    <option value="statutory_tax">Statutory Tax &amp; GST</option>
+                    <option value="bill_payment">Bill Payment &amp; Utility</option>
+                    <option value="vendor_due">Vendor Invoice Due</option>
+                    <option value="audit_filing">Audit &amp; ROC Filing</option>
+                    <option value="general_task">General Accounts Task</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-bold mb-1 text-slate-700 dark:text-slate-300">
+                    Recurrence
+                  </label>
+                  <select
+                    value={formData.recurrence}
+                    onChange={(e) => setFormData({ ...formData, recurrence: e.target.value })}
+                    className={`w-full px-3 py-2 rounded-xl border focus:outline-none ${
+                      isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-black/30 border-white/10 text-white'
+                    }`}
+                  >
+                    <option value="none">One-Time Event</option>
+                    <option value="monthly">Monthly (Every Month)</option>
+                    <option value="quarterly">Quarterly</option>
+                    <option value="yearly">Yearly</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Date, Due Time & Amount */}
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-bold mb-1 text-slate-700 dark:text-slate-300">
+                    Due Date *
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={formData.event_date}
+                    onChange={(e) => setFormData({ ...formData, event_date: e.target.value })}
+                    className={`w-full px-2.5 py-2 rounded-xl border font-mono focus:outline-none ${
+                      isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-black/30 border-white/10 text-white'
+                    }`}
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold mb-1 text-slate-700 dark:text-slate-300">
+                    Cutoff Time
+                  </label>
+                  <input
+                    type="time"
+                    value={formData.due_time}
+                    onChange={(e) => setFormData({ ...formData, due_time: e.target.value })}
+                    className={`w-full px-2.5 py-2 rounded-xl border font-mono focus:outline-none ${
+                      isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-black/30 border-white/10 text-white'
+                    }`}
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold mb-1 text-slate-700 dark:text-slate-300">
+                    Amount (₹)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    placeholder="0.00"
+                    value={formData.amount}
+                    onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
+                    className={`w-full px-2.5 py-2 rounded-xl border font-mono focus:outline-none ${
+                      isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-black/30 border-white/10 text-white'
+                    }`}
+                  />
+                </div>
+              </div>
+
+              {/* Fine & Penalty Risk Warning */}
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1 text-rose-500">
+                    <ShieldAlert className="w-3.5 h-3.5" />
+                    Fine / Penalty Warning if Overdue
+                  </label>
+                  <label className="flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={formData.is_critical}
+                      onChange={(e) => setFormData({ ...formData, is_critical: e.target.checked })}
+                      className="accent-rose-500 rounded cursor-pointer"
+                    />
+                    <span className="text-[10px] font-bold text-rose-500">Fines Applicable</span>
+                  </label>
+                </div>
+                <textarea
+                  rows="2"
+                  placeholder="e.g. Late fee ₹50/day under Section 50 + 18% penal interest p.a."
+                  value={formData.fine_risk}
+                  onChange={(e) => setFormData({ ...formData, fine_risk: e.target.value })}
+                  className={`w-full px-3 py-2 rounded-xl border focus:outline-none focus:ring-2 focus:ring-rose-500/40 ${
+                    isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-black/30 border-white/10 text-white'
+                  }`}
+                />
+
+                {/* Quick Templates */}
+                <div className="flex flex-wrap gap-1 mt-1.5">
+                  {COMMON_FINES_TEMPLATES.map((tmpl, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setFormData({ ...formData, fine_risk: tmpl.text, is_critical: true })}
+                      className="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 dark:bg-white/5 hover:bg-rose-500/10 hover:text-rose-500 text-slate-500 transition cursor-pointer"
+                    >
+                      + {tmpl.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Description */}
+              <div>
+                <label className="block font-bold mb-1 text-slate-700 dark:text-slate-300">
+                  Notes &amp; Compliance Details
+                </label>
+                <textarea
+                  rows="2"
+                  placeholder="Internal notes, challan links, vendor details, or bank account..."
+                  value={formData.description}
+                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                  className={`w-full px-3 py-2 rounded-xl border focus:outline-none ${
+                    isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-black/30 border-white/10 text-white'
+                  }`}
+                />
+              </div>
+
+              {/* Developer Notification Toggle */}
+              <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Phone className="w-4 h-4 text-emerald-500" />
+                  <div>
+                    <span className="font-bold text-slate-900 dark:text-white block">
+                      Send WhatsApp Notification to Developer
+                    </span>
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                      Alert to: {settings.developer_whatsapp || 'Developer Phone'}
+                    </span>
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={formData.notify_whatsapp}
+                  onChange={(e) => setFormData({ ...formData, notify_whatsapp: e.target.checked })}
+                  className="w-4 h-4 accent-amber-500 rounded cursor-pointer"
+                />
+              </div>
+
+              {/* Submit Buttons */}
+              <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-200 dark:border-white/10">
+                <button
+                  type="button"
+                  onClick={() => setShowAddModal(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-300 dark:border-white/10 font-bold hover:bg-slate-100 dark:hover:bg-white/5 transition cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl font-black bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-md transition cursor-pointer"
+                >
+                  {editingEvent ? 'Save Changes' : 'Create Event'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* ========================================================================= */}
+      {/* 6. GOOGLE CALENDAR CONFIGURATION MODAL                                     */}
+      {/* ========================================================================= */}
+      {showSettingsModal && typeof document !== 'undefined' && createPortal(
+        <div 
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-fadeIn"
+          onMouseDown={(e) => { mouseDownTargetRef.current = e.target; }}
+          onClick={(e) => {
+            if (mouseDownTargetRef.current === e.currentTarget) {
+              setShowSettingsModal(false);
+            }
+          }}
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full max-w-lg rounded-2xl border p-5 shadow-2xl ${
+            isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#161b22] border-white/15 text-white'
+          }`}>
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-white/10 mb-4">
+              <div className="flex items-center gap-2">
+                <span className="p-2 rounded-xl bg-amber-500/10 text-amber-500 border border-amber-500/20">
+                  <Link className="w-5 h-5" />
+                </span>
+                <div>
+                  <h4 className="text-sm font-black uppercase tracking-wider">Google Calendar Settings</h4>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Connect full 1-year calendar link &amp; configure WhatsApp notifications
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSettingsModal(false)}
+                className="p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-white/10 text-slate-400 transition"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-4 text-xs">
+              <div>
+                <label className="block font-bold mb-1 text-slate-700 dark:text-slate-300">
+                  Google Calendar Link (Public or Secret iCal / Embed URL) *
+                </label>
+                <input
+                  type="text"
+                  placeholder="https://calendar.google.com/calendar/ical/.../public/basic.ics"
+                  value={settings.google_calendar_url}
+                  onChange={(e) => setSettings({ ...settings, google_calendar_url: e.target.value })}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleSaveSettings();
+                      setShowSettingsModal(false);
+                      handleSyncCalendar();
+                    }
+                  }}
+                  className={`w-full px-3 py-2 rounded-xl border font-mono text-[11px] focus:outline-none focus:ring-2 focus:ring-amber-500/50 ${
+                    isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-black/30 border-white/10 text-white'
+                  }`}
+                />
+                <p className="text-[10px] text-slate-400 mt-1">
+                  💡 In Google Calendar: Settings &gt; Integrate calendar &gt; Copy <strong>"Secret address in iCal format"</strong> or <strong>"Public address in iCal format"</strong>.
+                </p>
+              </div>
+
+              <div>
+                <label className="block font-bold mb-1 text-slate-700 dark:text-slate-300">
+                  Developer WhatsApp Phone *
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. 919876543210 (Indian numbers with or without 91)"
+                  value={settings.developer_whatsapp}
+                  onChange={(e) => setSettings({ ...settings, developer_whatsapp: e.target.value })}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleSaveSettings();
+                      setShowSettingsModal(false);
+                      handleSyncCalendar();
+                    }
+                  }}
+                  className={`w-full px-3 py-2 rounded-xl border font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500/50 ${
+                    isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-black/30 border-white/10 text-white'
+                  }`}
+                />
+                <p className="text-[10px] text-slate-400 mt-1">
+                  System sends compliance alerts &amp; bill reminders directly to this WhatsApp number.
+                </p>
+              </div>
+
+              <div className="pt-2 flex items-center justify-between border-t border-slate-200 dark:border-white/10">
+                <button
+                  type="button"
+                  onClick={handleTestWhatsApp}
+                  disabled={syncing}
+                  className="px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs transition flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  <span>Send Test Alert</span>
+                </button>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowSettingsModal(false)}
+                    className="px-4 py-2 rounded-xl border border-slate-300 dark:border-white/10 font-bold hover:bg-slate-100 dark:hover:bg-white/5 transition cursor-pointer"
+                  >
+                    Close
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleSaveSettings();
+                      setShowSettingsModal(false);
+                      handleSyncCalendar();
+                    }}
+                    className="px-5 py-2 rounded-xl font-black bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-md transition cursor-pointer"
+                  >
+                    Save &amp; Sync Now
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* ========================================================================= */}
+      {/* 7. WHATSAPP DISPATCH READY MODAL                                          */}
+      {/* ========================================================================= */}
+      {showWhatsAppModal && activeWhatsAppData && typeof document !== 'undefined' && createPortal(
+        <div 
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-fadeIn"
+          onMouseDown={(e) => { mouseDownTargetRef.current = e.target; }}
+          onClick={(e) => {
+            if (mouseDownTargetRef.current === e.currentTarget) {
+              setShowWhatsAppModal(false);
+            }
+          }}
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full max-w-md rounded-2xl border p-5 shadow-2xl ${
+            isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#161b22] border-white/15 text-white'
+          }`}>
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-white/10 mb-4">
+              <div className="flex items-center gap-2">
+                <span className="p-2 rounded-xl bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
+                  <Share2 className="w-5 h-5" />
+                </span>
+                <div>
+                  <h4 className="text-sm font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                    WhatsApp Compliance Alert Ready
+                  </h4>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Recipient: Developer (+{activeWhatsAppData.cleanPhone})
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowWhatsAppModal(false)}
+                className="p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-white/10 text-slate-400 transition"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div className="p-3 rounded-xl bg-slate-100 dark:bg-black/30 border border-slate-200 dark:border-white/10 font-mono text-[11px] whitespace-pre-wrap text-slate-800 dark:text-slate-200 max-h-48 overflow-y-auto">
+                {activeWhatsAppData.whatsapp_message}
+              </div>
+
+              {activeWhatsAppData.automated?.automated ? (
+                <div className="p-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-xs font-bold flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>Delivered automatically via WhatsApp Gateway API!</span>
+                </div>
+              ) : (
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Click the button below to dispatch this message directly via WhatsApp Web or your WhatsApp mobile app:
+                </p>
+              )}
+
+              <div className="pt-2 flex flex-col gap-2">
+                {activeWhatsAppData.whatsapp_url && (
+                  <a
+                    href={activeWhatsAppData.whatsapp_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="w-full py-2.5 rounded-xl font-black bg-emerald-600 hover:bg-emerald-500 text-white shadow-md transition flex items-center justify-center gap-2 text-center"
+                  >
+                    <Share2 className="w-4 h-4" />
+                    <span>Open in WhatsApp &amp; Send</span>
+                  </a>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard.writeText(activeWhatsAppData.whatsapp_message);
+                    setCopiedWhatsApp(true);
+                    setTimeout(() => setCopiedWhatsApp(false), 2500);
+                    if (window.showGlobalToast) window.showGlobalToast('Copied WhatsApp message text to clipboard!');
+                  }}
+                  className="w-full py-2.5 rounded-xl font-bold border border-slate-300 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-white/5 transition flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  {copiedWhatsApp ? (
+                    <>
+                      <Check className="w-4 h-4 text-emerald-500" />
+                      <span className="text-emerald-500 font-bold">Copied to Clipboard!</span>
+                    </>
+                  ) : (
+                    <span>Copy Message Text</span>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* ========================================================================= */}
+      {/* 8. LUXURY PAYMENT SETTLEMENT & MARK PAID MODAL                           */}
+      {/* ========================================================================= */}
+      {settlingEvent && typeof document !== 'undefined' && createPortal(
+        <div 
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs animate-fadeIn"
+          onMouseDown={(e) => { mouseDownTargetRef.current = e.target; }}
+          onClick={(e) => {
+            if (mouseDownTargetRef.current === e.currentTarget) {
+              setSettlingEvent(null);
+            }
+          }}
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full max-w-lg rounded-3xl border p-6 shadow-2xl relative overflow-hidden transition-all ${
+              isLight ? 'bg-white border-slate-200 text-slate-900 shadow-slate-300/50' : 'bg-[#161b22] border-white/15 text-white shadow-black/80'
+            }`}
+          >
+            {/* Top Emerald Accent Ambient Glow */}
+            <div className="absolute -top-16 -right-16 w-44 h-44 rounded-full blur-2xl pointer-events-none bg-emerald-500/15" />
+            <div className="absolute -bottom-16 -left-16 w-44 h-44 rounded-full blur-2xl pointer-events-none bg-amber-500/10" />
+
+            {/* Header */}
+            <div className="relative z-10 flex items-center justify-between pb-4 border-b border-slate-200 dark:border-white/10 mb-5">
+              <div className="flex items-center gap-3">
+                <span className="p-2.5 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-md shadow-emerald-500/25">
+                  <CheckCircle2 className="w-5 h-5 stroke-[2.5]" />
+                </span>
+                <div>
+                  <h4 className="text-base font-black tracking-tight text-slate-900 dark:text-white">
+                    Settle Bill &amp; Mark as Paid
+                  </h4>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Record payment voucher reference for audit trail &amp; compliance ledger
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSettlingEvent(null)}
+                className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-white/10 text-slate-400 hover:text-slate-600 dark:hover:text-white transition cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Event Summary Card */}
+            <div className="relative z-10 p-3.5 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200/80 dark:border-white/10 mb-4 space-y-2">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25">
+                    {settlingEvent.event_category?.replace('_', ' ') || 'Statutory Compliance'}
+                  </span>
+                  <h5 className="font-bold text-sm text-slate-900 dark:text-white mt-1">
+                    {settlingEvent.title}
+                  </h5>
+                </div>
+                {Number(settlingEvent.amount) > 0 && (
+                  <div className="text-right shrink-0">
+                    <span className="text-[10px] text-slate-400 uppercase font-bold block">Bill Amount</span>
+                    <span className="text-base font-black text-emerald-600 dark:text-emerald-400 font-mono">
+                      ₹ {Number(settlingEvent.amount).toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center gap-4 text-[11px] text-slate-500 dark:text-slate-400 pt-1 border-t border-slate-200/60 dark:border-white/5">
+                <span className="flex items-center gap-1">
+                  <CalendarDays className="w-3.5 h-3.5 text-amber-500" />
+                  Due: <strong className="text-slate-700 dark:text-slate-200">{settlingEvent.event_date}</strong>
+                </span>
+                {settlingEvent.due_time && (
+                  <span className="flex items-center gap-1">
+                    <Clock className="w-3.5 h-3.5 text-slate-400" />
+                    Cutoff: {settlingEvent.due_time}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Settlement Form */}
+            <form onSubmit={handleConfirmSettlement} className="relative z-10 space-y-3.5 text-xs">
+              <div>
+                <label className="block font-bold mb-1 text-slate-700 dark:text-slate-300">
+                  Payment Reference / Receipt No. / UTR *
+                </label>
+                <input
+                  type="text"
+                  required
+                  autoFocus
+                  placeholder="e.g. ONLINE-TRANSFER, UTR-982312, Challan-8831"
+                  value={settleForm.paid_ref}
+                  onChange={(e) => setSettleForm({ ...settleForm, paid_ref: e.target.value })}
+                  className={`w-full px-3.5 py-2.5 rounded-xl border font-mono text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/50 ${
+                    isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-black/30 border-white/10 text-white'
+                  }`}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold mb-1 text-slate-700 dark:text-slate-300">
+                    Payment Mode
+                  </label>
+                  <select
+                    value={settleForm.payment_mode}
+                    onChange={(e) => setSettleForm({ ...settleForm, payment_mode: e.target.value })}
+                    className={`w-full px-3 py-2.5 rounded-xl border focus:outline-none text-xs ${
+                      isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#1c2128] border-white/10 text-white'
+                    }`}
+                  >
+                    <option value="Bank Transfer / NEFT / RTGS">Bank Transfer / NEFT / RTGS</option>
+                    <option value="UPI / GPay / PhonePe">UPI / GPay / PhonePe</option>
+                    <option value="Net Banking / Direct Portal">Net Banking / Direct Portal</option>
+                    <option value="Company Debit / Credit Card">Company Debit / Credit Card</option>
+                    <option value="Cheque">Cheque</option>
+                    <option value="Cash / Petty Cash">Cash / Petty Cash</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-bold mb-1 text-slate-700 dark:text-slate-300">
+                    Settlement Date
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={settleForm.settled_date}
+                    onChange={(e) => setSettleForm({ ...settleForm, settled_date: e.target.value })}
+                    className={`w-full px-3 py-2.5 rounded-xl border font-mono text-xs focus:outline-none ${
+                      isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-black/30 border-white/10 text-white'
+                    }`}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold mb-1 text-slate-700 dark:text-slate-300">
+                  Audit Notes / Remarks (Optional)
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Paid via HDFC Current A/C, GSTIN Challan verified"
+                  value={settleForm.notes}
+                  onChange={(e) => setSettleForm({ ...settleForm, notes: e.target.value })}
+                  className={`w-full px-3.5 py-2 rounded-xl border text-xs focus:outline-none ${
+                    isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-black/30 border-white/10 text-white'
+                  }`}
+                />
+              </div>
+
+              {/* Action Buttons */}
+              <div className="pt-3 flex items-center justify-end gap-2.5 border-t border-slate-200 dark:border-white/10 mt-2">
+                <button
+                  type="button"
+                  onClick={() => setSettlingEvent(null)}
+                  className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-white/10 font-bold hover:bg-slate-100 dark:hover:bg-white/5 transition cursor-pointer text-xs"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 rounded-xl font-black bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-lg shadow-emerald-500/25 transition cursor-pointer flex items-center gap-2 text-xs active:scale-98"
+                >
+                  <CheckCircle2 className="w-4 h-4 stroke-[2.5]" />
+                  <span>Confirm Settlement &amp; Mark Paid</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>,
+        document.body
+      )}
+    </div>
+  );
+}
