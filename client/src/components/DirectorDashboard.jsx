@@ -676,7 +676,8 @@ export default function DirectorDashboard({
     setModalSearchTerm('');
     setModalDesignerId(filter.designerId ? String(filter.designerId) : 'all');
     setAnalyticsModalConfig({ title, subtitle, filter, badgeColor });
-    if (badgeColor === 'amber' || filter.hasLoggedHours || filter.sortWorkHours) {
+    const isDailyReport = (title && title.toLowerCase().includes('daily report')) || badgeColor === 'amber' || filter.hasLoggedHours || filter.sortWorkHours;
+    if (isDailyReport) {
       setModalReportMode('daily-report');
       // Today's Work Report strictly defaults to today
       setModalDateScope('today');
@@ -692,6 +693,8 @@ export default function DirectorDashboard({
     setAnalyticsModalConfig(null);
     setModalSearchTerm('');
     setModalDesignerId('all');
+    setModalDateScope('today');
+    setModalSelectedDate(getLocalDateString());
   };
 
   // Close analytics pop-up modal on Escape key press (registered in universal LIFO escape stack)
@@ -4634,6 +4637,9 @@ export default function DirectorDashboard({
                 { sortWorkHours: true },
                 'amber'
               );
+              setModalReportMode('daily-report');
+              setModalDateScope('today');
+              setModalSelectedDate(getLocalDateString());
             }}
           />
         </div>
@@ -5022,7 +5028,11 @@ export default function DirectorDashboard({
                 }`}>
                   <button
                     type="button"
-                    onClick={() => setModalReportMode('daily-report')}
+                    onClick={() => {
+                      setModalReportMode('daily-report');
+                      setModalDateScope('today');
+                      setModalSelectedDate(getLocalDateString());
+                    }}
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer ${
                       modalReportMode === 'daily-report'
                         ? 'bg-amber-500 text-slate-950 font-extrabold shadow-sm'
