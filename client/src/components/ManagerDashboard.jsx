@@ -1049,7 +1049,7 @@ export default function ManagerDashboard({
           title="Click to view Design Time Tracker Daily Report (Daily Report, Timesheets & Matrix)"
         >
           <div class="flex items-center justify-between mb-2">
-            <span class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-[#8b949e]">Total Logged</span>
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-[#8b949e]">Productivity Time</span>
             <div class="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center transition-transform group-hover:scale-110">
               <Clock class="w-4 h-4" />
             </div>

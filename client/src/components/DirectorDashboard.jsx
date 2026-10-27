@@ -3047,7 +3047,7 @@ export default function DirectorDashboard({
           }`}
         >
           <div class="flex items-center justify-between mb-2.5">
-            <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-[#8b949e]">Total Logged</span>
+            <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-[#8b949e]">Productivity Time</span>
             <div class="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center group-hover:scale-110 transition-transform">
               <Clock class="w-4 h-4" />
             </div>
