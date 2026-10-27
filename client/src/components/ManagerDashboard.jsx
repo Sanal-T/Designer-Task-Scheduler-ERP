@@ -1540,9 +1540,6 @@ export default function ManagerDashboard({
         const getCategory = (user) => {
           if (!user) return 'signage';
           const spec = (user.specialization || '').toLowerCase();
-          if (spec.includes('management') || spec.includes('manager') || spec.includes('operations') || spec.includes('project') || spec.includes('executive') || spec.includes('lead')) {
-            return 'management';
-          }
           if (spec.includes('interior') || spec.includes('exterior') || spec.includes('3d') || spec.includes('architect')) {
             return 'interior';
           }
@@ -1561,20 +1558,6 @@ export default function ManagerDashboard({
         const signageDesigners = safeDesigners.filter(d => d && getCategory(d) === 'signage');
         const interiorDesigners = safeDesigners.filter(d => d && getCategory(d) === 'interior');
 
-        const filteredManagementStaff = (managementStaff || []).filter(m => {
-          if (!m) return false;
-          if (!rosterSearch.trim()) return true;
-          const q = rosterSearch.toLowerCase();
-          return (m.name || '').toLowerCase().includes(q) || (m.specialization || '').toLowerCase().includes(q) || (m.email || '').toLowerCase().includes(q);
-        });
-
-        const filteredFrontOfficeManagers = (frontOfficeManagers || []).filter(m => {
-          if (!m) return false;
-          if (!rosterSearch.trim()) return true;
-          const q = rosterSearch.toLowerCase();
-          return (m.name || '').toLowerCase().includes(q) || (m.specialization || '').toLowerCase().includes(q) || (m.email || '').toLowerCase().includes(q);
-        });
-
         const renderRosterCard = (designer) => {
           const designerTasks = filteredTasks.filter((t) => t.user_id === designer.id);
           const activeTasksCount = designerTasks.filter((t) => t.status === 'pending').length;
@@ -1582,11 +1565,9 @@ export default function ManagerDashboard({
           const runningTask = designerTasks.find(t => t.timer_status === 'running');
 
           const cat = getCategory(designer);
-          const specLabel = cat === 'management'
-            ? (designer.specialization || 'Management Staff')
-            : cat === 'signage'
-            ? (designer.specialization?.toLowerCase().includes('senior') ? 'Senior Signage Designer' : 'Signage Designer')
-            : (designer.specialization?.toLowerCase().includes('senior') ? 'Senior Interior & Exterior Designer' : 'Interior & Exterior Designer');
+          const specLabel = cat === 'interior'
+            ? (designer.specialization?.toLowerCase().includes('senior') ? 'Senior Interior & Exterior Designer' : 'Interior & Exterior Designer')
+            : (designer.specialization?.toLowerCase().includes('senior') ? 'Senior Signage Designer' : 'Signage Designer');
 
           return (
             <div
@@ -1859,237 +1840,6 @@ export default function ManagerDashboard({
               </div>
               <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
                 {interiorDesigners.map(renderRosterCard)}
-              </div>
-            </div>
-
-            {/* SECTION 3: Executive Project Management (Management Tier) */}
-            <div class="space-y-4">
-              <div class="flex items-center justify-between border-b pb-3 border-slate-200 dark:border-[#30363d]">
-                <div class="flex items-center space-x-2">
-                  <span class="px-3 py-1 rounded-full text-xs font-extrabold bg-amber-500 text-slate-950 uppercase tracking-wider flex items-center gap-1.5 shadow-sm">
-                    <Briefcase class="w-3.5 h-3.5" /> Executive & Operations Management (Management Section)
-                  </span>
-                  <span class="text-xs font-bold text-slate-500 dark:text-slate-400">
-                    ({filteredManagementStaff.length} Managers)
-                  </span>
-                </div>
-              </div>
-              <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-                {filteredManagementStaff.length === 0 ? (
-                  <div class="col-span-full p-6 text-center text-xs font-semibold text-slate-400 border border-dashed rounded-xl border-slate-300 dark:border-slate-700">
-                    No Executive Management staff registered yet.
-                  </div>
-                ) : (
-                  filteredManagementStaff.map((mgr) => {
-                    const assignedTasks = (tasks || []).filter(t => !isBreakTask(t) && String(t.assigned_by_id) === String(mgr.id));
-                    const completedTasks = assignedTasks.filter(t => t.status === 'completed').length;
-                    const completionRate = assignedTasks.length > 0 ? Math.round((completedTasks / assignedTasks.length) * 100) : 0;
-
-                    return (
-                      <div
-                        key={mgr.id}
-                        class={`rounded-[24px] border shadow-sm p-5 space-y-4 transition-all ios-card-interactive flex flex-col justify-between h-full border-amber-500/30 ${
-                          isLight ? 'bg-gradient-to-br from-white via-amber-50/15 to-white border-amber-200/80 shadow-sm' : 'bg-gradient-to-br from-[#161b22] via-[#241a0d]/40 to-[#161b22] border-amber-900/40 shadow-md'
-                        }`}
-                      >
-                        <div class="flex items-start justify-between">
-                          <div class="flex items-center space-x-3">
-                            <div class="h-11 w-11 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center font-extrabold text-sm shrink-0">
-                              <Briefcase class="w-5 h-5" />
-                            </div>
-                            <div>
-                              <div class="flex items-center space-x-2">
-                                <h4 class={`font-extrabold text-sm ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
-                                  {mgr.name}
-                                </h4>
-                                {onOpenEditManagerModal && (
-                                  <button
-                                    onClick={() => onOpenEditManagerModal(mgr)}
-                                    class="text-slate-400 hover:text-amber-500 transition p-0.5"
-                                    title="Edit Manager Profile"
-                                  >
-                                    <Edit3 class="w-3.5 h-3.5" />
-                                  </button>
-                                )}
-                              </div>
-                              <p class="text-[11px] text-amber-600 dark:text-amber-400 font-extrabold mt-0.5">
-                                {mgr.specialization || 'Management Lead'}
-                              </p>
-                              <div class="flex items-center space-x-1 text-[11px] text-slate-400 mt-0.5">
-                                <Mail class="w-3 h-3 text-slate-400" />
-                                <span>{mgr.email || 'No email set'}</span>
-                              </div>
-                            </div>
-                          </div>
-
-                          <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
-                            Management Tier
-                          </span>
-                        </div>
-
-                        {/* Front Office Oversight Banner */}
-                        <div class={`p-2.5 rounded-xl border text-xs font-semibold flex items-center justify-between ${
-                          isLight ? 'bg-amber-50/70 border-amber-200 text-amber-900' : 'bg-amber-950/40 border-amber-800/40 text-amber-200'
-                        }`}>
-                          <div class="flex items-center space-x-1.5">
-                            <ShieldCheck class="w-4 h-4 text-amber-500" />
-                            <span>Front Office Oversight</span>
-                          </div>
-                          <span class="text-[11px] font-bold text-amber-600 dark:text-amber-300">
-                            {frontOfficeManagers.length} FO Managers Supervised
-                          </span>
-                        </div>
-
-                        {/* Metrics */}
-                        <div class="grid grid-cols-2 gap-3 pt-1">
-                          <div class={`p-2.5 rounded-xl border text-center ${
-                            isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
-                          }`}>
-                            <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Dispatched</span>
-                            <span class="text-base font-extrabold text-amber-500">{assignedTasks.length}</span>
-                          </div>
-                          <div class={`p-2.5 rounded-xl border text-center ${
-                            isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
-                          }`}>
-                            <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Completion Rate</span>
-                            <span class="text-base font-extrabold text-emerald-500">{completionRate}%</span>
-                          </div>
-                        </div>
-
-                        {/* Action link */}
-                        <div class="pt-2 border-t border-slate-200 dark:border-[#30363d] flex items-center justify-between text-xs">
-                          <button
-                            onClick={() => {
-                              setSelectedManagerFilter(String(mgr.id));
-                              setViewMode('grid');
-                            }}
-                            class="text-orange-600 dark:text-orange-400 hover:underline font-bold flex items-center space-x-1"
-                          >
-                            <span>Filter In Grid &rarr;</span>
-                          </button>
-                          {onOpenTaskModal && (
-                            <button
-                              onClick={() => onOpenTaskModal(mgr.id)}
-                              class="px-2.5 py-1 rounded-xl bg-amber-500/10 hover:bg-amber-500 hover:text-slate-950 text-amber-600 dark:text-amber-400 border border-amber-500/20 font-bold transition flex items-center space-x-1 active:scale-95 cursor-pointer"
-                              title={`Assign task directly to ${mgr.name}`}
-                            >
-                              <Plus class="w-3.5 h-3.5" />
-                              <span>Assign Task</span>
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-            </div>
-
-            {/* SECTION 4: Front Office Managers */}
-            <div class="space-y-4">
-              <div class="flex items-center justify-between border-b pb-3 border-slate-200 dark:border-[#30363d]">
-                <div class="flex items-center space-x-2">
-                  <span class="px-3 py-1 rounded-full text-xs font-extrabold bg-amber-500 text-slate-950 uppercase tracking-wider flex items-center gap-1.5 shadow-sm">
-                    <ShieldCheck class="w-3.5 h-3.5" /> Front Office Managers
-                  </span>
-                  <span class="text-xs font-bold text-slate-500 dark:text-slate-400">
-                    ({filteredFrontOfficeManagers.length} Managers)
-                  </span>
-                </div>
-              </div>
-              <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-                {filteredFrontOfficeManagers.length === 0 ? (
-                  <div class="col-span-full p-6 text-center text-xs font-semibold text-slate-400 border border-dashed rounded-xl border-slate-300 dark:border-slate-700">
-                    No Front Office Managers registered yet.
-                  </div>
-                ) : (
-                  filteredFrontOfficeManagers.map((m) => {
-                    const managerDispatches = (tasks || []).filter(t => !isBreakTask(t) && String(t.assigned_by_id) === String(m.id));
-                    const completedDispatches = managerDispatches.filter(t => t.status === 'completed').length;
-                    const managerRate = managerDispatches.length > 0 ? Math.round((completedDispatches / managerDispatches.length) * 100) : 0;
-
-                    return (
-                      <div
-                        key={m.id}
-                        class={`rounded-2xl border shadow-sm p-5 space-y-4 transition-all card-interactive flex flex-col justify-between h-full ${
-                          isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
-                        }`}
-                      >
-                        <div class="flex items-start justify-between">
-                          <div class="flex items-center space-x-3">
-                            <div class="h-11 w-11 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center font-extrabold text-sm shrink-0">
-                              <ShieldCheck class="w-5 h-5" />
-                            </div>
-                            <div>
-                              <div class="flex items-center space-x-2">
-                                <h4 class={`font-extrabold text-sm ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
-                                  {m.name}
-                                </h4>
-                                {onOpenEditManagerModal && (
-                                  <button
-                                    onClick={() => onOpenEditManagerModal(m)}
-                                    class="text-slate-400 hover:text-blue-500 transition p-0.5"
-                                    title="Edit Manager Profile"
-                                  >
-                                    <Edit3 class="w-3.5 h-3.5" />
-                                  </button>
-                                )}
-                              </div>
-                              <p class="text-[11px] text-blue-600 dark:text-blue-400 font-extrabold mt-0.5">
-                                {m.specialization || 'Front Office Manager'}
-                              </p>
-                              <div class="flex items-center space-x-1 text-[11px] text-slate-400 mt-0.5">
-                                <Mail class="w-3 h-3 text-slate-400" />
-                                <span>{m.email || 'No email set'}</span>
-                              </div>
-                            </div>
-                          </div>
-
-                          <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
-                            Front Office
-                          </span>
-                        </div>
-
-                        {/* Metrics */}
-                        <div class="grid grid-cols-2 gap-3 pt-1">
-                          <div class={`p-2.5 rounded-xl border text-center ${
-                            isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
-                          }`}>
-                            <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Dispatches</span>
-                            <span class="text-base font-extrabold text-blue-500">{managerDispatches.length}</span>
-                          </div>
-                          <div class={`p-2.5 rounded-xl border text-center ${
-                            isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
-                          }`}>
-                            <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Completion Rate</span>
-                            <span class="text-base font-extrabold text-emerald-500">{managerRate}%</span>
-                          </div>
-                        </div>
-
-                        {/* Action link */}
-                        <div class="pt-2 border-t border-slate-200 dark:border-[#30363d] flex items-center justify-between text-xs">
-                          <button
-                            onClick={() => {
-                              setSelectedManagerFilter(String(m.id));
-                              setViewMode('grid');
-                            }}
-                            class="text-blue-600 dark:text-blue-400 hover:underline font-bold flex items-center space-x-1"
-                          >
-                            <span>Filter In Grid</span>
-                          </button>
-                          <button
-                            onClick={() => {
-                              setViewMode('frontoffice');
-                            }}
-                            class="text-amber-600 dark:text-amber-400 hover:underline font-bold flex items-center space-x-1"
-                          >
-                            <span>FO Oversight &rarr;</span>
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
               </div>
             </div>
           </div>
