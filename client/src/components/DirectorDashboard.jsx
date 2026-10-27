@@ -1202,6 +1202,7 @@ export default function DirectorDashboard({
   const availableDatesWithWork = useMemo(() => {
     const dateMap = new Map();
     tasks.forEach((t) => {
+      if (isBreakTask(t)) return;
       const logs = t.time_logs || [];
       if (logs.length > 0) {
         logs.forEach((log) => {
@@ -1271,6 +1272,8 @@ export default function DirectorDashboard({
     const f = analyticsModalConfig.filter;
 
     const list = tasks.filter((t) => {
+      // Exclude breaks and non-task activities (Workshop, lunchbreak, Site visit, Client meeting, boss meeting)
+      if (isBreakTask(t)) return false;
       // Date filter: matches if task has work logged on targetDate, is scheduled for targetDate, completed on targetDate, or carried over from prior dates
       if (f.isOverdue) {
         const dlInfo = getTaskDeadlineInfo(t);
@@ -5972,7 +5975,7 @@ export default function DirectorDashboard({
                       }`}
                       title="View all queued, pending, and carried-over tasks"
                     >
-                      All Queue ({tasks.filter(t => isTaskForDate(t, targetDateForModal)).length})
+                      All Queue ({tasks.filter(t => !isBreakTask(t) && isTaskForDate(t, targetDateForModal)).length})
                     </button>
                     <button
                       type="button"
@@ -5984,7 +5987,7 @@ export default function DirectorDashboard({
                       }`}
                       title="Filter strictly to tasks with active stopwatch seconds logged"
                     >
-                      With Logged Time ({tasks.filter(t => isTaskForDate(t, targetDateForModal) && (targetDateForModal ? getTaskActiveSecondsForDate(t, targetDateForModal) : getTaskActiveSeconds(t)) > 0).length})
+                      With Logged Time ({tasks.filter(t => !isBreakTask(t) && isTaskForDate(t, targetDateForModal) && (targetDateForModal ? getTaskActiveSecondsForDate(t, targetDateForModal) : getTaskActiveSeconds(t)) > 0).length})
                     </button>
                   </div>
                 )}

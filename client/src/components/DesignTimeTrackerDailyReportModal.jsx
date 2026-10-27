@@ -354,6 +354,8 @@ export default function DesignTimeTrackerDailyReportModal({
   // Filter tasks matching modal filters
   const modalTasks = useMemo(() => {
     const list = tasks.filter((t) => {
+      // Exclude breaks and non-task activities (Workshop, lunchbreak, Site visit, Client meeting, boss meeting)
+      if (isBreakTask(t)) return false;
       if (targetDateForModal) {
         if (!isTaskForDate(t, targetDateForModal)) return false;
       }
@@ -1849,7 +1851,7 @@ export default function DesignTimeTrackerDailyReportModal({
                 }`}
                 title="View all queued, pending, and carried-over tasks"
               >
-                All Queue ({tasks.filter(t => isTaskForDate(t, targetDateForModal)).length})
+                All Queue ({tasks.filter(t => !isBreakTask(t) && isTaskForDate(t, targetDateForModal)).length})
               </button>
               <button
                 type="button"
@@ -1861,7 +1863,7 @@ export default function DesignTimeTrackerDailyReportModal({
                 }`}
                 title="Filter strictly to tasks with active stopwatch seconds logged"
               >
-                With Logged Time ({tasks.filter(t => isTaskForDate(t, targetDateForModal) && (targetDateForModal ? getTaskActiveSecondsForDate(t, targetDateForModal) : getTaskActiveSeconds(t)) > 0).length})
+                With Logged Time ({tasks.filter(t => !isBreakTask(t) && isTaskForDate(t, targetDateForModal) && (targetDateForModal ? getTaskActiveSecondsForDate(t, targetDateForModal) : getTaskActiveSeconds(t)) > 0).length})
               </button>
             </div>
           </div>

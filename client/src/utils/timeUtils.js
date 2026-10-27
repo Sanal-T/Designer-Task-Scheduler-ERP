@@ -527,20 +527,26 @@ export const getPersonDeduplicatedActiveSeconds = (tasks = [], options = {}) => 
 };
 
 /**
- * Checks whether an activity or task title is a break/meal intermission (Lunch Break, Tea Break, etc.)
- * Breaks are non-task rest periods: they have no priority, are not client deliverables, and must never show 'Delivered'.
+ * Checks whether an activity or task title is a non-task activity (Workshop, Lunchbreak, Site visit, Client meeting, Boss meeting, Tea break, etc.)
+ * These cannot be taken as tasks, are not client deliverables, and must never be included in task lists or counts.
  */
 export const isBreakActivity = (activityType = '', title = '') => {
   const str = `${activityType || ''} ${title || ''}`.toLowerCase().trim();
   return (
     str.includes('lunch') ||
+    str.includes('lunchbreak') ||
     str.includes('tea break') ||
     str.includes('coffee break') ||
     str.includes('meal break') ||
     str.includes('rest break') ||
     str === 'break' ||
     str.startsWith('break ') ||
-    str.endsWith(' break')
+    str.endsWith(' break') ||
+    str.includes('workshop') ||
+    str.includes('site visit') ||
+    str.includes('client meeting') ||
+    str.includes('boss meeting') ||
+    str.includes('meeting with boss')
   );
 };
 
