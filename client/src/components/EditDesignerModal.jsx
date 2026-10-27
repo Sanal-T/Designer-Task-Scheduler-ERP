@@ -25,6 +25,7 @@ export default function EditDesignerModal({ designer, currentUser, onClose, onMi
   const [selectedRole, setSelectedRole] = useState(isPreset ? currentSpec : 'custom');
   const [customRole, setCustomRole] = useState(isPreset ? '' : currentSpec);
   const [email, setEmail] = useState(designer?.email || '');
+  const [phone, setPhone] = useState(designer?.phone || '');
   const [password, setPassword] = useState(designer?.password || '1234');
   const [showPassword, setShowPassword] = useState(false);
   const [status, setStatus] = useState(designer?.status || 'active');
@@ -53,6 +54,7 @@ export default function EditDesignerModal({ designer, currentUser, onClose, onMi
       department: isInterior ? 'Interior & Exterior' : 'Signage',
       specialization: finalSpecialization,
       email: email.trim(),
+      phone: phone.trim(),
       ...(isDeveloper ? { password: password.trim() } : {}),
       status
     });
@@ -171,22 +173,41 @@ export default function EditDesignerModal({ designer, currentUser, onClose, onMi
               </div>
             </div>
 
-            {/* Email / Contact */}
-            <div>
-              <label class={`block text-xs font-bold mb-1.5 uppercase tracking-wider ${isLight ? 'text-slate-700' : 'text-[#c9d1d9]'}`}>
-                Email / Contact Info
-              </label>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="e.g. ajith@company.com"
-                class={`w-full border rounded-xl px-4 py-3 text-sm font-medium focus:outline-none transition ${
-                  isLight
-                    ? 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:border-amber-500 focus:bg-white'
-                    : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] placeholder-[#8b949e] focus:border-amber-500'
-                }`}
-              />
+            {/* Contact Details (Email & Phone) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label className={`block text-xs font-bold mb-1.5 uppercase tracking-wider ${isLight ? 'text-slate-700' : 'text-[#c9d1d9]'}`}>
+                  Email Address
+                </label>
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="e.g. ajith@company.com"
+                  className={`w-full border rounded-xl px-4 py-3 text-sm font-medium focus:outline-none transition ${
+                    isLight
+                      ? 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:border-amber-500 focus:bg-white'
+                      : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] placeholder-[#8b949e] focus:border-amber-500'
+                  }`}
+                />
+              </div>
+
+              <div>
+                <label className={`block text-xs font-bold mb-1.5 uppercase tracking-wider ${isLight ? 'text-slate-700' : 'text-[#c9d1d9]'}`}>
+                  Phone / Mobile
+                </label>
+                <input
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="e.g. +91 98765 43210"
+                  className={`w-full border rounded-xl px-4 py-3 text-sm font-medium focus:outline-none transition ${
+                    isLight
+                      ? 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:border-amber-500 focus:bg-white'
+                      : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] placeholder-[#8b949e] focus:border-amber-500'
+                  }`}
+                />
+              </div>
             </div>
 
             {/* Developer Password Override Field */}

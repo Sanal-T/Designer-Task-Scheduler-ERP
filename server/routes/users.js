@@ -57,7 +57,7 @@ router.post('/', (req, res) => {
 // PUT update user profile (including Super-Admin password changes)
 router.put('/:id', (req, res) => {
   const userId = req.params.id;
-  const { name, role, specialization, department, email, password, status } = req.body;
+  const { name, role, specialization, department, email, phone, password, status } = req.body;
 
   if (!name || !name.trim()) {
     return res.status(400).json({ error: 'Name is required' });
@@ -73,6 +73,11 @@ router.put('/:id', (req, res) => {
 
   let query = "UPDATE users SET name = ?, specialization = ?, email = ?, status = ?";
   const params = [name.trim(), specialization ? specialization.trim() : 'Staff', email ? email.trim() : '', status || 'active'];
+
+  if (phone !== undefined) {
+    query += ", phone = ?";
+    params.push(phone ? phone.trim() : null);
+  }
 
   if (finalDept !== undefined) {
     query += ", department = ?";

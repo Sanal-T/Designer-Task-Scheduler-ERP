@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Sparkles, Power, Moon, Sun, LogOut, ShieldCheck, ShieldAlert, User, Code, Settings, Edit3, KeyRound, RotateCcw, RotateCw, Building2, ChevronDown, Mail, UserCheck, History, Search, Keyboard, Briefcase, Receipt, Bell, BellOff, Truck, ShoppingBag, ClipboardList } from 'lucide-react';
+import { Sparkles, Power, Moon, Sun, LogOut, ShieldCheck, ShieldAlert, User, Users, Code, Settings, Edit3, KeyRound, RotateCcw, RotateCw, Building2, ChevronDown, Mail, UserCheck, History, Search, Keyboard, Briefcase, Receipt, Bell, BellOff, Truck, ShoppingBag, ClipboardList } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import Logo from './Logo';
 import { isAccountsUser, isSourcingUser } from '../App';
@@ -265,6 +265,25 @@ export default function Navbar({
                   <Receipt className="w-3.5 h-3.5 shrink-0 text-amber-500" />
                 )}
                 <span className="inline">{isSourcingUser(currentUser) ? 'Purchases & Tasks' : 'Accounts & Finance Section'}</span>
+              </button>
+
+              {/* Users & Staff Directory Tab */}
+              <button
+                type="button"
+                onClick={() => goToRouteOrRefresh('/director?tab=users')}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition-all flex items-center space-x-1.5 ios-btn-spring cursor-pointer select-none ${
+                  (location.pathname === '/director' && location.search.includes('tab=users')) || location.pathname.startsWith('/users')
+                    ? isLight
+                      ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-black/5 font-black'
+                      : 'bg-white/[0.14] text-white shadow-[0_2px_12px_rgba(0,0,0,0.3)] ring-1 ring-white/15 font-black backdrop-blur-md'
+                    : isLight
+                      ? 'text-slate-600 hover:text-slate-950 hover:bg-white/60 font-medium'
+                      : 'text-slate-400 hover:text-white hover:bg-white/[0.06] font-medium'
+                }`}
+                title="Go to Corporate Users & Staff Directory"
+              >
+                <Users className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+                <span className="inline">Users</span>
               </button>
             </div>
           )}

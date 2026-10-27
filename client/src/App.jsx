@@ -1700,6 +1700,20 @@ export default function App() {
             }
           />
 
+          {/* Corporate Users & Staff Directory Route */}
+          <Route
+            path="/users"
+            element={
+              !currentUser ? (
+                <Navigate to="/login" replace />
+              ) : (currentUser.role === 'director' || currentUser.role === 'manager' || currentUser.role === 'management' || currentUser.role === 'developer') ? (
+                <Navigate to="/director?tab=users" replace />
+              ) : (
+                <Navigate to={getDashboardPathForUser(currentUser)} replace />
+              )
+            }
+          />
+
           {/* Manager Operations Dashboard Route */}
           <Route
             path="/dashboard"

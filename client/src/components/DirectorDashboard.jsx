@@ -15,6 +15,7 @@ import DesignerLeaderboard from './DesignerLeaderboard';
 import StaffTimeAnalytics from './StaffTimeAnalytics';
 import EmployeeProfileModal from './EmployeeProfileModal';
 import WorkReportModal from './WorkReportModal';
+import UsersDirectory from './UsersDirectory';
 import { useScrollLock } from '../utils/scrollLock';
 import { useEscapeKey } from '../utils/escapeStack';
 import { formatIndianTime, formatIndianReportDate, formatDurationBrief, getTaskDeadlineInfo, getPersonDeduplicatedActiveSeconds, getUserAssociatedTasks, isBreakActivity, isBreakTask } from '../utils/timeUtils';
@@ -542,6 +543,7 @@ export default function DirectorDashboard({
   const [employeeSearchTerm, setEmployeeSearchTerm] = useState('');
   const [employeeDeptFilter, setEmployeeDeptFilter] = useState('all');
   const [workReportsSummary, setWorkReportsSummary] = useState([]);
+  const [userCategoryFilter, setUserCategoryFilter] = useState('all');
 
   const fetchWorkReportsSummary = async () => {
     try {
@@ -2511,12 +2513,12 @@ export default function DirectorDashboard({
 
         {/* Active Management Staffs */}
         <div 
-          onClick={() => setActiveTab('managers')}
-          title="Click to view Management Staffs Roster & edit profiles"
+          onClick={() => { setActiveTab('users'); setUserCategoryFilter('management'); }}
+          title="Click to view Management Staffs in Users Directory"
           class={`p-4 rounded-[22px] border transition-all duration-200 cursor-pointer relative overflow-hidden group ios-card-interactive ${
             isLight ? 'bg-white/95 border-slate-200' : 'bg-[#161b22]/95 border-[#30363d]'
           } ${
-            activeTab === 'managers' 
+            (activeTab === 'users' || activeTab === 'managers') && userCategoryFilter === 'management'
               ? 'ring-2 ring-amber-500/50 border-amber-500/80 shadow-lg shadow-amber-500/10' 
               : ''
           }`}
@@ -2533,12 +2535,12 @@ export default function DirectorDashboard({
 
         {/* Designer Count */}
         <div 
-          onClick={() => setActiveTab('roster')}
-          title="Click to view Designers & edit profiles"
+          onClick={() => { setActiveTab('users'); setUserCategoryFilter('designer'); }}
+          title="Click to view Designers in Users Directory"
           class={`p-4 rounded-[22px] border transition-all duration-200 cursor-pointer relative overflow-hidden group ios-card-interactive ${
             isLight ? 'bg-white/95 border-slate-200' : 'bg-[#161b22]/95 border-[#30363d]'
           } ${
-            activeTab === 'roster' 
+            (activeTab === 'users' || activeTab === 'roster') && userCategoryFilter === 'designer'
               ? 'ring-2 ring-emerald-500/50 border-emerald-500/80 shadow-lg shadow-emerald-500/10' 
               : ''
           }`}
@@ -2566,7 +2568,7 @@ export default function DirectorDashboard({
           }`}
         >
           <div class="flex items-center justify-between mb-2.5">
-            <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-[#8b949e]">Completion %</span>
+            <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-[#8b949e]">Completed</span>
             <div class="w-8 h-8 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center group-hover:scale-110 transition-transform">
               <CheckCircle2 class="w-4 h-4" />
             </div>
@@ -2904,7 +2906,7 @@ export default function DirectorDashboard({
           }`}
         >
           <BarChart3 className="w-4 h-4 shrink-0 text-blue-500" />
-          <span>Dispatch Matrix<span className="hidden lg:inline">{" (\"Who → Whom\")"}</span></span>
+          <span>Tasks Allocated</span>
           <span className={`ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-extrabold ${
             activeTab === 'matrix' ? 'bg-blue-500/20 text-blue-600 dark:text-blue-300' : isLight ? 'bg-slate-200/80 text-slate-700' : 'bg-white/10 text-[#c9d1d9]'
           }`}>
@@ -2913,36 +2915,22 @@ export default function DirectorDashboard({
         </button>
 
         <button
-          onClick={() => setActiveTab('managers')}
+          onClick={() => { setActiveTab('users'); setUserCategoryFilter('all'); }}
           className={`shrink-0 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer ios-btn-spring select-none ${
-            activeTab === 'managers'
+            activeTab === 'users' || activeTab === 'managers' || activeTab === 'roster'
               ? 'ios-tab-active'
               : 'ios-tab-inactive'
           }`}
+          title="Users & Staff Corporate Directory"
         >
-          <ShieldCheck className="w-4 h-4 shrink-0 text-emerald-500" />
-          <span>Management Staffs</span>
+          <Users className="w-4 h-4 shrink-0 text-amber-500" />
+          <span>Users Directory</span>
           <span className={`ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-extrabold ${
-            activeTab === 'managers' ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-300' : isLight ? 'bg-slate-200/80 text-slate-700' : 'bg-white/10 text-[#c9d1d9]'
+            activeTab === 'users' || activeTab === 'managers' || activeTab === 'roster'
+              ? 'bg-amber-500/20 text-amber-600 dark:text-amber-300' 
+              : isLight ? 'bg-slate-200/80 text-slate-700' : 'bg-white/10 text-[#c9d1d9]'
           }`}>
-            {managers.length}
-          </span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('roster')}
-          className={`shrink-0 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer ios-btn-spring select-none ${
-            activeTab === 'roster'
-              ? 'ios-tab-active'
-              : 'ios-tab-inactive'
-          }`}
-        >
-          <Users className="w-4 h-4 shrink-0 text-purple-500" />
-          <span>Designers</span>
-          <span className={`ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-extrabold ${
-            activeTab === 'roster' ? 'bg-purple-500/20 text-purple-600 dark:text-purple-300' : isLight ? 'bg-slate-200/80 text-slate-700' : 'bg-white/10 text-[#c9d1d9]'
-          }`}>
-            {designers.length}
+            {allEmployees.length || (managers.length + designers.length + employees.length) || 76}
           </span>
         </button>
 
@@ -4056,8 +4044,30 @@ export default function DirectorDashboard({
         </div>
       )}
 
-      {/* VIEW 2: EXECUTIVE MANAGEMENT & FRONT OFFICE MANAGERS */}
-      {activeTab === 'managers' && (() => {
+      {/* VIEW: CORPORATE USERS & STAFF DIRECTORY (Consolidated from Management Staffs & Designers) */}
+      {(activeTab === 'users' || activeTab === 'managers' || activeTab === 'roster') && (
+        <UsersDirectory
+          allEmployees={allEmployees}
+          designers={designers}
+          managers={managers}
+          employees={employees}
+          tasks={tasks}
+          currentUser={currentUser}
+          onOpenAddDesignerModal={onOpenAddDesignerModal}
+          onOpenEditDesignerModal={(designer) => setEditDesigner(designer)}
+          onOpenEditManagerModal={(manager) => setEditManager(manager)}
+          onOpenProfileModal={(emp) => setSelectedEmployeeForProfile(emp)}
+          onAllocateWork={(emp) => {
+            setTargetEmployeeForAllocate(emp);
+            setIsGlobalAllocateModalOpen(true);
+          }}
+          initialCategory={userCategoryFilter || (activeTab === 'managers' ? 'management' : activeTab === 'roster' ? 'designer' : 'all')}
+          theme={theme}
+        />
+      )}
+
+      {/* LEGACY MANAGERS VIEW */}
+      {false && activeTab === 'managers' && (() => {
         const projectManagers = managers.filter(m => m.role === 'management' || (m.specialization && m.specialization.toLowerCase().includes('project')));
         const frontOfficeManagersList = managers.filter(m => !(m.role === 'management' || (m.specialization && m.specialization.toLowerCase().includes('project'))));
 
@@ -4263,8 +4273,8 @@ export default function DirectorDashboard({
         );
       })()}
 
-      {/* VIEW 3: DESIGNERS & LIVE WORK HOURS */}
-      {activeTab === 'roster' && (() => {
+      {/* LEGACY ROSTER VIEW */}
+      {false && activeTab === 'roster' && (() => {
         const signageDesigners = designers.filter(d => getDesignerDepartment(d) === 'signage');
         const interiorDesigners = designers.filter(d => getDesignerDepartment(d) === 'interior');
 
