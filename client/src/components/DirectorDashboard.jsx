@@ -681,26 +681,73 @@ export default function DirectorDashboard({
     };
   }, []);
 
-  // Comprehensive list of all dispatchers (Managers, Management Staff & Senior Designers who assign tasks)
+  // Comprehensive list of all dispatchers (Managers, Management Staff, Managing Director & Senior Designers who assign tasks)
   const allDispatchers = useMemo(() => {
-    const list = [...(managers || [])];
-    (designers || []).forEach(d => {
-      const name = (d.name || '').toLowerCase();
-      const spec = (d.specialization || '').toLowerCase();
-      const isSenior = name.includes('george') || name.includes('shahana') || name.includes('akhil') ||
-                       spec.includes('senior') || spec.includes('lead') || spec.includes('head') ||
-                       (tasks || []).some(t => !isBreakTask(t) && Number(t.assigned_by_id) === Number(d.id));
-      if (isSenior && !list.some(m => Number(m.id) === Number(d.id))) {
+    const list = [];
+    const seenIds = new Set();
+
+    // 1. All Management Staff
+    (managers || []).forEach(m => {
+      if (m && !seenIds.has(Number(m.id))) {
+        seenIds.add(Number(m.id));
         list.push({
-          id: d.id,
-          name: d.name,
-          role: 'senior_designer',
-          specialization: d.specialization || 'Senior Designer'
+          ...m,
+          role: m.role || 'manager',
+          specialization: m.specialization || 'Management Staff',
+          category: 'management'
         });
       }
     });
+
+    // 2. Managing Director & Developers / Admins from allEmployees
+    (allEmployees || []).forEach(u => {
+      if (u && (u.role === 'director' || u.role === 'developer') && !seenIds.has(Number(u.id))) {
+        seenIds.add(Number(u.id));
+        list.push({
+          ...u,
+          role: u.role,
+          specialization: u.specialization || (u.role === 'director' ? 'Managing Director' : 'Executive'),
+          category: u.role === 'director' ? 'director' : 'management'
+        });
+      }
+    });
+
+    // 3. Senior Designers & any Designer who has assigned tasks
+    (designers || []).forEach(d => {
+      if (!d) return;
+      const name = (d.name || '').toLowerCase();
+      const spec = (d.specialization || '').toLowerCase();
+      const hasDispatches = (tasks || []).some(t => !isBreakTask(t) && Number(t.assigned_by_id) === Number(d.id));
+      const isSenior = name.includes('george') || name.includes('shahana') || name.includes('akhil') ||
+                       spec.includes('senior') || spec.includes('lead') || spec.includes('head') || hasDispatches;
+      if (isSenior && !seenIds.has(Number(d.id))) {
+        seenIds.add(Number(d.id));
+        list.push({
+          ...d,
+          role: 'senior_designer',
+          specialization: d.specialization || 'Senior Designer',
+          category: 'designer'
+        });
+      }
+    });
+
+    // 4. Any other user found in tasks table as an assigner
+    (tasks || []).forEach(t => {
+      if (t && t.assigned_by_id && !seenIds.has(Number(t.assigned_by_id))) {
+        seenIds.add(Number(t.assigned_by_id));
+        const matchedEmp = (allEmployees || []).find(e => Number(e.id) === Number(t.assigned_by_id));
+        list.push({
+          id: t.assigned_by_id,
+          name: t.assigned_by_name || (matchedEmp && matchedEmp.name) || `Staff #${t.assigned_by_id}`,
+          role: t.assigned_by_role || (matchedEmp && matchedEmp.role) || 'staff',
+          specialization: (matchedEmp && matchedEmp.specialization) || t.assigned_by_role || 'Task Dispatcher',
+          category: 'other'
+        });
+      }
+    });
+
     return list;
-  }, [managers, designers, tasks]);
+  }, [managers, designers, allEmployees, tasks]);
 
   // Org-wide Overdue & Deadline Monitoring (Excluding meal/tea breaks)
   const allActiveTasksWithDeadlines = useMemo(() => {
@@ -953,7 +1000,13 @@ export default function DirectorDashboard({
       }
 
       if (pipelineDesignerFilter !== 'all' && Number(t.user_id) !== Number(pipelineDesignerFilter)) return false;
-      if (pipelineManagerFilter !== 'all' && String(t.assigned_by_id) !== String(pipelineManagerFilter)) return false;
+      if (pipelineManagerFilter !== 'all') {
+        if (pipelineManagerFilter === 'unassigned') {
+          if (t.assigned_by_id) return false;
+        } else if (String(t.assigned_by_id) !== String(pipelineManagerFilter)) {
+          return false;
+        }
+      }
 
       if (pipelineDeadlineFilter !== 'all') {
         const dlInfo = getTaskDeadlineInfo(t);
@@ -1241,7 +1294,13 @@ export default function DirectorDashboard({
           if (activeSecs <= 0) return false;
         }
       }
-      if (f.managerId !== undefined && String(t.assigned_by_id) !== String(f.managerId)) return false;
+      if (f.managerId !== undefined) {
+        if (f.managerId === 'unassigned') {
+          if (t.assigned_by_id) return false;
+        } else if (String(t.assigned_by_id) !== String(f.managerId)) {
+          return false;
+        }
+      }
       if (modalDesignerId !== 'all') {
         if (String(t.user_id) !== String(modalDesignerId)) return false;
       } else if (modalReportMode !== 'daily-report' && f.designerId !== undefined && String(t.user_id) !== String(f.designerId)) {
@@ -3792,19 +3851,54 @@ export default function DirectorDashboard({
 
           </div>
 
-          {/* Row 3: Management Staffs Task Dispatch & Output Productivity */}
-          <div class={`p-5 sm:p-6 rounded-2xl border transition-all ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
+          {/* Row 3: Task Dispatchers & Assignment Output Productivity */}
+          <div className={`p-5 sm:p-6 rounded-2xl border transition-all ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
             {(() => {
-              const managementStaffOnly = (managers || []).filter(m => m.role === 'manager' || m.role === 'management');
-              const dispatcherData = managementStaffOnly.map((m) => {
+              const dispatcherData = allDispatchers.map((m) => {
                 const mTasks = tasks.filter(t => !isBreakTask(t) && String(t.assigned_by_id) === String(m.id));
                 const mTotal = mTasks.length;
                 const mCompleted = mTasks.filter(t => t.status === 'completed').length;
                 const mPending = mTasks.filter(t => t.status === 'pending').length;
                 const mIncomplete = mTasks.filter(t => t.status === 'incomplete').length;
                 const mRate = mTotal > 0 ? Math.round((mCompleted / mTotal) * 100) : 0;
-                return { ...m, mTasks, mTotal, mCompleted, mPending, mIncomplete, mRate, isManagement: true };
-              }).sort((a, b) => b.mTotal - a.mTotal || b.mRate - a.mRate);
+                return { 
+                  ...m, 
+                  mTasks, 
+                  mTotal, 
+                  mCompleted, 
+                  mPending, 
+                  mIncomplete, 
+                  mRate, 
+                  isSeniorDesigner: m.category === 'designer' || m.role === 'senior_designer',
+                  isDirector: m.role === 'director',
+                  isManagement: m.category === 'management' || m.role === 'manager' || m.role === 'management'
+                };
+              });
+
+              // Also include unassigned / direct self-logged tasks so total matches organization non-break tasks exactly
+              const unassignedTasks = tasks.filter(t => !isBreakTask(t) && !t.assigned_by_id);
+              if (unassignedTasks.length > 0) {
+                const uCompleted = unassignedTasks.filter(t => t.status === 'completed').length;
+                const uPending = unassignedTasks.filter(t => t.status === 'pending').length;
+                const uIncomplete = unassignedTasks.filter(t => t.status === 'incomplete').length;
+                const uRate = Math.round((uCompleted / unassignedTasks.length) * 100);
+                dispatcherData.push({
+                  id: 'unassigned',
+                  name: 'Direct / Self-Logged Works',
+                  role: 'self',
+                  specialization: 'Designer Direct Activity (Visits, Meetings, Workshop)',
+                  category: 'direct',
+                  isDirect: true,
+                  mTasks: unassignedTasks,
+                  mTotal: unassignedTasks.length,
+                  mCompleted: uCompleted,
+                  mPending: uPending,
+                  mIncomplete: uIncomplete,
+                  mRate: uRate
+                });
+              }
+
+              dispatcherData.sort((a, b) => b.mTotal - a.mTotal || b.mRate - a.mRate);
 
               const totalDispatchedTasks = dispatcherData.reduce((acc, d) => acc + d.mTotal, 0);
               const totalCompletedDispatchedTasks = dispatcherData.reduce((acc, d) => acc + d.mCompleted, 0);
@@ -3828,10 +3922,10 @@ export default function DirectorDashboard({
                       </div>
                       <div>
                         <h4 class="font-extrabold text-sm sm:text-base tracking-tight text-slate-900 dark:text-white">
-                          Management Staffs Task Dispatch & Output Productivity
+                          Task Dispatchers & Assignment Output Productivity
                         </h4>
                         <p class="text-[11px] sm:text-xs text-slate-400">
-                          Individual assignment throughput, resolution velocity & completion audit across managers
+                          Comprehensive assignment throughput, resolution velocity & completion audit across all dispatching managers & senior designers
                         </p>
                       </div>
                     </div>
@@ -3851,7 +3945,7 @@ export default function DirectorDashboard({
                               : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
                           }`}
                         >
-                          All Staff ({dispatcherData.length})
+                          All Dispatchers ({dispatcherData.length})
                         </button>
                         <button
                           type="button"
@@ -3949,8 +4043,16 @@ export default function DirectorDashboard({
                               {/* Top Card Identity */}
                               <div class="flex items-start justify-between gap-2 mb-2">
                                 <div class="flex items-center space-x-2.5 min-w-0">
-                                  <div class="w-9 h-9 rounded-xl font-black text-xs flex items-center justify-center shrink-0 border shadow-2xs transition-transform group-hover:scale-105 bg-gradient-to-br from-amber-500/20 to-orange-500/20 border-amber-500/30 text-amber-600 dark:text-amber-400">
-                                    {m.name.charAt(0).toUpperCase()}
+                                  <div className={`w-9 h-9 rounded-xl font-black text-xs flex items-center justify-center shrink-0 border shadow-2xs transition-transform group-hover:scale-105 ${
+                                    m.isDirect
+                                      ? 'bg-purple-500/20 border-purple-500/30 text-purple-600 dark:text-purple-400'
+                                      : m.isDirector
+                                      ? 'bg-rose-500/20 border-rose-500/30 text-rose-600 dark:text-rose-400'
+                                      : m.isSeniorDesigner
+                                      ? 'bg-blue-500/20 border-blue-500/30 text-blue-600 dark:text-blue-400'
+                                      : 'bg-gradient-to-br from-amber-500/20 to-orange-500/20 border-amber-500/30 text-amber-600 dark:text-amber-400'
+                                  }`}>
+                                    {m.isDirect ? <User className="w-4 h-4" /> : m.name.charAt(0).toUpperCase()}
                                   </div>
                                   <div class="min-w-0">
                                     <div class="text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate group-hover:text-amber-500 transition-colors">
@@ -3962,8 +4064,16 @@ export default function DirectorDashboard({
                                   </div>
                                 </div>
 
-                                <span class="text-[9px] font-black px-2 py-0.5 rounded-full border uppercase tracking-wider shrink-0 bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20">
-                                  Management
+                                <span className={`text-[9px] font-black px-2 py-0.5 rounded-full border uppercase tracking-wider shrink-0 ${
+                                  m.isDirect
+                                    ? 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20'
+                                    : m.isDirector
+                                    ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20'
+                                    : m.isSeniorDesigner
+                                    ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20'
+                                    : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
+                                }`}>
+                                  {m.isDirect ? 'Direct Log' : m.isDirector ? 'Director' : m.isSeniorDesigner ? 'Senior Designer' : 'Management'}
                                 </span>
                               </div>
 
@@ -4053,7 +4163,7 @@ export default function DirectorDashboard({
                           isLight ? 'bg-slate-50 border-slate-200 text-slate-500' : 'bg-[#0d1117] border-[#30363d] text-slate-400'
                         }`}>
                           <tr>
-                            <th class="py-3 px-4">Management Staff</th>
+                            <th class="py-3 px-4">Task Dispatcher</th>
                             <th class="py-3 px-3">Role Tier</th>
                             <th class="py-3 px-3 text-center">Total Dispatched</th>
                             <th class="py-3 px-3">Resolution Progress</th>
@@ -4089,8 +4199,16 @@ export default function DirectorDashboard({
                                   </div>
                                 </td>
                                 <td class="py-3 px-3">
-                                  <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full border bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20">
-                                    Management
+                                  <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${
+                                    m.isDirect
+                                      ? 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20'
+                                      : m.isDirector
+                                      ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20'
+                                      : m.isSeniorDesigner
+                                      ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20'
+                                      : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
+                                  }`}>
+                                    {m.isDirect ? 'Direct Log' : m.isDirector ? 'Director' : m.isSeniorDesigner ? 'Senior Designer' : 'Management'}
                                   </span>
                                 </td>
                                 <td class="py-3 px-3 text-center font-mono font-black text-sm text-slate-900 dark:text-white">
@@ -4207,13 +4325,14 @@ export default function DirectorDashboard({
                   </optgroup>
                   <optgroup label="Senior Designers (Task Assigners)">
                     {allDispatchers
-                      .filter(m => m.role === 'senior_designer')
+                      .filter(m => m.role === 'senior_designer' || m.category === 'designer')
                       .map((m) => (
                         <option key={`sen-dir-${m.id}`} value={m.id}>
                           {m.name} ({m.specialization || 'Senior Designer'})
                         </option>
                       ))}
                   </optgroup>
+                  <option value="unassigned">Direct / Self-Logged Works</option>
                 </select>
               </div>
 
