@@ -28,7 +28,7 @@ export default function UsersPage({
     : [...managers, ...designers, ...employees];
 
   return (
-    <div className="min-h-screen p-3.5 sm:p-6 md:p-8 max-w-[1600px] mx-auto space-y-6">
+    <div className="w-full max-w-full overflow-x-hidden px-3.5 sm:px-6 lg:px-8 pt-4 sm:pt-6 pb-12 space-y-4 sm:space-y-6 animate-fade-slide">
       <UsersDirectory
         allEmployees={fullEmployeeList}
         designers={designers}

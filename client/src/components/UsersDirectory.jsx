@@ -387,8 +387,8 @@ export default function UsersDirectory({
           </p>
         </div>
       ) : viewMode === 'grid' ? (
-        /* GRID VIEW */
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        /* GRID VIEW (Full Screen Responsive 4-Column Layout) */
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-4 gap-4 sm:gap-5">
           {filteredUsers.map(u => {
             const isManager = u.role === 'manager' || u.role === 'management' || u.role === 'director';
             const isDesigner = u.role === 'designer';
