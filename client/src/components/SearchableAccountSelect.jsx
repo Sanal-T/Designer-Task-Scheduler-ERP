@@ -50,8 +50,12 @@ export default function SearchableAccountSelect({
   const filteredAccounts = accounts
     .filter((acc) => matchAccount(acc, normalizedQuery))
     .sort((a, b) => {
-      if (!normalizedQuery) return 0;
-      return scoreAccountMatch(b, normalizedQuery) - scoreAccountMatch(a, normalizedQuery);
+      if (!normalizedQuery) {
+        return (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' });
+      }
+      const scoreDiff = scoreAccountMatch(b, normalizedQuery) - scoreAccountMatch(a, normalizedQuery);
+      if (scoreDiff !== 0) return scoreDiff;
+      return (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' });
     });
 
   // Keep highlighted index in bounds

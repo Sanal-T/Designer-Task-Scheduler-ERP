@@ -694,10 +694,12 @@ export default function App() {
       if (!res.ok) return;
       const data = await res.json();
       if (!Array.isArray(data)) return;
-      const accountsList = data.filter((u) => isAccountsUser(u));
-      const managerList = data.filter((u) => (u.role === 'manager' || u.role === 'management') && !isAccountsUser(u));
-      const designerList = data.filter((u) => u.role === 'designer' && !isAccountsUser(u));
-      const employeeList = data.filter((u) => u.role === 'employee' || (!isAccountsUser(u) && u.role !== 'manager' && u.role !== 'management' && u.role !== 'designer' && u.role !== 'developer' && u.role !== 'director'));
+      const sortByName = (arr) => [...arr].sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }));
+      const sortedData = sortByName(data);
+      const accountsList = sortByName(data.filter((u) => isAccountsUser(u)));
+      const managerList = sortByName(data.filter((u) => (u.role === 'manager' || u.role === 'management') && !isAccountsUser(u)));
+      const designerList = sortByName(data.filter((u) => u.role === 'designer' && !isAccountsUser(u)));
+      const employeeList = sortByName(data.filter((u) => u.role === 'employee' || (!isAccountsUser(u) && u.role !== 'manager' && u.role !== 'management' && u.role !== 'designer' && u.role !== 'developer' && u.role !== 'director')));
       const dev = data.find((u) => u.role === 'developer');
       const dir = data.find((u) => u.role === 'director');
       
@@ -705,7 +707,7 @@ export default function App() {
       setManagers(managerList);
       setAccountsStaff(accountsList);
       setEmployees(employeeList);
-      setAllEmployees(data);
+      setAllEmployees(sortedData);
       if (dev) setDeveloper(dev);
       if (dir) setDirector(dir);
 

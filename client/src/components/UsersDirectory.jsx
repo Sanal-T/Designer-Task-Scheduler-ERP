@@ -3,7 +3,8 @@ import {
   Users, UserCheck, ShieldCheck, Mail, Phone, Briefcase, Search, 
   Filter, Plus, Download, RefreshCw, LayoutGrid, Table as TableIcon,
   CheckCircle2, Clock, Eye, Edit3, Sparkles, Truck, Wrench, Layers, 
-  ExternalLink, Copy, Check, ChevronRight, UserPlus, AlertCircle
+  ExternalLink, Copy, Check, ChevronRight, UserPlus, AlertCircle,
+  ArrowDownAZ, ArrowUpZA
 } from 'lucide-react';
 import { matchAccount, scoreAccountMatch } from '../utils/searchMatcher';
 import { exportAoaToExcel } from '../utils/excelExport';
@@ -29,6 +30,7 @@ export default function UsersDirectory({
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState(initialCategory); // 'all' | 'management' | 'designer' | 'fabrication' | 'technician' | 'fleet' | 'accounts' | 'facility' | 'tech'
   const [viewMode, setViewMode] = useState('grid'); // 'grid' | 'table'
+  const [sortDirection, setSortDirection] = useState('asc'); // 'asc' (A to Z) | 'desc' (Z to A)
   const [copiedField, setCopiedField] = useState(null);
 
   // Consolidated Full User List
@@ -108,15 +110,30 @@ export default function UsersDirectory({
       });
     }
 
-    // Search query
+    // Primary alphabetical sort by Name
+    list = [...list].sort((a, b) => {
+      const nameA = (a.name || '').trim();
+      const nameB = (b.name || '').trim();
+      const cmp = nameA.localeCompare(nameB, undefined, { sensitivity: 'base' });
+      return sortDirection === 'desc' ? -cmp : cmp;
+    });
+
+    // Search query: rank by match relevance, with alphabetical order as tie-breaker
     if (searchQuery.trim()) {
       list = list
         .filter(u => matchAccount(u, searchQuery))
-        .sort((a, b) => scoreAccountMatch(b, searchQuery) - scoreAccountMatch(a, searchQuery));
+        .sort((a, b) => {
+          const scoreDiff = scoreAccountMatch(b, searchQuery) - scoreAccountMatch(a, searchQuery);
+          if (scoreDiff !== 0) return scoreDiff;
+          const nameA = (a.name || '').trim();
+          const nameB = (b.name || '').trim();
+          const cmp = nameA.localeCompare(nameB, undefined, { sensitivity: 'base' });
+          return sortDirection === 'desc' ? -cmp : cmp;
+        });
     }
 
     return list;
-  }, [fullList, selectedCategory, searchQuery]);
+  }, [fullList, selectedCategory, searchQuery, sortDirection]);
 
   // Export Directory to Excel
   const handleExportExcel = () => {
@@ -337,10 +354,34 @@ export default function UsersDirectory({
         </div>
 
         {/* View Controls & Match Count */}
-        <div className="flex items-center justify-between md:justify-end gap-3 shrink-0">
+        <div className="flex items-center justify-between md:justify-end gap-2.5 sm:gap-3 shrink-0">
           <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
             Showing <strong className="text-slate-900 dark:text-white">{filteredUsers.length}</strong> of {fullList.length} users
           </span>
+
+          {/* Alphabetical Sort Toggle */}
+          <button
+            type="button"
+            onClick={() => setSortDirection(prev => prev === 'asc' ? 'desc' : 'asc')}
+            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition select-none cursor-pointer ${
+              isLight 
+                ? 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700' 
+                : 'bg-[#21262d] hover:bg-[#30363d] border-[#30363d] text-[#e6edf3]'
+            }`}
+            title={`Sort alphabetically: currently ${sortDirection === 'asc' ? 'A to Z' : 'Z to A'}. Click to reverse.`}
+          >
+            {sortDirection === 'asc' ? (
+              <>
+                <ArrowDownAZ className="w-3.5 h-3.5 text-amber-500" />
+                <span>A → Z</span>
+              </>
+            ) : (
+              <>
+                <ArrowUpZA className="w-3.5 h-3.5 text-amber-500" />
+                <span>Z → A</span>
+              </>
+            )}
+          </button>
 
           <div className={`flex items-center p-1 rounded-xl border ${
             isLight ? 'bg-slate-100 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
@@ -540,7 +581,20 @@ export default function UsersDirectory({
               <tr className={`border-b font-extrabold uppercase tracking-wider text-[11px] ${
                 isLight ? 'bg-slate-50 border-slate-200 text-slate-600' : 'bg-[#1c2128] border-slate-800 text-slate-400'
               }`}>
-                <th className="py-3.5 px-4">Employee</th>
+                <th 
+                  className="py-3.5 px-4 cursor-pointer hover:text-amber-500 transition select-none"
+                  onClick={() => setSortDirection(prev => prev === 'asc' ? 'desc' : 'asc')}
+                  title={`Sort by Employee Name (${sortDirection === 'asc' ? 'A → Z' : 'Z → A'})`}
+                >
+                  <div className="flex items-center space-x-1.5">
+                    <span>Employee</span>
+                    {sortDirection === 'asc' ? (
+                      <ArrowDownAZ className="w-3.5 h-3.5 text-amber-500" />
+                    ) : (
+                      <ArrowUpZA className="w-3.5 h-3.5 text-amber-500" />
+                    )}
+                  </div>
+                </th>
                 <th className="py-3.5 px-4">Designation</th>
                 <th className="py-3.5 px-4">Department</th>
                 <th className="py-3.5 px-4">Contact Details</th>
