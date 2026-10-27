@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import { 
   Users, Plus, Calendar, CheckCircle2, Clock, AlertTriangle, 
   Trash2, UserPlus, Flame, Search, Layers, TrendingUp,
@@ -40,6 +40,7 @@ export default function ManagerDashboard({
   onExportCsv 
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
   const isShyamMurali = (currentUser?.name || '').trim().toLowerCase() === 'shyam murali';
   const rawViewMode = searchParams.get('tab');
   const viewMode = isShyamMurali ? 'pipeline' : (rawViewMode || 'roster');
@@ -1429,6 +1430,16 @@ export default function ManagerDashboard({
               )}
             </button>
           )}
+
+          {/* Corporate Users & Staff Directory Tab Button */}
+          <button
+            onClick={() => navigate('/users')}
+            className="shrink-0 flex items-center space-x-1.5 px-3.5 sm:px-4 py-2 rounded-xl text-xs font-heading font-bold transition-all cursor-pointer ios-btn-spring select-none ios-tab-inactive hover:text-amber-500"
+            title="Open Corporate Users & Staff Directory"
+          >
+            <Users className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+            <span>Users Directory</span>
+          </button>
         </div>
 
         <div class="flex items-center space-x-2">

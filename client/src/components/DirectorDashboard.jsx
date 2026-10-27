@@ -7,7 +7,7 @@ import {
   Search, Filter, Plus, UserPlus, RefreshCw, Eye, ArrowRightLeft, 
   BarChart3, Layers, FileText, ChevronLeft, ChevronRight, Sparkles, TrendingUp, Mail, Edit3, Edit,
   X, ExternalLink, Zap, Calendar, XCircle, Briefcase, Printer, Download, Table, LayoutList,
-  Palette, Ruler, Coffee, FileSpreadsheet, Trophy, ClipboardList
+  Palette, Ruler, Coffee, FileSpreadsheet, Trophy, ClipboardList, RotateCcw, Flame
 } from 'lucide-react';
 import TaskDetailsModal from './TaskDetailsModal';
 import WorkTransferDetailsModal from './WorkTransferDetailsModal';
@@ -281,6 +281,108 @@ function renderPracticalDeadlineBadge(task, isLight) {
       title={`Target deadline: ${formattedDeadline}`}
     >
       <Clock className={`w-3 h-3 mr-1 shrink-0 ${urgency === 'warning' || urgency === 'critical' ? 'text-amber-500 animate-pulse' : 'text-blue-500'}`} />
+      <span>{countdownText}</span>
+    </span>
+  );
+}
+
+
+function formatPipelineSeconds(sec) {
+  if (!sec || sec <= 0) return '00m 00s';
+  const hrs = Math.floor(sec / 3600);
+  const mins = Math.floor((sec % 3600) / 60);
+  const secs = sec % 60;
+  if (hrs > 0) {
+    return `${String(hrs).padStart(2, '0')}h ${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s`;
+  }
+  return `${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s`;
+}
+
+function getPipelinePriorityBadge(priority, isLight) {
+  switch (priority) {
+    case 'high':
+      return (
+        <span className={`inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border ${
+          isLight 
+            ? 'bg-rose-50 text-rose-700 border-rose-200' 
+            : 'bg-[#231517] text-rose-300 border-rose-800/40'
+        }`}>
+          <Flame className="w-3.5 h-3.5 text-rose-500" />
+          <span>High Priority</span>
+        </span>
+      );
+    case 'medium':
+      return (
+        <span className={`inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border ${
+          isLight 
+            ? 'bg-amber-50 text-amber-700 border-amber-200' 
+            : 'bg-[#1c1913] text-amber-300 border-amber-800/40'
+        }`}>
+          <span>Medium Priority</span>
+        </span>
+      );
+    default:
+      return (
+        <span className={`inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border ${
+          isLight 
+            ? 'bg-emerald-50 text-emerald-700 border-emerald-200' 
+            : 'bg-[#121d17] text-emerald-300 border-emerald-800/40'
+        }`}>
+          <span>Low Priority</span>
+        </span>
+      );
+  }
+}
+
+function getPipelineDeadlineBadge(task, isLight) {
+  if (!task) return null;
+  const dlInfo = getTaskDeadlineInfo(task);
+  if (!dlInfo) {
+    if (task.status === 'completed') {
+      return (
+        <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold inline-flex items-center space-x-1 whitespace-nowrap shrink-0 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+          <CheckCircle2 className="w-3 h-3 text-emerald-500 shrink-0" />
+          <span>Delivered</span>
+        </span>
+      );
+    }
+    return (
+      <span className="text-slate-400 font-medium text-xs flex items-center">
+        <Clock className="w-3 h-3 mr-1 opacity-40 shrink-0" />
+        <span>No Deadline</span>
+      </span>
+    );
+  }
+
+  const { formattedDeadline, countdownText, urgency, isOverdue, isCompleted } = dlInfo;
+
+  if (isCompleted || task.status === 'completed') {
+    return (
+      <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold inline-flex items-center space-x-1 whitespace-nowrap shrink-0 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+        <CheckCircle2 className="w-3 h-3 text-emerald-500 shrink-0" />
+        <span>Delivered</span>
+      </span>
+    );
+  }
+
+  const urgencyStyles = {
+    overdue: 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/40 ring-1 ring-rose-500/20 font-black',
+    critical: 'bg-orange-500/15 text-orange-700 dark:text-orange-400 border-orange-500/40 font-black',
+    warning: 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/40 font-bold',
+    notice: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/25 font-bold',
+    normal: isLight ? 'bg-slate-100 text-slate-700 border-slate-200 font-bold' : 'bg-slate-800 text-slate-300 border-slate-700 font-bold'
+  };
+
+  return (
+    <span 
+      className={`px-2 py-0.5 rounded-md text-[10px] font-mono inline-flex items-center space-x-1.5 whitespace-nowrap shrink-0 border ${urgencyStyles[urgency] || urgencyStyles.normal}`}
+      title={`Target Deadline: ${formattedDeadline} (${countdownText})`}
+    >
+      {isOverdue ? (
+        <AlertTriangle className="w-3 h-3 text-rose-500 shrink-0 animate-pulse" />
+      ) : (
+        <Clock className={`w-3 h-3 shrink-0 ${urgency === 'warning' || urgency === 'critical' ? 'text-amber-500 animate-pulse' : 'text-amber-500'}`} />
+      )}
       <span>{countdownText}</span>
     </span>
   );
@@ -662,6 +764,334 @@ export default function DirectorDashboard({
     }
     return list;
   }, [taskTransfers, transferStatusFilter]);
+
+  // ==========================================
+  // Managing Director Kanban Task Pipeline State & Handlers
+  // ==========================================
+  const [pipelineDateFilterMode, setPipelineDateFilterMode] = useState('single');
+  const [pipelineDateRangeStart, setPipelineDateRangeStart] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 7);
+    return d.toISOString().split('T')[0];
+  });
+  const [pipelineDateRangeEnd, setPipelineDateRangeEnd] = useState(() => getLocalDateString());
+  const [pipelineDeptFilter, setPipelineDeptFilter] = useState('all');
+  const [pipelineDesignerFilter, setPipelineDesignerFilter] = useState('all');
+  const [pipelineManagerFilter, setPipelineManagerFilter] = useState('all');
+  const [pipelineDeadlineFilter, setPipelineDeadlineFilter] = useState('all');
+  const [pipelineSearchQuery, setPipelineSearchQuery] = useState('');
+
+  // Drag and Drop State for Managing Director Pipeline
+  const [draggedTaskId, setDraggedTaskId] = useState(null);
+  const [dragOverColumnStatus, setDragOverColumnStatus] = useState(null);
+
+  const handlePipelineDragStart = (e, taskId) => {
+    e.dataTransfer.setData('text/plain', String(taskId));
+    e.dataTransfer.effectAllowed = 'move';
+    setDraggedTaskId(taskId);
+  };
+
+  const handlePipelineDragEnd = () => {
+    setDraggedTaskId(null);
+    setDragOverColumnStatus(null);
+  };
+
+  const handlePipelineDragOver = (e, status) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    if (dragOverColumnStatus !== status) {
+      setDragOverColumnStatus(status);
+    }
+  };
+
+  const handlePipelineDragLeave = (e, status) => {
+    e.preventDefault();
+    if (dragOverColumnStatus === status) {
+      setDragOverColumnStatus(null);
+    }
+  };
+
+  const handlePipelineDrop = (e, targetStatus) => {
+    e.preventDefault();
+    setDragOverColumnStatus(null);
+    const taskIdStr = e.dataTransfer.getData('text/plain');
+    const taskId = taskIdStr ? Number(taskIdStr) : draggedTaskId;
+    setDraggedTaskId(null);
+
+    if (!taskId) return;
+    const task = tasks.find((t) => t.id === taskId);
+    if (!task) return;
+    if (task.status === targetStatus) return;
+
+    if (targetStatus === 'incomplete') {
+      onUpdateTaskStatus(taskId, 'incomplete', 'Incomplete / Blocked by Managing Director');
+    } else if (targetStatus === 'pending' && task.status === 'completed') {
+      if (onReopenTask) {
+        onReopenTask(task, 'Reopened from Pipeline drag & drop');
+      } else {
+        onUpdateTaskStatus(taskId, 'pending');
+      }
+    } else {
+      onUpdateTaskStatus(taskId, targetStatus);
+    }
+  };
+
+  // Check if task belongs to active pipeline date filter
+  const isPipelineTaskForDate = (t) => {
+    if (!t) return false;
+
+    // 1. All Dates
+    if (pipelineDateFilterMode === 'all') return true;
+
+    // 2. Date Range Mode
+    if (pipelineDateFilterMode === 'range') {
+      const start = pipelineDateRangeStart || '1970-01-01';
+      const end = pipelineDateRangeEnd || '2099-12-31';
+      const minDate = start <= end ? start : end;
+      const maxDate = start <= end ? end : start;
+
+      if (t.task_date && t.task_date >= minDate && t.task_date <= maxDate) return true;
+
+      if (t.completed_at) {
+        const compD = parseUtcDate(t.completed_at);
+        if (compD && !isNaN(compD.getTime())) {
+          const compDateStr = getLocalDateString(compD);
+          if (compDateStr >= minDate && compDateStr <= maxDate) return true;
+        }
+      }
+
+      const hasLogsInRange = (t.time_logs || []).some(log => {
+        if (!log.start_time) return false;
+        const logD = parseUtcDate(log.start_time);
+        if (logD && !isNaN(logD.getTime())) {
+          const logDateStr = getLocalDateString(logD);
+          return logDateStr >= minDate && logDateStr <= maxDate;
+        }
+        return false;
+      });
+      if (hasLogsInRange) return true;
+
+      if (t.status !== 'completed' && t.task_date && t.task_date <= maxDate) return true;
+
+      const hasNoDeadline = !t.deadline_at || String(t.deadline_at).trim() === '';
+      const taskCreationDate = t.created_at ? getLocalDateString(parseUtcDate(t.created_at)) : t.task_date;
+      const taskStartDate = (t.task_date && t.task_date < taskCreationDate) ? t.task_date : taskCreationDate;
+      if (hasNoDeadline && t.status !== 'completed' && taskStartDate <= maxDate) return true;
+
+      return false;
+    }
+
+    // 3. Single Date Mode (selectedDate)
+    const targetDate = selectedDate || getLocalDateString();
+    let completedOnSelectedDate = false;
+    if (t.completed_at) {
+      const compD = parseUtcDate(t.completed_at);
+      if (compD && !isNaN(compD.getTime()) && getLocalDateString(compD) === targetDate) {
+        completedOnSelectedDate = true;
+      }
+    }
+    const hasLogsOnDate = (t.time_logs || []).some(log => {
+      if (!log.start_time) return false;
+      const logD = parseUtcDate(log.start_time);
+      return logD && !isNaN(logD.getTime()) && getLocalDateString(logD) === targetDate;
+    });
+
+    const hasNoDeadline = !t.deadline_at || String(t.deadline_at).trim() === '';
+    const taskCreationDate = t.created_at ? getLocalDateString(parseUtcDate(t.created_at)) : t.task_date;
+    const taskStartDate = (t.task_date && t.task_date < taskCreationDate) ? t.task_date : taskCreationDate;
+
+    if (hasNoDeadline && t.status !== 'completed') {
+      if (targetDate >= taskStartDate) return true;
+    }
+
+    return (
+      t.task_date === targetDate ||
+      completedOnSelectedDate ||
+      hasLogsOnDate ||
+      (t.task_date <= targetDate && t.status !== 'completed')
+    );
+  };
+
+  // Pipeline deadline counts for urgency filter options
+  const pipelineUrgentTasks = useMemo(() => {
+    return (tasks || []).filter(t => {
+      if (!t || t.status === 'completed' || isBreakTask(t)) return false;
+      const dlInfo = getTaskDeadlineInfo(t);
+      if (!dlInfo) return false;
+      return dlInfo.isOverdue || (dlInfo.diffMs > 0 && dlInfo.diffMs <= 2.5 * 3600 * 1000);
+    });
+  }, [tasks]);
+
+  const pipelineOverdueTasks = useMemo(() => {
+    return (tasks || []).filter(t => {
+      if (!t || t.status === 'completed' || isBreakTask(t)) return false;
+      const dlInfo = getTaskDeadlineInfo(t);
+      return dlInfo && dlInfo.isOverdue;
+    });
+  }, [tasks]);
+
+  const pipelineApproachingTasks = useMemo(() => {
+    return (tasks || []).filter(t => {
+      if (!t || t.status === 'completed' || isBreakTask(t)) return false;
+      const dlInfo = getTaskDeadlineInfo(t);
+      return dlInfo && !dlInfo.isOverdue && dlInfo.diffMs > 0 && dlInfo.diffMs <= 2.5 * 3600 * 1000;
+    });
+  }, [tasks]);
+
+  // Filtered tasks for Pipeline Kanban
+  const pipelineFilteredTasks = useMemo(() => {
+    return (tasks || []).filter(t => {
+      if (!t || isBreakTask(t)) return false;
+      if (!isPipelineTaskForDate(t)) return false;
+
+      if (pipelineDeptFilter !== 'all') {
+        const taskDesigner = (designers || []).find(d => Number(d.id) === Number(t.user_id));
+        if (!taskDesigner || getDesignerDepartment(taskDesigner) !== pipelineDeptFilter) return false;
+      }
+
+      if (pipelineDesignerFilter !== 'all' && Number(t.user_id) !== Number(pipelineDesignerFilter)) return false;
+      if (pipelineManagerFilter !== 'all' && String(t.assigned_by_id) !== String(pipelineManagerFilter)) return false;
+
+      if (pipelineDeadlineFilter !== 'all') {
+        const dlInfo = getTaskDeadlineInfo(t);
+        if (!dlInfo) return false;
+        if (t.status === 'completed') return false;
+        if (pipelineDeadlineFilter === 'overdue' && !dlInfo.isOverdue) return false;
+        if (pipelineDeadlineFilter === 'approaching' && !(dlInfo.diffMs > 0 && dlInfo.diffMs <= 2.5 * 3600 * 1000)) return false;
+        if (pipelineDeadlineFilter === 'urgent' && !(dlInfo.isOverdue || (dlInfo.diffMs > 0 && dlInfo.diffMs <= 2.5 * 3600 * 1000))) return false;
+      }
+
+      if (pipelineSearchQuery.trim()) {
+        const q = pipelineSearchQuery.toLowerCase();
+        const matchTitle = (t.title || '').toLowerCase().includes(q);
+        const matchDesc = (t.description || '').toLowerCase().includes(q);
+        const matchDesigner = (t.user_name || '').toLowerCase().includes(q);
+        const matchManager = (t.assigned_by_name || '').toLowerCase().includes(q);
+        if (!matchTitle && !matchDesc && !matchDesigner && !matchManager) return false;
+      }
+
+      return true;
+    });
+  }, [
+    tasks, designers, pipelineDateFilterMode, pipelineDateRangeStart, pipelineDateRangeEnd,
+    selectedDate, pipelineDeptFilter, pipelineDesignerFilter, pipelineManagerFilter,
+    pipelineDeadlineFilter, pipelineSearchQuery
+  ]);
+
+  const pipelinePendingTasks = useMemo(() => pipelineFilteredTasks.filter(t => t.status === 'pending'), [pipelineFilteredTasks]);
+  const pipelineCompletedTasks = useMemo(() => pipelineFilteredTasks.filter(t => t.status === 'completed'), [pipelineFilteredTasks]);
+  const pipelineIncompleteTasks = useMemo(() => pipelineFilteredTasks.filter(t => t.status === 'incomplete'), [pipelineFilteredTasks]);
+
+  const renderPipelineDateFilter = () => (
+    <div className={`flex flex-wrap items-center gap-2 border px-3 py-1.5 rounded-xl transition-all shadow-xs ${
+      isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3]'
+    }`}>
+      <div className="flex items-center space-x-1.5 shrink-0">
+        <Calendar className="w-4 h-4 text-amber-500 shrink-0" />
+        <select
+          value={pipelineDateFilterMode}
+          onChange={(e) => setPipelineDateFilterMode(e.target.value)}
+          className={`bg-transparent text-xs font-bold focus:outline-none cursor-pointer pr-1 border-r ${
+            isLight ? 'text-slate-800 border-slate-300' : 'text-[#e6edf3] border-[#30363d]'
+          }`}
+          title="Pipeline Date Filter Mode"
+        >
+          <option value="single" className={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>
+            Single Date
+          </option>
+          <option value="range" className={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>
+            Date Range
+          </option>
+          <option value="all" className={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>
+            All Dates (All Time)
+          </option>
+        </select>
+      </div>
+
+      {/* 1. Single Date Mode */}
+      {pipelineDateFilterMode === 'single' && (
+        <div className="flex items-center space-x-2 shrink-0">
+          <input
+            type="date"
+            value={selectedDate}
+            onChange={(e) => setSelectedDate && setSelectedDate(e.target.value)}
+            className={`bg-transparent text-xs font-semibold focus:outline-none cursor-pointer ${
+              isLight ? 'text-slate-900' : 'text-[#e6edf3]'
+            }`}
+            title="Pick date"
+          />
+          {selectedDate !== getLocalDateString() && (
+            <button
+              type="button"
+              onClick={() => setSelectedDate && setSelectedDate(getLocalDateString())}
+              className="text-[11px] font-bold text-amber-600 dark:text-amber-400 hover:underline border-l pl-2 border-slate-300 dark:border-slate-700 cursor-pointer shrink-0"
+              title="Jump to Today"
+            >
+              Today
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* 2. Date Range Mode */}
+      {pipelineDateFilterMode === 'range' && (
+        <div className="flex items-center space-x-1.5 shrink-0">
+          <input
+            type="date"
+            value={pipelineDateRangeStart}
+            onChange={(e) => setPipelineDateRangeStart(e.target.value)}
+            className={`bg-transparent text-xs font-semibold focus:outline-none cursor-pointer ${
+              isLight ? 'text-slate-900' : 'text-[#e6edf3]'
+            }`}
+            title="From Date"
+          />
+          <span className="text-xs text-slate-400 font-bold px-0.5">to</span>
+          <input
+            type="date"
+            value={pipelineDateRangeEnd}
+            onChange={(e) => setPipelineDateRangeEnd(e.target.value)}
+            className={`bg-transparent text-xs font-semibold focus:outline-none cursor-pointer ${
+              isLight ? 'text-slate-900' : 'text-[#e6edf3]'
+            }`}
+            title="To Date"
+          />
+          <button
+            type="button"
+            onClick={() => {
+              const todayStr = getLocalDateString();
+              setPipelineDateRangeStart(todayStr);
+              setPipelineDateRangeEnd(todayStr);
+            }}
+            className="text-[11px] font-bold text-amber-600 dark:text-amber-400 hover:underline border-l pl-2 border-slate-300 dark:border-slate-700 cursor-pointer shrink-0"
+            title="Set Range to Today"
+          >
+            Today
+          </button>
+        </div>
+      )}
+
+      {/* 3. All Dates (All Time) Mode */}
+      {pipelineDateFilterMode === 'all' && (
+        <div className="flex items-center space-x-2 shrink-0">
+          <span className="px-2 py-0.5 rounded-lg text-[10px] font-black uppercase tracking-wider bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+            All Time
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setPipelineDateFilterMode('single');
+              if (setSelectedDate) setSelectedDate(getLocalDateString());
+            }}
+            className="text-[11px] font-bold text-amber-600 dark:text-amber-400 hover:underline border-l pl-2 border-slate-300 dark:border-slate-700 cursor-pointer shrink-0"
+            title="Switch back to Today"
+          >
+            Reset to Today
+          </button>
+        </div>
+      )}
+    </div>
+  );
+
 
   // Lock background scrolling when analytics pop-up modal is open
   useScrollLock(!!analyticsModalConfig);
@@ -4050,6 +4480,382 @@ export default function DirectorDashboard({
             </div>
           </div>
 
+        </div>
+      )}
+
+      
+      {/* VIEW: EXECUTIVE TASK PIPELINE KANBAN (Full Parity with General Manager Profile) */}
+      {activeTab === 'pipeline' && (
+        <div className="space-y-6 animate-fade-slide">
+          {/* Pipeline Filter Toolbar */}
+          <div className={`p-4 rounded-2xl border flex flex-wrap items-center justify-between gap-4 ${
+            isLight ? 'bg-white border-slate-200 shadow-sm' : 'bg-[#161b22] border-[#30363d]'
+          }`}>
+            <div className="flex flex-wrap items-center gap-3">
+              {/* Date Selector */}
+              {renderPipelineDateFilter()}
+
+              {/* Department Filter */}
+              <select
+                value={pipelineDeptFilter}
+                onChange={(e) => {
+                  setPipelineDeptFilter(e.target.value);
+                  setPipelineDesignerFilter('all');
+                }}
+                className={`border rounded-xl px-3 py-1.5 text-xs font-semibold focus:outline-none ${
+                  isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3]'
+                }`}
+              >
+                <option value="all">All Departments</option>
+                <option value="signage">Signage Department</option>
+                <option value="interior">Interior & Exterior</option>
+              </select>
+
+              {/* Designer Filter */}
+              <select
+                value={pipelineDesignerFilter}
+                onChange={(e) => setPipelineDesignerFilter(e.target.value)}
+                className={`border rounded-xl px-3 py-1.5 text-xs font-semibold focus:outline-none ${
+                  isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3]'
+                }`}
+              >
+                <option value="all">All Designers</option>
+                <optgroup label="Signage Designers">
+                  {designers
+                    .filter(d => getDesignerDepartment(d) === 'signage')
+                    .map(d => (
+                      <option key={d.id} value={d.id}>{d.name}</option>
+                    ))}
+                </optgroup>
+                <optgroup label="Interior & Exterior Designers">
+                  {designers
+                    .filter(d => getDesignerDepartment(d) === 'interior')
+                    .map(d => (
+                      <option key={d.id} value={d.id}>{d.name}</option>
+                    ))}
+                </optgroup>
+              </select>
+
+              {/* Assigner / Front Office Manager & Senior Designer Filter */}
+              <select
+                value={pipelineManagerFilter}
+                onChange={(e) => setPipelineManagerFilter(e.target.value)}
+                className={`border rounded-xl px-3 py-1.5 text-xs font-semibold focus:outline-none ${
+                  isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3]'
+                }`}
+              >
+                <option value="all">All Dispatchers & Seniors</option>
+                <optgroup label="Management & Front Office">
+                  {allDispatchers
+                    .filter(m => m.role !== 'senior_designer')
+                    .map(m => (
+                      <option key={`mgr-pipe-${m.id}`} value={m.id}>{m.name} ({m.specialization || m.role})</option>
+                    ))}
+                </optgroup>
+                <optgroup label="Senior Designers (Task Assigners)">
+                  {allDispatchers
+                    .filter(m => m.role === 'senior_designer')
+                    .map(m => (
+                      <option key={`sen-pipe-${m.id}`} value={m.id}>{m.name} ({m.specialization || 'Senior Designer'})</option>
+                    ))}
+                </optgroup>
+              </select>
+
+              {/* Deadline Urgency Filter */}
+              <select
+                value={pipelineDeadlineFilter}
+                onChange={(e) => setPipelineDeadlineFilter(e.target.value)}
+                className={`border rounded-xl px-3 py-1.5 text-xs font-semibold focus:outline-none transition ${
+                  pipelineDeadlineFilter !== 'all'
+                    ? 'border-rose-400 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 font-bold ring-1 ring-rose-400/40'
+                    : isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3]'
+                }`}
+              >
+                <option value="all">All Deadlines</option>
+                <option value="urgent">All Urgent ({pipelineUrgentTasks.length})</option>
+                <option value="overdue">Overdue Only ({pipelineOverdueTasks.length})</option>
+                <option value="approaching">Due &lt; 2.5h ({pipelineApproachingTasks.length})</option>
+              </select>
+            </div>
+
+            {/* Search Box */}
+            <div className="relative min-w-[220px]">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+              <input
+                type="text"
+                placeholder="Search pipeline tasks..."
+                value={pipelineSearchQuery}
+                onChange={(e) => setPipelineSearchQuery(e.target.value)}
+                className={`w-full pl-9 pr-4 py-1.5 rounded-xl border text-xs focus:outline-none ${
+                  isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3]'
+                }`}
+              />
+            </div>
+          </div>
+
+          {/* Kanban Columns (Pending, Completed, Incomplete / Blocked) */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {/* PENDING COLUMN */}
+            <div 
+              onDragOver={(e) => handlePipelineDragOver(e, 'pending')}
+              onDragLeave={(e) => handlePipelineDragLeave(e, 'pending')}
+              onDrop={(e) => handlePipelineDrop(e, 'pending')}
+              className={`rounded-2xl p-5 border transition-all duration-200 ${
+                dragOverColumnStatus === 'pending'
+                  ? 'ring-2 ring-amber-500/80 border-amber-400 bg-amber-500/10 shadow-lg scale-[1.01]'
+                  : isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+              }`}
+            >
+              <div className="flex items-center justify-between pb-3 mb-4 border-b border-slate-200 dark:border-[#30363d]">
+                <span className="font-bold text-amber-600 dark:text-amber-400 text-xs uppercase tracking-wider flex items-center space-x-2">
+                  <span>Pending ({pipelinePendingTasks.length})</span>
+                  {dragOverColumnStatus === 'pending' && (
+                    <span className="text-[10px] font-semibold text-amber-500 animate-pulse">(Drop here)</span>
+                  )}
+                </span>
+                <span className="w-2 h-2 rounded-full bg-amber-500"></span>
+              </div>
+              <div className="space-y-3 min-h-[160px]">
+                {pipelinePendingTasks.length === 0 ? (
+                  <div className="p-6 text-center text-xs font-semibold text-slate-400 border border-dashed rounded-xl border-slate-300 dark:border-slate-700">
+                    Drop tasks here to mark as Pending
+                  </div>
+                ) : (
+                  pipelinePendingTasks.map(task => (
+                    <div 
+                      key={task.id} 
+                      draggable={true}
+                      onDragStart={(e) => handlePipelineDragStart(e, task.id)}
+                      onDragEnd={handlePipelineDragEnd}
+                      onClick={() => setSelectedDetailsTask(task)}
+                      className={`p-4 rounded-xl border shadow-sm space-y-2 card-interactive transition cursor-grab active:cursor-grabbing ${
+                        draggedTaskId === task.id ? 'opacity-40 scale-95 border-amber-500 ring-2 ring-amber-500/50' : ''
+                      } ${isLight ? 'bg-white border-slate-200 hover:border-amber-400' : 'bg-[#21262d] border-[#30363d] hover:border-amber-500/60'}`}
+                    >
+                      <div className="flex items-center justify-between gap-2 text-xs font-bold">
+                        <span className="text-blue-600 dark:text-blue-400 truncate">{task.user_name}</span>
+                        <div className="shrink-0">
+                          {getPipelinePriorityBadge(task.priority, isLight)}
+                        </div>
+                      </div>
+                      {task.deadline_at && (
+                        <div className="flex items-center -mt-0.5">
+                          {getPipelineDeadlineBadge(task, isLight)}
+                        </div>
+                      )}
+                      <h4 className={`font-bold text-sm ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>{task.title}</h4>
+                      {task.assigned_by_name && (
+                        <div className="flex items-center space-x-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                          <span className="opacity-75">By:</span>
+                          <span className="font-bold text-amber-600 dark:text-amber-400 truncate">{task.assigned_by_name}</span>
+                          {task.assigned_by_role && (
+                            <span className="text-[10px] opacity-75 truncate">({task.assigned_by_role})</span>
+                          )}
+                        </div>
+                      )}
+                      {task.reason && (
+                        <div className={`p-2 rounded-lg border text-[11px] font-medium flex items-start space-x-1.5 ${
+                          task.reason.startsWith('Reopened on')
+                            ? isLight ? 'bg-amber-50/90 border-amber-300/80 text-amber-900' : 'bg-amber-950/40 border-amber-600/40 text-amber-200'
+                            : isLight ? 'bg-rose-50 border-rose-200 text-rose-900' : 'bg-rose-950/40 border-rose-800 text-rose-200'
+                        }`}>
+                          {task.reason.startsWith('Reopened on') ? (
+                            <RotateCcw className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                          ) : (
+                            <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+                          )}
+                          <span className="line-clamp-2 italic leading-snug">{task.reason}</span>
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between pt-2 text-[11px] text-slate-400 dark:text-[#8b949e] font-medium">
+                        <span className="font-mono text-blue-500 font-bold flex items-center gap-1">
+                          <Clock className="w-3 h-3 text-blue-500" /> {formatPipelineSeconds(getTaskActiveSeconds(task))}
+                        </span>
+                        <button 
+                          onClick={(e) => { 
+                            e.stopPropagation(); 
+                            onUpdateTaskStatus(task.id, 'completed'); 
+                          }} 
+                          className="px-2.5 py-1 bg-emerald-50 text-emerald-700 dark:bg-[#121d17] dark:text-emerald-300 rounded-lg font-bold hover:bg-emerald-600 hover:text-white transition"
+                        >
+                          Complete
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+
+            {/* COMPLETED COLUMN */}
+            <div 
+              onDragOver={(e) => handlePipelineDragOver(e, 'completed')}
+              onDragLeave={(e) => handlePipelineDragLeave(e, 'completed')}
+              onDrop={(e) => handlePipelineDrop(e, 'completed')}
+              className={`rounded-2xl p-5 border transition-all duration-200 ${
+                dragOverColumnStatus === 'completed'
+                  ? 'ring-2 ring-emerald-500/80 border-emerald-400 bg-emerald-500/10 shadow-lg scale-[1.01]'
+                  : isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+              }`}
+            >
+              <div className="flex items-center justify-between pb-3 mb-4 border-b border-slate-200 dark:border-[#30363d]">
+                <span className="font-bold text-emerald-600 dark:text-emerald-400 text-xs uppercase tracking-wider flex items-center space-x-2">
+                  <span>Completed ({pipelineCompletedTasks.length})</span>
+                  {dragOverColumnStatus === 'completed' && (
+                    <span className="text-[10px] font-semibold text-emerald-500 animate-pulse">(Drop here)</span>
+                  )}
+                </span>
+                <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+              </div>
+              <div className="space-y-3 min-h-[160px]">
+                {pipelineCompletedTasks.length === 0 ? (
+                  <div className="p-6 text-center text-xs font-semibold text-slate-400 border border-dashed rounded-xl border-slate-300 dark:border-slate-700">
+                    Drop tasks here to mark as Completed
+                  </div>
+                ) : (
+                  pipelineCompletedTasks.map(task => (
+                    <div 
+                      key={task.id} 
+                      draggable={true}
+                      onDragStart={(e) => handlePipelineDragStart(e, task.id)}
+                      onDragEnd={handlePipelineDragEnd}
+                      onClick={() => setSelectedDetailsTask(task)}
+                      className={`p-4 rounded-xl border shadow-sm space-y-2 card-interactive transition cursor-grab active:cursor-grabbing ${
+                        draggedTaskId === task.id ? 'opacity-40 scale-95 border-emerald-500 ring-2 ring-emerald-500/50' : ''
+                      } ${isLight ? 'bg-emerald-50/50 border-emerald-200 hover:border-emerald-400' : 'bg-[#121d17] border-emerald-800/40 hover:border-emerald-600'}`}
+                    >
+                      <div className="flex items-center justify-between gap-2 text-xs font-bold">
+                        <span className="text-emerald-700 dark:text-emerald-300 truncate">{task.user_name}</span>
+                        <div className="shrink-0">
+                          {getPipelinePriorityBadge(task.priority, isLight)}
+                        </div>
+                      </div>
+                      {task.deadline_at && (
+                        <div className="flex items-center -mt-0.5">
+                          {getPipelineDeadlineBadge(task, isLight)}
+                        </div>
+                      )}
+                      <h4 className={`font-bold text-sm ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>{task.title}</h4>
+                      {task.assigned_by_name && (
+                        <div className="flex items-center space-x-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                          <span className="opacity-75">By:</span>
+                          <span className="font-bold text-emerald-600 dark:text-emerald-400 truncate">{task.assigned_by_name}</span>
+                          {task.assigned_by_role && (
+                            <span className="text-[10px] opacity-75 truncate">({task.assigned_by_role})</span>
+                          )}
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between pt-2 text-[11px] text-slate-400 dark:text-[#8b949e] font-medium">
+                        <span className="font-mono text-emerald-500 font-bold flex items-center gap-1">
+                          <Clock className="w-3 h-3 text-emerald-500" /> {formatPipelineSeconds(getTaskActiveSeconds(task))}
+                        </span>
+                        <div className="flex items-center space-x-1.5" onClick={(e) => e.stopPropagation()}>
+                          {onReopenTask && (
+                            <button
+                              type="button"
+                              onClick={() => onReopenTask(task, 'Reopened from Pipeline completed list')}
+                              className="px-2 py-0.5 rounded-lg text-[10px] font-black uppercase tracking-wider bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 hover:bg-amber-500 hover:text-slate-950 transition active:scale-95 cursor-pointer flex items-center space-x-1"
+                              title="Reopen completed task for continuation"
+                            >
+                              <RotateCcw className="w-2.5 h-2.5" />
+                              <span>Reopen</span>
+                            </button>
+                          )}
+                          <span className="font-bold text-emerald-600">Finished</span>
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+
+            {/* INCOMPLETE / BLOCKED COLUMN */}
+            <div 
+              onDragOver={(e) => handlePipelineDragOver(e, 'incomplete')}
+              onDragLeave={(e) => handlePipelineDragLeave(e, 'incomplete')}
+              onDrop={(e) => handlePipelineDrop(e, 'incomplete')}
+              className={`rounded-2xl p-5 border transition-all duration-200 ${
+                dragOverColumnStatus === 'incomplete'
+                  ? 'ring-2 ring-rose-500/80 border-rose-400 bg-rose-500/10 shadow-lg scale-[1.01]'
+                  : isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+              }`}
+            >
+              <div className="flex items-center justify-between pb-3 mb-4 border-b border-slate-200 dark:border-[#30363d]">
+                <span className="font-bold text-rose-600 dark:text-rose-400 text-xs uppercase tracking-wider flex items-center space-x-2">
+                  <span>Incomplete / Blocked ({pipelineIncompleteTasks.length})</span>
+                  {dragOverColumnStatus === 'incomplete' && (
+                    <span className="text-[10px] font-semibold text-rose-500 animate-pulse">(Drop here)</span>
+                  )}
+                </span>
+                <span className="w-2 h-2 rounded-full bg-rose-500"></span>
+              </div>
+              <div className="space-y-3 min-h-[160px]">
+                {pipelineIncompleteTasks.length === 0 ? (
+                  <div className="p-6 text-center text-xs font-semibold text-slate-400 border border-dashed rounded-xl border-slate-300 dark:border-slate-700">
+                    Drop tasks here to mark as Incomplete/Blocked
+                  </div>
+                ) : (
+                  pipelineIncompleteTasks.map(task => (
+                    <div 
+                      key={task.id} 
+                      draggable={true}
+                      onDragStart={(e) => handlePipelineDragStart(e, task.id)}
+                      onDragEnd={handlePipelineDragEnd}
+                      onClick={() => setSelectedDetailsTask(task)}
+                      className={`p-4 rounded-xl border shadow-sm space-y-2 card-interactive transition cursor-grab active:cursor-grabbing ${
+                        draggedTaskId === task.id ? 'opacity-40 scale-95 border-rose-500 ring-2 ring-rose-500/50' : ''
+                      } ${isLight ? 'bg-rose-50/50 border-rose-200 hover:border-rose-400' : 'bg-[#231517] border-rose-800/40 hover:border-rose-600'}`}
+                    >
+                      <div className="flex items-center justify-between gap-2 text-xs font-bold">
+                        <span className="text-rose-700 dark:text-rose-300 truncate">{task.user_name}</span>
+                        <div className="shrink-0">
+                          {getPipelinePriorityBadge(task.priority, isLight)}
+                        </div>
+                      </div>
+                      {task.deadline_at && (
+                        <div className="flex items-center -mt-0.5">
+                          {getPipelineDeadlineBadge(task, isLight)}
+                        </div>
+                      )}
+                      <h4 className={`font-bold text-sm ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>{task.title}</h4>
+                      {task.assigned_by_name && (
+                        <div className="flex items-center space-x-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                          <span className="opacity-75">By:</span>
+                          <span className="font-bold text-rose-600 dark:text-rose-400 truncate">{task.assigned_by_name}</span>
+                          {task.assigned_by_role && (
+                            <span className="text-[10px] opacity-75 truncate">({task.assigned_by_role})</span>
+                          )}
+                        </div>
+                      )}
+                      {task.reason && (
+                        <p className="text-xs text-rose-600 dark:text-rose-300 italic font-medium">"{task.reason}"</p>
+                      )}
+                      <div className="flex items-center justify-between pt-2 text-[11px] text-slate-400 dark:text-[#8b949e] font-medium">
+                        <span className="font-mono text-rose-500 font-bold flex items-center gap-1">
+                          <Clock className="w-3 h-3 text-rose-500" /> {formatPipelineSeconds(getTaskActiveSeconds(task))}
+                        </span>
+                        <div className="flex items-center space-x-1.5" onClick={(e) => e.stopPropagation()}>
+                          {onReopenTask && (
+                            <button
+                              type="button"
+                              onClick={() => onReopenTask(task, 'Reopened from Pipeline incomplete list')}
+                              className="px-2 py-0.5 rounded-lg text-[10px] font-black uppercase tracking-wider bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 hover:bg-amber-500 hover:text-slate-950 transition active:scale-95 cursor-pointer flex items-center space-x-1"
+                              title="Reopen task to continue work"
+                            >
+                              <RotateCcw className="w-2.5 h-2.5" />
+                              <span>Reopen</span>
+                            </button>
+                          )}
+                          <span className="font-bold text-rose-600">Blocked</span>
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
         </div>
       )}
 
