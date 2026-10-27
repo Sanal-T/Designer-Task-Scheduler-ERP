@@ -29,9 +29,22 @@ export default function UsersDirectory({
   // State
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState(initialCategory); // 'all' | 'management' | 'designer' | 'fabrication' | 'technician' | 'fleet' | 'accounts' | 'facility' | 'tech'
-  const [viewMode, setViewMode] = useState('grid'); // 'grid' | 'table'
+  const [viewMode, setViewMode] = useState(() => {
+    try {
+      return localStorage.getItem('users_directory_view_mode') || 'table';
+    } catch {
+      return 'table';
+    }
+  }); // Dense table view as default
   const [sortDirection, setSortDirection] = useState('asc'); // 'asc' (A to Z) | 'desc' (Z to A)
   const [copiedField, setCopiedField] = useState(null);
+
+  const handleViewModeChange = (mode) => {
+    setViewMode(mode);
+    try {
+      localStorage.setItem('users_directory_view_mode', mode);
+    } catch {}
+  };
 
   // Consolidated Full User List
   const fullList = useMemo(() => {
@@ -388,7 +401,7 @@ export default function UsersDirectory({
           }`}>
             <button
               type="button"
-              onClick={() => setViewMode('grid')}
+              onClick={() => handleViewModeChange('grid')}
               className={`p-1.5 rounded-lg transition ${
                 viewMode === 'grid'
                   ? 'bg-white dark:bg-[#30363d] text-amber-600 dark:text-amber-400 shadow-xs'
@@ -400,7 +413,7 @@ export default function UsersDirectory({
             </button>
             <button
               type="button"
-              onClick={() => setViewMode('table')}
+              onClick={() => handleViewModeChange('table')}
               className={`p-1.5 rounded-lg transition ${
                 viewMode === 'table'
                   ? 'bg-white dark:bg-[#30363d] text-amber-600 dark:text-amber-400 shadow-xs'
