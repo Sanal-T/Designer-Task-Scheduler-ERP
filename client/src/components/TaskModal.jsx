@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Plus, AlertCircle, Edit3, Clock, Calendar, Zap, Sparkles, ChevronDown, RotateCcw, User, Users } from 'lucide-react';
+import { Plus, AlertCircle, Edit3, Clock, Calendar, Zap, Sparkles, ChevronDown, RotateCcw, User, Users, Search, X } from 'lucide-react';
 import AnimatedModal from './AnimatedModal';
 
 function getLocalDateString(d = new Date()) {
@@ -29,10 +29,121 @@ function getDesignerDepartment(user) {
   return 'signage';
 }
 
-export default function TaskModal({ designers, managers = [], accountsStaff = [], initialDesignerId, editingTask = null, currentUser, onClose, onMinimize, onSubmit, theme, isManagementOnly = false }) {
+export default function TaskModal({ 
+  designers = [], 
+  managers = [], 
+  accountsStaff = [], 
+  employees = [],
+  allEmployees = [],
+  initialDesignerId, 
+  editingTask = null, 
+  currentUser, 
+  onClose, 
+  onMinimize, 
+  onSubmit, 
+  theme, 
+  isManagementOnly = false 
+}) {
   const isLight = theme === 'light';
   const isEditing = Boolean(editingTask);
   const isReopening = Boolean(editingTask?._isReopen);
+
+  const allStaffList = useMemo(() => {
+    if (allEmployees && allEmployees.length > 0) return allEmployees;
+    return [...(managers || []), ...(designers || []), ...(accountsStaff || []), ...(employees || [])];
+  }, [allEmployees, managers, designers, accountsStaff, employees]);
+
+  const [assigneeSearchQuery, setAssigneeSearchQuery] = useState('');
+
+  const categorizedAssignees = useMemo(() => {
+    const sortByName = (arr) => [...arr].sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }));
+
+    const management = [];
+    const accounts = [];
+    const signage = [];
+    const interior = [];
+    const otherDesigners = [];
+    const welding = [];
+    const technicians = [];
+    const fleet = [];
+    const supervisors = [];
+    const facility = [];
+    const generalStaff = [];
+
+    allStaffList.forEach(u => {
+      if (!u || u.role === 'developer' || u.role === 'director') return;
+      const r = (u.role || '').toLowerCase();
+      const s = (u.specialization || '').toLowerCase();
+      const d = (u.department || '').toLowerCase();
+
+      if (r === 'management' || r === 'manager' || s.includes('manager') || s.includes('director') || s.includes('executive')) {
+        management.push(u);
+      } else if (r === 'accounts' || d.includes('accounts') || d.includes('finance')) {
+        accounts.push(u);
+      } else if (r === 'designer' || s.includes('designer')) {
+        if (d.includes('interior') || d.includes('exterior') || s.includes('interior') || s.includes('exterior') || s.includes('3d')) {
+          interior.push(u);
+        } else if (d.includes('signage') || s.includes('signage') || s.includes('graphic')) {
+          signage.push(u);
+        } else {
+          otherDesigners.push(u);
+        }
+      } else if (s.includes('welder') || d.includes('welding') || d.includes('fabrication')) {
+        welding.push(u);
+      } else if (s.includes('technician') || s.includes('operator') || s.includes('cnc') || d.includes('production')) {
+        technicians.push(u);
+      } else if (s.includes('driver') || d.includes('fleet') || d.includes('transport')) {
+        fleet.push(u);
+      } else if (s.includes('supervisor') || s.includes('site') || d.includes('site')) {
+        supervisors.push(u);
+      } else if (s.includes('house keeping') || s.includes('housekeeping') || d.includes('maintenance')) {
+        facility.push(u);
+      } else {
+        generalStaff.push(u);
+      }
+    });
+
+    return {
+      management: sortByName(management),
+      accounts: sortByName(accounts),
+      signage: sortByName(signage),
+      interior: sortByName(interior),
+      otherDesigners: sortByName(otherDesigners),
+      welding: sortByName(welding),
+      technicians: sortByName(technicians),
+      fleet: sortByName(fleet),
+      supervisors: sortByName(supervisors),
+      facility: sortByName(facility),
+      generalStaff: sortByName(generalStaff),
+    };
+  }, [allStaffList]);
+
+  const filteredCategorizedAssignees = useMemo(() => {
+    const q = assigneeSearchQuery.trim().toLowerCase();
+    if (!q) return categorizedAssignees;
+
+    const filterList = (arr) => arr.filter(u => {
+      const name = (u.name || '').toLowerCase();
+      const spec = (u.specialization || '').toLowerCase();
+      const dept = (u.department || '').toLowerCase();
+      const role = (u.role || '').toLowerCase();
+      return name.includes(q) || spec.includes(q) || dept.includes(q) || role.includes(q);
+    });
+
+    return {
+      management: filterList(categorizedAssignees.management),
+      accounts: filterList(categorizedAssignees.accounts),
+      signage: filterList(categorizedAssignees.signage),
+      interior: filterList(categorizedAssignees.interior),
+      otherDesigners: filterList(categorizedAssignees.otherDesigners),
+      welding: filterList(categorizedAssignees.welding),
+      technicians: filterList(categorizedAssignees.technicians),
+      fleet: filterList(categorizedAssignees.fleet),
+      supervisors: filterList(categorizedAssignees.supervisors),
+      facility: filterList(categorizedAssignees.facility),
+      generalStaff: filterList(categorizedAssignees.generalStaff),
+    };
+  }, [categorizedAssignees, assigneeSearchQuery]);
 
   const managementStaff = useMemo(() => {
     return (managers || []).filter(m => {
@@ -336,6 +447,34 @@ export default function TaskModal({ designers, managers = [], accountsStaff = []
               <label class={`block text-xs font-bold mb-1.5 uppercase tracking-wider ${isLight ? 'text-slate-700' : 'text-[#c9d1d9]'}`}>
                 {isManagementOnly ? 'Management Executive / Staff' : 'Assignee / Team Member'} <span class="text-amber-600 dark:text-amber-400">*</span>
               </label>
+
+              {/* Instant Search Filter for 75+ Employees */}
+              {!isManagementOnly && (
+                <div className="relative mb-2">
+                  <Search className={`w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none ${isLight ? 'text-slate-400' : 'text-[#8b949e]'}`} />
+                  <input
+                    type="text"
+                    value={assigneeSearchQuery}
+                    onChange={(e) => setAssigneeSearchQuery(e.target.value)}
+                    placeholder="Search 75+ employees (welder, driver, technician, name...)"
+                    className={`w-full pl-8 pr-8 py-1.5 text-xs font-semibold rounded-lg border focus:outline-none transition ${
+                      isLight
+                        ? 'bg-slate-50 border-slate-300 text-slate-800 focus:bg-white focus:border-amber-500'
+                        : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-amber-500'
+                    }`}
+                  />
+                  {assigneeSearchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setAssigneeSearchQuery('')}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-white"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+              )}
+
               <div class="relative">
                 <select
                   value={userId}
@@ -371,10 +510,11 @@ export default function TaskModal({ designers, managers = [], accountsStaff = []
                       <option value="" disabled class="text-slate-400">
                         -- Select Assignee --
                       </option>
-                      {/* Executive & Operations Management (Management Section) */}
-                      {managementStaff.length > 0 && !isOnlyInterior && (
-                        <optgroup label="Executive & Operations Management (Management Section)" class={isLight ? 'bg-amber-100/90 text-amber-950 font-black' : 'bg-[#2a1c0d] text-amber-300 font-black'}>
-                          {managementStaff.map((m) => (
+
+                      {/* 1. Executive & Operations Management */}
+                      {filteredCategorizedAssignees.management.length > 0 && !isOnlyInterior && (
+                        <optgroup label={`Executive & Operations Management (${filteredCategorizedAssignees.management.length})`} class={isLight ? 'bg-amber-100/90 text-amber-950 font-black' : 'bg-[#2a1c0d] text-amber-300 font-black'}>
+                          {filteredCategorizedAssignees.management.map((m) => (
                             <option key={m.id} value={m.id} class={isLight ? 'bg-white text-slate-900 font-semibold' : 'bg-[#161b22] text-[#e6edf3] font-semibold'}>
                               {m.name} ({m.specialization || 'Management Executive'})
                             </option>
@@ -382,45 +522,102 @@ export default function TaskModal({ designers, managers = [], accountsStaff = []
                         </optgroup>
                       )}
 
-                      {/* Accounts & Finance Department */}
-                      {sortedAccountsStaff.length > 0 && !isOnlyInterior && (
-                        <optgroup label="Accounts & Finance Department" class={isLight ? 'bg-amber-100/90 text-amber-950 font-black' : 'bg-[#2a1c0d] text-amber-300 font-black'}>
-                          {sortedAccountsStaff.map((acc) => (
+                      {/* 2. Accounts & Finance Department */}
+                      {filteredCategorizedAssignees.accounts.length > 0 && !isOnlyInterior && (
+                        <optgroup label={`Accounts & Finance Department (${filteredCategorizedAssignees.accounts.length})`} class={isLight ? 'bg-rose-100/90 text-rose-950 font-black' : 'bg-[#2d0e14] text-rose-300 font-black'}>
+                          {filteredCategorizedAssignees.accounts.map((acc) => (
                             <option key={acc.id} value={acc.id} class={isLight ? 'bg-white text-slate-900 font-semibold' : 'bg-[#161b22] text-[#e6edf3] font-semibold'}>
                               {acc.name} ({acc.specialization || 'Accounts & Finance'})
                             </option>
                           ))}
                         </optgroup>
                       )}
-                      {!isOnlyInterior && (
-                        <optgroup label="Signage Department (Signage & Graphics)" class={isLight ? 'bg-slate-100 text-amber-900 font-bold' : 'bg-[#1c2128] text-amber-400 font-bold'}>
-                          {designers
-                            .filter(d => getDesignerDepartment(d) === 'signage')
-                            .map((d) => (
-                              <option key={d.id} value={d.id} class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>
-                                {d.name} ({d.specialization || 'Signage Designer'})
-                              </option>
-                            ))}
+
+                      {/* 3. Signage Department (Signage & Graphics) */}
+                      {!isOnlyInterior && filteredCategorizedAssignees.signage.length > 0 && (
+                        <optgroup label={`Signage Department (Signage & Graphics) (${filteredCategorizedAssignees.signage.length})`} class={isLight ? 'bg-amber-100/90 text-amber-900 font-bold' : 'bg-[#1c2128] text-amber-400 font-bold'}>
+                          {filteredCategorizedAssignees.signage.map((d) => (
+                            <option key={d.id} value={d.id} class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>
+                              {d.name} ({d.specialization || 'Signage Designer'})
+                            </option>
+                          ))}
                         </optgroup>
                       )}
-                      <optgroup label="Interior & Exterior Department (3D & Architectural)" class={isLight ? 'bg-slate-100 text-purple-900 font-bold' : 'bg-[#1c2128] text-purple-400 font-bold'}>
-                        {designers
-                          .filter(d => getDesignerDepartment(d) === 'interior')
-                          .map((d) => (
+
+                      {/* 4. Interior & Exterior Department */}
+                      {filteredCategorizedAssignees.interior.length > 0 && (
+                        <optgroup label={`Interior & Exterior Department (3D & Architectural) (${filteredCategorizedAssignees.interior.length})`} class={isLight ? 'bg-purple-100/90 text-purple-900 font-bold' : 'bg-[#1c2128] text-purple-400 font-bold'}>
+                          {filteredCategorizedAssignees.interior.map((d) => (
                             <option key={d.id} value={d.id} class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>
                               {d.name} ({d.specialization || 'Interior & Exterior Designer'})
                             </option>
                           ))}
-                      </optgroup>
-                      {!isOnlyInterior && designers.filter(d => getDesignerDepartment(d) !== 'signage' && getDesignerDepartment(d) !== 'interior').length > 0 && (
-                        <optgroup label="Other Design Specialists" class={isLight ? 'bg-slate-100 text-slate-900 font-bold' : 'bg-[#1c2128] text-slate-300 font-bold'}>
-                          {designers
-                            .filter(d => getDesignerDepartment(d) !== 'signage' && getDesignerDepartment(d) !== 'interior')
-                            .map((d) => (
-                              <option key={d.id} value={d.id} class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>
-                                {d.name} ({d.specialization || 'Designer'})
-                              </option>
-                            ))}
+                        </optgroup>
+                      )}
+
+                      {/* 5. Fabrication & Welding (Welders) */}
+                      {!isOnlyInterior && filteredCategorizedAssignees.welding.length > 0 && (
+                        <optgroup label={`Fabrication & Welding Department (Welders) (${filteredCategorizedAssignees.welding.length})`} class={isLight ? 'bg-orange-100/90 text-orange-950 font-black' : 'bg-[#2d1b0c] text-orange-300 font-black'}>
+                          {filteredCategorizedAssignees.welding.map((w) => (
+                            <option key={w.id} value={w.id} class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>
+                              {w.name} ({w.specialization || 'Welder'})
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+
+                      {/* 6. Production & Technical Operations */}
+                      {!isOnlyInterior && filteredCategorizedAssignees.technicians.length > 0 && (
+                        <optgroup label={`Production & Technical Operations (Sign Technicians & CNC) (${filteredCategorizedAssignees.technicians.length})`} class={isLight ? 'bg-cyan-100/90 text-cyan-950 font-black' : 'bg-[#0d222a] text-cyan-300 font-black'}>
+                          {filteredCategorizedAssignees.technicians.map((t) => (
+                            <option key={t.id} value={t.id} class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>
+                              {t.name} ({t.specialization || 'Sign Technician'})
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+
+                      {/* 7. Fleet & Logistics Drivers */}
+                      {!isOnlyInterior && filteredCategorizedAssignees.fleet.length > 0 && (
+                        <optgroup label={`Sourcing, Logistics & Fleet (Drivers) (${filteredCategorizedAssignees.fleet.length})`} class={isLight ? 'bg-emerald-100/90 text-emerald-950 font-black' : 'bg-[#0c2918] text-emerald-300 font-black'}>
+                          {filteredCategorizedAssignees.fleet.map((fl) => (
+                            <option key={fl.id} value={fl.id} class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>
+                              {fl.name} ({fl.specialization || 'Fleet Driver'})
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+
+                      {/* 8. Site Supervisors & Field Operations */}
+                      {!isOnlyInterior && filteredCategorizedAssignees.supervisors.length > 0 && (
+                        <optgroup label={`Site Supervisors & Field Operations (${filteredCategorizedAssignees.supervisors.length})`} class={isLight ? 'bg-blue-100/90 text-blue-950 font-black' : 'bg-[#0e2136] text-blue-300 font-black'}>
+                          {filteredCategorizedAssignees.supervisors.map((s) => (
+                            <option key={s.id} value={s.id} class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>
+                              {s.name} ({s.specialization || 'Site Supervisor'})
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+
+                      {/* 9. Facility Maintenance & Housekeeping */}
+                      {!isOnlyInterior && filteredCategorizedAssignees.facility.length > 0 && (
+                        <optgroup label={`Facility Maintenance & Housekeeping (${filteredCategorizedAssignees.facility.length})`} class={isLight ? 'bg-teal-100/90 text-teal-950 font-black' : 'bg-[#0a2624] text-teal-300 font-black'}>
+                          {filteredCategorizedAssignees.facility.map((fac) => (
+                            <option key={fac.id} value={fac.id} class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>
+                              {fac.name} ({fac.specialization || 'Maintenance / Housekeeping'})
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+
+                      {/* 10. General Operations & Support Staff */}
+                      {!isOnlyInterior && (filteredCategorizedAssignees.generalStaff.length > 0 || filteredCategorizedAssignees.otherDesigners.length > 0) && (
+                        <optgroup label={`Other Operations & Support Staff (${filteredCategorizedAssignees.otherDesigners.length + filteredCategorizedAssignees.generalStaff.length})`} class={isLight ? 'bg-slate-100 text-slate-900 font-bold' : 'bg-[#1c2128] text-slate-300 font-bold'}>
+                          {[...filteredCategorizedAssignees.otherDesigners, ...filteredCategorizedAssignees.generalStaff].map((st) => (
+                            <option key={st.id} value={st.id} class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>
+                              {st.name} ({st.specialization || st.role || 'Staff'})
+                            </option>
+                          ))}
                         </optgroup>
                       )}
                     </>

@@ -1965,6 +1965,8 @@ export default function App() {
           designers={designers}
           managers={managers}
           accountsStaff={accountsStaff}
+          employees={employees}
+          allEmployees={allEmployees}
           initialDesignerId={taskModalDesignerId}
           editingTask={editingTask}
           currentUser={currentUser}
