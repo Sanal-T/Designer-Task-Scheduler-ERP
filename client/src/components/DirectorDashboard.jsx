@@ -806,6 +806,9 @@ export default function DirectorDashboard({
 
   const handlePipelineDragLeave = (e, status) => {
     e.preventDefault();
+    if (e.currentTarget && e.currentTarget.contains(e.relatedTarget)) {
+      return;
+    }
     if (dragOverColumnStatus === status) {
       setDragOverColumnStatus(null);
     }
@@ -815,11 +818,11 @@ export default function DirectorDashboard({
     e.preventDefault();
     setDragOverColumnStatus(null);
     const taskIdStr = e.dataTransfer.getData('text/plain');
-    const taskId = taskIdStr ? Number(taskIdStr) : draggedTaskId;
+    const taskId = taskIdStr ? Number(taskIdStr) : (draggedTaskId ? Number(draggedTaskId) : null);
     setDraggedTaskId(null);
 
-    if (!taskId) return;
-    const task = tasks.find((t) => t.id === taskId);
+    if (!taskId || isNaN(taskId)) return;
+    const task = tasks.find((t) => Number(t.id) === Number(taskId));
     if (!task) return;
     if (task.status === targetStatus) return;
 
@@ -4619,7 +4622,7 @@ export default function DirectorDashboard({
               onDrop={(e) => handlePipelineDrop(e, 'pending')}
               className={`rounded-2xl p-3.5 sm:p-4 border transition-all duration-200 ${
                 dragOverColumnStatus === 'pending'
-                  ? 'ring-2 ring-amber-500/80 border-amber-400 bg-amber-500/10 shadow-lg scale-[1.01]'
+                  ? 'ring-2 ring-amber-500/80 border-amber-400 bg-amber-500/10 shadow-lg'
                   : isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#161b22] border-[#30363d]'
               }`}
             >
@@ -4627,14 +4630,14 @@ export default function DirectorDashboard({
                 <span className="font-bold text-amber-600 dark:text-amber-400 text-xs uppercase tracking-wider flex items-center space-x-1.5">
                   <span>Pending ({pipelinePendingTasks.length})</span>
                   {dragOverColumnStatus === 'pending' && (
-                    <span className="text-[10px] font-semibold text-amber-500 animate-pulse">(Drop here)</span>
+                    <span className="text-[10px] font-semibold text-amber-500 animate-pulse pointer-events-none select-none">(Drop here)</span>
                   )}
                 </span>
                 <span className="w-2 h-2 rounded-full bg-amber-500"></span>
               </div>
               <div className="space-y-2 min-h-[140px]">
                 {pipelinePendingTasks.length === 0 ? (
-                  <div className="p-4 text-center text-xs font-semibold text-slate-400 border border-dashed rounded-xl border-slate-300 dark:border-slate-700">
+                  <div className="p-4 text-center text-xs font-semibold text-slate-400 border border-dashed rounded-xl border-slate-300 dark:border-slate-700 pointer-events-none select-none">
                     Drop tasks here to mark as Pending
                   </div>
                 ) : (
@@ -4646,7 +4649,7 @@ export default function DirectorDashboard({
                       onDragEnd={handlePipelineDragEnd}
                       onClick={() => setSelectedDetailsTask(task)}
                       className={`p-3 rounded-xl border shadow-xs space-y-1.5 card-interactive transition cursor-grab active:cursor-grabbing ${
-                        draggedTaskId === task.id ? 'opacity-40 scale-95 border-amber-500 ring-2 ring-amber-500/50' : ''
+                        draggedTaskId === task.id ? 'opacity-40 border-amber-500 ring-2 ring-amber-500/50' : ''
                       } ${isLight ? 'bg-white border-slate-200 hover:border-amber-400' : 'bg-[#21262d] border-[#30363d] hover:border-amber-500/60'}`}
                     >
                       {/* Top Header: Designer Name + Badges in a single row */}
@@ -4718,7 +4721,7 @@ export default function DirectorDashboard({
               onDrop={(e) => handlePipelineDrop(e, 'completed')}
               className={`rounded-2xl p-3.5 sm:p-4 border transition-all duration-200 ${
                 dragOverColumnStatus === 'completed'
-                  ? 'ring-2 ring-emerald-500/80 border-emerald-400 bg-emerald-500/10 shadow-lg scale-[1.01]'
+                  ? 'ring-2 ring-emerald-500/80 border-emerald-400 bg-emerald-500/10 shadow-lg'
                   : isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#161b22] border-[#30363d]'
               }`}
             >
@@ -4726,14 +4729,14 @@ export default function DirectorDashboard({
                 <span className="font-bold text-emerald-600 dark:text-emerald-400 text-xs uppercase tracking-wider flex items-center space-x-1.5">
                   <span>Completed ({pipelineCompletedTasks.length})</span>
                   {dragOverColumnStatus === 'completed' && (
-                    <span className="text-[10px] font-semibold text-emerald-500 animate-pulse">(Drop here)</span>
+                    <span className="text-[10px] font-semibold text-emerald-500 animate-pulse pointer-events-none select-none">(Drop here)</span>
                   )}
                 </span>
                 <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
               </div>
               <div className="space-y-2 min-h-[140px]">
                 {pipelineCompletedTasks.length === 0 ? (
-                  <div className="p-4 text-center text-xs font-semibold text-slate-400 border border-dashed rounded-xl border-slate-300 dark:border-slate-700">
+                  <div className="p-4 text-center text-xs font-semibold text-slate-400 border border-dashed rounded-xl border-slate-300 dark:border-slate-700 pointer-events-none select-none">
                     Drop tasks here to mark as Completed
                   </div>
                 ) : (
@@ -4745,7 +4748,7 @@ export default function DirectorDashboard({
                       onDragEnd={handlePipelineDragEnd}
                       onClick={() => setSelectedDetailsTask(task)}
                       className={`p-3 rounded-xl border shadow-xs space-y-1.5 card-interactive transition cursor-grab active:cursor-grabbing ${
-                        draggedTaskId === task.id ? 'opacity-40 scale-95 border-emerald-500 ring-2 ring-emerald-500/50' : ''
+                        draggedTaskId === task.id ? 'opacity-40 border-emerald-500 ring-2 ring-emerald-500/50' : ''
                       } ${isLight ? 'bg-emerald-50/50 border-emerald-200 hover:border-emerald-400' : 'bg-[#121d17] border-emerald-800/40 hover:border-emerald-600'}`}
                     >
                       {/* Top Header: Designer Name + Badges in a single row */}
@@ -4806,7 +4809,7 @@ export default function DirectorDashboard({
               onDrop={(e) => handlePipelineDrop(e, 'incomplete')}
               className={`rounded-2xl p-3.5 sm:p-4 border transition-all duration-200 ${
                 dragOverColumnStatus === 'incomplete'
-                  ? 'ring-2 ring-rose-500/80 border-rose-400 bg-rose-500/10 shadow-lg scale-[1.01]'
+                  ? 'ring-2 ring-rose-500/80 border-rose-400 bg-rose-500/10 shadow-lg'
                   : isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#161b22] border-[#30363d]'
               }`}
             >
@@ -4814,14 +4817,14 @@ export default function DirectorDashboard({
                 <span className="font-bold text-rose-600 dark:text-rose-400 text-xs uppercase tracking-wider flex items-center space-x-1.5">
                   <span>Incomplete / Blocked ({pipelineIncompleteTasks.length})</span>
                   {dragOverColumnStatus === 'incomplete' && (
-                    <span className="text-[10px] font-semibold text-rose-500 animate-pulse">(Drop here)</span>
+                    <span className="text-[10px] font-semibold text-rose-500 animate-pulse pointer-events-none select-none">(Drop here)</span>
                   )}
                 </span>
                 <span className="w-2 h-2 rounded-full bg-rose-500"></span>
               </div>
               <div className="space-y-2 min-h-[140px]">
                 {pipelineIncompleteTasks.length === 0 ? (
-                  <div className="p-4 text-center text-xs font-semibold text-slate-400 border border-dashed rounded-xl border-slate-300 dark:border-slate-700">
+                  <div className="p-4 text-center text-xs font-semibold text-slate-400 border border-dashed rounded-xl border-slate-300 dark:border-slate-700 pointer-events-none select-none">
                     Drop tasks here to mark as Incomplete/Blocked
                   </div>
                 ) : (
@@ -4833,7 +4836,7 @@ export default function DirectorDashboard({
                       onDragEnd={handlePipelineDragEnd}
                       onClick={() => setSelectedDetailsTask(task)}
                       className={`p-3 rounded-xl border shadow-xs space-y-1.5 card-interactive transition cursor-grab active:cursor-grabbing ${
-                        draggedTaskId === task.id ? 'opacity-40 scale-95 border-rose-500 ring-2 ring-rose-500/50' : ''
+                        draggedTaskId === task.id ? 'opacity-40 border-rose-500 ring-2 ring-rose-500/50' : ''
                       } ${isLight ? 'bg-rose-50/50 border-rose-200 hover:border-rose-400' : 'bg-[#231517] border-rose-800/40 hover:border-rose-600'}`}
                     >
                       {/* Top Header: Designer Name + Badges in a single row */}
