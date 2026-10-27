@@ -3374,6 +3374,23 @@ export default function DirectorDashboard({
         </button>
 
         <button
+          onClick={() => setActiveTab('pipeline')}
+          className={`shrink-0 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer ios-btn-spring select-none ${
+            activeTab === 'pipeline'
+              ? 'ios-tab-active'
+              : 'ios-tab-inactive'
+          }`}
+        >
+          <Layers className="w-4 h-4 shrink-0 text-amber-500" />
+          <span>Pipeline</span>
+          <span className={`ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-extrabold ${
+            activeTab === 'pipeline' ? 'bg-amber-500/20 text-amber-600 dark:text-amber-300' : isLight ? 'bg-slate-200/80 text-slate-700' : 'bg-white/10 text-[#c9d1d9]'
+          }`}>
+            {pipelineFilteredTasks.length}
+          </span>
+        </button>
+
+        <button
           onClick={() => setActiveTab('transfers')}
           className={`shrink-0 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer ios-btn-spring select-none ${
             activeTab === 'transfers'
