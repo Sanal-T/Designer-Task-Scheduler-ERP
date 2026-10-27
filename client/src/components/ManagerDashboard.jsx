@@ -432,14 +432,14 @@ export default function ManagerDashboard({
     return [...overdueTasks, ...approachingTasks];
   }, [overdueTasks, approachingTasks]);
 
-  // Auto-advance overdue carousel every 8 seconds (pauses on hover, resets cleanly on slide switch)
+  // Auto-advance overdue carousel every 3 seconds (pauses on hover, resets cleanly on slide switch)
   useEffect(() => {
     const listLength = overdueTasks.length > 0 ? overdueTasks.length : approachingTasks.length;
     if (isOverdueCarouselPaused || listLength <= 1) return;
     const timer = setTimeout(() => {
       setSlideDirection('next');
       setOverdueCarouselIndex(prev => (prev + 1) % listLength);
-    }, 8000);
+    }, 3000);
     return () => clearTimeout(timer);
   }, [isOverdueCarouselPaused, overdueCarouselIndex, overdueTasks.length, approachingTasks.length]);
 

@@ -774,13 +774,13 @@ export default function DirectorDashboard({
   const [slideDirection, setSlideDirection] = useState('next');
   const [isOverdueCarouselPaused, setIsOverdueCarouselPaused] = useState(false);
 
-  // Auto-advance carousel every 8 seconds (pauses on hover, resets cleanly on slide switch)
+  // Auto-advance carousel every 3 seconds (pauses on hover, resets cleanly on slide switch)
   useEffect(() => {
     if (isOverdueCarouselPaused || overdueTasksOrgWide.length <= 1) return;
     const timer = setTimeout(() => {
       setSlideDirection('next');
       setOverdueCarouselIndex(prev => (prev + 1) % overdueTasksOrgWide.length);
-    }, 8000);
+    }, 3000);
     return () => clearTimeout(timer);
   }, [isOverdueCarouselPaused, overdueCarouselIndex, overdueTasksOrgWide.length]);
 
