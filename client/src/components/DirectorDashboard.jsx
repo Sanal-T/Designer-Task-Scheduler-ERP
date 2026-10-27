@@ -792,26 +792,27 @@ export default function DirectorDashboard({
       } else if (targetDateForModal) {
         if (!isTaskForDate(t, targetDateForModal)) return false;
       }
-      if (f.excludeCompleted && t.status === 'completed') return false;
-      if (!f.isOverdue && f.status && t.status !== f.status) return false;
-      if (f.priority) {
-        if (f.priority === 'high') {
-          if (t.priority !== 'high' && t.is_midday !== 1) return false;
-        } else {
-          if (t.priority !== f.priority) return false;
+      // Status and priority filters apply to specific KPI audit modals, but NOT when viewing the holistic Daily Report
+      if (modalReportMode !== 'daily-report') {
+        if (f.excludeCompleted && t.status === 'completed') return false;
+        if (!f.isOverdue && f.status && t.status !== f.status) return false;
+        if (f.priority) {
+          if (f.priority === 'high') {
+            if (t.priority !== 'high' && t.is_midday !== 1) return false;
+          } else {
+            if (t.priority !== f.priority) return false;
+          }
+        }
+        if (f.hasLoggedHours) {
+          const activeSecs = targetDateForModal ? getTaskActiveSecondsForDate(t, targetDateForModal) : getTaskActiveSeconds(t);
+          if (activeSecs <= 0) return false;
         }
       }
       if (f.managerId !== undefined && String(t.assigned_by_id) !== String(f.managerId)) return false;
       if (modalDesignerId !== 'all') {
         if (String(t.user_id) !== String(modalDesignerId)) return false;
-      } else if (f.designerId !== undefined && String(t.user_id) !== String(f.designerId)) {
+      } else if (modalReportMode !== 'daily-report' && f.designerId !== undefined && String(t.user_id) !== String(f.designerId)) {
         return false;
-      }
-
-      // Filter by hasLoggedHours: only tasks with recorded active time on this target date (or overall)
-      if (f.hasLoggedHours) {
-        const activeSecs = targetDateForModal ? getTaskActiveSecondsForDate(t, targetDateForModal) : getTaskActiveSeconds(t);
-        if (activeSecs <= 0) return false;
       }
 
       if (modalSearchTerm.trim()) {
@@ -923,6 +924,23 @@ export default function DirectorDashboard({
     if (!taskList || taskList.length === 0) return [];
 
     const map = new Map();
+
+    // In Daily Report mode when viewing all designers, preload all active designers from roster
+    if (modalReportMode === 'daily-report' && modalDesignerId === 'all') {
+      (designers || []).filter(d => !d.role || d.role.toLowerCase() === 'designer').forEach(d => {
+        const dId = String(d.id);
+        map.set(dId, {
+          designerId: dId,
+          designerName: d.name,
+          specialization: d.specialization || d.department || 'Graphic Designer',
+          tasks: [],
+          totalActiveSeconds: 0,
+          completedCount: 0,
+          pendingCount: 0,
+        });
+      });
+    }
+
     taskList.forEach((task) => {
       const dId = task.user_id ? String(task.user_id) : 'unassigned';
       const dName = task.user_name || 'Unassigned Designer';
@@ -964,8 +982,16 @@ export default function DirectorDashboard({
       });
     });
 
-    // Sort designers by total active seconds descending
-    return Array.from(map.values()).sort((a, b) => b.totalActiveSeconds - a.totalActiveSeconds);
+    // Sort designers: active designers first (by active seconds desc, then tasks count desc), followed alphabetically by name
+    return Array.from(map.values()).sort((a, b) => {
+      if (b.totalActiveSeconds !== a.totalActiveSeconds) {
+        return b.totalActiveSeconds - a.totalActiveSeconds;
+      }
+      if (b.tasks.length !== a.tasks.length) {
+        return b.tasks.length - a.tasks.length;
+      }
+      return (a.designerName || '').localeCompare(b.designerName || '');
+    });
   };
 
   const groupedDesigners = useMemo(() => {
@@ -1031,7 +1057,7 @@ export default function DirectorDashboard({
   }, [modalTasks]);
 
   const reportWorkersLogged = useMemo(() => {
-    return groupedDesigners.filter(d => d.totalActiveSeconds > 0).length;
+    return groupedDesigners.filter(d => d.totalActiveSeconds > 0 || d.tasks.length > 0).length;
   }, [groupedDesigners]);
 
   const reportTasksCompleted = useMemo(() => {
@@ -5032,6 +5058,14 @@ export default function DirectorDashboard({
                       setModalReportMode('daily-report');
                       setModalDateScope('today');
                       setModalSelectedDate(getLocalDateString());
+                      setModalDesignerId('all');
+                      setAnalyticsModalConfig(prev => ({
+                        ...prev,
+                        title: 'Design Time Tracker Daily Report',
+                        subtitle: 'Daily time tracking and designer daily tasks report',
+                        filter: { sortWorkHours: true },
+                        badgeColor: 'amber'
+                      }));
                     }}
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer ${
                       modalReportMode === 'daily-report'

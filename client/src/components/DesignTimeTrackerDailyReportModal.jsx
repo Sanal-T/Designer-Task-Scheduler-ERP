@@ -499,6 +499,13 @@ export default function DesignTimeTrackerDailyReportModal({
       return map.get(idKey);
     };
 
+    // Preload all registered designers when viewing entire team
+    if (modalDesignerId === 'all') {
+      (designers || []).filter(d => !d.role || d.role.toLowerCase() === 'designer').forEach(d => {
+        ensureDesignerEntry(String(d.id), d.name, d.specialization || d.department);
+      });
+    }
+
     taskList.forEach((task) => {
       const currentAssigneeId = task.user_id ? String(task.user_id) : 'unassigned';
       const userIdsOnTask = new Set();
@@ -539,8 +546,15 @@ export default function DesignTimeTrackerDailyReportModal({
     });
 
     return Array.from(map.values())
-      .filter(entry => entry.totalActiveSeconds > 0 || entry.tasks.length > 0)
-      .sort((a, b) => b.totalActiveSeconds - a.totalActiveSeconds);
+      .sort((a, b) => {
+        if (b.totalActiveSeconds !== a.totalActiveSeconds) {
+          return b.totalActiveSeconds - a.totalActiveSeconds;
+        }
+        if (b.tasks.length !== a.tasks.length) {
+          return b.tasks.length - a.tasks.length;
+        }
+        return (a.designerName || '').localeCompare(b.designerName || '');
+      });
   };
 
   const groupedDesigners = useMemo(() => {
