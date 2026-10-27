@@ -70,6 +70,7 @@ export default function ManagerDashboard({
   const [selectedDeadlineFilter, setSelectedDeadlineFilter] = useState('all'); // 'all' | 'urgent' | 'overdue' | 'approaching'
   const [isAlertBannerCollapsed, setIsAlertBannerCollapsed] = useState(false);
   const [overdueCarouselIndex, setOverdueCarouselIndex] = useState(0);
+  const [slideDirection, setSlideDirection] = useState('next'); // 'next' | 'prev'
   const [isOverdueCarouselPaused, setIsOverdueCarouselPaused] = useState(false);
   const [isOverdueAuditModalOpen, setIsOverdueAuditModalOpen] = useState(false);
   const [overdueModalSearchTerm, setOverdueModalSearchTerm] = useState('');
@@ -396,32 +397,51 @@ export default function ManagerDashboard({
 
   const completionPct = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
 
-  // Manager Operational Deadline & Overdue Monitoring
-  const allActiveTasksWithDeadlines = (tasks || [])
-    .filter(t => t && t.status !== 'completed')
-    .filter(t => !isShyamMurali || isTaskInterior(t))
-    .map(t => ({ task: t, info: getTaskDeadlineInfo(t) }))
-    .filter(item => item.info);
+  // Manager Operational Deadline & Overdue Monitoring (Strictly deterministic & stable)
+  const allActiveTasksWithDeadlines = useMemo(() => {
+    return (tasks || [])
+      .filter(t => t && t.status !== 'completed' && !isBreakTask(t))
+      .filter(t => !isShyamMurali || isTaskInterior(t))
+      .map(t => ({ task: t, info: getTaskDeadlineInfo(t) }))
+      .filter(item => item.info);
+  }, [tasks, isShyamMurali, tick]);
 
-  const overdueTasks = allActiveTasksWithDeadlines
-    .filter(item => item.info.isOverdue)
-    .sort((a, b) => a.info.diffMs - b.info.diffMs);
+  const overdueTasks = useMemo(() => {
+    return allActiveTasksWithDeadlines
+      .filter(item => item.info.isOverdue)
+      .sort((a, b) => {
+        const timeA = a.info.deadlineDate ? a.info.deadlineDate.getTime() : 0;
+        const timeB = b.info.deadlineDate ? b.info.deadlineDate.getTime() : 0;
+        if (timeA !== timeB) return timeA - timeB;
+        return Number(a.task.id) - Number(b.task.id);
+      });
+  }, [allActiveTasksWithDeadlines]);
 
-  const approachingTasks = allActiveTasksWithDeadlines
-    .filter(item => !item.info.isOverdue && item.info.diffMs > 0 && item.info.diffMs <= 2.5 * 3600 * 1000)
-    .sort((a, b) => a.info.diffMs - b.info.diffMs);
+  const approachingTasks = useMemo(() => {
+    return allActiveTasksWithDeadlines
+      .filter(item => !item.info.isOverdue && item.info.diffMs > 0 && item.info.diffMs <= 2.5 * 3600 * 1000)
+      .sort((a, b) => {
+        const timeA = a.info.deadlineDate ? a.info.deadlineDate.getTime() : 0;
+        const timeB = b.info.deadlineDate ? b.info.deadlineDate.getTime() : 0;
+        if (timeA !== timeB) return timeA - timeB;
+        return Number(a.task.id) - Number(b.task.id);
+      });
+  }, [allActiveTasksWithDeadlines]);
 
-  const urgentTasks = [...overdueTasks, ...approachingTasks];
+  const urgentTasks = useMemo(() => {
+    return [...overdueTasks, ...approachingTasks];
+  }, [overdueTasks, approachingTasks]);
 
-  // Auto-advance overdue carousel every 4 seconds (pauses on hover)
+  // Auto-advance overdue carousel every 8 seconds (pauses on hover, resets cleanly on slide switch)
   useEffect(() => {
     const listLength = overdueTasks.length > 0 ? overdueTasks.length : approachingTasks.length;
     if (isOverdueCarouselPaused || listLength <= 1) return;
-    const timer = setInterval(() => {
+    const timer = setTimeout(() => {
+      setSlideDirection('next');
       setOverdueCarouselIndex(prev => (prev + 1) % listLength);
-    }, 4000);
-    return () => clearInterval(timer);
-  }, [isOverdueCarouselPaused, overdueTasks.length, approachingTasks.length]);
+    }, 8000);
+    return () => clearTimeout(timer);
+  }, [isOverdueCarouselPaused, overdueCarouselIndex, overdueTasks.length, approachingTasks.length]);
 
   // Kanban Lists
   const pendingTasksList = filteredTasks.filter(t => t.status === 'pending');
@@ -1084,16 +1104,22 @@ export default function ManagerDashboard({
 
         const handlePrev = (e) => {
           e.stopPropagation();
+          setSlideDirection('prev');
           setOverdueCarouselIndex(prev => (prev - 1 + currentList.length) % currentList.length);
         };
 
         const handleNext = (e) => {
           e.stopPropagation();
+          setSlideDirection('next');
           setOverdueCarouselIndex(prev => (prev + 1) % currentList.length);
         };
 
         return (
-          <div className="space-y-2.5">
+          <div 
+            onMouseEnter={() => setIsOverdueCarouselPaused(true)}
+            onMouseLeave={() => setIsOverdueCarouselPaused(false)}
+            className="space-y-2.5"
+          >
             {/* Header row: Outside of carousel with Audit All Overdue Works button */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-1">
               <div className="flex items-center space-x-2.5">
@@ -1166,20 +1192,21 @@ export default function ManagerDashboard({
                     : 'bg-gradient-to-r from-amber-950/40 via-slate-900 to-[#161b22] border-amber-700/50 shadow-black/40'
               }`}
             >
-              {/* Horizontal Sliding Track (The whole carousel card moves!) */}
-              <div 
-                className="flex transition-transform duration-500 ease-out"
-                style={{ transform: `translateX(-${safeIndex * 100}%)` }}
-              >
-                {currentList.map((item, idx) => {
-                  const task = item.task;
-                  const info = item.info;
+              {/* Active Deliverable Card with Directional Slide Transition & Consistent Height */}
+              <div className="overflow-hidden relative w-full min-h-[96px] sm:min-h-[84px] flex flex-col justify-center">
+                {(() => {
+                  const currentItem = currentList[safeIndex] || currentList[0];
+                  if (!currentItem) return null;
+                  const task = currentItem.task;
+                  const info = currentItem.info;
 
                   return (
                     <div 
-                      key={task.id || idx}
+                      key={`${task.id}-${safeIndex}`}
                       onClick={() => setSelectedDetailsTask(task)}
-                      className="min-w-full w-full shrink-0 px-6 py-5 cursor-pointer group"
+                      className={`min-w-full w-full px-6 py-5 cursor-pointer group select-none ${
+                        slideDirection === 'prev' ? 'animate-carousel-prev' : 'animate-carousel-next'
+                      }`}
                       title="Click to view full task details"
                     >
                       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -1249,12 +1276,12 @@ export default function ManagerDashboard({
                       </div>
                     </div>
                   );
-                })}
+                })()}
               </div>
 
-              {/* Bottom Control Bar: Matching < ● ● ● ▬ ● > */}
+              {/* Bottom Control Bar: Matching < ● ● ● ▬ ● > or Smart Progress Bar */}
               {currentList.length > 1 && (
-                <div className={`px-6 py-3 border-t flex items-center justify-center gap-3 ${
+                <div className={`px-6 py-2.5 border-t flex items-center justify-center gap-3 sm:gap-4 select-none ${
                   isOverdueActive
                     ? isLight ? 'bg-rose-50/60 border-rose-200/70' : 'bg-[#161b22]/70 border-rose-900/30'
                     : isLight ? 'bg-amber-50/60 border-amber-200/70' : 'bg-[#161b22]/70 border-amber-900/30'
@@ -1262,7 +1289,7 @@ export default function ManagerDashboard({
                   <button
                     type="button"
                     onClick={handlePrev}
-                    className={`p-2 rounded-2xl border transition-all cursor-pointer active:scale-90 shadow-sm ${
+                    className={`p-1.5 sm:p-2 rounded-xl border transition-all cursor-pointer active:scale-90 shadow-sm ${
                       isOverdueActive
                         ? isLight 
                           ? 'bg-white hover:bg-rose-50 text-slate-700 hover:text-rose-600 border-rose-200' 
@@ -1276,33 +1303,59 @@ export default function ManagerDashboard({
                     <ChevronLeft className="w-4 h-4" />
                   </button>
 
-                  <div className="flex items-center space-x-1.5 px-2">
-                    {currentList.map((_, dotIdx) => (
-                      <button
-                        key={dotIdx}
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setOverdueCarouselIndex(dotIdx);
-                        }}
-                        className={`h-2 rounded-full transition-all duration-300 cursor-pointer ${
-                          dotIdx === safeIndex 
-                            ? isOverdueActive 
-                              ? 'w-6 bg-rose-600 shadow-sm shadow-rose-500/30' 
-                              : 'w-6 bg-amber-500 shadow-sm shadow-amber-500/30'
-                            : isOverdueActive
-                              ? isLight ? 'w-2 bg-rose-200 hover:bg-rose-300' : 'w-2 bg-rose-900/60 hover:bg-rose-700'
-                              : isLight ? 'w-2 bg-amber-200 hover:bg-amber-300' : 'w-2 bg-amber-900/60 hover:bg-amber-700'
-                        }`}
-                        title={`Jump to Task ${dotIdx + 1}`}
-                      />
-                    ))}
-                  </div>
+                  {/* Indicator: Dots for <= 12 items, Progress bar + counter for > 12 items */}
+                  {currentList.length <= 12 ? (
+                    <div className="flex items-center space-x-1.5 px-2">
+                      {currentList.map((_, dotIdx) => (
+                        <button
+                          key={dotIdx}
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSlideDirection(dotIdx < safeIndex ? 'prev' : 'next');
+                            setOverdueCarouselIndex(dotIdx);
+                          }}
+                          className={`h-2 rounded-full transition-all duration-300 cursor-pointer ${
+                            dotIdx === safeIndex 
+                              ? isOverdueActive 
+                                ? 'w-6 bg-rose-600 shadow-sm shadow-rose-500/30' 
+                                : 'w-6 bg-amber-500 shadow-sm shadow-amber-500/30'
+                              : isOverdueActive
+                                ? isLight ? 'w-2 bg-rose-200 hover:bg-rose-300' : 'w-2 bg-rose-900/60 hover:bg-rose-700'
+                                : isLight ? 'w-2 bg-amber-200 hover:bg-amber-300' : 'w-2 bg-amber-900/60 hover:bg-amber-700'
+                          }`}
+                          title={`Jump to Task ${dotIdx + 1}`}
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="flex items-center space-x-2.5 sm:space-x-3 px-2">
+                      <span className={`text-[11px] font-mono font-bold tracking-tight ${
+                        isOverdueActive
+                          ? isLight ? 'text-rose-700' : 'text-rose-400'
+                          : isLight ? 'text-amber-700' : 'text-amber-400'
+                      }`}>
+                        {safeIndex + 1} <span className="opacity-50">/</span> {currentList.length}
+                      </span>
+                      <div className={`w-28 sm:w-44 h-1.5 rounded-full overflow-hidden ${
+                        isOverdueActive
+                          ? isLight ? 'bg-rose-200/60' : 'bg-rose-950/60'
+                          : isLight ? 'bg-amber-200/60' : 'bg-amber-950/60'
+                      }`}>
+                        <div 
+                          className={`h-full rounded-full transition-all duration-300 ${
+                            isOverdueActive ? 'bg-rose-600' : 'bg-amber-500'
+                          }`}
+                          style={{ width: `${((safeIndex + 1) / currentList.length) * 100}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
 
                   <button
                     type="button"
                     onClick={handleNext}
-                    className={`p-2 rounded-2xl border transition-all cursor-pointer active:scale-90 shadow-sm ${
+                    className={`p-1.5 sm:p-2 rounded-xl border transition-all cursor-pointer active:scale-90 shadow-sm ${
                       isOverdueActive
                         ? isLight 
                           ? 'bg-white hover:bg-rose-50 text-slate-700 hover:text-rose-600 border-rose-200' 

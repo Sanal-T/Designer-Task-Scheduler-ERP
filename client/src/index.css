@@ -865,4 +865,36 @@ body.modal-open {
   animation: slideInDown 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+/* Seamless Carousel Slide Animations */
+@keyframes carouselSlideInRight {
+  0% {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes carouselSlideInLeft {
+  0% {
+    opacity: 0;
+    transform: translateX(-28px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.animate-carousel-next {
+  animation: carouselSlideInRight 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-carousel-prev {
+  animation: carouselSlideInLeft 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+
 

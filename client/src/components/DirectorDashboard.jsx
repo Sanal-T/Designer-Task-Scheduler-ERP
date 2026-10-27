@@ -750,31 +750,39 @@ export default function DirectorDashboard({
   }, [managers, designers, allEmployees, tasks]);
 
   // Org-wide Overdue & Deadline Monitoring (Excluding meal/tea breaks)
+  // Org-wide Overdue & Deadline Monitoring (Excluding meal/tea breaks, strictly deterministic)
   const allActiveTasksWithDeadlines = useMemo(() => {
     return (tasks || [])
       .filter(t => t && t.status !== 'completed' && !isBreakTask(t))
       .map(t => ({ task: t, info: getTaskDeadlineInfo(t) }))
       .filter(item => item.info);
-  }, [tasks]);
+  }, [tasks, tick]);
 
   const overdueTasksOrgWide = useMemo(() => {
     return allActiveTasksWithDeadlines
       .filter(item => item.info.isOverdue)
-      .sort((a, b) => a.info.diffMs - b.info.diffMs);
+      .sort((a, b) => {
+        const timeA = a.info.deadlineDate ? a.info.deadlineDate.getTime() : 0;
+        const timeB = b.info.deadlineDate ? b.info.deadlineDate.getTime() : 0;
+        if (timeA !== timeB) return timeA - timeB;
+        return Number(a.task.id) - Number(b.task.id);
+      });
   }, [allActiveTasksWithDeadlines]);
 
   // Overdue Works Carousel State
   const [overdueCarouselIndex, setOverdueCarouselIndex] = useState(0);
+  const [slideDirection, setSlideDirection] = useState('next');
   const [isOverdueCarouselPaused, setIsOverdueCarouselPaused] = useState(false);
 
-  // Auto-advance carousel every 4 seconds (pauses on hover)
+  // Auto-advance carousel every 8 seconds (pauses on hover, resets cleanly on slide switch)
   useEffect(() => {
     if (isOverdueCarouselPaused || overdueTasksOrgWide.length <= 1) return;
-    const timer = setInterval(() => {
+    const timer = setTimeout(() => {
+      setSlideDirection('next');
       setOverdueCarouselIndex(prev => (prev + 1) % overdueTasksOrgWide.length);
-    }, 4000);
-    return () => clearInterval(timer);
-  }, [isOverdueCarouselPaused, overdueTasksOrgWide.length]);
+    }, 8000);
+    return () => clearTimeout(timer);
+  }, [isOverdueCarouselPaused, overdueCarouselIndex, overdueTasksOrgWide.length]);
 
   // Unaccepted / pending transfer requests count for tab notification badge
   const unacceptedTransfers = useMemo(() => {
@@ -3200,16 +3208,22 @@ export default function DirectorDashboard({
 
         const handlePrev = (e) => {
           e.stopPropagation();
+          setSlideDirection('prev');
           setOverdueCarouselIndex(prev => (prev - 1 + overdueTasksOrgWide.length) % overdueTasksOrgWide.length);
         };
 
         const handleNext = (e) => {
           e.stopPropagation();
+          setSlideDirection('next');
           setOverdueCarouselIndex(prev => (prev + 1) % overdueTasksOrgWide.length);
         };
 
         return (
-          <div class="space-y-2.5">
+          <div 
+            onMouseEnter={() => setIsOverdueCarouselPaused(true)}
+            onMouseLeave={() => setIsOverdueCarouselPaused(false)}
+            class="space-y-2.5"
+          >
             {/* Header row: Outside of carousel with Audit All Overdue Works button */}
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-1">
               <div class="flex items-center space-x-2.5">
@@ -3255,28 +3269,27 @@ export default function DirectorDashboard({
 
             {/* Sliding Carousel Card Container */}
             <div 
-              onMouseEnter={() => setIsOverdueCarouselPaused(true)}
-              onMouseLeave={() => setIsOverdueCarouselPaused(false)}
               class={`rounded-2xl border transition-all duration-300 overflow-hidden shadow-lg relative ${
                 isLight 
                   ? 'bg-gradient-to-r from-rose-50/90 via-rose-50/40 to-white border-rose-300/80 shadow-rose-100/60'
                   : 'bg-gradient-to-r from-rose-950/40 via-slate-900 to-[#161b22] border-rose-700/50 shadow-black/40'
               }`}
             >
-              {/* Horizontal Sliding Track (The whole carousel card moves!) */}
-              <div 
-                class="flex transition-transform duration-500 ease-out"
-                style={{ transform: `translateX(-${safeIndex * 100}%)` }}
-              >
-                {overdueTasksOrgWide.map((item, idx) => {
-                  const task = item.task;
-                  const info = item.info;
+              {/* Active Deliverable Card with Directional Slide Transition & Consistent Height */}
+              <div class="overflow-hidden relative w-full min-h-[96px] sm:min-h-[84px] flex flex-col justify-center">
+                {(() => {
+                  const currentItem = overdueTasksOrgWide[safeIndex] || overdueTasksOrgWide[0];
+                  if (!currentItem) return null;
+                  const task = currentItem.task;
+                  const info = currentItem.info;
 
                   return (
                     <div 
-                      key={task.id || idx}
+                      key={`${task.id}-${safeIndex}`}
                       onClick={() => setSelectedDetailsTask(task)}
-                      class="min-w-full w-full shrink-0 px-6 py-5 cursor-pointer group"
+                      class={`min-w-full w-full px-6 py-5 cursor-pointer group select-none ${
+                        slideDirection === 'prev' ? 'animate-carousel-prev' : 'animate-carousel-next'
+                      }`}
                       title="Click to view full task details"
                     >
                       <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -3346,18 +3359,18 @@ export default function DirectorDashboard({
                       </div>
                     </div>
                   );
-                })}
+                })()}
               </div>
 
-              {/* Bottom Control Bar: Matching < ● ● ● ▬ ● > */}
+              {/* Bottom Control Bar: Matching < ● ● ● ▬ ● > or Smart Progress Bar */}
               {overdueTasksOrgWide.length > 1 && (
-                <div class={`px-6 py-3 border-t flex items-center justify-center gap-3 ${
+                <div class={`px-6 py-2.5 border-t flex items-center justify-center gap-3 sm:gap-4 select-none ${
                   isLight ? 'bg-rose-50/60 border-rose-200/70' : 'bg-[#161b22]/70 border-rose-900/30'
                 }`}>
                   <button
                     type="button"
                     onClick={handlePrev}
-                    class={`p-2 rounded-2xl border transition-all cursor-pointer active:scale-90 shadow-sm ${
+                    class={`p-1.5 sm:p-2 rounded-xl border transition-all cursor-pointer active:scale-90 shadow-sm ${
                       isLight 
                         ? 'bg-white hover:bg-rose-50 text-slate-700 hover:text-rose-600 border-rose-200' 
                         : 'bg-[#21262d] hover:bg-rose-950/40 text-slate-300 hover:text-rose-300 border-rose-800/40'
@@ -3367,31 +3380,51 @@ export default function DirectorDashboard({
                     <ChevronLeft class="w-4 h-4" />
                   </button>
 
-                  <div class="flex items-center space-x-1.5 px-2">
-                    {overdueTasksOrgWide.map((_, dotIdx) => (
-                      <button
-                        key={dotIdx}
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setOverdueCarouselIndex(dotIdx);
-                        }}
-                        class={`h-2 rounded-full transition-all duration-300 cursor-pointer ${
-                          dotIdx === safeIndex 
-                            ? 'w-6 bg-rose-600 shadow-sm shadow-rose-500/30' 
-                            : isLight 
-                            ? 'w-2 bg-rose-200 hover:bg-rose-300' 
-                            : 'w-2 bg-rose-900/60 hover:bg-rose-700'
-                        }`}
-                        title={`Jump to Overdue Task ${dotIdx + 1}`}
-                      />
-                    ))}
-                  </div>
+                  {/* Indicator: Dots for <= 12 items, Progress bar + counter for > 12 items */}
+                  {overdueTasksOrgWide.length <= 12 ? (
+                    <div class="flex items-center space-x-1.5 px-2">
+                      {overdueTasksOrgWide.map((_, dotIdx) => (
+                        <button
+                          key={dotIdx}
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSlideDirection(dotIdx < safeIndex ? 'prev' : 'next');
+                            setOverdueCarouselIndex(dotIdx);
+                          }}
+                          class={`h-2 rounded-full transition-all duration-300 cursor-pointer ${
+                            dotIdx === safeIndex 
+                              ? 'w-6 bg-rose-600 shadow-sm shadow-rose-500/30' 
+                              : isLight 
+                              ? 'w-2 bg-rose-200 hover:bg-rose-300' 
+                              : 'w-2 bg-rose-900/60 hover:bg-rose-700'
+                          }`}
+                          title={`Jump to Overdue Task ${dotIdx + 1}`}
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <div class="flex items-center space-x-2.5 sm:space-x-3 px-2">
+                      <span class={`text-[11px] font-mono font-bold tracking-tight ${
+                        isLight ? 'text-rose-700' : 'text-rose-400'
+                      }`}>
+                        {safeIndex + 1} <span class="opacity-50">/</span> {overdueTasksOrgWide.length}
+                      </span>
+                      <div class={`w-28 sm:w-44 h-1.5 rounded-full overflow-hidden ${
+                        isLight ? 'bg-rose-200/60' : 'bg-rose-950/60'
+                      }`}>
+                        <div 
+                          class="h-full rounded-full transition-all duration-300 bg-rose-600"
+                          style={{ width: `${((safeIndex + 1) / overdueTasksOrgWide.length) * 100}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
 
                   <button
                     type="button"
                     onClick={handleNext}
-                    class={`p-2 rounded-2xl border transition-all cursor-pointer active:scale-90 shadow-sm ${
+                    class={`p-1.5 sm:p-2 rounded-xl border transition-all cursor-pointer active:scale-90 shadow-sm ${
                       isLight 
                         ? 'bg-white hover:bg-rose-50 text-slate-700 hover:text-rose-600 border-rose-200' 
                         : 'bg-[#21262d] hover:bg-rose-950/40 text-slate-300 hover:text-rose-300 border-rose-800/40'
