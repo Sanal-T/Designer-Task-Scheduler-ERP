@@ -302,33 +302,33 @@ function getPipelinePriorityBadge(priority, isLight) {
   switch (priority) {
     case 'high':
       return (
-        <span className={`inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border ${
+        <span className={`inline-flex items-center space-x-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold border ${
           isLight 
             ? 'bg-rose-50 text-rose-700 border-rose-200' 
             : 'bg-[#231517] text-rose-300 border-rose-800/40'
         }`}>
-          <Flame className="w-3.5 h-3.5 text-rose-500" />
-          <span>High Priority</span>
+          <Flame className="w-3 h-3 text-rose-500" />
+          <span>High</span>
         </span>
       );
     case 'medium':
       return (
-        <span className={`inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border ${
+        <span className={`inline-flex items-center space-x-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold border ${
           isLight 
             ? 'bg-amber-50 text-amber-700 border-amber-200' 
             : 'bg-[#1c1913] text-amber-300 border-amber-800/40'
         }`}>
-          <span>Medium Priority</span>
+          <span>Medium</span>
         </span>
       );
     default:
       return (
-        <span className={`inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border ${
+        <span className={`inline-flex items-center space-x-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold border ${
           isLight 
             ? 'bg-emerald-50 text-emerald-700 border-emerald-200' 
             : 'bg-[#121d17] text-emerald-300 border-emerald-800/40'
         }`}>
-          <span>Low Priority</span>
+          <span>Low</span>
         </span>
       );
   }
@@ -340,15 +340,15 @@ function getPipelineDeadlineBadge(task, isLight) {
   if (!dlInfo) {
     if (task.status === 'completed') {
       return (
-        <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold inline-flex items-center space-x-1 whitespace-nowrap shrink-0 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-          <CheckCircle2 className="w-3 h-3 text-emerald-500 shrink-0" />
+        <span className="px-1.5 py-0.5 rounded-md text-[9px] font-mono font-bold inline-flex items-center space-x-1 whitespace-nowrap shrink-0 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+          <CheckCircle2 className="w-2.5 h-2.5 text-emerald-500 shrink-0" />
           <span>Delivered</span>
         </span>
       );
     }
     return (
-      <span className="text-slate-400 font-medium text-xs flex items-center">
-        <Clock className="w-3 h-3 mr-1 opacity-40 shrink-0" />
+      <span className="text-slate-400 font-medium text-[10px] flex items-center">
+        <Clock className="w-2.5 h-2.5 mr-0.5 opacity-40 shrink-0" />
         <span>No Deadline</span>
       </span>
     );
@@ -358,8 +358,8 @@ function getPipelineDeadlineBadge(task, isLight) {
 
   if (isCompleted || task.status === 'completed') {
     return (
-      <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold inline-flex items-center space-x-1 whitespace-nowrap shrink-0 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-        <CheckCircle2 className="w-3 h-3 text-emerald-500 shrink-0" />
+      <span className="px-1.5 py-0.5 rounded-md text-[9px] font-mono font-bold inline-flex items-center space-x-1 whitespace-nowrap shrink-0 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+        <CheckCircle2 className="w-2.5 h-2.5 text-emerald-500 shrink-0" />
         <span>Delivered</span>
       </span>
     );
@@ -375,13 +375,13 @@ function getPipelineDeadlineBadge(task, isLight) {
 
   return (
     <span 
-      className={`px-2 py-0.5 rounded-md text-[10px] font-mono inline-flex items-center space-x-1.5 whitespace-nowrap shrink-0 border ${urgencyStyles[urgency] || urgencyStyles.normal}`}
+      className={`px-1.5 py-0.5 rounded-md text-[9px] font-mono inline-flex items-center space-x-1 whitespace-nowrap shrink-0 border ${urgencyStyles[urgency] || urgencyStyles.normal}`}
       title={`Target Deadline: ${formattedDeadline} (${countdownText})`}
     >
       {isOverdue ? (
-        <AlertTriangle className="w-3 h-3 text-rose-500 shrink-0 animate-pulse" />
+        <AlertTriangle className="w-2.5 h-2.5 text-rose-500 shrink-0 animate-pulse" />
       ) : (
-        <Clock className={`w-3 h-3 shrink-0 ${urgency === 'warning' || urgency === 'critical' ? 'text-amber-500 animate-pulse' : 'text-amber-500'}`} />
+        <Clock className={`w-2.5 h-2.5 shrink-0 ${urgency === 'warning' || urgency === 'critical' ? 'text-amber-500 animate-pulse' : 'text-amber-500'}`} />
       )}
       <span>{countdownText}</span>
     </span>
@@ -4610,21 +4610,21 @@ export default function DirectorDashboard({
             </div>
           </div>
 
-          {/* Kanban Columns (Pending, Completed, Incomplete / Blocked) */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {/* Kanban Columns (Pending, Completed, Incomplete / Blocked) - Compact & Space-Efficient */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 sm:gap-4">
             {/* PENDING COLUMN */}
             <div 
               onDragOver={(e) => handlePipelineDragOver(e, 'pending')}
               onDragLeave={(e) => handlePipelineDragLeave(e, 'pending')}
               onDrop={(e) => handlePipelineDrop(e, 'pending')}
-              className={`rounded-2xl p-5 border transition-all duration-200 ${
+              className={`rounded-2xl p-3.5 sm:p-4 border transition-all duration-200 ${
                 dragOverColumnStatus === 'pending'
                   ? 'ring-2 ring-amber-500/80 border-amber-400 bg-amber-500/10 shadow-lg scale-[1.01]'
                   : isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#161b22] border-[#30363d]'
               }`}
             >
-              <div className="flex items-center justify-between pb-3 mb-4 border-b border-slate-200 dark:border-[#30363d]">
-                <span className="font-bold text-amber-600 dark:text-amber-400 text-xs uppercase tracking-wider flex items-center space-x-2">
+              <div className="flex items-center justify-between pb-2 mb-2.5 border-b border-slate-200 dark:border-[#30363d]">
+                <span className="font-bold text-amber-600 dark:text-amber-400 text-xs uppercase tracking-wider flex items-center space-x-1.5">
                   <span>Pending ({pipelinePendingTasks.length})</span>
                   {dragOverColumnStatus === 'pending' && (
                     <span className="text-[10px] font-semibold text-amber-500 animate-pulse">(Drop here)</span>
@@ -4632,9 +4632,9 @@ export default function DirectorDashboard({
                 </span>
                 <span className="w-2 h-2 rounded-full bg-amber-500"></span>
               </div>
-              <div className="space-y-3 min-h-[160px]">
+              <div className="space-y-2 min-h-[140px]">
                 {pipelinePendingTasks.length === 0 ? (
-                  <div className="p-6 text-center text-xs font-semibold text-slate-400 border border-dashed rounded-xl border-slate-300 dark:border-slate-700">
+                  <div className="p-4 text-center text-xs font-semibold text-slate-400 border border-dashed rounded-xl border-slate-300 dark:border-slate-700">
                     Drop tasks here to mark as Pending
                   </div>
                 ) : (
@@ -4645,55 +4645,62 @@ export default function DirectorDashboard({
                       onDragStart={(e) => handlePipelineDragStart(e, task.id)}
                       onDragEnd={handlePipelineDragEnd}
                       onClick={() => setSelectedDetailsTask(task)}
-                      className={`p-4 rounded-xl border shadow-sm space-y-2 card-interactive transition cursor-grab active:cursor-grabbing ${
+                      className={`p-3 rounded-xl border shadow-xs space-y-1.5 card-interactive transition cursor-grab active:cursor-grabbing ${
                         draggedTaskId === task.id ? 'opacity-40 scale-95 border-amber-500 ring-2 ring-amber-500/50' : ''
                       } ${isLight ? 'bg-white border-slate-200 hover:border-amber-400' : 'bg-[#21262d] border-[#30363d] hover:border-amber-500/60'}`}
                     >
-                      <div className="flex items-center justify-between gap-2 text-xs font-bold">
-                        <span className="text-blue-600 dark:text-blue-400 truncate">{task.user_name}</span>
-                        <div className="shrink-0">
+                      {/* Top Header: Designer Name + Badges in a single row */}
+                      <div className="flex items-center justify-between gap-1.5 text-xs font-bold">
+                        <span className="text-blue-600 dark:text-blue-400 truncate max-w-[150px]">{task.user_name}</span>
+                        <div className="flex items-center space-x-1 shrink-0">
+                          {task.deadline_at && getPipelineDeadlineBadge(task, isLight)}
                           {getPipelinePriorityBadge(task.priority, isLight)}
                         </div>
                       </div>
-                      {task.deadline_at && (
-                        <div className="flex items-center -mt-0.5">
-                          {getPipelineDeadlineBadge(task, isLight)}
-                        </div>
-                      )}
-                      <h4 className={`font-bold text-sm ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>{task.title}</h4>
+                      
+                      {/* Task Title */}
+                      <h4 className={`font-bold text-xs sm:text-[13px] leading-tight line-clamp-1 ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`} title={task.title}>
+                        {task.title}
+                      </h4>
+                      
+                      {/* Assigner Info */}
                       {task.assigned_by_name && (
-                        <div className="flex items-center space-x-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        <div className="flex items-center space-x-1 text-[10px] font-medium text-slate-500 dark:text-slate-400 truncate">
                           <span className="opacity-75">By:</span>
                           <span className="font-bold text-amber-600 dark:text-amber-400 truncate">{task.assigned_by_name}</span>
                           {task.assigned_by_role && (
-                            <span className="text-[10px] opacity-75 truncate">({task.assigned_by_role})</span>
+                            <span className="text-[9px] opacity-75 truncate">({task.assigned_by_role})</span>
                           )}
                         </div>
                       )}
+                      
+                      {/* Reason Alert (if present) */}
                       {task.reason && (
-                        <div className={`p-2 rounded-lg border text-[11px] font-medium flex items-start space-x-1.5 ${
+                        <div className={`p-1.5 rounded-lg border text-[10px] font-medium flex items-start space-x-1 ${
                           task.reason.startsWith('Reopened on')
                             ? isLight ? 'bg-amber-50/90 border-amber-300/80 text-amber-900' : 'bg-amber-950/40 border-amber-600/40 text-amber-200'
                             : isLight ? 'bg-rose-50 border-rose-200 text-rose-900' : 'bg-rose-950/40 border-rose-800 text-rose-200'
                         }`}>
                           {task.reason.startsWith('Reopened on') ? (
-                            <RotateCcw className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                            <RotateCcw className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                           ) : (
-                            <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+                            <AlertTriangle className="w-3 h-3 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
                           )}
-                          <span className="line-clamp-2 italic leading-snug">{task.reason}</span>
+                          <span className="line-clamp-2 italic leading-tight">{task.reason}</span>
                         </div>
                       )}
-                      <div className="flex items-center justify-between pt-2 text-[11px] text-slate-400 dark:text-[#8b949e] font-medium">
+                      
+                      {/* Bottom Footer: Active Timer + Action Button */}
+                      <div className="flex items-center justify-between pt-1.5 border-t border-slate-100 dark:border-slate-800/60 text-[10px] text-slate-400 dark:text-[#8b949e] font-medium">
                         <span className="font-mono text-blue-500 font-bold flex items-center gap-1">
-                          <Clock className="w-3 h-3 text-blue-500" /> {formatPipelineSeconds(getTaskActiveSeconds(task))}
+                          <Clock className="w-2.5 h-2.5 text-blue-500" /> {formatPipelineSeconds(getTaskActiveSeconds(task))}
                         </span>
                         <button 
                           onClick={(e) => { 
                             e.stopPropagation(); 
                             onUpdateTaskStatus(task.id, 'completed'); 
                           }} 
-                          className="px-2.5 py-1 bg-emerald-50 text-emerald-700 dark:bg-[#121d17] dark:text-emerald-300 rounded-lg font-bold hover:bg-emerald-600 hover:text-white transition"
+                          className="px-2 py-0.5 bg-emerald-50 text-emerald-700 dark:bg-[#121d17] dark:text-emerald-300 rounded-md font-bold hover:bg-emerald-600 hover:text-white transition text-[10px]"
                         >
                           Complete
                         </button>
@@ -4709,14 +4716,14 @@ export default function DirectorDashboard({
               onDragOver={(e) => handlePipelineDragOver(e, 'completed')}
               onDragLeave={(e) => handlePipelineDragLeave(e, 'completed')}
               onDrop={(e) => handlePipelineDrop(e, 'completed')}
-              className={`rounded-2xl p-5 border transition-all duration-200 ${
+              className={`rounded-2xl p-3.5 sm:p-4 border transition-all duration-200 ${
                 dragOverColumnStatus === 'completed'
                   ? 'ring-2 ring-emerald-500/80 border-emerald-400 bg-emerald-500/10 shadow-lg scale-[1.01]'
                   : isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#161b22] border-[#30363d]'
               }`}
             >
-              <div className="flex items-center justify-between pb-3 mb-4 border-b border-slate-200 dark:border-[#30363d]">
-                <span className="font-bold text-emerald-600 dark:text-emerald-400 text-xs uppercase tracking-wider flex items-center space-x-2">
+              <div className="flex items-center justify-between pb-2 mb-2.5 border-b border-slate-200 dark:border-[#30363d]">
+                <span className="font-bold text-emerald-600 dark:text-emerald-400 text-xs uppercase tracking-wider flex items-center space-x-1.5">
                   <span>Completed ({pipelineCompletedTasks.length})</span>
                   {dragOverColumnStatus === 'completed' && (
                     <span className="text-[10px] font-semibold text-emerald-500 animate-pulse">(Drop here)</span>
@@ -4724,9 +4731,9 @@ export default function DirectorDashboard({
                 </span>
                 <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
               </div>
-              <div className="space-y-3 min-h-[160px]">
+              <div className="space-y-2 min-h-[140px]">
                 {pipelineCompletedTasks.length === 0 ? (
-                  <div className="p-6 text-center text-xs font-semibold text-slate-400 border border-dashed rounded-xl border-slate-300 dark:border-slate-700">
+                  <div className="p-4 text-center text-xs font-semibold text-slate-400 border border-dashed rounded-xl border-slate-300 dark:border-slate-700">
                     Drop tasks here to mark as Completed
                   </div>
                 ) : (
@@ -4737,48 +4744,53 @@ export default function DirectorDashboard({
                       onDragStart={(e) => handlePipelineDragStart(e, task.id)}
                       onDragEnd={handlePipelineDragEnd}
                       onClick={() => setSelectedDetailsTask(task)}
-                      className={`p-4 rounded-xl border shadow-sm space-y-2 card-interactive transition cursor-grab active:cursor-grabbing ${
+                      className={`p-3 rounded-xl border shadow-xs space-y-1.5 card-interactive transition cursor-grab active:cursor-grabbing ${
                         draggedTaskId === task.id ? 'opacity-40 scale-95 border-emerald-500 ring-2 ring-emerald-500/50' : ''
                       } ${isLight ? 'bg-emerald-50/50 border-emerald-200 hover:border-emerald-400' : 'bg-[#121d17] border-emerald-800/40 hover:border-emerald-600'}`}
                     >
-                      <div className="flex items-center justify-between gap-2 text-xs font-bold">
-                        <span className="text-emerald-700 dark:text-emerald-300 truncate">{task.user_name}</span>
-                        <div className="shrink-0">
+                      {/* Top Header: Designer Name + Badges in a single row */}
+                      <div className="flex items-center justify-between gap-1.5 text-xs font-bold">
+                        <span className="text-emerald-700 dark:text-emerald-300 truncate max-w-[150px]">{task.user_name}</span>
+                        <div className="flex items-center space-x-1 shrink-0">
+                          {task.deadline_at && getPipelineDeadlineBadge(task, isLight)}
                           {getPipelinePriorityBadge(task.priority, isLight)}
                         </div>
                       </div>
-                      {task.deadline_at && (
-                        <div className="flex items-center -mt-0.5">
-                          {getPipelineDeadlineBadge(task, isLight)}
-                        </div>
-                      )}
-                      <h4 className={`font-bold text-sm ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>{task.title}</h4>
+                      
+                      {/* Task Title */}
+                      <h4 className={`font-bold text-xs sm:text-[13px] leading-tight line-clamp-1 ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`} title={task.title}>
+                        {task.title}
+                      </h4>
+                      
+                      {/* Assigner Info */}
                       {task.assigned_by_name && (
-                        <div className="flex items-center space-x-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        <div className="flex items-center space-x-1 text-[10px] font-medium text-slate-500 dark:text-slate-400 truncate">
                           <span className="opacity-75">By:</span>
                           <span className="font-bold text-emerald-600 dark:text-emerald-400 truncate">{task.assigned_by_name}</span>
                           {task.assigned_by_role && (
-                            <span className="text-[10px] opacity-75 truncate">({task.assigned_by_role})</span>
+                            <span className="text-[9px] opacity-75 truncate">({task.assigned_by_role})</span>
                           )}
                         </div>
                       )}
-                      <div className="flex items-center justify-between pt-2 text-[11px] text-slate-400 dark:text-[#8b949e] font-medium">
+                      
+                      {/* Bottom Footer: Active Timer + Actions */}
+                      <div className="flex items-center justify-between pt-1.5 border-t border-slate-100 dark:border-slate-800/60 text-[10px] text-slate-400 dark:text-[#8b949e] font-medium">
                         <span className="font-mono text-emerald-500 font-bold flex items-center gap-1">
-                          <Clock className="w-3 h-3 text-emerald-500" /> {formatPipelineSeconds(getTaskActiveSeconds(task))}
+                          <Clock className="w-2.5 h-2.5 text-emerald-500" /> {formatPipelineSeconds(getTaskActiveSeconds(task))}
                         </span>
                         <div className="flex items-center space-x-1.5" onClick={(e) => e.stopPropagation()}>
                           {onReopenTask && (
                             <button
                               type="button"
                               onClick={() => onReopenTask(task, 'Reopened from Pipeline completed list')}
-                              className="px-2 py-0.5 rounded-lg text-[10px] font-black uppercase tracking-wider bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 hover:bg-amber-500 hover:text-slate-950 transition active:scale-95 cursor-pointer flex items-center space-x-1"
+                              className="px-1.5 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 hover:bg-amber-500 hover:text-slate-950 transition active:scale-95 cursor-pointer flex items-center space-x-1"
                               title="Reopen completed task for continuation"
                             >
                               <RotateCcw className="w-2.5 h-2.5" />
                               <span>Reopen</span>
                             </button>
                           )}
-                          <span className="font-bold text-emerald-600">Finished</span>
+                          <span className="font-bold text-emerald-600 text-[10px]">Finished</span>
                         </div>
                       </div>
                     </div>
@@ -4792,14 +4804,14 @@ export default function DirectorDashboard({
               onDragOver={(e) => handlePipelineDragOver(e, 'incomplete')}
               onDragLeave={(e) => handlePipelineDragLeave(e, 'incomplete')}
               onDrop={(e) => handlePipelineDrop(e, 'incomplete')}
-              className={`rounded-2xl p-5 border transition-all duration-200 ${
+              className={`rounded-2xl p-3.5 sm:p-4 border transition-all duration-200 ${
                 dragOverColumnStatus === 'incomplete'
                   ? 'ring-2 ring-rose-500/80 border-rose-400 bg-rose-500/10 shadow-lg scale-[1.01]'
                   : isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#161b22] border-[#30363d]'
               }`}
             >
-              <div className="flex items-center justify-between pb-3 mb-4 border-b border-slate-200 dark:border-[#30363d]">
-                <span className="font-bold text-rose-600 dark:text-rose-400 text-xs uppercase tracking-wider flex items-center space-x-2">
+              <div className="flex items-center justify-between pb-2 mb-2.5 border-b border-slate-200 dark:border-[#30363d]">
+                <span className="font-bold text-rose-600 dark:text-rose-400 text-xs uppercase tracking-wider flex items-center space-x-1.5">
                   <span>Incomplete / Blocked ({pipelineIncompleteTasks.length})</span>
                   {dragOverColumnStatus === 'incomplete' && (
                     <span className="text-[10px] font-semibold text-rose-500 animate-pulse">(Drop here)</span>
@@ -4807,9 +4819,9 @@ export default function DirectorDashboard({
                 </span>
                 <span className="w-2 h-2 rounded-full bg-rose-500"></span>
               </div>
-              <div className="space-y-3 min-h-[160px]">
+              <div className="space-y-2 min-h-[140px]">
                 {pipelineIncompleteTasks.length === 0 ? (
-                  <div className="p-6 text-center text-xs font-semibold text-slate-400 border border-dashed rounded-xl border-slate-300 dark:border-slate-700">
+                  <div className="p-4 text-center text-xs font-semibold text-slate-400 border border-dashed rounded-xl border-slate-300 dark:border-slate-700">
                     Drop tasks here to mark as Incomplete/Blocked
                   </div>
                 ) : (
@@ -4820,51 +4832,60 @@ export default function DirectorDashboard({
                       onDragStart={(e) => handlePipelineDragStart(e, task.id)}
                       onDragEnd={handlePipelineDragEnd}
                       onClick={() => setSelectedDetailsTask(task)}
-                      className={`p-4 rounded-xl border shadow-sm space-y-2 card-interactive transition cursor-grab active:cursor-grabbing ${
+                      className={`p-3 rounded-xl border shadow-xs space-y-1.5 card-interactive transition cursor-grab active:cursor-grabbing ${
                         draggedTaskId === task.id ? 'opacity-40 scale-95 border-rose-500 ring-2 ring-rose-500/50' : ''
                       } ${isLight ? 'bg-rose-50/50 border-rose-200 hover:border-rose-400' : 'bg-[#231517] border-rose-800/40 hover:border-rose-600'}`}
                     >
-                      <div className="flex items-center justify-between gap-2 text-xs font-bold">
-                        <span className="text-rose-700 dark:text-rose-300 truncate">{task.user_name}</span>
-                        <div className="shrink-0">
+                      {/* Top Header: Designer Name + Badges in a single row */}
+                      <div className="flex items-center justify-between gap-1.5 text-xs font-bold">
+                        <span className="text-rose-700 dark:text-rose-300 truncate max-w-[150px]">{task.user_name}</span>
+                        <div className="flex items-center space-x-1 shrink-0">
+                          {task.deadline_at && getPipelineDeadlineBadge(task, isLight)}
                           {getPipelinePriorityBadge(task.priority, isLight)}
                         </div>
                       </div>
-                      {task.deadline_at && (
-                        <div className="flex items-center -mt-0.5">
-                          {getPipelineDeadlineBadge(task, isLight)}
-                        </div>
-                      )}
-                      <h4 className={`font-bold text-sm ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>{task.title}</h4>
+                      
+                      {/* Task Title */}
+                      <h4 className={`font-bold text-xs sm:text-[13px] leading-tight line-clamp-1 ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`} title={task.title}>
+                        {task.title}
+                      </h4>
+                      
+                      {/* Assigner Info */}
                       {task.assigned_by_name && (
-                        <div className="flex items-center space-x-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        <div className="flex items-center space-x-1 text-[10px] font-medium text-slate-500 dark:text-slate-400 truncate">
                           <span className="opacity-75">By:</span>
                           <span className="font-bold text-rose-600 dark:text-rose-400 truncate">{task.assigned_by_name}</span>
                           {task.assigned_by_role && (
-                            <span className="text-[10px] opacity-75 truncate">({task.assigned_by_role})</span>
+                            <span className="text-[9px] opacity-75 truncate">({task.assigned_by_role})</span>
                           )}
                         </div>
                       )}
+                      
+                      {/* Blocked Reason */}
                       {task.reason && (
-                        <p className="text-xs text-rose-600 dark:text-rose-300 italic font-medium">"{task.reason}"</p>
+                        <p className="text-[10px] text-rose-600 dark:text-rose-300 italic font-medium line-clamp-2 leading-tight">
+                          "{task.reason}"
+                        </p>
                       )}
-                      <div className="flex items-center justify-between pt-2 text-[11px] text-slate-400 dark:text-[#8b949e] font-medium">
+                      
+                      {/* Bottom Footer: Active Timer + Actions */}
+                      <div className="flex items-center justify-between pt-1.5 border-t border-slate-100 dark:border-slate-800/60 text-[10px] text-slate-400 dark:text-[#8b949e] font-medium">
                         <span className="font-mono text-rose-500 font-bold flex items-center gap-1">
-                          <Clock className="w-3 h-3 text-rose-500" /> {formatPipelineSeconds(getTaskActiveSeconds(task))}
+                          <Clock className="w-2.5 h-2.5 text-rose-500" /> {formatPipelineSeconds(getTaskActiveSeconds(task))}
                         </span>
                         <div className="flex items-center space-x-1.5" onClick={(e) => e.stopPropagation()}>
                           {onReopenTask && (
                             <button
                               type="button"
                               onClick={() => onReopenTask(task, 'Reopened from Pipeline incomplete list')}
-                              className="px-2 py-0.5 rounded-lg text-[10px] font-black uppercase tracking-wider bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 hover:bg-amber-500 hover:text-slate-950 transition active:scale-95 cursor-pointer flex items-center space-x-1"
+                              className="px-1.5 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 hover:bg-amber-500 hover:text-slate-950 transition active:scale-95 cursor-pointer flex items-center space-x-1"
                               title="Reopen task to continue work"
                             >
                               <RotateCcw className="w-2.5 h-2.5" />
                               <span>Reopen</span>
                             </button>
                           )}
-                          <span className="font-bold text-rose-600">Blocked</span>
+                          <span className="font-bold text-rose-600 text-[10px]">Blocked</span>
                         </div>
                       </div>
                     </div>

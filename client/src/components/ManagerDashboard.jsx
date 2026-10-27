@@ -578,33 +578,33 @@ export default function ManagerDashboard({
     switch (priority) {
       case 'high':
         return (
-          <span class={`inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border ${
+          <span class={`inline-flex items-center space-x-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold border ${
             isLight 
               ? 'bg-rose-50 text-rose-700 border-rose-200' 
               : 'bg-[#231517] text-rose-300 border-rose-800/40'
           }`}>
-            <Flame class="w-3.5 h-3.5 text-rose-500" />
-            <span>High Priority</span>
+            <Flame class="w-3 h-3 text-rose-500" />
+            <span>High</span>
           </span>
         );
       case 'medium':
         return (
-          <span class={`inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border ${
+          <span class={`inline-flex items-center space-x-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold border ${
             isLight 
               ? 'bg-amber-50 text-amber-700 border-amber-200' 
               : 'bg-[#1c1913] text-amber-300 border-amber-800/40'
           }`}>
-            <span>Medium Priority</span>
+            <span>Medium</span>
           </span>
         );
       default:
         return (
-          <span class={`inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border ${
+          <span class={`inline-flex items-center space-x-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold border ${
             isLight 
               ? 'bg-emerald-50 text-emerald-700 border-emerald-200' 
               : 'bg-[#121d17] text-emerald-300 border-emerald-800/40'
           }`}>
-            <span>Low Priority</span>
+            <span>Low</span>
           </span>
         );
     }
@@ -2768,20 +2768,20 @@ export default function ManagerDashboard({
             </div>
           </div>
 
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5 sm:gap-4">
           {/* PENDING COLUMN */}
           <div 
             onDragOver={!isShyamMurali ? (e) => handleDragOver(e, 'pending') : undefined}
             onDragLeave={!isShyamMurali ? (e) => handleDragLeave(e, 'pending') : undefined}
             onDrop={!isShyamMurali ? (e) => handleDrop(e, 'pending') : undefined}
-            class={`rounded-2xl p-5 border transition-all duration-200 ${
+            class={`rounded-2xl p-3.5 sm:p-4 border transition-all duration-200 ${
               dragOverColumnStatus === 'pending'
                 ? 'ring-2 ring-amber-500/80 border-amber-400 bg-amber-500/10 shadow-lg scale-[1.01]'
                 : isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#161b22] border-[#30363d]'
             }`}
           >
-            <div class="flex items-center justify-between pb-3 mb-4 border-b border-slate-200 dark:border-[#30363d]">
-              <span class="font-bold text-amber-600 dark:text-amber-400 text-xs uppercase tracking-wider flex items-center space-x-2">
+            <div class="flex items-center justify-between pb-2 mb-2.5 border-b border-slate-200 dark:border-[#30363d]">
+              <span class="font-bold text-amber-600 dark:text-amber-400 text-xs uppercase tracking-wider flex items-center space-x-1.5">
                 <span>Pending ({pendingTasksList.length})</span>
                 {dragOverColumnStatus === 'pending' && !isShyamMurali && (
                   <span class="text-[10px] font-semibold text-amber-500 animate-pulse">(Drop here)</span>
@@ -2789,9 +2789,9 @@ export default function ManagerDashboard({
               </span>
               <span class="w-2 h-2 rounded-full bg-amber-500"></span>
             </div>
-            <div class="space-y-3 min-h-[160px]">
+            <div class="space-y-2 min-h-[140px]">
               {pendingTasksList.length === 0 ? (
-                <div class="p-6 text-center text-xs font-semibold text-slate-400 border border-dashed rounded-xl border-slate-300 dark:border-slate-700">
+                <div class="p-4 text-center text-xs font-semibold text-slate-400 border border-dashed rounded-xl border-slate-300 dark:border-slate-700">
                   {isShyamMurali ? 'No Pending Tasks' : 'Drop tasks here to mark as Pending'}
                 </div>
               ) : (
@@ -2802,48 +2802,44 @@ export default function ManagerDashboard({
                     onDragStart={!isShyamMurali ? (e) => handleDragStart(e, task.id) : undefined}
                     onDragEnd={!isShyamMurali ? handleDragEnd : undefined}
                     onClick={() => setSelectedDetailsTask(task)}
-                    class={`p-4 rounded-xl border shadow-sm space-y-2 card-interactive transition ${isShyamMurali ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'} ${
+                    class={`p-3 rounded-xl border shadow-xs space-y-1.5 card-interactive transition ${isShyamMurali ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'} ${
                       draggedTaskId === task.id ? 'opacity-40 scale-95 border-amber-500 ring-2 ring-amber-500/50' : ''
                     } ${isLight ? 'bg-white border-slate-200 hover:border-amber-400' : 'bg-[#21262d] border-[#30363d] hover:border-amber-500/60'}`}
                   >
-                    <div class="flex items-center justify-between gap-2 text-xs font-bold">
-                      <span class="text-blue-600 dark:text-blue-400 truncate">{task.user_name}</span>
-                      <div class="shrink-0">
+                    <div class="flex items-center justify-between gap-1.5 text-xs font-bold">
+                      <span class="text-blue-600 dark:text-blue-400 truncate max-w-[150px]">{task.user_name}</span>
+                      <div class="flex items-center space-x-1 shrink-0">
+                        {task.deadline_at && getDeadlineBadge(task)}
                         {getPriorityBadge(task.priority)}
                       </div>
                     </div>
-                    {task.deadline_at && (
-                      <div class="flex items-center -mt-0.5">
-                        {getDeadlineBadge(task)}
-                      </div>
-                    )}
-                    <h4 class={`font-bold text-sm ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>{task.title}</h4>
+                    <h4 class={`font-bold text-xs sm:text-[13px] leading-tight line-clamp-1 ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`} title={task.title}>{task.title}</h4>
                     {task.assigned_by_name && (
-                      <div class="flex items-center space-x-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                      <div class="flex items-center space-x-1 text-[10px] font-medium text-slate-500 dark:text-slate-400 truncate">
                         <span class="opacity-75">By:</span>
                         <span class="font-bold text-amber-600 dark:text-amber-400 truncate">{task.assigned_by_name}</span>
                         {task.assigned_by_role && (
-                          <span class="text-[10px] opacity-75 truncate">({task.assigned_by_role})</span>
+                          <span class="text-[9px] opacity-75 truncate">({task.assigned_by_role})</span>
                         )}
                       </div>
                     )}
                     {task.reason && (
-                      <div className={`p-2 rounded-lg border text-[11px] font-medium flex items-start space-x-1.5 ${
+                      <div className={`p-1.5 rounded-lg border text-[10px] font-medium flex items-start space-x-1 ${
                         task.reason.startsWith('Reopened on')
                           ? isLight ? 'bg-amber-50/90 border-amber-300/80 text-amber-900' : 'bg-amber-950/40 border-amber-600/40 text-amber-200'
                           : isLight ? 'bg-rose-50 border-rose-200 text-rose-900' : 'bg-rose-950/40 border-rose-800 text-rose-200'
                       }`}>
                         {task.reason.startsWith('Reopened on') ? (
-                          <RotateCcw className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                          <RotateCcw className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                         ) : (
-                          <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+                          <AlertTriangle className="w-3 h-3 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
                         )}
-                        <span className="line-clamp-2 italic leading-snug">{task.reason}</span>
+                        <span className="line-clamp-2 italic leading-tight">{task.reason}</span>
                       </div>
                     )}
-                    <div class="flex items-center justify-between pt-2 text-[11px] text-slate-400 dark:text-[#8b949e] font-medium">
-                      <span class="font-mono text-blue-500 font-bold flex items-center gap-1"><Clock class="w-3 h-3 text-blue-500" /> {formatSeconds(getTaskActiveSeconds(task))}</span>
-                      <button onClick={(e) => { e.stopPropagation(); onUpdateTaskStatus(task.id, 'completed'); }} class="px-2.5 py-1 bg-emerald-50 text-emerald-700 dark:bg-[#121d17] dark:text-emerald-300 rounded-lg font-bold hover:bg-emerald-600 hover:text-white transition">Complete</button>
+                    <div class="flex items-center justify-between pt-1.5 border-t border-slate-100 dark:border-slate-800/60 text-[10px] text-slate-400 dark:text-[#8b949e] font-medium">
+                      <span class="font-mono text-blue-500 font-bold flex items-center gap-1"><Clock class="w-2.5 h-2.5 text-blue-500" /> {formatSeconds(getTaskActiveSeconds(task))}</span>
+                      <button onClick={(e) => { e.stopPropagation(); onUpdateTaskStatus(task.id, 'completed'); }} class="px-2 py-0.5 bg-emerald-50 text-emerald-700 dark:bg-[#121d17] dark:text-emerald-300 rounded-md font-bold hover:bg-emerald-600 hover:text-white transition text-[10px]">Complete</button>
                     </div>
                   </div>
                 ))
@@ -2856,14 +2852,14 @@ export default function ManagerDashboard({
             onDragOver={!isShyamMurali ? (e) => handleDragOver(e, 'completed') : undefined}
             onDragLeave={!isShyamMurali ? (e) => handleDragLeave(e, 'completed') : undefined}
             onDrop={!isShyamMurali ? (e) => handleDrop(e, 'completed') : undefined}
-            class={`rounded-2xl p-5 border transition-all duration-200 ${
+            class={`rounded-2xl p-3.5 sm:p-4 border transition-all duration-200 ${
               dragOverColumnStatus === 'completed'
                 ? 'ring-2 ring-emerald-500/80 border-emerald-400 bg-emerald-500/10 shadow-lg scale-[1.01]'
                 : isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#161b22] border-[#30363d]'
             }`}
           >
-            <div class="flex items-center justify-between pb-3 mb-4 border-b border-slate-200 dark:border-[#30363d]">
-              <span class="font-bold text-emerald-600 dark:text-emerald-400 text-xs uppercase tracking-wider flex items-center space-x-2">
+            <div class="flex items-center justify-between pb-2 mb-2.5 border-b border-slate-200 dark:border-[#30363d]">
+              <span class="font-bold text-emerald-600 dark:text-emerald-400 text-xs uppercase tracking-wider flex items-center space-x-1.5">
                 <span>Completed ({completedTasksList.length})</span>
                 {dragOverColumnStatus === 'completed' && !isShyamMurali && (
                   <span class="text-[10px] font-semibold text-emerald-500 animate-pulse">(Drop here)</span>
@@ -2871,9 +2867,9 @@ export default function ManagerDashboard({
               </span>
               <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
             </div>
-            <div class="space-y-3 min-h-[160px]">
+            <div class="space-y-2 min-h-[140px]">
               {completedTasksList.length === 0 ? (
-                <div class="p-6 text-center text-xs font-semibold text-slate-400 border border-dashed rounded-xl border-slate-300 dark:border-slate-700">
+                <div class="p-4 text-center text-xs font-semibold text-slate-400 border border-dashed rounded-xl border-slate-300 dark:border-slate-700">
                   {isShyamMurali ? 'No Completed Tasks' : 'Drop tasks here to mark as Completed'}
                 </div>
               ) : (
@@ -2884,46 +2880,42 @@ export default function ManagerDashboard({
                     onDragStart={!isShyamMurali ? (e) => handleDragStart(e, task.id) : undefined}
                     onDragEnd={!isShyamMurali ? handleDragEnd : undefined}
                     onClick={() => setSelectedDetailsTask(task)}
-                    class={`p-4 rounded-xl border shadow-sm space-y-2 card-interactive transition ${isShyamMurali ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'} ${
+                    class={`p-3 rounded-xl border shadow-xs space-y-1.5 card-interactive transition ${isShyamMurali ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'} ${
                       draggedTaskId === task.id ? 'opacity-40 scale-95 border-emerald-500 ring-2 ring-emerald-500/50' : ''
                     } ${isLight ? 'bg-emerald-50/50 border-emerald-200 hover:border-emerald-400' : 'bg-[#121d17] border-emerald-800/40 hover:border-emerald-600'}`}
                   >
-                    <div class="flex items-center justify-between gap-2 text-xs font-bold">
-                      <span class="text-emerald-700 dark:text-emerald-300 truncate">{task.user_name}</span>
-                      <div class="shrink-0">
+                    <div class="flex items-center justify-between gap-1.5 text-xs font-bold">
+                      <span class="text-emerald-700 dark:text-emerald-300 truncate max-w-[150px]">{task.user_name}</span>
+                      <div class="flex items-center space-x-1 shrink-0">
+                        {task.deadline_at && getDeadlineBadge(task)}
                         {getPriorityBadge(task.priority)}
                       </div>
                     </div>
-                    {task.deadline_at && (
-                      <div class="flex items-center -mt-0.5">
-                        {getDeadlineBadge(task)}
-                      </div>
-                    )}
-                    <h4 class={`font-bold text-sm ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>{task.title}</h4>
+                    <h4 class={`font-bold text-xs sm:text-[13px] leading-tight line-clamp-1 ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`} title={task.title}>{task.title}</h4>
                     {task.assigned_by_name && (
-                      <div class="flex items-center space-x-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                      <div class="flex items-center space-x-1 text-[10px] font-medium text-slate-500 dark:text-slate-400 truncate">
                         <span class="opacity-75">By:</span>
                         <span class="font-bold text-emerald-600 dark:text-emerald-400 truncate">{task.assigned_by_name}</span>
                         {task.assigned_by_role && (
-                          <span class="text-[10px] opacity-75 truncate">({task.assigned_by_role})</span>
+                          <span class="text-[9px] opacity-75 truncate">({task.assigned_by_role})</span>
                         )}
                       </div>
                     )}
-                    <div class="flex items-center justify-between pt-2 text-[11px] text-slate-400 dark:text-[#8b949e] font-medium">
-                      <span class="font-mono text-emerald-500 font-bold flex items-center gap-1"><Clock class="w-3 h-3 text-emerald-500" /> {formatSeconds(getTaskActiveSeconds(task))}</span>
+                    <div class="flex items-center justify-between pt-1.5 border-t border-slate-100 dark:border-slate-800/60 text-[10px] text-slate-400 dark:text-[#8b949e] font-medium">
+                      <span class="font-mono text-emerald-500 font-bold flex items-center gap-1"><Clock class="w-2.5 h-2.5 text-emerald-500" /> {formatSeconds(getTaskActiveSeconds(task))}</span>
                       <div class="flex items-center space-x-1.5" onClick={(e) => e.stopPropagation()}>
                         {onReopenTask && (
                           <button
                             type="button"
                             onClick={() => onReopenTask(task, 'Reopened from Pipeline completed list')}
-                            className="px-2 py-0.5 rounded-lg text-[10px] font-black uppercase tracking-wider bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 hover:bg-amber-500 hover:text-slate-950 transition active:scale-95 cursor-pointer flex items-center space-x-1"
+                            className="px-1.5 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 hover:bg-amber-500 hover:text-slate-950 transition active:scale-95 cursor-pointer flex items-center space-x-1"
                             title="Reopen completed task for client edits continuation"
                           >
                             <RotateCcw className="w-2.5 h-2.5" />
                             <span>Reopen</span>
                           </button>
                         )}
-                        <span class="font-bold text-emerald-600">Finished</span>
+                        <span class="font-bold text-emerald-600 text-[10px]">Finished</span>
                       </div>
                     </div>
                   </div>
@@ -2937,14 +2929,14 @@ export default function ManagerDashboard({
             onDragOver={!isShyamMurali ? (e) => handleDragOver(e, 'incomplete') : undefined}
             onDragLeave={!isShyamMurali ? (e) => handleDragLeave(e, 'incomplete') : undefined}
             onDrop={!isShyamMurali ? (e) => handleDrop(e, 'incomplete') : undefined}
-            class={`rounded-2xl p-5 border transition-all duration-200 ${
+            class={`rounded-2xl p-3.5 sm:p-4 border transition-all duration-200 ${
               dragOverColumnStatus === 'incomplete'
                 ? 'ring-2 ring-rose-500/80 border-rose-400 bg-rose-500/10 shadow-lg scale-[1.01]'
                 : isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#161b22] border-[#30363d]'
             }`}
           >
-            <div class="flex items-center justify-between pb-3 mb-4 border-b border-slate-200 dark:border-[#30363d]">
-              <span class="font-bold text-rose-600 dark:text-rose-400 text-xs uppercase tracking-wider flex items-center space-x-2">
+            <div class="flex items-center justify-between pb-2 mb-2.5 border-b border-slate-200 dark:border-[#30363d]">
+              <span class="font-bold text-rose-600 dark:text-rose-400 text-xs uppercase tracking-wider flex items-center space-x-1.5">
                 <span>Incomplete / Blocked ({incompleteTasksList.length})</span>
                 {dragOverColumnStatus === 'incomplete' && !isShyamMurali && (
                   <span class="text-[10px] font-semibold text-rose-500 animate-pulse">(Drop here)</span>
@@ -2952,9 +2944,9 @@ export default function ManagerDashboard({
               </span>
               <span class="w-2 h-2 rounded-full bg-rose-500"></span>
             </div>
-            <div class="space-y-3 min-h-[160px]">
+            <div class="space-y-2 min-h-[140px]">
               {incompleteTasksList.length === 0 ? (
-                <div class="p-6 text-center text-xs font-semibold text-slate-400 border border-dashed rounded-xl border-slate-300 dark:border-slate-700">
+                <div class="p-4 text-center text-xs font-semibold text-slate-400 border border-dashed rounded-xl border-slate-300 dark:border-slate-700">
                   {isShyamMurali ? 'No Incomplete or Blocked Tasks' : 'Drop tasks here to mark as Incomplete/Blocked'}
                 </div>
               ) : (
@@ -2965,49 +2957,45 @@ export default function ManagerDashboard({
                     onDragStart={!isShyamMurali ? (e) => handleDragStart(e, task.id) : undefined}
                     onDragEnd={!isShyamMurali ? handleDragEnd : undefined}
                     onClick={() => setSelectedDetailsTask(task)}
-                    class={`p-4 rounded-xl border shadow-sm space-y-2 card-interactive transition ${isShyamMurali ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'} ${
+                    class={`p-3 rounded-xl border shadow-xs space-y-1.5 card-interactive transition ${isShyamMurali ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'} ${
                       draggedTaskId === task.id ? 'opacity-40 scale-95 border-rose-500 ring-2 ring-rose-500/50' : ''
                     } ${isLight ? 'bg-rose-50/50 border-rose-200 hover:border-rose-400' : 'bg-[#231517] border-rose-800/40 hover:border-rose-600'}`}
                   >
-                    <div class="flex items-center justify-between gap-2 text-xs font-bold">
-                      <span class="text-rose-700 dark:text-rose-300 truncate">{task.user_name}</span>
-                      <div class="shrink-0">
+                    <div class="flex items-center justify-between gap-1.5 text-xs font-bold">
+                      <span class="text-rose-700 dark:text-rose-300 truncate max-w-[150px]">{task.user_name}</span>
+                      <div class="flex items-center space-x-1 shrink-0">
+                        {task.deadline_at && getDeadlineBadge(task)}
                         {getPriorityBadge(task.priority)}
                       </div>
                     </div>
-                    {task.deadline_at && (
-                      <div class="flex items-center -mt-0.5">
-                        {getDeadlineBadge(task)}
-                      </div>
-                    )}
-                    <h4 class={`font-bold text-sm ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>{task.title}</h4>
+                    <h4 class={`font-bold text-xs sm:text-[13px] leading-tight line-clamp-1 ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`} title={task.title}>{task.title}</h4>
                     {task.assigned_by_name && (
-                      <div class="flex items-center space-x-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                      <div class="flex items-center space-x-1 text-[10px] font-medium text-slate-500 dark:text-slate-400 truncate">
                         <span class="opacity-75">By:</span>
                         <span class="font-bold text-rose-600 dark:text-rose-400 truncate">{task.assigned_by_name}</span>
                         {task.assigned_by_role && (
-                          <span class="text-[10px] opacity-75 truncate">({task.assigned_by_role})</span>
+                          <span class="text-[9px] opacity-75 truncate">({task.assigned_by_role})</span>
                         )}
                       </div>
                     )}
                     {task.reason && (
-                      <p class="text-xs text-rose-600 dark:text-rose-300 italic font-medium">"{task.reason}"</p>
+                      <p class="text-[10px] text-rose-600 dark:text-rose-300 italic font-medium line-clamp-2 leading-tight">"{task.reason}"</p>
                     )}
-                    <div class="flex items-center justify-between pt-2 text-[11px] text-slate-400 dark:text-[#8b949e] font-medium">
-                      <span class="font-mono text-rose-500 font-bold flex items-center gap-1"><Clock class="w-3 h-3 text-rose-500" /> {formatSeconds(getTaskActiveSeconds(task))}</span>
+                    <div class="flex items-center justify-between pt-1.5 border-t border-slate-100 dark:border-slate-800/60 text-[10px] text-slate-400 dark:text-[#8b949e] font-medium">
+                      <span class="font-mono text-rose-500 font-bold flex items-center gap-1"><Clock class="w-2.5 h-2.5 text-rose-500" /> {formatSeconds(getTaskActiveSeconds(task))}</span>
                       <div class="flex items-center space-x-1.5" onClick={(e) => e.stopPropagation()}>
                         {onReopenTask && (
                           <button
                             type="button"
                             onClick={() => onReopenTask(task, 'Reopened from Pipeline incomplete list')}
-                            className="px-2 py-0.5 rounded-lg text-[10px] font-black uppercase tracking-wider bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 hover:bg-amber-500 hover:text-slate-950 transition active:scale-95 cursor-pointer flex items-center space-x-1"
+                            className="px-1.5 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 hover:bg-amber-500 hover:text-slate-950 transition active:scale-95 cursor-pointer flex items-center space-x-1"
                             title="Reopen task to continue work"
                           >
                             <RotateCcw className="w-2.5 h-2.5" />
                             <span>Reopen</span>
                           </button>
                         )}
-                        <span class="font-bold text-rose-600">Blocked</span>
+                        <span class="font-bold text-rose-600 text-[10px]">Blocked</span>
                       </div>
                     </div>
                   </div>
