@@ -26,6 +26,7 @@ import FloatingDock from './components/FloatingDock';
 import ConfirmModal from './components/ConfirmModal';
 import ActionHistoryModal from './components/ActionHistoryModal';
 import CommandPalette from './components/CommandPalette';
+import TaskDetailsModal from './components/TaskDetailsModal';
 import KeyboardShortcutsModal from './components/KeyboardShortcutsModal';
 import IpSecurityModal from './components/IpSecurityModal';
 import DesignTimeTrackerDailyReportModal from './components/DesignTimeTrackerDailyReportModal';
@@ -181,6 +182,7 @@ export default function App() {
   const [confirmDialog, setConfirmDialog] = useState(null);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+  const [selectedGlobalTaskDetails, setSelectedGlobalTaskDetails] = useState(null);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [isLiveSyncConnected, setIsLiveSyncConnected] = useState(true);
 
@@ -2110,11 +2112,7 @@ export default function App() {
           onOpenAddDesignerModal={(role = 'designer') => handleOpenAddDesignerModal(role)}
           onExportCsv={handleExportCsv}
           onSelectTask={(task) => {
-            if (currentUser?.role === 'designer') {
-              navigate('/designer');
-            } else {
-              handleOpenTaskModal(null, task);
-            }
+            setSelectedGlobalTaskDetails(task);
           }}
           onSelectUser={(user) => {
             if (user.role === 'designer') {
@@ -2150,7 +2148,7 @@ export default function App() {
           designers={designers}
           managers={managers}
           theme={theme}
-          onSelectTask={(task) => handleOpenTaskModal(null, task)}
+          onSelectTask={(task) => setSelectedGlobalTaskDetails(task)}
           initialReportMode={dailyReportInitialMode}
           initialDesignerId="all"
           initialDateScope="today"
@@ -2166,6 +2164,23 @@ export default function App() {
         />
       )}
 
+      {/* Universal Task Details Modal Overlay (From Search Bar / Command Palette / Global Notifications / Reports) */}
+      {selectedGlobalTaskDetails && (
+        <TaskDetailsModal
+          task={tasks.find((t) => t.id === selectedGlobalTaskDetails.id) || selectedGlobalTaskDetails}
+          currentUser={currentUser}
+          onRespondTransfer={handleRespondTransfer}
+          onClose={() => setSelectedGlobalTaskDetails(null)}
+          onUpdateTaskStatus={handleUpdateTaskStatus}
+          onReopenTask={handleReopenTask}
+          onDeleteTask={handleDeleteTask}
+          onEditTask={(task) => {
+            setSelectedGlobalTaskDetails(null);
+            handleOpenTaskModal(task?.user_id, task);
+          }}
+          theme={theme}
+        />
+      )}
 
       {/* WhatsApp-Style System & In-App Pop-up Notification Banner */}
       {notificationPopup && (
@@ -2179,7 +2194,7 @@ export default function App() {
             if (currentUser?.role === 'designer') {
               navigate('/designer');
             } else if (task) {
-              handleOpenTaskModal(null, task);
+              setSelectedGlobalTaskDetails(task);
             }
           }}
         />
