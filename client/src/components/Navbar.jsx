@@ -189,7 +189,7 @@ export default function Navbar({
                   type="button"
                   onClick={() => goToRouteOrRefresh(currentUser.role === 'designer' ? '/designer' : (currentUser.role === 'director' ? '/director' : '/dashboard'))}
                   className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition-all flex items-center space-x-1.5 ios-btn-spring cursor-pointer select-none ${
-                    !location.pathname.startsWith('/accounts') && !location.pathname.startsWith('/management') && !location.pathname.startsWith('/sourcing')
+                    !location.pathname.startsWith('/accounts') && !location.pathname.startsWith('/management') && !location.pathname.startsWith('/sourcing') && !location.pathname.startsWith('/users')
                       ? isLight
                         ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-black/5 font-black'
                         : 'bg-white/[0.14] text-white shadow-[0_2px_12px_rgba(0,0,0,0.3)] ring-1 ring-white/15 font-black backdrop-blur-md'
@@ -270,9 +270,9 @@ export default function Navbar({
               {/* Users & Staff Directory Tab */}
               <button
                 type="button"
-                onClick={() => goToRouteOrRefresh('/director?tab=users')}
+                onClick={() => goToRouteOrRefresh('/users')}
                 className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition-all flex items-center space-x-1.5 ios-btn-spring cursor-pointer select-none ${
-                  (location.pathname === '/director' && location.search.includes('tab=users')) || location.pathname.startsWith('/users')
+                  location.pathname.startsWith('/users')
                     ? isLight
                       ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-black/5 font-black'
                       : 'bg-white/[0.14] text-white shadow-[0_2px_12px_rgba(0,0,0,0.3)] ring-1 ring-white/15 font-black backdrop-blur-md'

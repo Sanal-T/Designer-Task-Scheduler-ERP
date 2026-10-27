@@ -14,6 +14,7 @@ import ManagementDashboard from './components/ManagementDashboard';
 import MaterialSourcingDashboard from './components/MaterialSourcingDashboard';
 import EmployeeWorkstation from './components/EmployeeWorkstation';
 import EmployeeProfileModal from './components/EmployeeProfileModal';
+import UsersPage from './components/UsersPage';
 import TaskModal from './components/TaskModal';
 import AddDesignerModal from './components/AddDesignerModal';
 import EditDesignerModal from './components/EditDesignerModal';
@@ -1707,7 +1708,18 @@ export default function App() {
               !currentUser ? (
                 <Navigate to="/login" replace />
               ) : (currentUser.role === 'director' || currentUser.role === 'manager' || currentUser.role === 'management' || currentUser.role === 'developer') ? (
-                <Navigate to="/director?tab=users" replace />
+                <UsersPage
+                  currentUser={currentUser}
+                  designers={designers}
+                  managers={managers}
+                  employees={employees}
+                  allEmployees={allEmployees}
+                  tasks={tasks}
+                  theme={theme}
+                  onOpenAddDesignerModal={() => handleOpenAddDesignerModal('designer')}
+                  onOpenEditDesignerModal={(designer) => setEditDesigner(designer)}
+                  onOpenEditManagerModal={(manager) => setEditManager(manager)}
+                />
               ) : (
                 <Navigate to={getDashboardPathForUser(currentUser)} replace />
               )

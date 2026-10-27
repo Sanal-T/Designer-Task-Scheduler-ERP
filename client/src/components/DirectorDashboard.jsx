@@ -518,6 +518,14 @@ export default function DirectorDashboard({
   const selectedDeadlineFilter = searchParams.get('deadline') || 'all';
   const searchTerm = searchParams.get('search') || '';
 
+  // Redirect users/managers/roster tabs to the dedicated top Users page
+  useEffect(() => {
+    if (activeTab === 'users' || activeTab === 'managers' || activeTab === 'roster') {
+      const cat = searchParams.get('category') || (activeTab === 'managers' ? 'management' : activeTab === 'roster' ? 'designer' : 'all');
+      navigate(`/users${cat !== 'all' ? `?category=${cat}` : ''}`, { replace: true });
+    }
+  }, [activeTab]);
+
   // Analytics Pop-up Details Modal State
   const [analyticsModalConfig, setAnalyticsModalConfig] = React.useState(null);
   const [modalSearchTerm, setModalSearchTerm] = React.useState('');
@@ -2513,14 +2521,10 @@ export default function DirectorDashboard({
 
         {/* Active Management Staffs */}
         <div 
-          onClick={() => { setActiveTab('users'); setUserCategoryFilter('management'); }}
+          onClick={() => navigate('/users?category=management')}
           title="Click to view Management Staffs in Users Directory"
           class={`p-4 rounded-[22px] border transition-all duration-200 cursor-pointer relative overflow-hidden group ios-card-interactive ${
             isLight ? 'bg-white/95 border-slate-200' : 'bg-[#161b22]/95 border-[#30363d]'
-          } ${
-            (activeTab === 'users' || activeTab === 'managers') && userCategoryFilter === 'management'
-              ? 'ring-2 ring-amber-500/50 border-amber-500/80 shadow-lg shadow-amber-500/10' 
-              : ''
           }`}
         >
           <div class="flex items-center justify-between mb-2.5">
@@ -2535,14 +2539,10 @@ export default function DirectorDashboard({
 
         {/* Designer Count */}
         <div 
-          onClick={() => { setActiveTab('users'); setUserCategoryFilter('designer'); }}
+          onClick={() => navigate('/users?category=designer')}
           title="Click to view Designers in Users Directory"
           class={`p-4 rounded-[22px] border transition-all duration-200 cursor-pointer relative overflow-hidden group ios-card-interactive ${
             isLight ? 'bg-white/95 border-slate-200' : 'bg-[#161b22]/95 border-[#30363d]'
-          } ${
-            (activeTab === 'users' || activeTab === 'roster') && userCategoryFilter === 'designer'
-              ? 'ring-2 ring-emerald-500/50 border-emerald-500/80 shadow-lg shadow-emerald-500/10' 
-              : ''
           }`}
         >
           <div class="flex items-center justify-between mb-2.5">
@@ -2911,26 +2911,6 @@ export default function DirectorDashboard({
             activeTab === 'matrix' ? 'bg-blue-500/20 text-blue-600 dark:text-blue-300' : isLight ? 'bg-slate-200/80 text-slate-700' : 'bg-white/10 text-[#c9d1d9]'
           }`}>
             {filteredTasks.length}
-          </span>
-        </button>
-
-        <button
-          onClick={() => { setActiveTab('users'); setUserCategoryFilter('all'); }}
-          className={`shrink-0 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer ios-btn-spring select-none ${
-            activeTab === 'users' || activeTab === 'managers' || activeTab === 'roster'
-              ? 'ios-tab-active'
-              : 'ios-tab-inactive'
-          }`}
-          title="Users & Staff Corporate Directory"
-        >
-          <Users className="w-4 h-4 shrink-0 text-amber-500" />
-          <span>Users Directory</span>
-          <span className={`ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-extrabold ${
-            activeTab === 'users' || activeTab === 'managers' || activeTab === 'roster'
-              ? 'bg-amber-500/20 text-amber-600 dark:text-amber-300' 
-              : isLight ? 'bg-slate-200/80 text-slate-700' : 'bg-white/10 text-[#c9d1d9]'
-          }`}>
-            {allEmployees.length || (managers.length + designers.length + employees.length) || 76}
           </span>
         </button>
 
