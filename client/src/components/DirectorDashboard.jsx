@@ -5054,7 +5054,7 @@ export default function DirectorDashboard({
       )}
 
       {/* VIEW: CORPORATE USERS & STAFF DIRECTORY (Consolidated from Management Staffs & Designers) */}
-      {(activeTab === 'users' || activeTab === 'managers' || activeTab === 'roster') && (
+      {(activeTab === 'users' || activeTab === 'managers') && (
         <UsersDirectory
           allEmployees={allEmployees}
           designers={designers}
