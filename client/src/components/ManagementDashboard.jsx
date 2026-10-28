@@ -795,6 +795,17 @@ export default function ManagementDashboard({
         }`}>
           <button
             type="button"
+            onClick={() => handleViewModeChange('executive-grid')}
+            className={`ios-btn-spring px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer select-none ${
+              viewMode === 'executive-grid'
+                ? 'ios-tab-active'
+                : 'ios-tab-inactive'
+            }`}
+          >
+            Executive Cards
+          </button>
+          <button
+            type="button"
             onClick={() => handleViewModeChange('designers')}
             className={`ios-btn-spring px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer select-none flex items-center space-x-1.5 ${
               viewMode === 'designers'
@@ -809,17 +820,6 @@ export default function ManagementDashboard({
             }`}>
               {designers.length}
             </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => handleViewModeChange('executive-grid')}
-            className={`ios-btn-spring px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer select-none ${
-              viewMode === 'executive-grid'
-                ? 'ios-tab-active'
-                : 'ios-tab-inactive'
-            }`}
-          >
-            Executive Cards
           </button>
           <button
             type="button"

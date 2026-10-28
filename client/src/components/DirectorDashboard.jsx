@@ -3444,6 +3444,18 @@ export default function DirectorDashboard({
       {/* Navigation Tabs for Executive Sub-Views (Luxury Segmented Track) */}
       <div className="segmented-pill-track flex items-center gap-1.5 overflow-x-auto p-1.5 pr-4 rounded-2xl w-full max-w-full">
         <button
+          onClick={() => setActiveTab('analytics')}
+          className={`shrink-0 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer ios-btn-spring select-none ${
+            activeTab === 'analytics'
+              ? 'ios-tab-active'
+              : 'ios-tab-inactive'
+          }`}
+        >
+          <TrendingUp className="w-4 h-4 shrink-0 text-amber-500" />
+          <span>Visual Analytics<span className="hidden md:inline"> & Charts</span></span>
+        </button>
+
+        <button
           onClick={() => setActiveTab('roster')}
           className={`shrink-0 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer ios-btn-spring select-none ${
             activeTab === 'roster'
@@ -3458,18 +3470,6 @@ export default function DirectorDashboard({
           }`}>
             {designers.length}
           </span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('analytics')}
-          className={`shrink-0 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer ios-btn-spring select-none ${
-            activeTab === 'analytics'
-              ? 'ios-tab-active'
-              : 'ios-tab-inactive'
-          }`}
-        >
-          <TrendingUp className="w-4 h-4 shrink-0 text-amber-500" />
-          <span>Visual Analytics<span className="hidden md:inline"> & Charts</span></span>
         </button>
 
         <button
