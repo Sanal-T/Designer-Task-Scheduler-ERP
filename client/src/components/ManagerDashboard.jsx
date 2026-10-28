@@ -862,43 +862,50 @@ export default function ManagerDashboard({
             )}
           </div>
 
-          <div class="flex flex-wrap items-center gap-2 sm:gap-3 shrink-0">
-
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3 shrink-0">
 
             {!isShyamMurali && (
               <button
+                type="button"
                 onClick={() => {
                   setTimeTrackerInitialDesignerId('all');
                   setTimeTrackerInitialDateScope('today');
                   setIsTimeTrackerModalOpen(true);
                 }}
-                class="px-3.5 sm:px-4 py-2 sm:py-2.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 text-xs font-heading font-black rounded-xl shadow-lg shadow-amber-500/20 flex items-center justify-center space-x-2 transition active:scale-95 cursor-pointer flex-1 sm:flex-initial"
+                className={`ios-btn-spring px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl border text-xs font-heading font-bold transition-all flex items-center justify-center space-x-2 shadow-2xs cursor-pointer flex-1 sm:flex-initial active:scale-95 ${
+                  isLight
+                    ? 'bg-white hover:bg-amber-50/70 border-slate-200/90 hover:border-amber-300 text-slate-700 hover:text-amber-800 shadow-slate-200/60'
+                    : 'bg-[#161b22] hover:bg-amber-950/20 border-[#30363d] hover:border-amber-500/40 text-slate-200 hover:text-amber-300'
+                }`}
                 title="Open Design Time Tracker Daily Report (Daily Report, Timesheets & Matrix)"
               >
-                <Clock class="w-4 h-4 text-slate-950" />
+                <Clock className="w-4 h-4 text-amber-500 dark:text-amber-400 shrink-0" />
                 <span>Daily Time Report</span>
               </button>
             )}
 
             {!isShyamMurali && (
               <button
+                type="button"
                 onClick={onOpenAddDesignerModal}
-                class={`px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl border text-xs font-heading font-bold transition flex items-center justify-center space-x-2 shadow-sm cursor-pointer flex-1 sm:flex-initial ${
+                className={`ios-btn-spring px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl border text-xs font-heading font-bold transition-all flex items-center justify-center space-x-2 shadow-2xs cursor-pointer flex-1 sm:flex-initial active:scale-95 ${
                   isLight 
-                    ? 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700' 
-                    : 'bg-[#21262d] hover:bg-[#30363d] border-[#30363d] text-[#c9d1d9]'
+                    ? 'bg-white hover:bg-slate-50 border-slate-200/90 hover:border-slate-300 text-slate-700 hover:text-slate-900 shadow-slate-200/60' 
+                    : 'bg-[#161b22] hover:bg-[#21262d] border-[#30363d] hover:border-[#484f58] text-slate-200 hover:text-white'
                 }`}
+                title="Add new designer or staff profile"
               >
-                <UserPlus class="w-4 h-4" />
+                <UserPlus className="w-4 h-4 text-slate-600 dark:text-slate-300 shrink-0" />
                 <span>Add Profile</span>
               </button>
             )}
 
             <button
+              type="button"
               onClick={() => onOpenTaskModal()}
-              class="px-3.5 sm:px-4 py-2 sm:py-2.5 btn-premium-primary text-xs font-heading font-bold rounded-xl flex items-center justify-center space-x-2 transition active:scale-95 cursor-pointer w-full sm:w-auto"
+              className="ios-btn-spring px-3.5 sm:px-4 py-2 sm:py-2.5 btn-premium-primary text-white text-xs font-heading font-bold rounded-xl shadow-md shadow-amber-500/25 flex items-center justify-center space-x-2 transition active:scale-95 cursor-pointer w-full sm:w-auto"
             >
-              <Plus class="w-4 h-4" />
+              <Plus className="w-4 h-4 stroke-[2.5]" />
               <span>Assign New Task</span>
             </button>
           </div>
@@ -2788,6 +2795,7 @@ export default function ManagerDashboard({
         onSelectTask={(task) => setSelectedDetailsTask(task)}
         initialDesignerId={timeTrackerInitialDesignerId}
         initialDateScope={timeTrackerInitialDateScope}
+        initialReportMode="daily-report"
       />
 
       {/* Overdue Deliverables Audit Modal for Front Office & Management Staff */}
