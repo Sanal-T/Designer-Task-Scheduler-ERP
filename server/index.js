@@ -12,6 +12,7 @@ const workTypesRouter = require('./routes/workTypes');
 const accountsRouter = require('./routes/accounts');
 const sourcingRouter = require('./routes/sourcing');
 const workReportsRouter = require('./routes/workReports');
+const employeeProfilesRouter = require('./routes/employeeProfiles');
 const { initAutoPauseScheduler } = require('./services/autoPauseService');
 
 const app = express();
@@ -44,6 +45,7 @@ app.use('/api/work-types', workTypesRouter);
 app.use('/api/accounts', accountsRouter);
 app.use('/api/sourcing', sourcingRouter);
 app.use('/api/work-reports', workReportsRouter);
+app.use('/api/employee-profiles', employeeProfilesRouter);
 
 // System Health Check Endpoint
 app.get('/api/health', (req, res) => {

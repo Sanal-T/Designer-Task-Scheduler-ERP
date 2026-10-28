@@ -764,6 +764,58 @@ db.serialize(() => {
     )
   `);
 
+  // Migrations for enhanced vehicle compliance, fuel tracking & mileage
+  db.run(`ALTER TABLE sourcing_vehicles ADD COLUMN insurance_policy_no TEXT`, () => {});
+  db.run(`ALTER TABLE sourcing_vehicles ADD COLUMN insurance_provider TEXT`, () => {});
+  db.run(`ALTER TABLE sourcing_vehicles ADD COLUMN pollution_cert_no TEXT`, () => {});
+  db.run(`ALTER TABLE sourcing_vehicles ADD COLUMN fitness_cert_no TEXT`, () => {});
+  db.run(`ALTER TABLE sourcing_vehicles ADD COLUMN road_tax_expiry TEXT`, () => {});
+  db.run(`ALTER TABLE sourcing_vehicles ADD COLUMN road_tax_no TEXT`, () => {});
+  db.run(`ALTER TABLE sourcing_vehicles ADD COLUMN next_service_odometer INTEGER`, () => {});
+  db.run(`ALTER TABLE sourcing_vehicles ADD COLUMN next_service_date TEXT`, () => {});
+  db.run(`ALTER TABLE sourcing_vehicles ADD COLUMN avg_mileage REAL DEFAULT 0`, () => {});
+  db.run(`ALTER TABLE sourcing_vehicles ADD COLUMN total_fuel_cost REAL DEFAULT 0`, () => {});
+  db.run(`ALTER TABLE sourcing_vehicles ADD COLUMN total_fuel_liters REAL DEFAULT 0`, () => {});
+
+  // Odometer & KM Logs Table
+  db.run(`
+    CREATE TABLE IF NOT EXISTS sourcing_vehicle_odometer_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      vehicle_id INTEGER NOT NULL,
+      log_date TEXT NOT NULL,
+      reading INTEGER NOT NULL,
+      km_added INTEGER DEFAULT 0,
+      logged_by TEXT,
+      purpose TEXT,
+      notes TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (vehicle_id) REFERENCES sourcing_vehicles(id) ON DELETE CASCADE
+    )
+  `);
+
+  // Fuel Logs & Efficiency Mileage Table
+  db.run(`
+    CREATE TABLE IF NOT EXISTS sourcing_vehicle_fuel_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      vehicle_id INTEGER NOT NULL,
+      fuel_date TEXT NOT NULL,
+      odometer_reading INTEGER NOT NULL,
+      liters REAL NOT NULL,
+      total_amount REAL NOT NULL,
+      price_per_liter REAL,
+      is_full_tank INTEGER DEFAULT 1,
+      station_name TEXT,
+      payment_mode TEXT DEFAULT 'Company Card',
+      km_since_last_fuel INTEGER DEFAULT 0,
+      mileage_km_per_liter REAL DEFAULT 0,
+      cost_per_km REAL DEFAULT 0,
+      logged_by TEXT,
+      notes TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (vehicle_id) REFERENCES sourcing_vehicles(id) ON DELETE CASCADE
+    )
+  `);
+
   // 3. Driver Allocation & Trip Logistics Table
   db.run(`
     CREATE TABLE IF NOT EXISTS sourcing_driver_allocations (
@@ -793,6 +845,32 @@ db.serialize(() => {
   `);
 
   db.run(`ALTER TABLE sourcing_driver_allocations ADD COLUMN client_name TEXT`, () => {});
+  db.run(`ALTER TABLE sourcing_driver_allocations ADD COLUMN whatsapp_status TEXT DEFAULT 'pending'`, () => {});
+  db.run(`ALTER TABLE sourcing_driver_allocations ADD COLUMN whatsapp_sent_at DATETIME`, () => {});
+
+  db.run(`ALTER TABLE sourcing_drivers ADD COLUMN user_id INTEGER`, () => {
+    db.run("UPDATE sourcing_drivers SET user_id = 59 WHERE name LIKE '%Rahul%'");
+    db.run("UPDATE sourcing_drivers SET user_id = 63 WHERE name LIKE '%Mahin%'");
+    db.run("UPDATE sourcing_drivers SET user_id = 41 WHERE name LIKE '%Ashik%'");
+    db.run("UPDATE sourcing_drivers SET user_id = 77 WHERE name LIKE '%Stephin%'");
+  });
+
+  db.run(`
+    CREATE TABLE IF NOT EXISTS sourcing_trip_notifications (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      allocation_id INTEGER NOT NULL,
+      driver_id INTEGER,
+      user_id INTEGER,
+      channel TEXT NOT NULL,
+      recipient TEXT,
+      title TEXT,
+      message TEXT,
+      whatsapp_url TEXT,
+      status TEXT DEFAULT 'sent',
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (allocation_id) REFERENCES sourcing_driver_allocations(id) ON DELETE CASCADE
+    )
+  `);
 
   // 4. Sourcing Purchase Orders Table
   db.run(`
@@ -1081,6 +1159,96 @@ db.serialize(() => {
     });
     insertStmt.finalize();
   });
+
+  // =========================================================================
+  // 6. DETAILED EMPLOYEE PROFILE, PROMOTION & DOCUMENT VAULT TABLES
+  // =========================================================================
+  db.run(`
+    CREATE TABLE IF NOT EXISTS employee_profiles (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER UNIQUE NOT NULL,
+      employee_code TEXT,
+      joining_date TEXT,
+      dob TEXT,
+      gender TEXT,
+      blood_group TEXT,
+      marital_status TEXT,
+      fathers_name TEXT,
+      current_address TEXT,
+      permanent_address TEXT,
+      city TEXT,
+      district TEXT,
+      state TEXT,
+      pincode TEXT,
+      primary_phone TEXT,
+      alternate_phone TEXT,
+      emergency_contact_name TEXT,
+      emergency_contact_relation TEXT,
+      emergency_contact_phone TEXT,
+      emergency_contact_address TEXT,
+      designation TEXT,
+      department TEXT,
+      employment_type TEXT DEFAULT 'Full-time Permanent',
+      work_shift TEXT DEFAULT 'Day Shift (9:00 AM - 6:00 PM)',
+      work_location TEXT DEFAULT 'Aluva Main Facility',
+      reporting_manager TEXT,
+      salary_ctc TEXT,
+      bank_name TEXT,
+      bank_account_no TEXT,
+      bank_ifsc TEXT,
+      bank_branch TEXT,
+      aadhaar_no TEXT,
+      pan_no TEXT,
+      license_no TEXT,
+      license_expiry TEXT,
+      passport_no TEXT,
+      uan_pf_no TEXT,
+      esi_no TEXT,
+      highest_qualification TEXT,
+      experience_summary TEXT,
+      skills TEXT,
+      notes TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )
+  `);
+
+  db.run(`
+    CREATE TABLE IF NOT EXISTS employee_promotions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      effective_date TEXT NOT NULL,
+      previous_designation TEXT,
+      new_designation TEXT NOT NULL,
+      previous_department TEXT,
+      new_department TEXT,
+      promotion_type TEXT DEFAULT 'Promotion',
+      increment_amount TEXT,
+      reason_notes TEXT,
+      approved_by TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )
+  `);
+
+  db.run(`
+    CREATE TABLE IF NOT EXISTS employee_documents (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      doc_type TEXT NOT NULL,
+      title TEXT NOT NULL,
+      file_name TEXT NOT NULL,
+      original_name TEXT NOT NULL,
+      file_url TEXT NOT NULL,
+      file_size INTEGER,
+      mime_type TEXT,
+      uploaded_by TEXT,
+      notes TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )
+  `);
 });
 
 module.exports = db;

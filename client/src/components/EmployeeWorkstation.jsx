@@ -3,9 +3,11 @@ import { io } from 'socket.io-client';
 import { 
   ClipboardList, CheckCircle2, Clock, AlertTriangle, Send, 
   User, Briefcase, Calendar, ShieldCheck, RefreshCw, Plus, 
-  Layers, Check, Eye, AlertCircle, ArrowRight, Wrench, Sparkles, Filter
+  Layers, Check, Eye, AlertCircle, ArrowRight, Wrench, Sparkles, Filter,
+  Truck, Navigation, MapPin, MessageSquare, ExternalLink
 } from 'lucide-react';
 import WorkReportModal from './WorkReportModal';
+import WhatsAppDispatchModal from './WhatsAppDispatchModal';
 
 export default function EmployeeWorkstation({
   currentUser,
@@ -13,12 +15,20 @@ export default function EmployeeWorkstation({
 }) {
   const isLight = theme === 'light';
 
+  const isDriverOrFleet = currentUser?.department === 'Fleet & Logistics' || 
+    ['Rahul Das', 'Mahin', 'Ashik', 'Stephin'].some(n => (currentUser?.name || '').toLowerCase().includes(n.toLowerCase()));
+
   const [reports, setReports] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('allocations'); // 'allocations' | 'history'
+  const [activeTab, setActiveTab] = useState(isDriverOrFleet ? 'trips' : 'allocations'); // 'trips' | 'allocations' | 'history'
   const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false);
   const [selectedTaskForReport, setSelectedTaskForReport] = useState(null);
   const [filterPriority, setFilterPriority] = useState('all');
+
+  // Fleet & Logistics Driver Trips State
+  const [myTrips, setMyTrips] = useState([]);
+  const [tripsLoading, setTripsLoading] = useState(false);
+  const [selectedTripModal, setSelectedTripModal] = useState(null);
 
   const fetchMyReports = async () => {
     if (!currentUser?.id) return;
@@ -36,8 +46,40 @@ export default function EmployeeWorkstation({
     }
   };
 
+  const fetchMyTrips = async () => {
+    if (!currentUser?.id && !currentUser?.name) return;
+    try {
+      setTripsLoading(true);
+      const res = await fetch(`/api/sourcing/allocations/my-trips?userId=${currentUser.id}&userName=${encodeURIComponent(currentUser.name)}`);
+      if (res.ok) {
+        const data = await res.json();
+        setMyTrips(data || []);
+      }
+    } catch (err) {
+      console.error('Failed to fetch driver trips:', err);
+    } finally {
+      setTripsLoading(false);
+    }
+  };
+
+  const handleUpdateTripStatus = async (tripId, nextStatus) => {
+    try {
+      const res = await fetch(`/api/sourcing/allocations/${tripId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: nextStatus })
+      });
+      if (res.ok) {
+        fetchMyTrips();
+      }
+    } catch (err) {
+      console.error('Failed to update trip status:', err);
+    }
+  };
+
   useEffect(() => {
     fetchMyReports();
+    fetchMyTrips();
 
     const socket = io();
     const handleUpdate = (data) => {
@@ -46,19 +88,29 @@ export default function EmployeeWorkstation({
       }
     };
 
+    const handleTripUpdate = () => {
+      fetchMyTrips();
+    };
+
     socket.on('work_report_allocated', handleUpdate);
     socket.on('work_report_submitted', handleUpdate);
     socket.on('work_report_updated', handleUpdate);
     socket.on('work_report_deleted', handleUpdate);
+    socket.on('trip_scheduled', handleTripUpdate);
+    socket.on('trip_scheduled_personal', handleTripUpdate);
+    socket.on('sourcing_update', handleTripUpdate);
 
     return () => {
       socket.off('work_report_allocated', handleUpdate);
       socket.off('work_report_submitted', handleUpdate);
       socket.off('work_report_updated', handleUpdate);
       socket.off('work_report_deleted', handleUpdate);
+      socket.off('trip_scheduled', handleTripUpdate);
+      socket.off('trip_scheduled_personal', handleTripUpdate);
+      socket.off('sourcing_update', handleTripUpdate);
       socket.disconnect();
     };
-  }, [currentUser?.id]);
+  }, [currentUser?.id, currentUser?.name]);
 
   const pendingAllocations = reports.filter(r => r.status === 'pending' || r.status === 'in_progress');
   const submittedReports = reports.filter(r => r.status === 'reported' || r.status === 'completed');
@@ -163,6 +215,23 @@ export default function EmployeeWorkstation({
         {/* Workstation Navigation Tabs */}
         <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
           <div className="flex items-center space-x-2">
+            {(isDriverOrFleet || myTrips.length > 0) && (
+              <button
+                onClick={() => setActiveTab('trips')}
+                className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center space-x-2 cursor-pointer ${
+                  activeTab === 'trips'
+                    ? 'bg-amber-500 text-slate-950 shadow-sm'
+                    : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <Truck className="w-4 h-4" />
+                <span>My Scheduled Trips</span>
+                <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-black/20 font-black">
+                  {myTrips.filter(t => t.status === 'scheduled' || t.status === 'on_trip').length}
+                </span>
+              </button>
+            )}
+
             <button
               onClick={() => setActiveTab('allocations')}
               className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center space-x-2 cursor-pointer ${
@@ -213,6 +282,156 @@ export default function EmployeeWorkstation({
             </div>
           )}
         </div>
+
+        {/* TAB 0: DRIVER FLEET & TRIP DISPATCHES */}
+        {activeTab === 'trips' && (
+          <div className="space-y-4">
+            {tripsLoading ? (
+              <div className="p-12 text-center text-xs text-slate-400 font-semibold">
+                Loading your scheduled trips...
+              </div>
+            ) : myTrips.length === 0 ? (
+              <div className="p-12 text-center border border-dashed rounded-3xl border-slate-300 dark:border-slate-800">
+                <Truck className="w-10 h-10 mx-auto text-amber-500 mb-2 opacity-60" />
+                <h3 className="text-sm font-extrabold text-slate-700 dark:text-slate-300">
+                  No Scheduled Trips at the Moment
+                </h3>
+                <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
+                  When new trips or logistics allocations are dispatched to you, you will receive real-time notifications here and on WhatsApp.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {myTrips.map(trip => {
+                  const isOnTrip = trip.status === 'on_trip';
+                  const isCompleted = trip.status === 'completed';
+                  const isScheduled = trip.status === 'scheduled';
+
+                  return (
+                    <div
+                      key={trip.id}
+                      className={`p-5 rounded-2xl border transition-all flex flex-col justify-between space-y-3.5 ${
+                        isOnTrip
+                          ? isLight ? 'bg-amber-50/60 border-amber-300 ring-1 ring-amber-400/40' : 'bg-[#1c1917] border-amber-600/60 ring-1 ring-amber-500/20'
+                          : isCompleted
+                          ? isLight ? 'bg-white/95 border-slate-200 opacity-80' : 'bg-[#161b22]/95 border-[#30363d] opacity-80'
+                          : isLight ? 'bg-white border-slate-200 hover:border-amber-400' : 'bg-[#161b22] border-[#30363d] hover:border-amber-500'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between mb-2">
+                          <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border ${
+                            isOnTrip
+                              ? 'bg-amber-500 text-slate-950 border-amber-400 animate-pulse'
+                              : isCompleted
+                              ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
+                              : 'bg-blue-500/15 text-blue-600 dark:text-blue-400 border-blue-500/30'
+                          }`}>
+                            {isOnTrip ? '● ON TRIP' : trip.status}
+                          </span>
+                          <span className="font-mono text-[11px] font-bold text-slate-400">
+                            {trip.allocation_no || `TRIP-${trip.id}`}
+                          </span>
+                        </div>
+
+                        <h3 className="font-heading font-black text-base text-slate-900 dark:text-white">
+                          {trip.client_name || trip.drop_location || trip.purpose}
+                        </h3>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-medium">
+                          {trip.purpose}
+                        </p>
+
+                        {/* Vehicle & Date Details */}
+                        <div className="grid grid-cols-2 gap-2 mt-3 p-3 rounded-xl bg-slate-50 dark:bg-[#0d1117] border border-slate-100 dark:border-slate-800 text-xs">
+                          <div>
+                            <span className="text-[10px] font-bold text-slate-400 uppercase">Assigned Vehicle</span>
+                            <div className="font-extrabold text-slate-800 dark:text-slate-200 truncate mt-0.5">
+                              {trip.vehicle_name}
+                            </div>
+                            <div className="font-mono font-bold text-amber-600 dark:text-amber-400 text-[11px]">
+                              {trip.vehicle_reg_no}
+                            </div>
+                          </div>
+                          <div>
+                            <span className="text-[10px] font-bold text-slate-400 uppercase">Trip Timing</span>
+                            <div className="font-semibold text-slate-700 dark:text-slate-300 mt-0.5">
+                              {trip.trip_date}
+                            </div>
+                            <div className="text-[11px] text-slate-500">
+                              {trip.start_time || 'Immediate'} &bull; {trip.expected_return || 'Same Day'}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Route: Pickup & Drop */}
+                        <div className="mt-3 space-y-1 text-xs">
+                          {trip.pickup_location && (
+                            <div className="flex items-center space-x-1.5 text-slate-600 dark:text-slate-400 truncate">
+                              <MapPin className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                              <span className="truncate"><strong>Pickup:</strong> {trip.pickup_location}</span>
+                            </div>
+                          )}
+                          {trip.drop_location && (
+                            <div className="flex items-center space-x-1.5 text-slate-600 dark:text-slate-400 truncate">
+                              <MapPin className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                              <span className="truncate"><strong>Destination:</strong> {trip.drop_location}</span>
+                            </div>
+                          )}
+                        </div>
+
+                        {trip.notes && (
+                          <p className="text-[11px] text-slate-400 mt-2 italic bg-slate-50/50 dark:bg-slate-900/30 p-2 rounded-lg">
+                            "{trip.notes}"
+                          </p>
+                        )}
+                      </div>
+
+                      {/* Driver Actions: Start, Complete, WhatsApp */}
+                      <div className="pt-3 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-2">
+                        <span className="text-[10px] text-slate-400 font-medium">
+                          By {trip.allocated_by_name || 'Ajeesh Vijayan'}
+                        </span>
+
+                        <div className="flex items-center space-x-2">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedTripModal(trip)}
+                            className="px-2.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-600 dark:text-emerald-400 font-extrabold text-[11px] flex items-center space-x-1 cursor-pointer transition border border-emerald-500/30"
+                            title="Open WhatsApp Dispatch Notice"
+                          >
+                            <span>📲 WhatsApp</span>
+                          </button>
+
+                          {isScheduled && (
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateTripStatus(trip.id, 'on_trip')}
+                              className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs shadow-xs cursor-pointer transition flex items-center space-x-1"
+                            >
+                              <span>Start Trip</span>
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+
+                          {isOnTrip && (
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateTripStatus(trip.id, 'completed')}
+                              className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs shadow-xs cursor-pointer transition flex items-center space-x-1"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                              <span>Complete Trip</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* TAB 1: ALLOCATED WORK TASKS */}
         {activeTab === 'allocations' && (
@@ -401,6 +620,15 @@ export default function EmployeeWorkstation({
             setSelectedTaskForReport(null);
           }}
           theme={theme}
+        />
+      )}
+
+      {/* WhatsApp Dispatch Modal */}
+      {selectedTripModal && (
+        <WhatsAppDispatchModal
+          trip={selectedTripModal}
+          onClose={() => setSelectedTripModal(null)}
+          isLight={isLight}
         />
       )}
     </div>

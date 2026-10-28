@@ -9,6 +9,7 @@ import {
 import { matchAccount, scoreAccountMatch } from '../utils/searchMatcher';
 import { exportAoaToExcel } from '../utils/excelExport';
 
+
 export default function UsersDirectory({
   allEmployees = [],
   designers = [],
@@ -29,6 +30,13 @@ export default function UsersDirectory({
   // State
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState(initialCategory); // 'all' | 'management' | 'designer' | 'fabrication' | 'technician' | 'fleet' | 'accounts' | 'facility' | 'tech'
+
+  // Sync selectedCategory whenever initialCategory prop changes (e.g. from URL query params)
+  React.useEffect(() => {
+    if (initialCategory) {
+      setSelectedCategory(initialCategory);
+    }
+  }, [initialCategory]);
   const [viewMode, setViewMode] = useState(() => {
     try {
       return localStorage.getItem('users_directory_view_mode') || 'table';
@@ -148,11 +156,25 @@ export default function UsersDirectory({
     return list;
   }, [fullList, selectedCategory, searchQuery, sortDirection]);
 
+  // Stable Universal Alphabetical ID Map (strictly 1 to 76 in A -> Z order across entire company)
+  const alphabeticalIdMap = useMemo(() => {
+    const sorted = [...fullList].sort((a, b) => {
+      const nameA = (a.name || '').trim();
+      const nameB = (b.name || '').trim();
+      return nameA.localeCompare(nameB, undefined, { sensitivity: 'base' });
+    });
+    const map = new Map();
+    sorted.forEach((u, idx) => {
+      map.set(u.id, idx + 1);
+    });
+    return map;
+  }, [fullList]);
+
   // Export Directory to Excel
   const handleExportExcel = () => {
     const headers = ['User ID', 'Full Name', 'Designation / Specialization', 'Department', 'System Role', 'Email', 'Phone', 'Status', 'Last Active'];
     const rows = filteredUsers.map(u => [
-      `#${u.id}`,
+      `#${alphabeticalIdMap.get(u.id) || u.display_id || u.id}`,
       u.name || '',
       u.specialization || 'Staff',
       u.department || 'Operations',
@@ -470,7 +492,7 @@ export default function UsersDirectory({
                             {u.name}
                           </h4>
                           <span className="text-[10px] font-mono text-slate-400 font-bold shrink-0">
-                            #{u.id}
+                            #{alphabeticalIdMap.get(u.id) || u.display_id || u.id}
                           </span>
                         </div>
                         <div className="text-xs font-semibold text-amber-600 dark:text-amber-400 truncate mt-0.5">
@@ -633,7 +655,7 @@ export default function UsersDirectory({
                             {u.name}
                           </div>
                           <div className="text-[10px] font-mono text-slate-400">
-                            ID: #{u.id}
+                            ID: #{alphabeticalIdMap.get(u.id) || u.display_id || u.id}
                           </div>
                         </div>
                       </div>

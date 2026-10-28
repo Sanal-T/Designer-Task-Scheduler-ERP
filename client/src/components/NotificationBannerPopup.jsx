@@ -1,5 +1,5 @@
 import React from 'react';
-import { Bell, BellOff, CheckCircle2, AlertTriangle, Clock, ArrowRight, X, ExternalLink } from 'lucide-react';
+import { Bell, BellOff, CheckCircle2, AlertTriangle, Clock, ArrowRight, X, ExternalLink, Truck } from 'lucide-react';
 
 export default function NotificationBannerPopup({
   notification,
@@ -46,6 +46,12 @@ export default function NotificationBannerPopup({
       badgeClass: 'bg-orange-500/15 text-orange-600 dark:text-orange-400 border-orange-500/30',
       icon: Clock,
       iconBg: 'bg-orange-500/20 text-orange-500 border-orange-500/30'
+    },
+    trip_scheduled: {
+      badge: 'Trip Scheduled / Dispatched',
+      badgeClass: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 font-black',
+      icon: Truck,
+      iconBg: 'bg-emerald-500/20 text-emerald-500 border-emerald-500/30'
     }
   };
 
@@ -97,6 +103,24 @@ export default function NotificationBannerPopup({
             <p className="text-xs font-medium text-slate-700 dark:text-slate-300 mt-1 line-clamp-2 leading-relaxed">
               {message}
             </p>
+          )}
+
+          {notification.whatsappUrl && (
+            <div className="mt-2.5 pt-2 border-t border-slate-200/60 dark:border-slate-800/80 flex items-center justify-between">
+              <a
+                href={notification.whatsappUrl}
+                target="_blank"
+                rel="noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-[11px] shadow-sm transition-all cursor-pointer"
+              >
+                <span>📲 Open WhatsApp Dispatch</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+              <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">
+                Driver Notice Ready
+              </span>
+            </div>
           )}
 
           {assignerName && (

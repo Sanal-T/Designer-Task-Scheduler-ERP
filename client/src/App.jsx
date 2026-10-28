@@ -1013,6 +1013,46 @@ export default function App() {
       fetchUsers();
     });
 
+    socket.on('trip_scheduled', (tripData) => {
+      const activeUser = getPersistedUserSession() || currentUser;
+      if (!activeUser || !tripData) return;
+
+      const isAssignedDriver = 
+        (tripData.driver_user_id && Number(tripData.driver_user_id) === Number(activeUser.id)) ||
+        (tripData.driver_name && activeUser.name && tripData.driver_name.toLowerCase().includes(activeUser.name.toLowerCase())) ||
+        (tripData.driver_phone && activeUser.phone && tripData.driver_phone.includes(activeUser.phone));
+
+      const isDispatcher = activeUser.name === tripData.allocated_by_name;
+      const isManagementOrSourcing = ['director', 'manager', 'management', 'developer'].includes(activeUser.role) || isSourcingUser(activeUser);
+
+      if (isAssignedDriver) {
+        // High-priority audio chime for driver
+        playNotificationChime('urgent');
+
+        // Instant in-system banner popup
+        showNotificationBanner({
+          id: `trip-${tripData.id}-${Date.now()}`,
+          title: `🚚 New Trip Scheduled: ${tripData.allocation_no || 'Trip Dispatch'}`,
+          subtitle: `${tripData.vehicle_name} (${tripData.vehicle_reg_no})`,
+          message: `Destination: ${tripData.drop_location || tripData.client_name || 'Client Site'} | Date: ${tripData.trip_date} ${tripData.start_time || ''}`,
+          type: 'trip_scheduled',
+          urgent: true,
+          whatsappUrl: tripData.whatsapp_url,
+          trip: tripData
+        });
+
+        // Native Desktop / Mobile Notification
+        sendSystemNotification({
+          title: `🚚 New Trip Scheduled: ${tripData.vehicle_reg_no}`,
+          body: `Destination: ${tripData.drop_location || tripData.client_name || 'Client Site'} | Time: ${tripData.start_time || ''} on ${tripData.trip_date}`,
+          urgent: true,
+          sound: false
+        });
+      } else if (isManagementOrSourcing && !isDispatcher) {
+        showToast(`🚚 Trip scheduled for ${tripData.driver_name} - ${tripData.vehicle_reg_no}`);
+      }
+    });
+
     return () => {
       socket.disconnect();
     };

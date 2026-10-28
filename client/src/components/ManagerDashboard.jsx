@@ -1297,13 +1297,13 @@ export default function ManagerDashboard({
                   <button
                     type="button"
                     onClick={handlePrev}
-                    className={`p-1.5 sm:p-2 rounded-xl border transition-all cursor-pointer active:scale-90 shadow-sm ${
+                    className={`p-1.5 sm:p-2 rounded-xl border transition-all cursor-pointer active:scale-90 shadow-2xs hover:shadow-xs flex items-center justify-center ${
                       isOverdueActive
                         ? isLight 
-                          ? 'bg-white hover:bg-rose-50 text-slate-700 hover:text-rose-600 border-rose-200' 
+                          ? 'bg-white hover:bg-rose-50 text-slate-700 hover:text-rose-600 border-rose-200/80 shadow-slate-200/50' 
                           : 'bg-[#21262d] hover:bg-rose-950/40 text-slate-300 hover:text-rose-300 border-rose-800/40'
                         : isLight
-                          ? 'bg-white hover:bg-amber-50 text-slate-700 hover:text-amber-600 border-amber-200'
+                          ? 'bg-white hover:bg-amber-50 text-slate-700 hover:text-amber-600 border-amber-200/80 shadow-slate-200/50'
                           : 'bg-[#21262d] hover:bg-amber-950/40 text-slate-300 hover:text-amber-300 border-amber-800/40'
                     }`}
                     title="Previous Task"
@@ -1311,20 +1311,12 @@ export default function ManagerDashboard({
                     <ChevronLeft className="w-4 h-4" />
                   </button>
 
-                  {/* Pure Dynamic Carousel Indicator Bar */}
-                  <span className={`text-[11px] font-mono font-extrabold px-2.5 py-0.5 rounded-full border shadow-2xs shrink-0 select-none ${
-                    isOverdueActive
-                      ? isLight ? 'bg-white border-rose-200 text-rose-700' : 'bg-[#161b22] border-rose-800/60 text-rose-300'
-                      : isLight ? 'bg-white border-amber-200 text-amber-700' : 'bg-[#161b22] border-amber-800/60 text-amber-300'
-                  }`}>
-                    {safeIndex + 1} <span className="opacity-40">/</span> {currentList.length}
-                  </span>
-
-                  <div className="relative overflow-hidden w-40 sm:w-56 h-6 flex items-center justify-center select-none">
+                  {/* Industry Standard Pure Dynamic Carousel Indicator Track */}
+                  <div className="relative overflow-hidden w-48 sm:w-64 h-6 flex items-center justify-center select-none px-1">
                     <div 
-                      className="flex items-center space-x-1.5 transition-transform duration-300 ease-out"
+                      className="flex items-center space-x-2 transition-transform duration-300 ease-out"
                       style={{
-                        transform: `translateX(calc(50% - ${(safeIndex * 14) + 12}px))`
+                        transform: `translateX(calc(50% - ${(safeIndex * 16) + 14}px))`
                       }}
                     >
                       {currentList.map((_, dotIdx) => {
@@ -1341,14 +1333,14 @@ export default function ManagerDashboard({
                             }}
                             className={`shrink-0 rounded-full transition-all duration-300 cursor-pointer ${
                               isCurrent
-                                ? isOverdueActive ? 'w-6 h-2 bg-rose-600 shadow-sm shadow-rose-500/40' : 'w-6 h-2 bg-amber-500 shadow-sm shadow-amber-500/40'
+                                ? isOverdueActive ? 'w-7 h-2 bg-rose-600 shadow-sm shadow-rose-500/40 ring-2 ring-rose-400/30' : 'w-7 h-2 bg-amber-500 shadow-sm shadow-amber-500/40 ring-2 ring-amber-400/30'
                                 : dist === 1
                                 ? isOverdueActive ? 'w-2 h-2 bg-rose-400 dark:bg-rose-500 hover:bg-rose-500' : 'w-2 h-2 bg-amber-400 dark:bg-amber-500 hover:bg-amber-500'
                                 : dist === 2
                                 ? isOverdueActive ? 'w-2 h-2 bg-rose-300 dark:bg-rose-700/80 hover:bg-rose-400' : 'w-2 h-2 bg-amber-300 dark:bg-amber-700/80 hover:bg-amber-400'
                                 : dist === 3
                                 ? isOverdueActive ? 'w-1.5 h-1.5 bg-rose-200 dark:bg-rose-800/60 hover:bg-rose-400' : 'w-1.5 h-1.5 bg-amber-200 dark:bg-amber-800/60 hover:bg-amber-400'
-                                : isOverdueActive ? 'w-1 h-1 bg-rose-200/60 dark:bg-rose-900/40 opacity-40 hover:opacity-80' : 'w-1 h-1 bg-amber-200/60 dark:bg-amber-900/40 opacity-40 hover:opacity-80'
+                                : isOverdueActive ? 'w-1 h-1 bg-rose-200/50 dark:bg-rose-900/40 opacity-40 hover:opacity-80' : 'w-1 h-1 bg-amber-200/50 dark:bg-amber-900/40 opacity-40 hover:opacity-80'
                             }`}
                             title={`Jump to Task ${dotIdx + 1}`}
                           />
@@ -1360,13 +1352,13 @@ export default function ManagerDashboard({
                   <button
                     type="button"
                     onClick={handleNext}
-                    className={`p-1.5 sm:p-2 rounded-xl border transition-all cursor-pointer active:scale-90 shadow-sm ${
+                    className={`p-1.5 sm:p-2 rounded-xl border transition-all cursor-pointer active:scale-90 shadow-2xs hover:shadow-xs flex items-center justify-center ${
                       isOverdueActive
                         ? isLight 
-                          ? 'bg-white hover:bg-rose-50 text-slate-700 hover:text-rose-600 border-rose-200' 
+                          ? 'bg-white hover:bg-rose-50 text-slate-700 hover:text-rose-600 border-rose-200/80 shadow-slate-200/50' 
                           : 'bg-[#21262d] hover:bg-rose-950/40 text-slate-300 hover:text-rose-300 border-rose-800/40'
                         : isLight
-                          ? 'bg-white hover:bg-amber-50 text-slate-700 hover:text-amber-600 border-amber-200'
+                          ? 'bg-white hover:bg-amber-50 text-slate-700 hover:text-amber-600 border-amber-200/80 shadow-slate-200/50'
                           : 'bg-[#21262d] hover:bg-amber-950/40 text-slate-300 hover:text-amber-300 border-amber-800/40'
                     }`}
                     title="Next Task"

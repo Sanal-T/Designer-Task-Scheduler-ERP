@@ -1,6 +1,12 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../database');
+const {
+  dispatchTripNotification,
+  generateWhatsAppUrl,
+  formatTripWhatsAppMessage,
+  cleanPhoneNumber
+} = require('../services/whatsappService');
 
 // Broadcast helper for real-time WebSocket sync across all connected clients
 const broadcastUpdate = (req, eventType, data = {}) => {
@@ -240,12 +246,319 @@ router.delete('/drivers/:id', (req, res) => {
 });
 
 // ----------------------------------------------------
+// ----------------------------------------------------
 // 2. VEHICLE FLEET MANAGEMENT ENDPOINTS
 // ----------------------------------------------------
 router.get('/vehicles', (req, res) => {
   db.all('SELECT * FROM sourcing_vehicles ORDER BY name ASC', [], (err, rows) => {
     if (err) return res.status(500).json({ error: err.message });
     res.json(rows || []);
+  });
+});
+
+// Fleet Expiry Reminders & Notifications Endpoint (1-Month Advance Reminders)
+router.get('/vehicles/reminders', (req, res) => {
+  db.all('SELECT * FROM sourcing_vehicles ORDER BY name ASC', [], (err, vehicles) => {
+    if (err) return res.status(500).json({ error: err.message });
+    const now = new Date();
+    const reminders = [];
+
+    (vehicles || []).forEach(v => {
+      const checkDoc = (docType, label, expiryDate, docNo = null, provider = null) => {
+        let daysRemaining = null;
+        let urgency = 'not_set';
+        if (expiryDate) {
+          const d = new Date(expiryDate);
+          if (!isNaN(d.getTime())) {
+            const diffMs = d.getTime() - now.getTime();
+            daysRemaining = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+            if (daysRemaining < 0) urgency = 'expired';
+            else if (daysRemaining <= 30) urgency = 'expiring_soon'; // 1 month advance!
+            else if (daysRemaining <= 60) urgency = 'approaching';
+            else urgency = 'valid';
+          }
+        }
+
+        reminders.push({
+          vehicle_id: v.id,
+          vehicle_name: v.name,
+          vehicle_reg_no: v.reg_no,
+          doc_type: docType,
+          label,
+          doc_no: docNo,
+          provider: provider,
+          expiry_date: expiryDate || null,
+          days_remaining: daysRemaining,
+          urgency
+        });
+      };
+
+      checkDoc('insurance', 'Insurance Policy', v.insurance_expiry, v.insurance_policy_no, v.insurance_provider);
+      checkDoc('pollution', 'Pollution (PUCC)', v.pollution_expiry, v.pollution_cert_no);
+      checkDoc('fitness', 'Fitness Certificate', v.fitness_expiry, v.fitness_cert_no);
+      checkDoc('road_tax', 'Road Tax Token', v.road_tax_expiry, v.road_tax_no);
+      checkDoc('service', 'Scheduled Maintenance', v.next_service_date);
+    });
+
+    reminders.sort((a, b) => {
+      const da = a.days_remaining !== null && a.days_remaining !== undefined ? a.days_remaining : 999999;
+      const db = b.days_remaining !== null && b.days_remaining !== undefined ? b.days_remaining : 999999;
+      return da - db;
+    });
+
+    const expiredCount = reminders.filter(r => r.urgency === 'expired').length;
+    const expiringSoonCount = reminders.filter(r => r.urgency === 'expiring_soon').length;
+
+    res.json({
+      total_reminders: reminders.length,
+      expired_count: expiredCount,
+      expiring_soon_count: expiringSoonCount,
+      reminders
+    });
+  });
+});
+
+// Comprehensive Vehicle Profile with Fuel Logs, Odometer History & Expiry Compliance
+router.get('/vehicles/:id/profile', (req, res) => {
+  const { id } = req.params;
+  db.get('SELECT * FROM sourcing_vehicles WHERE id = ?', [id], (err, vehicle) => {
+    if (err) return res.status(500).json({ error: err.message });
+    if (!vehicle) return res.status(404).json({ error: 'Vehicle not found' });
+
+    db.all('SELECT * FROM sourcing_vehicle_fuel_logs WHERE vehicle_id = ? ORDER BY fuel_date DESC, id DESC', [id], (fErr, fuelLogs) => {
+      if (fErr) return res.status(500).json({ error: fErr.message });
+
+      db.all('SELECT * FROM sourcing_vehicle_odometer_logs WHERE vehicle_id = ? ORDER BY log_date DESC, id DESC', [id], (oErr, odoLogs) => {
+        if (oErr) return res.status(500).json({ error: oErr.message });
+
+        db.all('SELECT * FROM sourcing_driver_allocations WHERE vehicle_id = ? ORDER BY trip_date DESC, id DESC LIMIT 15', [id], (aErr, allocations) => {
+          if (aErr) return res.status(500).json({ error: aErr.message });
+
+          // Calculate complete important dates & compliance schedule
+          const now = new Date();
+          const docs = [
+            { type: 'insurance', label: 'Insurance Policy', date: vehicle.insurance_expiry, no: vehicle.insurance_policy_no, provider: vehicle.insurance_provider },
+            { type: 'pollution', label: 'Pollution Certificate (PUCC)', date: vehicle.pollution_expiry, no: vehicle.pollution_cert_no },
+            { type: 'fitness', label: 'Fitness Certificate (FC)', date: vehicle.fitness_expiry, no: vehicle.fitness_cert_no },
+            { type: 'road_tax', label: 'Road Tax Token', date: vehicle.road_tax_expiry, no: vehicle.road_tax_no },
+            { type: 'service_date', label: 'Periodic Service Due Date', date: vehicle.next_service_date }
+          ];
+
+          const compliance = docs.map(d => {
+            if (!d.date) return { ...d, status: 'missing', days: null };
+            const expiry = new Date(d.date);
+            const days = Math.ceil((expiry.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+            let status = 'valid';
+            if (days < 0) status = 'expired';
+            else if (days <= 30) status = 'expiring_soon';
+            else if (days <= 60) status = 'approaching';
+            return { ...d, days, status };
+          });
+
+          // Service km threshold calculation
+          if (vehicle.next_service_odometer) {
+            const kmRemaining = vehicle.next_service_odometer - (vehicle.current_odometer || 0);
+            compliance.push({
+              type: 'service_km',
+              label: 'Periodic Service Due KM',
+              km_target: vehicle.next_service_odometer,
+              km_remaining: kmRemaining,
+              status: kmRemaining <= 0 ? 'expired' : kmRemaining <= 500 ? 'expiring_soon' : 'valid'
+            });
+          }
+
+          res.json({
+            vehicle,
+            fuel_logs: fuelLogs || [],
+            odometer_logs: odoLogs || [],
+            allocations: allocations || [],
+            compliance
+          });
+        });
+      });
+    });
+  });
+});
+
+// Add Odometer Reading / Add KM Log
+router.post('/vehicles/:id/odometer', (req, res) => {
+  const { id } = req.params;
+  let { reading, log_date, km_added, logged_by = 'Transport Manager', purpose = 'Routine update', notes } = req.body;
+
+  db.get('SELECT * FROM sourcing_vehicles WHERE id = ?', [id], (err, vehicle) => {
+    if (err) return res.status(500).json({ error: err.message });
+    if (!vehicle) return res.status(404).json({ error: 'Vehicle not found' });
+
+    const currentOdo = vehicle.current_odometer || 0;
+    reading = Number(reading) || 0;
+    km_added = Number(km_added) || 0;
+
+    if (!reading && km_added > 0) {
+      reading = currentOdo + km_added;
+    } else if (reading > 0 && km_added <= 0) {
+      km_added = Math.max(0, reading - currentOdo);
+    }
+
+    if (reading <= 0) {
+      return res.status(400).json({ error: 'Valid odometer reading or KM added is required.' });
+    }
+
+    const todayDate = log_date || new Date().toISOString().split('T')[0];
+
+    db.run(
+      `INSERT INTO sourcing_vehicle_odometer_logs (vehicle_id, log_date, reading, km_added, logged_by, purpose, notes)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [id, todayDate, reading, km_added, logged_by, purpose, notes || null],
+      function(insErr) {
+        if (insErr) return res.status(500).json({ error: insErr.message });
+        const logId = this.lastID;
+
+        // If reading exceeds current_odometer, update vehicle current_odometer
+        const newMaxOdo = Math.max(currentOdo, reading);
+        db.run('UPDATE sourcing_vehicles SET current_odometer = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', [newMaxOdo, id], () => {
+          db.get('SELECT * FROM sourcing_vehicle_odometer_logs WHERE id = ?', [logId], (gErr, logRow) => {
+            broadcastUpdate(req, 'vehicle_odometer_logged', { vehicle_id: Number(id), log: logRow, new_odometer: newMaxOdo });
+            res.status(201).json({ log: logRow, current_odometer: newMaxOdo });
+          });
+        });
+      }
+    );
+  });
+});
+
+// Add Fuel Update with Efficient Mileage Calculation
+router.post('/vehicles/:id/fuel', (req, res) => {
+  const { id } = req.params;
+  const {
+    fuel_date,
+    odometer_reading,
+    liters,
+    total_amount,
+    price_per_liter,
+    is_full_tank = 1,
+    station_name = 'IOCL / HPCL Station',
+    payment_mode = 'Company Card',
+    logged_by = 'Ajeesh Vijayan',
+    notes
+  } = req.body;
+
+  const odo = Number(odometer_reading);
+  const qty = Number(liters);
+  const cost = Number(total_amount);
+
+  if (!odo || !qty || !cost || qty <= 0 || cost <= 0) {
+    return res.status(400).json({ error: 'Valid Odometer reading, Liters, and Total Amount are required.' });
+  }
+
+  const pPerL = Number(price_per_liter) || Math.round((cost / qty) * 100) / 100;
+  const dateStr = fuel_date || new Date().toISOString().split('T')[0];
+
+  // Get previous fuel log to calculate mileage (km between fuel fills / liters)
+  db.get(
+    'SELECT odometer_reading FROM sourcing_vehicle_fuel_logs WHERE vehicle_id = ? ORDER BY odometer_reading DESC, fuel_date DESC, id DESC LIMIT 1',
+    [id],
+    (prevErr, prevLog) => {
+      let kmSinceLast = 0;
+      let mileage = 0;
+      let costPerKm = 0;
+
+      if (prevLog && prevLog.odometer_reading && odo > prevLog.odometer_reading) {
+        kmSinceLast = odo - prevLog.odometer_reading;
+        mileage = Math.round((kmSinceLast / qty) * 100) / 100;
+        costPerKm = Math.round((cost / kmSinceLast) * 100) / 100;
+      }
+
+      db.run(
+        `INSERT INTO sourcing_vehicle_fuel_logs
+         (vehicle_id, fuel_date, odometer_reading, liters, total_amount, price_per_liter, is_full_tank, station_name, payment_mode, km_since_last_fuel, mileage_km_per_liter, cost_per_km, logged_by, notes)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [id, dateStr, odo, qty, cost, pPerL, is_full_tank ? 1 : 0, station_name, payment_mode, kmSinceLast, mileage, costPerKm, logged_by, notes || null],
+        function(insErr) {
+          if (insErr) return res.status(500).json({ error: insErr.message });
+          const newLogId = this.lastID;
+
+          // Also automatically record this as an odometer log checkpoint
+          db.run(
+            `INSERT INTO sourcing_vehicle_odometer_logs (vehicle_id, log_date, reading, km_added, logged_by, purpose, notes)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            [id, dateStr, odo, kmSinceLast, logged_by, 'Refueling Checkpoint', `Refueled ${qty}L at ${station_name}`],
+            () => {}
+          );
+
+          // Re-compute average mileage for this vehicle across all logs where mileage > 0
+          db.all(
+            'SELECT mileage_km_per_liter, liters, total_amount FROM sourcing_vehicle_fuel_logs WHERE vehicle_id = ?',
+            [id],
+            (allErr, allLogs) => {
+              const validMileageLogs = (allLogs || []).filter(l => l.mileage_km_per_liter > 0);
+              const avgMileage = validMileageLogs.length > 0
+                ? Math.round((validMileageLogs.reduce((sum, l) => sum + l.mileage_km_per_liter, 0) / validMileageLogs.length) * 100) / 100
+                : mileage || 0;
+              const totalCost = (allLogs || []).reduce((sum, l) => sum + (l.total_amount || 0), 0);
+              const totalLiters = (allLogs || []).reduce((sum, l) => sum + (l.liters || 0), 0);
+
+              db.run(
+                `UPDATE sourcing_vehicles SET
+                  current_odometer = MAX(COALESCE(current_odometer, 0), ?),
+                  avg_mileage = ?,
+                  total_fuel_cost = ?,
+                  total_fuel_liters = ?,
+                  updated_at = CURRENT_TIMESTAMP
+                 WHERE id = ?`,
+                [odo, avgMileage, totalCost, totalLiters, id],
+                () => {
+                  db.get('SELECT * FROM sourcing_vehicle_fuel_logs WHERE id = ?', [newLogId], (gErr, logRow) => {
+                    broadcastUpdate(req, 'vehicle_fuel_logged', { vehicle_id: Number(id), log: logRow, avg_mileage: avgMileage });
+                    res.status(201).json({ log: logRow, avg_mileage: avgMileage, total_fuel_cost: totalCost });
+                  });
+                }
+              );
+            }
+          );
+        }
+      );
+    }
+  );
+});
+
+// Delete Fuel Log
+router.delete('/vehicles/:vehicleId/fuel/:logId', (req, res) => {
+  const { vehicleId, logId } = req.params;
+  db.run('DELETE FROM sourcing_vehicle_fuel_logs WHERE id = ? AND vehicle_id = ?', [logId, vehicleId], function(err) {
+    if (err) return res.status(500).json({ error: err.message });
+
+    // Recalculate vehicle fuel stats
+    db.all(
+      'SELECT mileage_km_per_liter, total_amount, liters FROM sourcing_vehicle_fuel_logs WHERE vehicle_id = ?',
+      [vehicleId],
+      (allErr, allLogs) => {
+        const validMileageLogs = (allLogs || []).filter(l => l.mileage_km_per_liter > 0);
+        const avgMileage = validMileageLogs.length > 0
+          ? Math.round((validMileageLogs.reduce((sum, l) => sum + l.mileage_km_per_liter, 0) / validMileageLogs.length) * 100) / 100
+          : 0;
+        const totalCost = (allLogs || []).reduce((sum, l) => sum + (l.total_amount || 0), 0);
+        const totalLiters = (allLogs || []).reduce((sum, l) => sum + (l.liters || 0), 0);
+
+        db.run(
+          'UPDATE sourcing_vehicles SET avg_mileage = ?, total_fuel_cost = ?, total_fuel_liters = ? WHERE id = ?',
+          [avgMileage, totalCost, totalLiters, vehicleId],
+          () => {
+            broadcastUpdate(req, 'vehicle_fuel_deleted', { vehicle_id: Number(vehicleId), log_id: Number(logId) });
+            res.json({ message: 'Fuel log deleted', id: Number(logId) });
+          }
+        );
+      }
+    );
+  });
+});
+
+// Delete Odometer Log
+router.delete('/vehicles/:vehicleId/odometer/:logId', (req, res) => {
+  const { vehicleId, logId } = req.params;
+  db.run('DELETE FROM sourcing_vehicle_odometer_logs WHERE id = ? AND vehicle_id = ?', [logId, vehicleId], function(err) {
+    if (err) return res.status(500).json({ error: err.message });
+    broadcastUpdate(req, 'vehicle_odometer_deleted', { vehicle_id: Number(vehicleId), log_id: Number(logId) });
+    res.json({ message: 'Odometer log deleted', id: Number(logId) });
   });
 });
 
@@ -258,9 +571,17 @@ router.post('/vehicles', (req, res) => {
     status = 'available',
     service_status = 'Good Condition',
     current_odometer = 0,
+    insurance_policy_no,
+    insurance_provider,
     insurance_expiry,
-    fitness_expiry,
+    pollution_cert_no,
     pollution_expiry,
+    fitness_cert_no,
+    fitness_expiry,
+    road_tax_no,
+    road_tax_expiry,
+    next_service_odometer,
+    next_service_date,
     assigned_driver_id,
     notes
   } = req.body;
@@ -270,11 +591,40 @@ router.post('/vehicles', (req, res) => {
   }
 
   const stmt = db.prepare(`
-    INSERT INTO sourcing_vehicles (name, reg_no, type, fuel_type, status, service_status, current_odometer, insurance_expiry, fitness_expiry, pollution_expiry, assigned_driver_id, notes)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO sourcing_vehicles (
+      name, reg_no, type, fuel_type, status, service_status, current_odometer,
+      insurance_policy_no, insurance_provider, insurance_expiry,
+      pollution_cert_no, pollution_expiry,
+      fitness_cert_no, fitness_expiry,
+      road_tax_no, road_tax_expiry,
+      next_service_odometer, next_service_date,
+      assigned_driver_id, notes
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
-  stmt.run([name, reg_no.toUpperCase().trim(), type, fuel_type, status, service_status, current_odometer || 0, insurance_expiry || null, fitness_expiry || null, pollution_expiry || null, assigned_driver_id || null, notes || null], function(err) {
+  stmt.run([
+    name,
+    reg_no.toUpperCase().trim(),
+    type,
+    fuel_type,
+    status,
+    service_status,
+    current_odometer || 0,
+    insurance_policy_no || null,
+    insurance_provider || null,
+    insurance_expiry || null,
+    pollution_cert_no || null,
+    pollution_expiry || null,
+    fitness_cert_no || null,
+    fitness_expiry || null,
+    road_tax_no || null,
+    road_tax_expiry || null,
+    next_service_odometer || null,
+    next_service_date || null,
+    assigned_driver_id || null,
+    notes || null
+  ], function(err) {
     if (err) {
       if (err.message.includes('UNIQUE')) {
         return res.status(400).json({ error: 'Registration number already exists.' });
@@ -299,9 +649,17 @@ router.put('/vehicles/:id', (req, res) => {
     status,
     service_status,
     current_odometer,
+    insurance_policy_no,
+    insurance_provider,
     insurance_expiry,
-    fitness_expiry,
+    pollution_cert_no,
     pollution_expiry,
+    fitness_cert_no,
+    fitness_expiry,
+    road_tax_no,
+    road_tax_expiry,
+    next_service_odometer,
+    next_service_date,
     assigned_driver_id,
     notes
   } = req.body;
@@ -315,9 +673,17 @@ router.put('/vehicles/:id', (req, res) => {
       status = COALESCE(?, status),
       service_status = COALESCE(?, service_status),
       current_odometer = COALESCE(?, current_odometer),
+      insurance_policy_no = COALESCE(?, insurance_policy_no),
+      insurance_provider = COALESCE(?, insurance_provider),
       insurance_expiry = COALESCE(?, insurance_expiry),
-      fitness_expiry = COALESCE(?, fitness_expiry),
+      pollution_cert_no = COALESCE(?, pollution_cert_no),
       pollution_expiry = COALESCE(?, pollution_expiry),
+      fitness_cert_no = COALESCE(?, fitness_cert_no),
+      fitness_expiry = COALESCE(?, fitness_expiry),
+      road_tax_no = COALESCE(?, road_tax_no),
+      road_tax_expiry = COALESCE(?, road_tax_expiry),
+      next_service_odometer = COALESCE(?, next_service_odometer),
+      next_service_date = COALESCE(?, next_service_date),
       assigned_driver_id = COALESCE(?, assigned_driver_id),
       notes = COALESCE(?, notes),
       updated_at = CURRENT_TIMESTAMP
@@ -330,9 +696,17 @@ router.put('/vehicles/:id', (req, res) => {
       status,
       service_status,
       current_odometer,
+      insurance_policy_no,
+      insurance_provider,
       insurance_expiry,
-      fitness_expiry,
+      pollution_cert_no,
       pollution_expiry,
+      fitness_cert_no,
+      fitness_expiry,
+      road_tax_no,
+      road_tax_expiry,
+      next_service_odometer,
+      next_service_date,
       assigned_driver_id,
       notes,
       id
@@ -430,10 +804,55 @@ router.post('/allocations', (req, res) => {
       if (vehicle_id) db.run("UPDATE sourcing_vehicles SET status = 'on_trip' WHERE id = ?", [vehicle_id]);
     }
 
-    db.get('SELECT * FROM sourcing_driver_allocations WHERE id = ?', [insertedId], (getErr, row) => {
+    db.get('SELECT * FROM sourcing_driver_allocations WHERE id = ?', [insertedId], async (getErr, row) => {
       broadcastUpdate(req, 'allocation_created', row);
-      res.status(201).json(row);
+      let enriched = row;
+      try {
+        enriched = await dispatchTripNotification({ trip: row, db, req });
+      } catch (notifErr) {
+        console.error('Dispatch notification error:', notifErr);
+      }
+      res.status(201).json(enriched || row);
     });
+  });
+});
+
+// Endpoint to fetch trips assigned to a specific driver / employee
+router.get('/allocations/my-trips', (req, res) => {
+  const { userId, userName } = req.query;
+  if (!userId && !userName) {
+    return res.status(400).json({ error: 'userId or userName required' });
+  }
+
+  db.all(`
+    SELECT a.*, d.name AS full_driver_name, d.phone AS full_driver_phone
+    FROM sourcing_driver_allocations a
+    LEFT JOIN sourcing_drivers d ON a.driver_id = d.id
+    WHERE (d.user_id = ? OR a.driver_name = ? OR a.driver_name LIKE ?)
+    ORDER BY a.trip_date DESC, a.id DESC
+  `, [userId || null, userName || '', `%${userName || ''}%`], (err, rows) => {
+    if (err) return res.status(500).json({ error: err.message });
+    res.json(rows || []);
+  });
+});
+
+// Endpoint to trigger WhatsApp dispatch link & automated notification at any time
+router.post('/allocations/:id/whatsapp', (req, res) => {
+  const { id } = req.params;
+  db.get('SELECT * FROM sourcing_driver_allocations WHERE id = ?', [id], async (err, row) => {
+    if (err || !row) return res.status(404).json({ error: 'Allocation not found' });
+    try {
+      const enriched = await dispatchTripNotification({ trip: row, db, req });
+      res.json({
+        success: true,
+        allocation: enriched,
+        whatsapp_url: enriched.whatsapp_url,
+        whatsapp_short_url: enriched.whatsapp_short_url,
+        whatsapp_message: enriched.whatsapp_message
+      });
+    } catch (e) {
+      res.status(500).json({ error: e.message });
+    }
   });
 });
 
@@ -516,9 +935,15 @@ router.put('/allocations/:id', (req, res) => {
         if (vehicle_id) db.run("UPDATE sourcing_vehicles SET status = 'on_trip' WHERE id = ?", [vehicle_id]);
       }
 
-      db.get('SELECT * FROM sourcing_driver_allocations WHERE id = ?', [id], (getErr, row) => {
+      db.get('SELECT * FROM sourcing_driver_allocations WHERE id = ?', [id], async (getErr, row) => {
         broadcastUpdate(req, 'allocation_updated', row);
-        res.json(row);
+        let enriched = row;
+        try {
+          enriched = await dispatchTripNotification({ trip: row, db, req });
+        } catch (notifErr) {
+          console.error('Dispatch update notification error:', notifErr);
+        }
+        res.json(enriched || row);
       });
     }
   );

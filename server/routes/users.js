@@ -4,11 +4,18 @@ const db = require('../database');
 
 // GET all users
 router.get('/', (req, res) => {
-  db.all("SELECT id, name, role, specialization, department, email, phone, password, status, last_login_ip, last_login_at, last_active_at, last_device, created_at FROM users ORDER BY role ASC, name ASC", [], (err, rows) => {
+  db.all("SELECT id, name, role, specialization, department, email, phone, password, status, last_login_ip, last_login_at, last_active_at, last_device, created_at FROM users ORDER BY name COLLATE NOCASE ASC", [], (err, rows) => {
     if (err) {
       return res.status(500).json({ error: err.message });
     }
-    res.json(rows);
+    // Enrich with official alphabetical ID & employee code
+    const enriched = (rows || []).map((u, idx) => ({
+      ...u,
+      display_id: idx + 1,
+      alphabetical_id: idx + 1,
+      employee_code: `EMP-${String(idx + 1).padStart(3, '0')}`
+    }));
+    res.json(enriched);
   });
 });
 
