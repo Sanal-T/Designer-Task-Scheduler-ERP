@@ -3384,46 +3384,51 @@ export default function DirectorDashboard({
                     <ChevronLeft class="w-4 h-4" />
                   </button>
 
-                  {/* Indicator: Dots for <= 12 items, Progress bar + counter for > 12 items */}
-                  {overdueTasksOrgWide.length <= 12 ? (
-                    <div class="flex items-center space-x-1.5 px-2">
-                      {overdueTasksOrgWide.map((_, dotIdx) => (
-                        <button
-                          key={dotIdx}
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSlideDirection(dotIdx < safeIndex ? 'prev' : 'next');
-                            setOverdueCarouselIndex(dotIdx);
-                          }}
-                          class={`h-2 rounded-full transition-all duration-300 cursor-pointer ${
-                            dotIdx === safeIndex 
-                              ? 'w-6 bg-rose-600 shadow-sm shadow-rose-500/30' 
-                              : isLight 
-                              ? 'w-2 bg-rose-200 hover:bg-rose-300' 
-                              : 'w-2 bg-rose-900/60 hover:bg-rose-700'
-                          }`}
-                          title={`Jump to Overdue Task ${dotIdx + 1}`}
-                        />
-                      ))}
+                  {/* Pure Dynamic Carousel Indicator Bar */}
+                  <span class={`text-[11px] font-mono font-extrabold px-2.5 py-0.5 rounded-full border shadow-2xs shrink-0 select-none ${
+                    isLight
+                      ? 'bg-white border-rose-200 text-rose-700'
+                      : 'bg-[#161b22] border-rose-800/60 text-rose-300'
+                  }`}>
+                    {safeIndex + 1} <span class="opacity-40">/</span> {overdueTasksOrgWide.length}
+                  </span>
+
+                  <div class="relative overflow-hidden w-40 sm:w-56 h-6 flex items-center justify-center select-none">
+                    <div 
+                      class="flex items-center space-x-1.5 transition-transform duration-300 ease-out"
+                      style={{
+                        transform: `translateX(calc(50% - ${(safeIndex * 14) + 12}px))`
+                      }}
+                    >
+                      {overdueTasksOrgWide.map((_, dotIdx) => {
+                        const dist = Math.abs(dotIdx - safeIndex);
+                        const isCurrent = dotIdx === safeIndex;
+                        return (
+                          <button
+                            key={dotIdx}
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSlideDirection(dotIdx < safeIndex ? 'prev' : 'next');
+                              setOverdueCarouselIndex(dotIdx);
+                            }}
+                            class={`shrink-0 rounded-full transition-all duration-300 cursor-pointer ${
+                              isCurrent
+                                ? 'w-6 h-2 bg-rose-600 shadow-sm shadow-rose-500/40'
+                                : dist === 1
+                                ? 'w-2 h-2 bg-rose-400 dark:bg-rose-500 hover:bg-rose-500'
+                                : dist === 2
+                                ? 'w-2 h-2 bg-rose-300 dark:bg-rose-700/80 hover:bg-rose-400'
+                                : dist === 3
+                                ? 'w-1.5 h-1.5 bg-rose-200 dark:bg-rose-800/60 hover:bg-rose-400'
+                                : 'w-1 h-1 bg-rose-200/60 dark:bg-rose-900/40 opacity-40 hover:opacity-80'
+                            }`}
+                            title={`Jump to Task ${dotIdx + 1}`}
+                          />
+                        );
+                      })}
                     </div>
-                  ) : (
-                    <div class="flex items-center space-x-2.5 sm:space-x-3 px-2">
-                      <span class={`text-[11px] font-mono font-bold tracking-tight ${
-                        isLight ? 'text-rose-700' : 'text-rose-400'
-                      }`}>
-                        {safeIndex + 1} <span class="opacity-50">/</span> {overdueTasksOrgWide.length}
-                      </span>
-                      <div class={`w-28 sm:w-44 h-1.5 rounded-full overflow-hidden ${
-                        isLight ? 'bg-rose-200/60' : 'bg-rose-950/60'
-                      }`}>
-                        <div 
-                          class="h-full rounded-full transition-all duration-300 bg-rose-600"
-                          style={{ width: `${((safeIndex + 1) / overdueTasksOrgWide.length) * 100}%` }}
-                        />
-                      </div>
-                    </div>
-                  )}
+                  </div>
 
                   <button
                     type="button"
