@@ -2420,6 +2420,9 @@ export default function DirectorDashboard({
   };
 
   // Calculate High-level Executive KPI Metrics (Breaks are non-task meal intermissions)
+  const todayStr = getLocalDateString();
+  const todayTasks = tasks.filter(t => !isBreakTask(t) && isTaskForDate(t, todayStr));
+  const todayTasksCount = todayTasks.length;
   const totalTasksCount = tasks.filter(t => !isBreakTask(t)).length;
   const completedTasksCount = tasks.filter((t) => !isBreakTask(t) && t.status === 'completed').length;
   const pendingTasksCount = tasks.filter((t) => !isBreakTask(t) && t.status === 'pending').length;
@@ -3032,7 +3035,7 @@ export default function DirectorDashboard({
         
         {/* Total Tasks Dispatched */}
         <div 
-          onClick={() => openAnalyticsModal('All Organization Tasks Audit', 'Org-wide task dispatches overview', {}, 'amber')}
+          onClick={() => openAnalyticsModal("Today's Tasks Audit", "Today's scheduled, active & carried over tasks", { dateScope: 'today' }, 'amber')}
           title="Click to view pop-up details of all organization tasks"
           class={`p-4 rounded-[22px] border transition-all duration-200 cursor-pointer relative overflow-hidden group ios-card-interactive ${
             isLight ? 'bg-white/95 border-slate-200' : 'bg-[#161b22]/95 border-[#30363d]'
@@ -3048,8 +3051,8 @@ export default function DirectorDashboard({
               <Layers class="w-4 h-4" />
             </div>
           </div>
-          <div class="text-3xl font-heading font-black font-mono tracking-tight text-slate-900 dark:text-white">{totalTasksCount}</div>
-          <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-1">Org-wide dispatches</div>
+          <div class="text-3xl font-heading font-black font-mono tracking-tight text-slate-900 dark:text-white">{todayTasksCount}</div>
+          <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-1">Today & carried over</div>
         </div>
 
         {/* Active Management Staffs */}
@@ -5063,8 +5066,8 @@ export default function DirectorDashboard({
           tasks={tasks}
           currentUser={currentUser}
           onOpenAddDesignerModal={onOpenAddDesignerModal}
-          onOpenEditDesignerModal={(designer) => setEditDesigner(designer)}
-          onOpenEditManagerModal={(manager) => setEditManager(manager)}
+          onOpenEditDesignerModal={onOpenEditDesignerModal}
+          onOpenEditManagerModal={onOpenEditManagerModal}
           onOpenProfileModal={(emp) => setSelectedEmployeeForProfile(emp)}
           onAllocateWork={(emp) => {
             setTargetEmployeeForAllocate(emp);

@@ -1510,7 +1510,7 @@ export default function App() {
   };
 
   const handleEditUser = async (id, userData) => {
-    const allUsers = [...designers, ...managers];
+    const allUsers = [...designers, ...managers, ...(accountsStaff || []), ...(employees || [])];
     if (director) allUsers.push(director);
     if (developer) allUsers.push(developer);
     const prevUser = allUsers.find((u) => u?.id === id);

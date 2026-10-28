@@ -176,81 +176,6 @@ export default function TaskModal({
     return { bg: 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-300 border-slate-300 dark:border-slate-700', label: u.department || 'Operations' };
   };
 
-  const selectedUser = useMemo(() => {
-    if (!userId) return null;
-    return allStaffList.find(u => Number(u.id) === Number(userId)) || null;
-  }, [allStaffList, userId]);
-
-  const allAssigneesFlat = useMemo(() => {
-    if (isManagementOnly) {
-      return managementStaff;
-    }
-    if (isOnlyInterior) {
-      return categorizedAssignees.interior;
-    }
-    return [
-      ...categorizedAssignees.management,
-      ...categorizedAssignees.signage,
-      ...categorizedAssignees.interior,
-      ...categorizedAssignees.accounts,
-      ...categorizedAssignees.welding,
-      ...categorizedAssignees.technicians,
-      ...categorizedAssignees.fleet,
-      ...categorizedAssignees.supervisors,
-      ...categorizedAssignees.facility,
-      ...categorizedAssignees.otherDesigners,
-      ...categorizedAssignees.generalStaff,
-    ];
-  }, [isManagementOnly, isOnlyInterior, managementStaff, categorizedAssignees]);
-
-  const filteredAssigneesFlat = useMemo(() => {
-    let list = allAssigneesFlat;
-    if (assigneeCategoryTab === 'management') list = categorizedAssignees.management;
-    else if (assigneeCategoryTab === 'signage') list = categorizedAssignees.signage;
-    else if (assigneeCategoryTab === 'interior') list = categorizedAssignees.interior;
-    else if (assigneeCategoryTab === 'accounts') list = categorizedAssignees.accounts;
-    else if (assigneeCategoryTab === 'production') list = [...categorizedAssignees.welding, ...categorizedAssignees.technicians];
-    else if (assigneeCategoryTab === 'fleet') list = categorizedAssignees.fleet;
-
-    const q = assigneeSearchQuery.trim().toLowerCase();
-    if (!q) return list;
-
-    return list.filter(u => {
-      const name = (u.name || '').toLowerCase();
-      const spec = (u.specialization || '').toLowerCase();
-      const dept = (u.department || '').toLowerCase();
-      const role = (u.role || '').toLowerCase();
-      return name.includes(q) || spec.includes(q) || dept.includes(q) || role.includes(q);
-    });
-  }, [allAssigneesFlat, assigneeCategoryTab, assigneeSearchQuery, categorizedAssignees]);
-
-  const filteredCategorizedAssignees = useMemo(() => {
-    const q = assigneeSearchQuery.trim().toLowerCase();
-    if (!q) return categorizedAssignees;
-
-    const filterList = (arr) => arr.filter(u => {
-      const name = (u.name || '').toLowerCase();
-      const spec = (u.specialization || '').toLowerCase();
-      const dept = (u.department || '').toLowerCase();
-      const role = (u.role || '').toLowerCase();
-      return name.includes(q) || spec.includes(q) || dept.includes(q) || role.includes(q);
-    });
-
-    return {
-      management: filterList(categorizedAssignees.management),
-      accounts: filterList(categorizedAssignees.accounts),
-      signage: filterList(categorizedAssignees.signage),
-      interior: filterList(categorizedAssignees.interior),
-      otherDesigners: filterList(categorizedAssignees.otherDesigners),
-      welding: filterList(categorizedAssignees.welding),
-      technicians: filterList(categorizedAssignees.technicians),
-      fleet: filterList(categorizedAssignees.fleet),
-      supervisors: filterList(categorizedAssignees.supervisors),
-      facility: filterList(categorizedAssignees.facility),
-      generalStaff: filterList(categorizedAssignees.generalStaff),
-    };
-  }, [categorizedAssignees, assigneeSearchQuery]);
-
   const managementStaff = useMemo(() => {
     return (managers || []).filter(m => {
       if (!m) return false;
@@ -328,6 +253,81 @@ export default function TaskModal({
 
   const [overrideHours, setOverrideHours] = useState(() => editingTask ? Math.floor((editingTask.total_active_seconds || 0) / 3600) : 0);
   const [overrideMinutes, setOverrideMinutes] = useState(() => editingTask ? Math.floor(((editingTask.total_active_seconds || 0) % 3600) / 60) : 0);
+
+  const selectedUser = useMemo(() => {
+    if (!userId) return null;
+    return allStaffList.find(u => Number(u.id) === Number(userId)) || null;
+  }, [allStaffList, userId]);
+
+  const allAssigneesFlat = useMemo(() => {
+    if (isManagementOnly) {
+      return managementStaff;
+    }
+    if (isOnlyInterior) {
+      return categorizedAssignees.interior;
+    }
+    return [
+      ...categorizedAssignees.management,
+      ...categorizedAssignees.signage,
+      ...categorizedAssignees.interior,
+      ...categorizedAssignees.accounts,
+      ...categorizedAssignees.welding,
+      ...categorizedAssignees.technicians,
+      ...categorizedAssignees.fleet,
+      ...categorizedAssignees.supervisors,
+      ...categorizedAssignees.facility,
+      ...categorizedAssignees.otherDesigners,
+      ...categorizedAssignees.generalStaff,
+    ];
+  }, [isManagementOnly, isOnlyInterior, managementStaff, categorizedAssignees]);
+
+  const filteredAssigneesFlat = useMemo(() => {
+    let list = allAssigneesFlat;
+    if (assigneeCategoryTab === 'management') list = categorizedAssignees.management;
+    else if (assigneeCategoryTab === 'signage') list = categorizedAssignees.signage;
+    else if (assigneeCategoryTab === 'interior') list = categorizedAssignees.interior;
+    else if (assigneeCategoryTab === 'accounts') list = categorizedAssignees.accounts;
+    else if (assigneeCategoryTab === 'production') list = [...categorizedAssignees.welding, ...categorizedAssignees.technicians];
+    else if (assigneeCategoryTab === 'fleet') list = categorizedAssignees.fleet;
+
+    const q = assigneeSearchQuery.trim().toLowerCase();
+    if (!q) return list;
+
+    return list.filter(u => {
+      const name = (u.name || '').toLowerCase();
+      const spec = (u.specialization || '').toLowerCase();
+      const dept = (u.department || '').toLowerCase();
+      const role = (u.role || '').toLowerCase();
+      return name.includes(q) || spec.includes(q) || dept.includes(q) || role.includes(q);
+    });
+  }, [allAssigneesFlat, assigneeCategoryTab, assigneeSearchQuery, categorizedAssignees]);
+
+  const filteredCategorizedAssignees = useMemo(() => {
+    const q = assigneeSearchQuery.trim().toLowerCase();
+    if (!q) return categorizedAssignees;
+
+    const filterList = (arr) => arr.filter(u => {
+      const name = (u.name || '').toLowerCase();
+      const spec = (u.specialization || '').toLowerCase();
+      const dept = (u.department || '').toLowerCase();
+      const role = (u.role || '').toLowerCase();
+      return name.includes(q) || spec.includes(q) || dept.includes(q) || role.includes(q);
+    });
+
+    return {
+      management: filterList(categorizedAssignees.management),
+      accounts: filterList(categorizedAssignees.accounts),
+      signage: filterList(categorizedAssignees.signage),
+      interior: filterList(categorizedAssignees.interior),
+      otherDesigners: filterList(categorizedAssignees.otherDesigners),
+      welding: filterList(categorizedAssignees.welding),
+      technicians: filterList(categorizedAssignees.technicians),
+      fleet: filterList(categorizedAssignees.fleet),
+      supervisors: filterList(categorizedAssignees.supervisors),
+      facility: filterList(categorizedAssignees.facility),
+      generalStaff: filterList(categorizedAssignees.generalStaff),
+    };
+  }, [categorizedAssignees, assigneeSearchQuery]);
 
   useEffect(() => {
     if (editingTask) {
