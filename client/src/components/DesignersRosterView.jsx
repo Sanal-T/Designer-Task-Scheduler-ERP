@@ -424,6 +424,47 @@ export default function DesignersRosterView({
     const completedCount = designerTasks.filter((t) => t.status === 'completed').length;
     const runningTask = designerTasks.find((t) => t.timer_status === 'running');
 
+    // Determine dynamic live status for this designer
+    let statusLabel = 'Idle';
+    let statusClasses = isLight
+      ? 'bg-amber-50 text-amber-700 border-amber-200'
+      : 'bg-amber-950/40 text-amber-400 border-amber-800/60';
+    let dotClasses = 'bg-amber-500';
+
+    if (designer.status === 'on_leave') {
+      statusLabel = 'On Leave';
+      statusClasses = isLight
+        ? 'bg-slate-100 text-slate-700 border-slate-200'
+        : 'bg-slate-800 text-slate-300 border-slate-700';
+      dotClasses = 'bg-slate-400';
+    } else if (designer.status === 'inactive') {
+      statusLabel = 'Inactive';
+      statusClasses = isLight
+        ? 'bg-rose-50 text-rose-700 border-rose-200'
+        : 'bg-rose-950/40 text-rose-400 border-rose-800/60';
+      dotClasses = 'bg-rose-500';
+    } else if (runningTask) {
+      if (isBreakTask && isBreakTask(runningTask)) {
+        statusLabel = 'On Break';
+        statusClasses = isLight
+          ? 'bg-blue-50 text-blue-700 border-blue-200'
+          : 'bg-blue-950/40 text-blue-400 border-blue-800/60';
+        dotClasses = 'bg-blue-500';
+      } else {
+        statusLabel = 'Working';
+        statusClasses = isLight
+          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+          : 'bg-emerald-950/40 text-emerald-400 border-emerald-800/60';
+        dotClasses = 'bg-emerald-500 animate-ping';
+      }
+    } else {
+      statusLabel = 'Idle';
+      statusClasses = isLight
+        ? 'bg-amber-50 text-amber-700 border-amber-200'
+        : 'bg-amber-950/40 text-amber-400 border-amber-800/60';
+      dotClasses = 'bg-amber-500';
+    }
+
     const cat = getCategory(designer);
     const specLabel =
       cat === 'interior'
@@ -475,15 +516,10 @@ export default function DesignersRosterView({
           </div>
 
           <span
-            className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
-              designer.status === 'active'
-                ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
-                : designer.status === 'on_leave'
-                ? 'bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
-                : 'bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300 border border-rose-200 dark:border-rose-800'
-            }`}
+            className={`px-2.5 py-1 rounded-full text-xs font-semibold inline-flex items-center space-x-1.5 border shadow-2xs ${statusClasses}`}
           >
-            {designer.status === 'active' ? 'Available' : designer.status === 'on_leave' ? 'On Leave' : 'Inactive'}
+            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotClasses}`}></span>
+            <span>{statusLabel}</span>
           </span>
         </div>
 
@@ -702,17 +738,17 @@ export default function DesignersRosterView({
         </div>
 
         <div className="flex items-center space-x-3 text-xs font-semibold text-slate-500">
-          <span className="flex items-center space-x-1">
+          <span className="flex items-center space-x-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
-            <span>Live Working</span>
+            <span>Working</span>
           </span>
-          <span className="flex items-center space-x-1">
+          <span className="flex items-center space-x-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
-            <span>Active Idle</span>
+            <span>Idle</span>
           </span>
-          <span className="flex items-center space-x-1">
+          <span className="flex items-center space-x-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-slate-400"></span>
-            <span>Offline</span>
+            <span>On Leave / Inactive</span>
           </span>
         </div>
       </div>
