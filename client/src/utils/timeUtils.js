@@ -322,6 +322,23 @@ export const getUserAssociatedTasks = (tasks = [], userId) => {
 };
 
 /**
+ * Calculates effective running delta in seconds for an active timer,
+ * capped at 8:00 PM IST of the day it started to avoid overnight inflation.
+ */
+export const getEffectiveRunningDelta = (startDateOrStr, currentMs = Date.now()) => {
+  if (!startDateOrStr) return 0;
+  const startD = typeof startDateOrStr === 'string' ? parseUtcDate(startDateOrStr) : startDateOrStr;
+  if (!startD || isNaN(startD.getTime())) return 0;
+  const startMs = startD.getTime();
+  const istDateStr = getIndianDateString(startD);
+  const cutoff8PMMs = new Date(`${istDateStr}T14:30:00.000Z`).getTime();
+
+  // If started before 8:00 PM IST, cap running end time to 8:00 PM IST of that day
+  const effectiveEndMs = (startMs < cutoff8PMMs) ? Math.min(currentMs, cutoff8PMMs) : currentMs;
+  return Math.max(0, Math.floor((effectiveEndMs - startMs) / 1000));
+};
+
+/**
  * Calculates active seconds logged by a specific designer on a task.
  * Excludes time logged by previous or subsequent colleagues if the task was transferred.
  */
@@ -352,8 +369,7 @@ export const getTaskActiveSecondsForUser = (task, userId, targetDateStr = null) 
 
       let dur = log.duration_seconds || 0;
       if (!log.end_time && task.timer_status === 'running' && Number(task.user_id) === uId) {
-        const startMs = parseUtcDate(log.start_time)?.getTime() || Date.now();
-        dur = Math.max(0, Math.floor((Date.now() - startMs) / 1000));
+        dur = getEffectiveRunningDelta(log.start_time);
       }
       total += dur;
     });
@@ -368,10 +384,7 @@ export const getTaskActiveSecondsForUser = (task, userId, targetDateStr = null) 
     }
     let total = task.total_active_seconds || 0;
     if (task.timer_status === 'running' && task.updated_at) {
-      const upD = parseUtcDate(task.updated_at);
-      if (upD && !isNaN(upD.getTime())) {
-        total += Math.max(0, Math.floor((Date.now() - upD.getTime()) / 1000));
-      }
+      total += getEffectiveRunningDelta(task.updated_at);
     }
     return total;
   }

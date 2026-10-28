@@ -23,7 +23,8 @@ import {
   getTaskDeadlineInfo,
   getPersonDeduplicatedActiveSeconds,
   getUserAssociatedTasks,
-  getTaskActiveSecondsForUser
+  getTaskActiveSecondsForUser,
+  getEffectiveRunningDelta
 } from '../utils/timeUtils';
 
 // Alphabetically sorted Type of Works for Designer task sessions
@@ -215,18 +216,13 @@ export const getDeadlineBadge = (task) => {
   );
 };
 
-// Calculate current active seconds (including running delta)
+// Calculate current active seconds (including running delta capped at 8:00 PM IST)
 export const getTaskActiveSeconds = (task) => {
   if (!task) return 0;
   let total = task.total_active_seconds || 0;
   if (task.timer_status === 'running' && task.updated_at) {
-    const startD = parseUtcDate(task.updated_at);
-    if (startD && !isNaN(startD.getTime())) {
-      const startMs = startD.getTime();
-      const currentMs = Date.now();
-      const delta = Math.floor((currentMs - startMs) / 1000);
-      if (delta > 0) total += delta;
-    }
+    const delta = getEffectiveRunningDelta(task.updated_at);
+    if (delta > 0) total += delta;
   }
   return total;
 };

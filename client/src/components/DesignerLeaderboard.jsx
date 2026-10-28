@@ -4,7 +4,7 @@ import {
   Clock, CheckCircle2, User, Sparkles, Star, ArrowUp, ArrowRight, ShieldCheck, ChevronRight,
   Palette, Ruler, Layers, Building2
 } from 'lucide-react';
-import { getPersonDeduplicatedActiveSeconds, getUserAssociatedTasks, isBreakTask } from '../utils/timeUtils';
+import { getPersonDeduplicatedActiveSeconds, getUserAssociatedTasks, isBreakTask, getEffectiveRunningDelta } from '../utils/timeUtils';
 
 // UTC date parser avoiding double timezone offsets
 const parseUtcDate = (dateStr) => {
@@ -115,16 +115,13 @@ export default function DesignerLeaderboard({
     };
   }, []);
 
-  // Calculate live active seconds for a single task
+  // Calculate live active seconds for a single task (capped at 8:00 PM IST)
   const getTaskActiveSeconds = (task) => {
     if (!task) return 0;
     let total = task.total_active_seconds || 0;
     if (task.timer_status === 'running' && task.updated_at) {
-      const startD = parseUtcDate(task.updated_at);
-      if (startD && !isNaN(startD.getTime())) {
-        const delta = Math.floor((Date.now() - startD.getTime()) / 1000);
-        if (delta > 0) total += delta;
-      }
+      const delta = getEffectiveRunningDelta(task.updated_at);
+      if (delta > 0) total += delta;
     }
     return total;
   };
@@ -143,7 +140,7 @@ export default function DesignerLeaderboard({
         if (dStr >= startDate && dStr <= endDate) {
           let dur = log.duration_seconds || 0;
           if (!log.end_time && task.timer_status === 'running') {
-            dur += Math.max(0, Math.floor((Date.now() - logD.getTime()) / 1000));
+            dur += getEffectiveRunningDelta(log.start_time);
           }
           total += dur;
         }

@@ -12,6 +12,7 @@ const workTypesRouter = require('./routes/workTypes');
 const accountsRouter = require('./routes/accounts');
 const sourcingRouter = require('./routes/sourcing');
 const workReportsRouter = require('./routes/workReports');
+const { initAutoPauseScheduler } = require('./services/autoPauseService');
 
 const app = express();
 const server = http.createServer(app);
@@ -106,4 +107,6 @@ app.use((req, res, next) => {
 const PORT = process.env.PORT || 5050;
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`🚀 Designer Task Scheduler Server running on http://localhost:${PORT}`);
+  // Start daily 8:00 PM IST auto-pause scheduler & startup catch-up checker
+  initAutoPauseScheduler(io);
 });

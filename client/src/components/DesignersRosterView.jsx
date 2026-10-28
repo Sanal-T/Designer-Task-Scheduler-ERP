@@ -19,7 +19,8 @@ import {
   getUserAssociatedTasks,
   getPersonDeduplicatedActiveSeconds,
   parseUtcDate,
-  isBreakTask
+  isBreakTask,
+  getEffectiveRunningDelta
 } from '../utils/timeUtils';
 
 function getLocalDateString(d = new Date()) {
@@ -81,16 +82,13 @@ export default function DesignersRosterView({
     if (onDateChange) onDateChange(newDate);
   };
 
-  // Helper for live task active time calculation
+  // Helper for live task active time calculation (capped at 8:00 PM IST)
   const getTaskActiveSeconds = (task) => {
     if (!task) return 0;
     let total = task.total_active_seconds || 0;
     if (task.timer_status === 'running' && task.updated_at) {
-      const startD = parseUtcDate(task.updated_at);
-      if (startD && !isNaN(startD.getTime())) {
-        const delta = Math.floor((Date.now() - startD.getTime()) / 1000);
-        if (delta > 0) total += delta;
-      }
+      const delta = getEffectiveRunningDelta(task.updated_at);
+      if (delta > 0) total += delta;
     }
     return total;
   };
