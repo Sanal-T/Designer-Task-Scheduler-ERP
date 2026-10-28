@@ -16,6 +16,7 @@ import StaffTimeAnalytics from './StaffTimeAnalytics';
 import EmployeeProfileModal from './EmployeeProfileModal';
 import WorkReportModal from './WorkReportModal';
 import UsersDirectory from './UsersDirectory';
+import DesignersRosterView from './DesignersRosterView';
 import { useScrollLock } from '../utils/scrollLock';
 import { useEscapeKey } from '../utils/escapeStack';
 import { formatIndianTime, formatIndianReportDate, formatDurationBrief, getTaskDeadlineInfo, getPersonDeduplicatedActiveSeconds, getUserAssociatedTasks, isBreakActivity, isBreakTask } from '../utils/timeUtils';
@@ -622,8 +623,8 @@ export default function DirectorDashboard({
 
   // Redirect users/managers/roster tabs to the dedicated top Users page
   useEffect(() => {
-    if (activeTab === 'users' || activeTab === 'managers' || activeTab === 'roster') {
-      const cat = searchParams.get('category') || (activeTab === 'managers' ? 'management' : activeTab === 'roster' ? 'designer' : 'all');
+    if (activeTab === 'users' || activeTab === 'managers') {
+      const cat = searchParams.get('category') || (activeTab === 'managers' ? 'management' : 'all');
       navigate(`/users${cat !== 'all' ? `?category=${cat}` : ''}`, { replace: true });
     } else if (activeTab === 'employees-reports') {
       navigate('/director?tab=analytics', { replace: true });
@@ -3443,6 +3444,23 @@ export default function DirectorDashboard({
       {/* Navigation Tabs for Executive Sub-Views (Luxury Segmented Track) */}
       <div className="segmented-pill-track flex items-center gap-1.5 overflow-x-auto p-1.5 pr-4 rounded-2xl w-full max-w-full">
         <button
+          onClick={() => setActiveTab('roster')}
+          className={`shrink-0 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer ios-btn-spring select-none ${
+            activeTab === 'roster'
+              ? 'ios-tab-active'
+              : 'ios-tab-inactive'
+          }`}
+        >
+          <Users className="w-4 h-4 shrink-0 text-amber-500" />
+          <span>Designers</span>
+          <span className={`ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-extrabold ${
+            activeTab === 'roster' ? 'bg-amber-500/20 text-amber-600 dark:text-amber-300' : isLight ? 'bg-slate-200/80 text-slate-700' : 'bg-white/10 text-[#c9d1d9]'
+          }`}>
+            {designers.length}
+          </span>
+        </button>
+
+        <button
           onClick={() => setActiveTab('analytics')}
           className={`shrink-0 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer ios-btn-spring select-none ${
             activeTab === 'analytics'
@@ -5264,106 +5282,29 @@ export default function DirectorDashboard({
         );
       })()}
 
-      {/* LEGACY ROSTER VIEW */}
-      {false && activeTab === 'roster' && (() => {
-        const signageDesigners = designers.filter(d => getDesignerDepartment(d) === 'signage');
-        const interiorDesigners = designers.filter(d => getDesignerDepartment(d) === 'interior');
-
-        const renderDesignerCard = (d) => {
-          const designerTasks = getUserAssociatedTasks(tasks, d.id);
-          const designerAssigned = designerTasks.filter(t => Number(t.user_id) === Number(d.id));
-          const designerCompleted = designerAssigned.filter((t) => t.status === 'completed').length;
-          const totalActiveSeconds = getPersonDeduplicatedActiveSeconds(designerTasks, { userId: d.id });
-          const deptKey = getDesignerDepartment(d);
-
-          return (
-            <div key={d.id} class="p-4 rounded-2xl glass-card transition-all cursor-default group hover:scale-[1.01]">
-              <div class="flex items-start justify-between mb-2">
-                <div>
-                  <div class="flex items-center space-x-1.5">
-                    <span class="font-extrabold text-sm block group-hover:text-blue-600 transition-colors">{d.name}</span>
-                    <span class={`px-2 py-0.2 rounded-full text-[9px] font-extrabold ${
-                      deptKey === 'interior' ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300' : 'bg-blue-500/20 text-blue-700 dark:text-blue-300'
-                    }`}>
-                      {deptKey === 'interior' ? 'Int & Ext' : 'Signage'}
-                    </span>
-                  </div>
-                  <p class="text-xs text-slate-400 font-medium">{d.specialization}</p>
-                  <div class="text-[11px] text-blue-600 dark:text-blue-400 font-semibold flex items-center space-x-1 mt-1">
-                    <Mail class="w-3 h-3" />
-                    <span>{d.email || 'No email set'}</span>
-                  </div>
-                </div>
-                <button
-                  onClick={() => onOpenEditDesignerModal && onOpenEditDesignerModal(d)}
-                  class="px-2.5 py-1 rounded-xl btn-premium-primary text-xs font-bold shadow transition flex items-center space-x-1 shrink-0 active:scale-95 cursor-pointer"
-                  title="Edit Designer Profile & Email Address"
-                >
-                  <Edit3 class="w-3 h-3" />
-                  <span>Edit</span>
-                </button>
-              </div>
-
-              <div class="flex items-center justify-between text-xs pt-3 mt-3 border-t border-slate-200 dark:border-[#30363d]">
-                <span>Tasks: <strong>{designerCompleted}/{designerTasks.length}</strong></span>
-                <span>Hours: <strong class="text-amber-600 dark:text-amber-400">{formatHours(totalActiveSeconds)} ({formatDurationExact(totalActiveSeconds)})</strong></span>
-              </div>
-            </div>
-          );
-        };
-
-        return (
-          <div class="p-6 rounded-3xl glass-panel space-y-8 animate-fade-slide">
-            <div class="flex items-center justify-between mb-2">
-              <div>
-                <h3 class="font-extrabold text-lg">Studio Designers by Department</h3>
-                <p class="text-xs text-slate-400">Designers organized across Signage and Interior & Exterior departments.</p>
-              </div>
-              <button
-                onClick={onOpenAddDesignerModal}
-                class="px-4 py-2.5 btn-premium-primary text-xs font-bold rounded-xl shadow-md flex items-center space-x-1.5 transition active:scale-95 cursor-pointer"
-              >
-                <UserPlus class="w-4 h-4" />
-                <span>Add Profile</span>
-              </button>
-            </div>
-
-            {/* Department 1: Signage Designers */}
-            <div class="space-y-4">
-              <div class="flex items-center justify-between border-b pb-2 border-slate-200 dark:border-[#30363d]">
-                <div class="flex items-center space-x-2">
-                  <span class="px-3 py-1 rounded-full text-xs font-extrabold bg-blue-500 text-white uppercase tracking-wider flex items-center gap-1.5">
-                    <Palette class="w-3.5 h-3.5" /> Signage Designers
-                  </span>
-                  <span class="text-xs font-bold text-slate-500 dark:text-slate-400">
-                    ({signageDesigners.length} Designers)
-                  </span>
-                </div>
-              </div>
-              <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-                {signageDesigners.map(renderDesignerCard)}
-              </div>
-            </div>
-
-            {/* Department 2: Interior & Exterior Designers */}
-            <div class="space-y-4">
-              <div class="flex items-center justify-between border-b pb-2 border-slate-200 dark:border-[#30363d]">
-                <div class="flex items-center space-x-2">
-                  <span class="px-3 py-1 rounded-full text-xs font-extrabold bg-amber-500 text-amber-950 uppercase tracking-wider flex items-center gap-1.5">
-                    <Ruler class="w-3.5 h-3.5" /> Interior & Exterior Designers
-                  </span>
-                  <span class="text-xs font-bold text-slate-500 dark:text-slate-400">
-                    ({interiorDesigners.length} Designers)
-                  </span>
-                </div>
-              </div>
-              <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-                {interiorDesigners.map(renderDesignerCard)}
-              </div>
-            </div>
-          </div>
-        );
-      })()}
+      {/* VIEW: DESIGNERS ROSTER (For Managing Director & General Manager) */}
+      {activeTab === 'roster' && (
+        <DesignersRosterView
+          designers={designers}
+          tasks={tasks}
+          currentUser={currentUser}
+          onOpenTaskModal={onOpenTaskModal}
+          onDeleteTask={onDeleteTask}
+          onOpenEditDesignerModal={onOpenEditDesignerModal}
+          onSelectTask={(task) => setSelectedDetailsTask(task)}
+          onOpenTimeTrackerReport={(designerId) => {
+            openAnalyticsModal(
+              "Today's Work Report",
+              "Daily time tracking report",
+              { designerId: String(designerId), sortWorkHours: true },
+              'amber'
+            );
+          }}
+          theme={theme}
+          initialSelectedDate={selectedDate}
+          onDateChange={setSelectedDate}
+        />
+      )}
 
       {/* VIEW 4: TASK WORK TRANSFER & DELEGATION AUDIT LOG */}
       {activeTab === 'transfers' && (

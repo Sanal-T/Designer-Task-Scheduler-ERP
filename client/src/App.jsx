@@ -1875,6 +1875,7 @@ export default function App() {
                   onUpdateTaskStatus={handleUpdateTaskStatus}
                   onReopenTask={handleReopenTask}
                   onOpenAddDesignerModal={() => handleOpenAddDesignerModal('management')}
+                  onOpenEditDesignerModal={(designer) => setEditDesigner(designer)}
                   onOpenEditManagerModal={(manager) => setEditManager(manager)}
                   theme={theme}
                   onUndo={handleUndo}

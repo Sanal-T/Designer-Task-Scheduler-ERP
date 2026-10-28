@@ -48,6 +48,7 @@ import {
 import { exportAoaToExcel } from '../utils/excelExport';
 import { useScrollLock } from '../utils/scrollLock';
 import TaskDetailsModal from './TaskDetailsModal';
+import DesignersRosterView from './DesignersRosterView';
 import ConfirmModal from './ConfirmModal';
 
 function getLocalDateString(d = new Date()) {
@@ -77,6 +78,7 @@ export default function ManagementDashboard({
   onUpdateTaskStatus,
   onReopenTask,
   onOpenAddDesignerModal,
+  onOpenEditDesignerModal,
   onOpenEditManagerModal,
   theme = 'light',
   onUndo,
@@ -101,6 +103,7 @@ export default function ManagementDashboard({
   // Route URL to viewMode mapping
   const getViewModeFromPath = (pathname) => {
     const clean = (pathname || '').replace(/\/+$/, '').toLowerCase();
+    if (clean.endsWith('/designers') || clean.endsWith('/roster')) return 'designers';
     if (clean.endsWith('/pipeline')) return 'tasks-pipeline';
     if (clean.endsWith('/ledger')) return 'ledger-table';
     return 'executive-grid'; // default
@@ -108,6 +111,7 @@ export default function ManagementDashboard({
 
   const getPathForViewMode = (mode) => {
     switch (mode) {
+      case 'designers': return '/management/designers';
       case 'tasks-pipeline': return '/management/pipeline';
       case 'ledger-table': return '/management/ledger';
       case 'executive-grid':
@@ -791,6 +795,23 @@ export default function ManagementDashboard({
         }`}>
           <button
             type="button"
+            onClick={() => handleViewModeChange('designers')}
+            className={`ios-btn-spring px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer select-none flex items-center space-x-1.5 ${
+              viewMode === 'designers'
+                ? 'ios-tab-active'
+                : 'ios-tab-inactive'
+            }`}
+          >
+            <Users className="w-3.5 h-3.5 text-amber-500" />
+            <span>Designers</span>
+            <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold ${
+              viewMode === 'designers' ? 'bg-amber-500/20 text-amber-600 dark:text-amber-300' : 'bg-slate-200/80 dark:bg-white/10 text-slate-700 dark:text-[#c9d1d9]'
+            }`}>
+              {designers.length}
+            </span>
+          </button>
+          <button
+            type="button"
             onClick={() => handleViewModeChange('executive-grid')}
             className={`ios-btn-spring px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer select-none ${
               viewMode === 'executive-grid'
@@ -825,6 +846,20 @@ export default function ManagementDashboard({
           
         </div>
       </div>
+
+      {/* VIEW: DESIGNERS ROSTER (For General Manager & Executive Management) */}
+      {viewMode === 'designers' && (
+        <DesignersRosterView
+          designers={designers}
+          tasks={tasks}
+          currentUser={currentUser}
+          onOpenTaskModal={onOpenTaskModal}
+          onDeleteTask={onDeleteTask}
+          onOpenEditDesignerModal={onOpenEditDesignerModal}
+          onSelectTask={(task) => setSelectedDetailsTask(task)}
+          theme={theme}
+        />
+      )}
 
       {/* VIEW 1: Executive Profile Cards Grid */}
       {viewMode === 'executive-grid' && (
