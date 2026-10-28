@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Plus, AlertCircle, Edit3, Clock, Calendar, Zap, Sparkles, ChevronDown, RotateCcw, User, Users, Search, X } from 'lucide-react';
 import AnimatedModal from './AnimatedModal';
 
@@ -54,6 +54,34 @@ export default function TaskModal({
   }, [allEmployees, managers, designers, accountsStaff, employees]);
 
   const [assigneeSearchQuery, setAssigneeSearchQuery] = useState('');
+  const [isAssigneeDropdownOpen, setIsAssigneeDropdownOpen] = useState(false);
+  const [assigneeCategoryTab, setAssigneeCategoryTab] = useState('all');
+  const assigneeComboboxRef = useRef(null);
+  const assigneeSearchInputRef = useRef(null);
+
+  // Close dropdown on click outside
+  useEffect(() => {
+    function handleClickOutside(event) {
+      if (assigneeComboboxRef.current && !assigneeComboboxRef.current.contains(event.target)) {
+        setIsAssigneeDropdownOpen(false);
+      }
+    }
+    if (isAssigneeDropdownOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [isAssigneeDropdownOpen]);
+
+  // Auto focus search input when dropdown opens
+  useEffect(() => {
+    if (isAssigneeDropdownOpen && assigneeSearchInputRef.current) {
+      setTimeout(() => {
+        assigneeSearchInputRef.current?.focus();
+      }, 50);
+    }
+  }, [isAssigneeDropdownOpen]);
 
   const categorizedAssignees = useMemo(() => {
     const sortByName = (arr) => [...arr].sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }));
@@ -71,12 +99,12 @@ export default function TaskModal({
     const generalStaff = [];
 
     allStaffList.forEach(u => {
-      if (!u || u.role === 'developer' || u.role === 'director') return;
+      if (!u) return;
       const r = (u.role || '').toLowerCase();
       const s = (u.specialization || '').toLowerCase();
       const d = (u.department || '').toLowerCase();
 
-      if (r === 'management' || r === 'manager' || s.includes('manager') || s.includes('director') || s.includes('executive')) {
+      if (r === 'management' || r === 'manager' || r === 'director' || r === 'developer' || s.includes('manager') || s.includes('director') || s.includes('executive') || s.includes('developer')) {
         management.push(u);
       } else if (r === 'accounts' || d.includes('accounts') || d.includes('finance')) {
         accounts.push(u);
@@ -117,6 +145,84 @@ export default function TaskModal({
       generalStaff: sortByName(generalStaff),
     };
   }, [allStaffList]);
+
+  // Color & Badge style helper for assignee roles
+  const getAssigneeBadgeMeta = (u) => {
+    if (!u) return { bg: 'bg-slate-100 text-slate-700 border-slate-200', label: 'Staff' };
+    const r = (u.role || '').toLowerCase();
+    const s = (u.specialization || '').toLowerCase();
+    const d = (u.department || '').toLowerCase();
+    if (r === 'management' || r === 'director' || r === 'developer' || s.includes('manager') || s.includes('director')) {
+      return { bg: 'bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700', label: 'Management' };
+    }
+    if (r === 'accounts' || d.includes('accounts')) {
+      return { bg: 'bg-rose-100 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-700', label: 'Accounts' };
+    }
+    if (d.includes('interior') || s.includes('interior') || s.includes('3d')) {
+      return { bg: 'bg-purple-100 dark:bg-purple-950/50 text-purple-800 dark:text-purple-300 border-purple-300 dark:border-purple-700', label: 'Interior' };
+    }
+    if (r === 'designer' || d.includes('signage') || s.includes('signage')) {
+      return { bg: 'bg-blue-100 dark:bg-blue-950/50 text-blue-800 dark:text-blue-300 border-blue-300 dark:border-blue-700', label: 'Signage' };
+    }
+    if (s.includes('welder') || d.includes('welding') || d.includes('fabrication')) {
+      return { bg: 'bg-orange-100 dark:bg-orange-950/50 text-orange-800 dark:text-orange-300 border-orange-300 dark:border-orange-700', label: 'Fabrication' };
+    }
+    if (s.includes('technician') || s.includes('operator') || s.includes('cnc')) {
+      return { bg: 'bg-cyan-100 dark:bg-cyan-950/50 text-cyan-800 dark:text-cyan-300 border-cyan-300 dark:border-cyan-700', label: 'Production' };
+    }
+    if (s.includes('driver') || d.includes('fleet') || d.includes('transport')) {
+      return { bg: 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700', label: 'Fleet' };
+    }
+    return { bg: 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-300 border-slate-300 dark:border-slate-700', label: u.department || 'Operations' };
+  };
+
+  const selectedUser = useMemo(() => {
+    if (!userId) return null;
+    return allStaffList.find(u => Number(u.id) === Number(userId)) || null;
+  }, [allStaffList, userId]);
+
+  const allAssigneesFlat = useMemo(() => {
+    if (isManagementOnly) {
+      return managementStaff;
+    }
+    if (isOnlyInterior) {
+      return categorizedAssignees.interior;
+    }
+    return [
+      ...categorizedAssignees.management,
+      ...categorizedAssignees.signage,
+      ...categorizedAssignees.interior,
+      ...categorizedAssignees.accounts,
+      ...categorizedAssignees.welding,
+      ...categorizedAssignees.technicians,
+      ...categorizedAssignees.fleet,
+      ...categorizedAssignees.supervisors,
+      ...categorizedAssignees.facility,
+      ...categorizedAssignees.otherDesigners,
+      ...categorizedAssignees.generalStaff,
+    ];
+  }, [isManagementOnly, isOnlyInterior, managementStaff, categorizedAssignees]);
+
+  const filteredAssigneesFlat = useMemo(() => {
+    let list = allAssigneesFlat;
+    if (assigneeCategoryTab === 'management') list = categorizedAssignees.management;
+    else if (assigneeCategoryTab === 'signage') list = categorizedAssignees.signage;
+    else if (assigneeCategoryTab === 'interior') list = categorizedAssignees.interior;
+    else if (assigneeCategoryTab === 'accounts') list = categorizedAssignees.accounts;
+    else if (assigneeCategoryTab === 'production') list = [...categorizedAssignees.welding, ...categorizedAssignees.technicians];
+    else if (assigneeCategoryTab === 'fleet') list = categorizedAssignees.fleet;
+
+    const q = assigneeSearchQuery.trim().toLowerCase();
+    if (!q) return list;
+
+    return list.filter(u => {
+      const name = (u.name || '').toLowerCase();
+      const spec = (u.specialization || '').toLowerCase();
+      const dept = (u.department || '').toLowerCase();
+      const role = (u.role || '').toLowerCase();
+      return name.includes(q) || spec.includes(q) || dept.includes(q) || role.includes(q);
+    });
+  }, [allAssigneesFlat, assigneeCategoryTab, assigneeSearchQuery, categorizedAssignees]);
 
   const filteredCategorizedAssignees = useMemo(() => {
     const q = assigneeSearchQuery.trim().toLowerCase();
@@ -443,188 +549,196 @@ export default function TaskModal({
                 <span className="text-[10px] font-bold opacity-80 italic">Assigned to you</span>
               </div>
             ) : (
-            <div>
-              <label class={`block text-xs font-bold mb-1.5 uppercase tracking-wider ${isLight ? 'text-slate-700' : 'text-[#c9d1d9]'}`}>
-                {isManagementOnly ? 'Management Executive / Staff' : 'Assignee / Team Member'} <span class="text-amber-600 dark:text-amber-400">*</span>
+            <div ref={assigneeComboboxRef} className="relative">
+              <label className={`block text-xs font-bold mb-1.5 uppercase tracking-wider ${isLight ? 'text-slate-700' : 'text-[#c9d1d9]'}`}>
+                {isManagementOnly ? 'Management Executive / Staff' : 'Assignee / Team Member'} <span className="text-amber-600 dark:text-amber-400">*</span>
               </label>
 
-              {/* Instant Search Filter for 75+ Employees */}
-              {!isManagementOnly && (
-                <div className="relative mb-2">
-                  <Search className={`w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none ${isLight ? 'text-slate-400' : 'text-[#8b949e]'}`} />
-                  <input
-                    type="text"
-                    value={assigneeSearchQuery}
-                    onChange={(e) => setAssigneeSearchQuery(e.target.value)}
-                    placeholder="Search 75+ employees (welder, driver, technician, name...)"
-                    className={`w-full pl-8 pr-8 py-1.5 text-xs font-semibold rounded-lg border focus:outline-none transition ${
-                      isLight
-                        ? 'bg-slate-50 border-slate-300 text-slate-800 focus:bg-white focus:border-amber-500'
-                        : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-amber-500'
-                    }`}
-                  />
-                  {assigneeSearchQuery && (
+              {/* Main Selection Field Trigger */}
+              {selectedUser ? (
+                <div
+                  onClick={() => setIsAssigneeDropdownOpen(prev => !prev)}
+                  className={`w-full p-2.5 px-3 rounded-xl border flex items-center justify-between cursor-pointer transition shadow-2xs ${
+                    isLight
+                      ? 'bg-slate-50 hover:bg-white border-slate-300 hover:border-amber-500'
+                      : 'bg-[#21262d] hover:bg-[#272d37] border-[#30363d] hover:border-amber-500'
+                  }`}
+                >
+                  <div className="flex items-center space-x-2.5 min-w-0">
+                    <div className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs shrink-0 border ${getAssigneeBadgeMeta(selectedUser).bg}`}>
+                      {(selectedUser.name || 'U').charAt(0)}
+                    </div>
+                    <div className="min-w-0">
+                      <div className={`text-xs font-bold truncate flex items-center gap-1.5 ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
+                        <span>{selectedUser.name}</span>
+                        <span className={`text-[10px] px-1.5 py-0.2 rounded font-semibold border ${getAssigneeBadgeMeta(selectedUser).bg}`}>
+                          {getAssigneeBadgeMeta(selectedUser).label}
+                        </span>
+                      </div>
+                      <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                        {selectedUser.specialization || selectedUser.role || 'Staff'} {selectedUser.department ? `• ${selectedUser.department}` : ''}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center space-x-1 shrink-0">
                     <button
                       type="button"
-                      onClick={() => setAssigneeSearchQuery('')}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-white"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setUserId('');
+                        setAssigneeSearchQuery('');
+                        setIsAssigneeDropdownOpen(true);
+                      }}
+                      className="p-1 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-rose-500/10 transition cursor-pointer"
+                      title="Clear selection and search again"
                     >
-                      <X className="w-3 h-3" />
+                      <X className="w-3.5 h-3.5" />
                     </button>
-                  )}
+                    <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${isAssigneeDropdownOpen ? 'rotate-180' : ''}`} />
+                  </div>
+                </div>
+              ) : (
+                <div
+                  onClick={() => setIsAssigneeDropdownOpen(true)}
+                  className={`w-full p-2.5 px-3 rounded-xl border flex items-center justify-between cursor-pointer transition shadow-2xs ${
+                    isLight
+                      ? 'bg-slate-50 hover:bg-white border-slate-300 hover:border-amber-500 text-slate-400'
+                      : 'bg-[#21262d] hover:bg-[#272d37] border-[#30363d] hover:border-amber-500 text-slate-500'
+                  }`}
+                >
+                  <div className="flex items-center space-x-2 text-xs font-semibold">
+                    <Search className="w-4 h-4 text-amber-500 shrink-0" />
+                    <span>Search & select team member (75+ employees)...</span>
+                  </div>
+                  <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${isAssigneeDropdownOpen ? 'rotate-180' : ''}`} />
                 </div>
               )}
 
-              <div class="relative">
-                <select
-                  value={userId}
-                  onChange={(e) => {
-                    setUserId(e.target.value);
-                    setError('');
-                  }}
-                  class={`w-full border rounded-xl px-4 py-3 text-sm font-semibold focus:outline-none transition appearance-none cursor-pointer pr-10 ${
-                    !userId
-                      ? isLight
-                        ? 'bg-slate-50 border-slate-300 text-slate-400 focus:border-amber-500 focus:bg-white'
-                        : 'bg-[#21262d] border-[#30363d] text-slate-500 focus:border-amber-500'
-                      : isLight
-                        ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-amber-500 focus:bg-white'
-                        : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-amber-500'
+              {/* Floating Search Dropdown Menu */}
+              {isAssigneeDropdownOpen && (
+                <div
+                  className={`absolute left-0 right-0 top-full mt-1.5 z-50 rounded-2xl border shadow-2xl overflow-hidden transition-all animate-in fade-in-0 zoom-in-95 ${
+                    isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
                   }`}
                 >
-                  {isManagementOnly ? (
-                    <>
-                      <option value="" disabled class="text-slate-400">
-                        -- Select Management Staff --
-                      </option>
-                      <optgroup label="Executive & Operations Management Staff" class={isLight ? 'bg-amber-100/90 text-amber-950 font-black' : 'bg-[#2a1c0d] text-amber-300 font-black'}>
-                        {managementStaff.map((m) => (
-                          <option key={m.id} value={m.id} class={isLight ? 'bg-white text-slate-900 font-semibold' : 'bg-[#161b22] text-[#e6edf3] font-semibold'}>
-                            {m.name} ({m.specialization || 'Management Executive'})
-                          </option>
+                  {/* Live Search Input Bar */}
+                  <div className="p-2.5 border-b border-slate-200 dark:border-[#30363d]">
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                      <input
+                        ref={assigneeSearchInputRef}
+                        type="text"
+                        value={assigneeSearchQuery}
+                        onChange={(e) => setAssigneeSearchQuery(e.target.value)}
+                        placeholder="Type name, role or department (e.g. Arjun, Welder, Driver)..."
+                        className={`w-full pl-8.5 pr-8 py-2 text-xs font-semibold rounded-xl border focus:outline-none transition ${
+                          isLight
+                            ? 'bg-slate-50 border-slate-200 text-slate-900 focus:border-amber-500 focus:bg-white'
+                            : 'bg-[#0d1117] border-[#30363d] text-[#e6edf3] focus:border-amber-500'
+                        }`}
+                      />
+                      {assigneeSearchQuery && (
+                        <button
+                          type="button"
+                          onClick={() => setAssigneeSearchQuery('')}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Quick Department Filter Tabs */}
+                    {!isManagementOnly && !isOnlyInterior && (
+                      <div className="flex items-center space-x-1 overflow-x-auto pt-2 scrollbar-none text-[10px] font-bold">
+                        {[
+                          { id: 'all', label: `All (${allAssigneesFlat.length})` },
+                          { id: 'management', label: `Management (${categorizedAssignees.management.length})` },
+                          { id: 'signage', label: `Signage (${categorizedAssignees.signage.length})` },
+                          { id: 'interior', label: `Interior (${categorizedAssignees.interior.length})` },
+                          { id: 'accounts', label: `Accounts (${categorizedAssignees.accounts.length})` },
+                          { id: 'production', label: `Production (${categorizedAssignees.welding.length + categorizedAssignees.technicians.length})` },
+                          { id: 'fleet', label: `Fleet (${categorizedAssignees.fleet.length})` },
+                        ].map(tab => (
+                          <button
+                            type="button"
+                            key={tab.id}
+                            onClick={() => setAssigneeCategoryTab(tab.id)}
+                            className={`px-2 py-0.5 rounded-lg whitespace-nowrap transition cursor-pointer ${
+                              assigneeCategoryTab === tab.id
+                                ? 'bg-amber-500 text-white font-extrabold'
+                                : isLight
+                                ? 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                                : 'bg-[#21262d] text-slate-400 hover:bg-[#30363d] hover:text-slate-200'
+                            }`}
+                          >
+                            {tab.label}
+                          </button>
                         ))}
-                      </optgroup>
-                    </>
-                  ) : (
-                    <>
-                      <option value="" disabled class="text-slate-400">
-                        -- Select Assignee --
-                      </option>
+                      </div>
+                    )}
+                  </div>
 
-                      {/* 1. Executive & Operations Management */}
-                      {filteredCategorizedAssignees.management.length > 0 && !isOnlyInterior && (
-                        <optgroup label={`Executive & Operations Management (${filteredCategorizedAssignees.management.length})`} class={isLight ? 'bg-amber-100/90 text-amber-950 font-black' : 'bg-[#2a1c0d] text-amber-300 font-black'}>
-                          {filteredCategorizedAssignees.management.map((m) => (
-                            <option key={m.id} value={m.id} class={isLight ? 'bg-white text-slate-900 font-semibold' : 'bg-[#161b22] text-[#e6edf3] font-semibold'}>
-                              {m.name} ({m.specialization || 'Management Executive'})
-                            </option>
-                          ))}
-                        </optgroup>
-                      )}
-
-                      {/* 2. Accounts & Finance Department */}
-                      {filteredCategorizedAssignees.accounts.length > 0 && !isOnlyInterior && (
-                        <optgroup label={`Accounts & Finance Department (${filteredCategorizedAssignees.accounts.length})`} class={isLight ? 'bg-rose-100/90 text-rose-950 font-black' : 'bg-[#2d0e14] text-rose-300 font-black'}>
-                          {filteredCategorizedAssignees.accounts.map((acc) => (
-                            <option key={acc.id} value={acc.id} class={isLight ? 'bg-white text-slate-900 font-semibold' : 'bg-[#161b22] text-[#e6edf3] font-semibold'}>
-                              {acc.name} ({acc.specialization || 'Accounts & Finance'})
-                            </option>
-                          ))}
-                        </optgroup>
-                      )}
-
-                      {/* 3. Signage Department (Signage & Graphics) */}
-                      {!isOnlyInterior && filteredCategorizedAssignees.signage.length > 0 && (
-                        <optgroup label={`Signage Department (Signage & Graphics) (${filteredCategorizedAssignees.signage.length})`} class={isLight ? 'bg-amber-100/90 text-amber-900 font-bold' : 'bg-[#1c2128] text-amber-400 font-bold'}>
-                          {filteredCategorizedAssignees.signage.map((d) => (
-                            <option key={d.id} value={d.id} class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>
-                              {d.name} ({d.specialization || 'Signage Designer'})
-                            </option>
-                          ))}
-                        </optgroup>
-                      )}
-
-                      {/* 4. Interior & Exterior Department */}
-                      {filteredCategorizedAssignees.interior.length > 0 && (
-                        <optgroup label={`Interior & Exterior Department (3D & Architectural) (${filteredCategorizedAssignees.interior.length})`} class={isLight ? 'bg-purple-100/90 text-purple-900 font-bold' : 'bg-[#1c2128] text-purple-400 font-bold'}>
-                          {filteredCategorizedAssignees.interior.map((d) => (
-                            <option key={d.id} value={d.id} class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>
-                              {d.name} ({d.specialization || 'Interior & Exterior Designer'})
-                            </option>
-                          ))}
-                        </optgroup>
-                      )}
-
-                      {/* 5. Fabrication & Welding (Welders) */}
-                      {!isOnlyInterior && filteredCategorizedAssignees.welding.length > 0 && (
-                        <optgroup label={`Fabrication & Welding Department (Welders) (${filteredCategorizedAssignees.welding.length})`} class={isLight ? 'bg-orange-100/90 text-orange-950 font-black' : 'bg-[#2d1b0c] text-orange-300 font-black'}>
-                          {filteredCategorizedAssignees.welding.map((w) => (
-                            <option key={w.id} value={w.id} class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>
-                              {w.name} ({w.specialization || 'Welder'})
-                            </option>
-                          ))}
-                        </optgroup>
-                      )}
-
-                      {/* 6. Production & Technical Operations */}
-                      {!isOnlyInterior && filteredCategorizedAssignees.technicians.length > 0 && (
-                        <optgroup label={`Production & Technical Operations (Sign Technicians & CNC) (${filteredCategorizedAssignees.technicians.length})`} class={isLight ? 'bg-cyan-100/90 text-cyan-950 font-black' : 'bg-[#0d222a] text-cyan-300 font-black'}>
-                          {filteredCategorizedAssignees.technicians.map((t) => (
-                            <option key={t.id} value={t.id} class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>
-                              {t.name} ({t.specialization || 'Sign Technician'})
-                            </option>
-                          ))}
-                        </optgroup>
-                      )}
-
-                      {/* 7. Fleet & Logistics Drivers */}
-                      {!isOnlyInterior && filteredCategorizedAssignees.fleet.length > 0 && (
-                        <optgroup label={`Sourcing, Logistics & Fleet (Drivers) (${filteredCategorizedAssignees.fleet.length})`} class={isLight ? 'bg-emerald-100/90 text-emerald-950 font-black' : 'bg-[#0c2918] text-emerald-300 font-black'}>
-                          {filteredCategorizedAssignees.fleet.map((fl) => (
-                            <option key={fl.id} value={fl.id} class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>
-                              {fl.name} ({fl.specialization || 'Fleet Driver'})
-                            </option>
-                          ))}
-                        </optgroup>
-                      )}
-
-                      {/* 8. Site Supervisors & Field Operations */}
-                      {!isOnlyInterior && filteredCategorizedAssignees.supervisors.length > 0 && (
-                        <optgroup label={`Site Supervisors & Field Operations (${filteredCategorizedAssignees.supervisors.length})`} class={isLight ? 'bg-blue-100/90 text-blue-950 font-black' : 'bg-[#0e2136] text-blue-300 font-black'}>
-                          {filteredCategorizedAssignees.supervisors.map((s) => (
-                            <option key={s.id} value={s.id} class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>
-                              {s.name} ({s.specialization || 'Site Supervisor'})
-                            </option>
-                          ))}
-                        </optgroup>
-                      )}
-
-                      {/* 9. Facility Maintenance & Housekeeping */}
-                      {!isOnlyInterior && filteredCategorizedAssignees.facility.length > 0 && (
-                        <optgroup label={`Facility Maintenance & Housekeeping (${filteredCategorizedAssignees.facility.length})`} class={isLight ? 'bg-teal-100/90 text-teal-950 font-black' : 'bg-[#0a2624] text-teal-300 font-black'}>
-                          {filteredCategorizedAssignees.facility.map((fac) => (
-                            <option key={fac.id} value={fac.id} class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>
-                              {fac.name} ({fac.specialization || 'Maintenance / Housekeeping'})
-                            </option>
-                          ))}
-                        </optgroup>
-                      )}
-
-                      {/* 10. General Operations & Support Staff */}
-                      {!isOnlyInterior && (filteredCategorizedAssignees.generalStaff.length > 0 || filteredCategorizedAssignees.otherDesigners.length > 0) && (
-                        <optgroup label={`Other Operations & Support Staff (${filteredCategorizedAssignees.otherDesigners.length + filteredCategorizedAssignees.generalStaff.length})`} class={isLight ? 'bg-slate-100 text-slate-900 font-bold' : 'bg-[#1c2128] text-slate-300 font-bold'}>
-                          {[...filteredCategorizedAssignees.otherDesigners, ...filteredCategorizedAssignees.generalStaff].map((st) => (
-                            <option key={st.id} value={st.id} class={isLight ? 'bg-white text-slate-900' : 'bg-[#161b22] text-[#e6edf3]'}>
-                              {st.name} ({st.specialization || st.role || 'Staff'})
-                            </option>
-                          ))}
-                        </optgroup>
-                      )}
-                    </>
-                  )}
-                </select>
-                <ChevronDown class="w-4 h-4 text-slate-400 absolute right-3.5 top-3.5 pointer-events-none" />
-              </div>
+                  {/* Staff Members List */}
+                  <div className="max-h-60 overflow-y-auto p-1.5 space-y-1">
+                    {filteredAssigneesFlat.length === 0 ? (
+                      <div className="py-8 text-center text-xs text-slate-400">
+                        <Users className="w-8 h-8 mx-auto mb-2 opacity-30" />
+                        <p className="font-bold">No team member found matching "{assigneeSearchQuery}"</p>
+                        <p className="text-[10px] text-slate-500 mt-1">Try searching by name, role (e.g. Welder, Technician), or department.</p>
+                      </div>
+                    ) : (
+                      filteredAssigneesFlat.map(u => {
+                        const isSelected = Number(u.id) === Number(userId);
+                        const meta = getAssigneeBadgeMeta(u);
+                        return (
+                          <button
+                            type="button"
+                            key={u.id}
+                            onClick={() => {
+                              setUserId(String(u.id));
+                              setError('');
+                              setIsAssigneeDropdownOpen(false);
+                              setAssigneeSearchQuery('');
+                            }}
+                            className={`w-full p-2 px-2.5 rounded-xl flex items-center justify-between text-left transition cursor-pointer ${
+                              isSelected
+                                ? isLight
+                                  ? 'bg-amber-50 border border-amber-300'
+                                  : 'bg-amber-950/30 border border-amber-500/40'
+                                : isLight
+                                ? 'hover:bg-slate-50 border border-transparent'
+                                : 'hover:bg-[#21262d] border border-transparent'
+                            }`}
+                          >
+                            <div className="flex items-center space-x-2.5 min-w-0">
+                              <div className={`w-7 h-7 rounded-lg flex items-center justify-center font-bold text-xs shrink-0 border ${meta.bg}`}>
+                                {(u.name || 'U').charAt(0)}
+                              </div>
+                              <div className="min-w-0">
+                                <div className="font-bold text-xs truncate flex items-center gap-1.5">
+                                  <span className={isSelected ? 'text-amber-600 dark:text-amber-400 font-extrabold' : (isLight ? 'text-slate-900' : 'text-[#e6edf3]')}>
+                                    {u.name}
+                                  </span>
+                                  {isSelected && (
+                                    <span className="text-[9px] px-1.5 py-0.2 rounded font-extrabold bg-amber-500 text-white">Selected</span>
+                                  )}
+                                </div>
+                                <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                                  {u.specialization || u.role} {u.department ? `• ${u.department}` : ''}
+                                </p>
+                              </div>
+                            </div>
+                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 border ${meta.bg}`}>
+                              {meta.label}
+                            </span>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
             )}
 
