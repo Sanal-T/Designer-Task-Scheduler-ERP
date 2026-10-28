@@ -18,7 +18,8 @@ import {
   getTaskDeadlineInfo,
   getUserAssociatedTasks,
   getPersonDeduplicatedActiveSeconds,
-  parseUtcDate
+  parseUtcDate,
+  isBreakTask
 } from '../utils/timeUtils';
 
 function getLocalDateString(d = new Date()) {
@@ -26,6 +27,12 @@ function getLocalDateString(d = new Date()) {
   const month = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
+}
+
+function isTaskCarriedOver(task, dateStr) {
+  if (!task || !dateStr || dateStr === 'all') return false;
+  const taskDate = task.task_date || (task.created_at ? task.created_at.split(' ')[0].split('T')[0] : null);
+  return Boolean(taskDate && taskDate < dateStr && task.status !== 'completed');
 }
 
 export default function DesignersRosterView({
@@ -48,7 +55,11 @@ export default function DesignersRosterView({
   const [rosterSearch, setRosterSearch] = useState('');
   const [dateFilterMode, setDateFilterMode] = useState('single'); // 'single' | 'range' | 'all'
   const [selectedDate, setSelectedDate] = useState(() => initialSelectedDate || todayStr);
-  const [dateRangeStart, setDateRangeStart] = useState(todayStr);
+  const [dateRangeStart, setDateRangeStart] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 7);
+    return getLocalDateString(d);
+  });
   const [dateRangeEnd, setDateRangeEnd] = useState(todayStr);
 
   // Sync initialSelectedDate if passed
@@ -95,16 +106,114 @@ export default function DesignersRosterView({
     return `${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s`;
   };
 
+  // Comprehensive Date Filtering (includes carried-over pending tasks from prior dates)
+  const isTaskForSelectedDate = (t) => {
+    if (!t || isBreakTask(t)) return false;
+
+    // 1. All Dates Mode
+    if (dateFilterMode === 'all') {
+      return true;
+    }
+
+    // 2. Date Range Mode
+    if (dateFilterMode === 'range') {
+      const start = dateRangeStart || '1970-01-01';
+      const end = dateRangeEnd || '2099-12-31';
+      const minDate = start <= end ? start : end;
+      const maxDate = start <= end ? end : start;
+
+      // Scheduled within range
+      if (t.task_date && t.task_date >= minDate && t.task_date <= maxDate) {
+        return true;
+      }
+
+      // Completed within range
+      if (t.completed_at) {
+        const compD = parseUtcDate(t.completed_at);
+        if (compD && !isNaN(compD.getTime())) {
+          const compDateStr = getLocalDateString(compD);
+          if (compDateStr >= minDate && compDateStr <= maxDate) {
+            return true;
+          }
+        }
+      }
+
+      // Time session logs within range
+      const hasLogsInRange = (t.time_logs || []).some((log) => {
+        if (!log || !log.start_time) return false;
+        const logD = parseUtcDate(log.start_time);
+        if (logD && !isNaN(logD.getTime())) {
+          const logDateStr = getLocalDateString(logD);
+          return logDateStr >= minDate && logDateStr <= maxDate;
+        }
+        return false;
+      });
+      if (hasLogsInRange) return true;
+
+      // Carried over uncompleted tasks: scheduled on or prior to maxDate and still pending / incomplete
+      if (t.status !== 'completed' && t.task_date && t.task_date <= maxDate) {
+        return true;
+      }
+
+      // Tasks without deadline created on or prior to maxDate
+      const hasNoDeadline = !t.deadline_at || String(t.deadline_at).trim() === '';
+      const taskCreationDate = t.created_at ? getLocalDateString(parseUtcDate(t.created_at)) : t.task_date;
+      const taskStartDate = (t.task_date && t.task_date < taskCreationDate) ? t.task_date : taskCreationDate;
+      if (hasNoDeadline && t.status !== 'completed' && taskStartDate <= maxDate) {
+        return true;
+      }
+
+      return false;
+    }
+
+    // 3. Single Date Mode
+    const targetDate = selectedDate || todayStr;
+    if (!targetDate) return true;
+
+    // Completed on targetDate
+    let completedOnTargetDate = false;
+    if (t.completed_at) {
+      const compD = parseUtcDate(t.completed_at);
+      if (compD && !isNaN(compD.getTime()) && getLocalDateString(compD) === targetDate) {
+        completedOnTargetDate = true;
+      }
+    }
+
+    // Time session logs on targetDate
+    const hasLogsOnDate = (t.time_logs || []).some((log) => {
+      if (!log || !log.start_time) return false;
+      const logD = parseUtcDate(log.start_time);
+      return logD && !isNaN(logD.getTime()) && getLocalDateString(logD) === targetDate;
+    });
+
+    // Scheduled for targetDate
+    const taskDate = t.task_date || (t.created_at ? getLocalDateString(parseUtcDate(t.created_at)) : null);
+    if (taskDate === targetDate) return true;
+
+    // Completed on targetDate or has logs on targetDate
+    if (completedOnTargetDate || hasLogsOnDate) return true;
+
+    // Carried over to targetDate: scheduled before targetDate and still pending or incomplete
+    if (taskDate && taskDate < targetDate && t.status !== 'completed') {
+      return true;
+    }
+
+    // Tasks without deadline created before or on targetDate and still not completed
+    const hasNoDeadline = !t.deadline_at || String(t.deadline_at).trim() === '';
+    const taskCreationDate = t.created_at ? getLocalDateString(parseUtcDate(t.created_at)) : t.task_date;
+    const taskStartDate = (t.task_date && t.task_date < taskCreationDate) ? t.task_date : taskCreationDate;
+    if (hasNoDeadline && t.status !== 'completed') {
+      if (targetDate >= taskStartDate) {
+        return true;
+      }
+    }
+
+    return false;
+  };
+
   // Filter Tasks by Date Mode
   const filteredTasks = useMemo(() => {
-    if (dateFilterMode === 'all') return tasks;
-    if (dateFilterMode === 'range') {
-      return (tasks || []).filter((t) => {
-        const d = t.task_date;
-        return d >= dateRangeStart && d <= dateRangeEnd;
-      });
-    }
-    return (tasks || []).filter((t) => t.task_date === (selectedDate || todayStr));
+    return (tasks || []).filter(isTaskForSelectedDate);
   }, [tasks, dateFilterMode, selectedDate, dateRangeStart, dateRangeEnd, todayStr]);
 
   const getCategory = (user) => {
@@ -414,9 +523,10 @@ export default function DesignersRosterView({
         {/* Designer Active Working Time Bar */}
         {(() => {
           const designerAssociatedTasks = getUserAssociatedTasks(filteredTasks, designer.id);
-          const designerTodaySecs = getPersonDeduplicatedActiveSeconds(designerAssociatedTasks, {
-            startDate: todayStr,
-            endDate: todayStr,
+          const targetDay = selectedDate || todayStr;
+          const designerDaySecs = getPersonDeduplicatedActiveSeconds(designerAssociatedTasks, {
+            startDate: targetDay,
+            endDate: targetDay,
             userId: designer.id
           });
           return (
@@ -432,14 +542,14 @@ export default function DesignersRosterView({
                   ? 'bg-amber-50/70 hover:bg-amber-100/80 border-amber-200/90 text-amber-900'
                   : 'bg-amber-950/20 hover:bg-amber-950/40 border-amber-800/40 text-amber-300'
               }`}
-              title={`Click to view today's Design Time Tracker report for ${designer.name}`}
+              title={`Click to view Design Time Tracker report for ${designer.name}`}
             >
               <div className="flex items-center space-x-1.5 font-bold">
                 <Clock className="w-3.5 h-3.5 text-amber-500" />
-                <span>Today's Time:</span>
+                <span>{dateFilterMode === 'all' ? 'Total Logged:' : targetDay === todayStr ? "Today's Time:" : `Time (${targetDay}):`}</span>
               </div>
               <div className="font-mono font-extrabold text-amber-600 dark:text-amber-400 flex items-center space-x-1">
-                <span>{formatDurationExact(designerTodaySecs)}</span>
+                <span>{formatDurationExact(designerDaySecs)}</span>
                 <span className="text-[10px] text-slate-400 font-sans font-semibold">&rarr; View</span>
               </div>
             </div>
@@ -467,7 +577,7 @@ export default function DesignersRosterView({
                 isLight ? 'border-slate-200 text-slate-400' : 'border-[#30363d] text-slate-500'
               }`}
             >
-              No tasks assigned for{' '}
+              No tasks assigned or carried over for{' '}
               {dateFilterMode === 'all'
                 ? 'All Time'
                 : dateFilterMode === 'range'
@@ -476,77 +586,87 @@ export default function DesignersRosterView({
             </div>
           ) : (
             <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
-              {designerTasks.map((t) => (
-                <div
-                  key={t.id}
-                  onClick={() => onSelectTask && onSelectTask(t)}
-                  className={`p-3 rounded-xl border text-xs space-y-1.5 transition cursor-pointer hover:border-amber-500/50 hover:shadow-sm ${
-                    isLight
-                      ? 'bg-slate-50 border-slate-200 hover:bg-amber-50/20'
-                      : 'bg-[#21262d] border-[#30363d] hover:bg-[#272d37]'
-                  }`}
-                  title="Click to view full task details"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="space-y-1 min-w-0 flex-1">
+              {designerTasks.map((t) => {
+                const carriedOver = isTaskCarriedOver(t, selectedDate || todayStr);
+                return (
+                  <div
+                    key={t.id}
+                    onClick={() => onSelectTask && onSelectTask(t)}
+                    className={`p-3 rounded-xl border text-xs space-y-1.5 transition cursor-pointer hover:border-amber-500/50 hover:shadow-sm ${
+                      isLight
+                        ? 'bg-slate-50 border-slate-200 hover:bg-amber-50/20'
+                        : 'bg-[#21262d] border-[#30363d] hover:bg-[#272d37]'
+                    }`}
+                    title="Click to view full task details"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="space-y-1 min-w-0 flex-1">
+                        <div className="flex items-center space-x-1.5">
+                          <span
+                            className={`font-bold block truncate hover:text-amber-600 dark:hover:text-amber-400 ${
+                              isLight ? 'text-slate-900' : 'text-[#e6edf3]'
+                            }`}
+                          >
+                            {t.title}
+                          </span>
+                          {carriedOver && (
+                            <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 shrink-0">
+                              Carried Over
+                            </span>
+                          )}
+                        </div>
+                        {getDeadlineBadge(t) && <div>{getDeadlineBadge(t)}</div>}
+                      </div>
+                      <div className="flex items-center space-x-1 shrink-0 pt-0.5" onClick={(e) => e.stopPropagation()}>
+                        {getPriorityBadge(t.priority)}
+                        {onOpenTaskModal && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onOpenTaskModal(t.user_id, t);
+                            }}
+                            className="text-slate-400 hover:text-amber-500 hover:bg-amber-500/10 transition p-1 rounded-lg cursor-pointer"
+                            title="Edit task specifications, priority, deadline, or assigned designer"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        {onDeleteTask && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onDeleteTask(t.id);
+                            }}
+                            className="text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition p-1 rounded-lg cursor-pointer"
+                            title="Delete task"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-1 border-t border-slate-200 dark:border-[#30363d] text-[11px]">
+                      <span className="font-mono text-blue-500 font-bold flex items-center gap-1">
+                        <Clock className="w-3 h-3 text-blue-500" /> {formatSeconds(getTaskActiveSeconds(t))}
+                      </span>
                       <span
-                        className={`font-bold block truncate hover:text-amber-600 dark:hover:text-amber-400 ${
-                          isLight ? 'text-slate-900' : 'text-[#e6edf3]'
+                        className={`font-semibold capitalize ${
+                          t.status === 'completed'
+                            ? 'text-emerald-500'
+                            : t.status === 'incomplete'
+                            ? 'text-rose-500'
+                            : 'text-amber-500'
                         }`}
                       >
-                        {t.title}
+                        {t.status}
                       </span>
-                      {getDeadlineBadge(t) && <div>{getDeadlineBadge(t)}</div>}
-                    </div>
-                    <div className="flex items-center space-x-1 shrink-0 pt-0.5" onClick={(e) => e.stopPropagation()}>
-                      {getPriorityBadge(t.priority)}
-                      {onOpenTaskModal && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onOpenTaskModal(t.user_id, t);
-                          }}
-                          className="text-slate-400 hover:text-amber-500 hover:bg-amber-500/10 transition p-1 rounded-lg cursor-pointer"
-                          title="Edit task specifications, priority, deadline, or assigned designer"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                      {onDeleteTask && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onDeleteTask(t.id);
-                          }}
-                          className="text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition p-1 rounded-lg cursor-pointer"
-                          title="Delete task"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
                     </div>
                   </div>
-
-                  <div className="flex items-center justify-between pt-1 border-t border-slate-200 dark:border-[#30363d] text-[11px]">
-                    <span className="font-mono text-blue-500 font-bold flex items-center gap-1">
-                      <Clock className="w-3 h-3 text-blue-500" /> {formatSeconds(getTaskActiveSeconds(t))}
-                    </span>
-                    <span
-                      className={`font-semibold capitalize ${
-                        t.status === 'completed'
-                          ? 'text-emerald-500'
-                          : t.status === 'incomplete'
-                          ? 'text-rose-500'
-                          : 'text-amber-500'
-                      }`}
-                    >
-                      {t.status}
-                    </span>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
