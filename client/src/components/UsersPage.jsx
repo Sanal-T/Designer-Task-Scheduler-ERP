@@ -16,7 +16,12 @@ export default function UsersPage({
   theme = 'light',
   onOpenAddDesignerModal,
   onOpenEditDesignerModal,
-  onOpenEditManagerModal
+  onOpenEditManagerModal,
+  onUndo,
+  onRedo,
+  canUndo,
+  canRedo,
+  pushUndoAction
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const categoryParam = searchParams.get('category') || 'all';
@@ -130,6 +135,11 @@ export default function UsersPage({
           currentUser={currentUser}
           onOpenProfileModal={(emp) => setSelectedEmployeeForProfile(emp)}
           theme={theme}
+          pushUndoAction={pushUndoAction}
+          onUndo={onUndo}
+          onRedo={onRedo}
+          canUndo={canUndo}
+          canRedo={canRedo}
         />
       )}
 
@@ -142,6 +152,7 @@ export default function UsersPage({
           currentUser={currentUser}
           onClose={() => setSelectedEmployeeForProfile(null)}
           theme={theme}
+          pushUndoAction={pushUndoAction}
         />
       )}
 
