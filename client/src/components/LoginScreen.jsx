@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { LogIn, ShieldCheck, Lock, ChevronDown, Eye, EyeOff, Send, CheckCircle2, ShieldAlert, ArrowLeft, Moon, Sun, Sparkles, Monitor, Users, Code, Key } from 'lucide-react';
 import { getWorkstationIp } from '../utils/networkUtils';
 import Logo from './Logo';
@@ -7,6 +7,17 @@ import SearchableAccountSelect from './SearchableAccountSelect';
 
 export default function LoginScreen({ designers, managers = [], accountsStaff = [], director, developer, employees = [], onLogin, theme, toggleTheme, onOpenStartupGuide }) {
   const isLight = theme === 'light';
+
+  const passwordInputRef = useRef(null);
+
+  const focusPasswordInput = () => {
+    setTimeout(() => {
+      if (passwordInputRef.current) {
+        passwordInputRef.current.focus();
+        passwordInputRef.current.select?.();
+      }
+    }, 50);
+  };
 
   const [activeTab, setActiveTab] = useState('login'); // 'login' | 'reset'
   const [selectedName, setSelectedName] = useState('');
@@ -343,6 +354,7 @@ export default function LoginScreen({ designers, managers = [], accountsStaff = 
                     setResetName(name);
                     setError('');
                   }}
+                  onSelect={focusPasswordInput}
                   isLight={isLight}
                   placeholder="Type to filter name or role..."
                 />
@@ -389,6 +401,7 @@ export default function LoginScreen({ designers, managers = [], accountsStaff = 
                 <div className="relative">
                   <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5 pointer-events-none" />
                   <input
+                    ref={passwordInputRef}
                     type={showPassword ? 'text' : 'password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
