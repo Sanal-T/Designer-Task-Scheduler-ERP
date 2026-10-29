@@ -72,7 +72,15 @@ router.get('/purchases', (req, res) => {
 
   db.all(query, params, (err, rows) => {
     if (err) return res.status(500).json({ error: err.message });
-    res.json(rows || []);
+    const formatted = (rows || []).map((r) => {
+      try {
+        r.payment_history = typeof r.payment_history === 'string' ? JSON.parse(r.payment_history || '[]') : (r.payment_history || []);
+      } catch (e) {
+        r.payment_history = [];
+      }
+      return r;
+    });
+    res.json(formatted);
   });
 });
 
@@ -94,6 +102,7 @@ router.post('/purchases', (req, res) => {
     invoice_no = '',
     bill_file_url = '',
     notes = '',
+    payment_history,
     created_by_id,
     created_by_name = ''
   } = req.body;
@@ -105,19 +114,36 @@ router.post('/purchases', (req, res) => {
   const generatedNo = purchase_no || `PO-${new Date().getFullYear()}-${String(Date.now()).slice(-4)}`;
   const finalStatus = payment_status || (Number(paid_amount) >= Number(amount) ? 'paid' : (Number(paid_amount) > 0 ? 'partial' : 'pending'));
 
+  let historyJson = '[]';
+  if (payment_history) {
+    historyJson = typeof payment_history === 'string' ? payment_history : JSON.stringify(payment_history);
+  } else if (Number(paid_amount) > 0) {
+    historyJson = JSON.stringify([{
+      id: `pay_${Date.now()}`,
+      amount: Number(paid_amount),
+      date: bill_date || new Date().toISOString().split('T')[0],
+      time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }),
+      payment_mode: payment_mode || 'Bank Transfer',
+      invoice_no: invoice_no || '',
+      notes: notes || 'Initial Payment',
+      paid_by: created_by_name || 'Accounts Staff',
+      remaining_balance: Math.max(0, (Number(amount) || 0) - (Number(paid_amount) || 0))
+    }]);
+  }
+
   const sql = `
     INSERT INTO accounts_purchases (
       purchase_no, vendor_name, vendor_phone, vendor_gst, category, description,
       amount, paid_amount, payment_status, payment_mode, bill_date, due_date,
-      invoice_no, bill_file_url, notes, created_by_id, created_by_name
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      invoice_no, bill_file_url, notes, payment_history, created_by_id, created_by_name
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `;
 
   const params = [
     generatedNo, vendor_name.trim(), vendor_phone, vendor_gst, category, description,
     Number(amount) || 0, Number(paid_amount) || 0, finalStatus, payment_mode,
     bill_date || new Date().toISOString().split('T')[0], due_date,
-    invoice_no, bill_file_url, notes, created_by_id, created_by_name
+    invoice_no, bill_file_url, notes, historyJson, created_by_id, created_by_name
   ];
 
   db.run(sql, params, function (err) {
@@ -125,6 +151,11 @@ router.post('/purchases', (req, res) => {
 
     db.get('SELECT * FROM accounts_purchases WHERE id = ?', [this.lastID], (err, row) => {
       if (err) return res.status(500).json({ error: err.message });
+      try {
+        row.payment_history = typeof row.payment_history === 'string' ? JSON.parse(row.payment_history || '[]') : (row.payment_history || []);
+      } catch (e) {
+        row.payment_history = [];
+      }
 
       const io = req.app.get('io');
       if (io) io.emit('accounts_purchase_created', row);
@@ -151,10 +182,14 @@ router.put('/purchases/:id', (req, res) => {
     bill_date,
     due_date,
     invoice_no,
-    notes
+    notes,
+    payment_history
   } = req.body;
 
   const finalStatus = payment_status || (Number(paid_amount) >= Number(amount) ? 'paid' : (Number(paid_amount) > 0 ? 'partial' : 'pending'));
+  const historyJson = payment_history !== undefined 
+    ? (typeof payment_history === 'string' ? payment_history : JSON.stringify(payment_history))
+    : null;
 
   const sql = `
     UPDATE accounts_purchases SET
@@ -172,6 +207,7 @@ router.put('/purchases/:id', (req, res) => {
       due_date = COALESCE(?, due_date),
       invoice_no = COALESCE(?, invoice_no),
       notes = COALESCE(?, notes),
+      payment_history = COALESCE(?, payment_history),
       updated_at = CURRENT_TIMESTAMP
     WHERE id = ?
   `;
@@ -180,7 +216,7 @@ router.put('/purchases/:id', (req, res) => {
     purchase_no, vendor_name, vendor_phone, vendor_gst, category, description,
     amount !== undefined ? Number(amount) : null,
     paid_amount !== undefined ? Number(paid_amount) : null,
-    finalStatus, payment_mode, bill_date, due_date, invoice_no, notes, id
+    finalStatus, payment_mode, bill_date, due_date, invoice_no, notes, historyJson, id
   ];
 
   db.run(sql, params, function (err) {
@@ -188,6 +224,11 @@ router.put('/purchases/:id', (req, res) => {
 
     db.get('SELECT * FROM accounts_purchases WHERE id = ?', [id], (err, row) => {
       if (err) return res.status(500).json({ error: err.message });
+      try {
+        row.payment_history = typeof row.payment_history === 'string' ? JSON.parse(row.payment_history || '[]') : (row.payment_history || []);
+      } catch (e) {
+        row.payment_history = [];
+      }
 
       const io = req.app.get('io');
       if (io) io.emit('accounts_purchase_updated', row);
@@ -342,11 +383,57 @@ router.put('/purchase-orders/:id', (req, res) => {
     function(err) {
       if (err) return res.status(500).json({ error: err.message });
       db.get('SELECT * FROM sourcing_purchase_orders WHERE id = ?', [id], (getErr, row) => {
+        if (!row) return res.status(404).json({ error: 'Purchase Order not found.' });
+
         const io = req.app.get('io');
         if (io) {
           io.emit('sourcing_update', { eventType: 'po_updated', data: row });
           io.emit('accounts_erp_refresh', { type: 'purchase_order_updated', data: row });
         }
+
+        // If marked as received, automatically ensure it is recorded in the purchases list
+        if (row.status === 'received') {
+          db.get('SELECT id FROM accounts_purchases WHERE purchase_no = ? OR notes LIKE ?', [row.po_no, `%${row.po_no}%`], (pErr, existingP) => {
+            if (!existingP) {
+              const billDate = new Date().toISOString().split('T')[0];
+              const totalAmount = Number(row.estimated_amount) || 0;
+              const insSql = `
+                INSERT INTO accounts_purchases (
+                  purchase_no, vendor_name, vendor_phone, vendor_gst, category, description,
+                  amount, paid_amount, payment_status, payment_mode, bill_date, due_date,
+                  invoice_no, notes, created_by_name
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              `;
+              db.run(insSql, [
+                row.po_no,
+                row.vendor_name,
+                row.vendor_phone || '',
+                '',
+                row.category || 'Raw Materials',
+                row.items_summary || '',
+                totalAmount,
+                0,
+                'pending',
+                'Bank Transfer',
+                billDate,
+                row.expected_delivery || '',
+                `INV-${row.po_no}`,
+                `Auto-recorded on PO delivery receipt (${row.po_no})`,
+                row.created_by_name || 'Procurement'
+              ], function(insErr) {
+                if (!insErr && this.lastID) {
+                  db.get('SELECT * FROM accounts_purchases WHERE id = ?', [this.lastID], (newPErr, newP) => {
+                    if (newP && io) {
+                      io.emit('accounts_purchase_created', newP);
+                      io.emit('accounts_erp_refresh', { type: 'purchase_created', data: newP });
+                    }
+                  });
+                }
+              });
+            }
+          });
+        }
+
         res.json(row);
       });
     }
@@ -680,13 +767,16 @@ router.post('/work-confirmed/:id/files', (req, res) => {
     }
 
     const { id } = req.params;
-    const { category = 'other', description = '', uploaded_by_id, uploaded_by_name = '' } = req.body || {};
+    const { category = 'other', description = '', uploaded_by_id, uploaded_by_name = '', job_card_no = '', job_card_date = '', job_card_notes = '' } = req.body || {};
+    if (job_card_no && job_card_no.trim()) {
+      db.run('UPDATE accounts_work_confirmed SET job_card_no = ?, job_card_date = COALESCE(NULLIF(?, ""), job_card_date), job_card_notes = COALESCE(NULLIF(?, ""), job_card_notes), updated_at = CURRENT_TIMESTAMP WHERE id = ?', [job_card_no.trim(), job_card_date ? job_card_date.trim() : null, job_card_notes ? job_card_notes.trim() : null, Number(id)]);
+    }
 
     if (!req.files || req.files.length === 0) {
       return res.status(400).json({ error: 'No files provided for upload' });
     }
 
-  const validCategory = ['design', 'quotation', 'bill', 'other'].includes(category) ? category : 'other';
+  const validCategory = ['design', 'quotation', 'bill', 'other', 'job_card'].includes(category) ? category : 'other';
   const insertedFiles = [];
   let completed = 0;
   let hasError = null;
@@ -748,6 +838,32 @@ router.post('/work-confirmed/:id/files', (req, res) => {
       }
     });
   });
+  });
+});
+
+
+// PATCH update Job Card number, date, and notes
+router.patch('/work-confirmed/:id/job-card', (req, res) => {
+  const { id } = req.params;
+  const { job_card_no, job_card_date, job_card_notes } = req.body;
+
+  const query = `
+    UPDATE accounts_work_confirmed SET
+      job_card_no = ?,
+      job_card_date = ?,
+      job_card_notes = ?,
+      updated_at = CURRENT_TIMESTAMP
+    WHERE id = ?
+  `;
+
+  db.run(query, [job_card_no || '', job_card_date || '', job_card_notes || '', id], function (err) {
+    if (err) return res.status(500).json({ error: err.message });
+    db.get('SELECT * FROM accounts_work_confirmed WHERE id = ?', [id], (gErr, updatedWork) => {
+      if (gErr) return res.status(500).json({ error: gErr.message });
+      const io = req.app.get('io');
+      if (io) io.emit('accounts_work_confirmed_updated', updatedWork);
+      res.json({ message: 'Job Card updated successfully', work: updatedWork });
+    });
   });
 });
 
@@ -892,7 +1008,15 @@ router.get('/communications', (req, res) => {
 
   db.all(query, params, (err, rows) => {
     if (err) return res.status(500).json({ error: err.message });
-    res.json(rows || []);
+    const formatted = (rows || []).map((r) => {
+      try {
+        r.payment_history = typeof r.payment_history === 'string' ? JSON.parse(r.payment_history || '[]') : (r.payment_history || []);
+      } catch (e) {
+        r.payment_history = [];
+      }
+      return r;
+    });
+    res.json(formatted);
   });
 });
 
@@ -1404,14 +1528,12 @@ router.post('/channels', (req, res) => {
       });
     }
 
-    // MANDATORY: Managing Director and Developer MUST ALWAYS be in all groups as Group Admins
-    db.all("SELECT id, name, role, specialization FROM users WHERE role IN ('director', 'developer')", [], (errExec, execUsers) => {
-      (execUsers || []).forEach(eu => {
-        const existingIdx = memberInserts.findIndex(m => Number(m.id) === Number(eu.id));
-        if (existingIdx >= 0) {
-          memberInserts[existingIdx].is_admin = 1;
-        } else {
-          memberInserts.push({ id: eu.id, name: eu.name, is_admin: 1 });
+    // If Director or Developer was selected by the creator, ensure they have admin privileges
+    db.all("SELECT id FROM users WHERE role IN ('director', 'developer')", [], (errExec, execUsers) => {
+      const execIds = new Set((execUsers || []).map(u => Number(u.id)));
+      memberInserts.forEach(m => {
+        if (execIds.has(Number(m.id))) {
+          m.is_admin = 1;
         }
       });
 
@@ -1757,6 +1879,7 @@ router.patch('/channels/:channelKey/members/:userId/admin', (req, res) => {
 
 // GET daily tasks (filter by user_id, date, status)
 router.get('/daily-tasks', (req, res) => {
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
   const { user_id, date, status } = req.query;
   let query = 'SELECT * FROM accounts_daily_tasks WHERE 1=1';
   const params = [];
@@ -1835,7 +1958,10 @@ router.post('/daily-tasks', (req, res) => {
         if (err) return res.status(500).json({ error: err.message });
 
         const io = req.app.get('io');
-        if (io) io.emit('accounts_task_created', row);
+        if (io) {
+          io.emit('accounts_task_created', row);
+          io.emit('accounts_erp_refresh', { type: 'task_created', task: row });
+        }
 
         res.status(201).json(row);
       });
@@ -1896,7 +2022,10 @@ router.put('/daily-tasks/:id', (req, res) => {
       if (err) return res.status(500).json({ error: err.message });
 
       const io = req.app.get('io');
-      if (io) io.emit('accounts_task_updated', row);
+      if (io) {
+        io.emit('accounts_task_updated', row);
+        io.emit('accounts_erp_refresh', { type: 'task_updated', task: row });
+      }
 
       res.json(row);
     });
@@ -1910,7 +2039,10 @@ router.delete('/daily-tasks/:id', (req, res) => {
     if (err) return res.status(500).json({ error: err.message });
 
     const io = req.app.get('io');
-    if (io) io.emit('accounts_task_deleted', { id: Number(id) });
+    if (io) {
+      io.emit('accounts_task_deleted', { id: Number(id) });
+      io.emit('accounts_erp_refresh', { type: 'task_deleted', taskId: Number(id) });
+    }
 
     res.json({ message: 'Task deleted successfully', id: Number(id) });
   });
@@ -1945,7 +2077,15 @@ router.get('/quotations', (req, res) => {
 
   db.all(query, params, (err, rows) => {
     if (err) return res.status(500).json({ error: err.message });
-    res.json(rows || []);
+    const formatted = (rows || []).map((r) => {
+      try {
+        r.payment_history = typeof r.payment_history === 'string' ? JSON.parse(r.payment_history || '[]') : (r.payment_history || []);
+      } catch (e) {
+        r.payment_history = [];
+      }
+      return r;
+    });
+    res.json(formatted);
   });
 });
 
@@ -2134,6 +2274,584 @@ router.post('/quotations/:id/convert-to-work-confirmed', (req, res) => {
         });
       });
     });
+  });
+});
+
+
+// =========================================================
+// 6. ACCOUNTS COMPLIANCE & BILLING CALENDAR ENDPOINTS
+// =========================================================
+
+const https = require('https');
+const http = require('http');
+const whatsappService = require('../services/whatsappService');
+
+/**
+ * Robust RFC 5545 iCal (.ics) Event Parser for Google Calendar & Apple Calendar
+ */
+function parseICalContent(text) {
+  if (!text || typeof text !== 'string') return [];
+  const events = [];
+  // Unfold folded lines (RFC 5545 specifies continuation lines begin with whitespace)
+  const unfolded = text.replace(/\r?\n[ \t]/g, '');
+  const lines = unfolded.split(/\r?\n/);
+  let cur = null;
+
+  for (let rawLine of lines) {
+    const line = rawLine.trim();
+    if (line === 'BEGIN:VEVENT') {
+      cur = {
+        title: '',
+        description: '',
+        event_date: '',
+        due_time: '17:00',
+        amount: 0,
+        fine_risk: '',
+        is_critical: 0,
+        event_category: 'general_task',
+        google_event_id: ''
+      };
+    } else if (line === 'END:VEVENT') {
+      if (cur && cur.title && cur.event_date) {
+        // Smart auto-categorize based on title and description
+        const combined = (cur.title + ' ' + cur.description).toLowerCase();
+        if (combined.includes('gst') || combined.includes('tds') || combined.includes('tax') || 
+            combined.includes('pf') || combined.includes('esi') || combined.includes('provident') || 
+            combined.includes('roc') || combined.includes('challan')) {
+          cur.event_category = 'statutory_tax';
+          cur.is_critical = 1;
+          cur.fine_risk = cur.fine_risk || 'Statutory compliance deadline. Late fees and penal interest apply under government regulations.';
+        } else if (combined.includes('bill') || combined.includes('invoice') || combined.includes('kseb') || 
+                   combined.includes('rent') || combined.includes('electricity') || combined.includes('vendor')) {
+          cur.event_category = 'bill_payment';
+          if (combined.includes('urgent') || combined.includes('fine') || combined.includes('disconnection')) {
+            cur.is_critical = 1;
+            cur.fine_risk = 'Disconnection notice or late payment surcharge applicable.';
+          }
+        } else if (combined.includes('audit') || combined.includes('return') || combined.includes('filing')) {
+          cur.event_category = 'audit_filing';
+          cur.is_critical = 1;
+        }
+
+        // Detect amounts e.g. Rs 5000, ₹50,000, 25000 INR
+        const amtMatch = cur.description.match(/(?:rs\.?|inr|₹)\s*([0-9,]+(?:\.[0-9]{2})?)/i) || 
+                         cur.title.match(/(?:rs\.?|inr|₹)\s*([0-9,]+(?:\.[0-9]{2})?)/i);
+        if (amtMatch) {
+          cur.amount = parseFloat(amtMatch[1].replace(/,/g, '')) || 0;
+        }
+
+        events.push(cur);
+      }
+      cur = null;
+    } else if (cur) {
+      if (line.startsWith('SUMMARY:')) {
+        cur.title = line.substring(8).trim().replace(/\\,/g, ',').replace(/\\;/g, ';');
+      } else if (line.startsWith('DESCRIPTION:')) {
+        cur.description = line.substring(12).trim().replace(/\\n/g, '\n').replace(/\\,/g, ',');
+      } else if (line.startsWith('UID:')) {
+        cur.google_event_id = line.substring(4).trim();
+      } else if (line.startsWith('DTSTART')) {
+        const val = line.split(':')[1];
+        if (val && val.length >= 8) {
+          const y = val.substring(0, 4);
+          const m = val.substring(4, 6);
+          const d = val.substring(6, 8);
+          cur.event_date = `${y}-${m}-${d}`;
+          if (val.includes('T')) {
+            const timePart = val.split('T')[1];
+            if (timePart.length >= 4) {
+              cur.due_time = `${timePart.substring(0, 2)}:${timePart.substring(2, 4)}`;
+            }
+          }
+        }
+      }
+    }
+  }
+  return events;
+}
+
+/**
+ * Fetch calendar feed text via HTTP/HTTPS with redirect support
+ */
+function fetchRemoteUrl(rawUrl, maxRedirects = 5) {
+  return new Promise((resolve, reject) => {
+    let url = rawUrl.trim();
+    if (url.startsWith('webcal://')) {
+      url = 'https://' + url.substring(9);
+    }
+
+    const lib = url.startsWith('https') ? https : http;
+    lib.get(url, { headers: { 'User-Agent': 'InterExt-ERP-Calendar-Sync/1.0' } }, (res) => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && maxRedirects > 0) {
+        return resolve(fetchRemoteUrl(res.headers.location, maxRedirects - 1));
+      }
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        return reject(new Error(`Remote server responded with status ${res.statusCode}`));
+      }
+      let data = '';
+      res.on('data', chunk => data += chunk);
+      res.on('end', () => resolve(data));
+    }).on('error', (err) => reject(err));
+  });
+}
+
+// 1. GET ALL ACCOUNTS CALENDAR EVENTS WITH STATISTICS
+router.get('/calendar-events', (req, res) => {
+  const { month, year, status, category, search } = req.query;
+  let query = 'SELECT * FROM accounts_calendar_events WHERE 1=1';
+  const params = [];
+
+  if (month) {
+    query += ' AND event_date LIKE ?';
+    params.push(`${month}%`);
+  } else if (year) {
+    query += ' AND event_date LIKE ?';
+    params.push(`${year}%`);
+  }
+
+  if (status && status !== 'all') {
+    query += ' AND status = ?';
+    params.push(status);
+  }
+
+  if (category && category !== 'all') {
+    query += ' AND event_category = ?';
+    params.push(category);
+  }
+
+  if (search && search.trim()) {
+    query += ' AND (title LIKE ? OR description LIKE ? OR fine_risk LIKE ?)';
+    const s = `%${search.trim()}%`;
+    params.push(s, s, s);
+  }
+
+  query += ' ORDER BY event_date ASC, due_time ASC';
+
+  db.all(query, params, (err, events) => {
+    if (err) return res.status(500).json({ error: err.message });
+
+    // Compute live dashboard compliance statistics
+    const statsQuery = `
+      SELECT 
+        COUNT(*) as total_events,
+        SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) as total_pending,
+        SUM(CASE WHEN status = 'pending' AND (is_critical = 1 OR (fine_risk IS NOT NULL AND fine_risk != '')) THEN 1 ELSE 0 END) as critical_fines_count,
+        SUM(CASE WHEN status = 'pending' THEN amount ELSE 0 END) as total_amount_due,
+        SUM(CASE WHEN status = 'pending' AND event_date < date('now', 'localtime') THEN 1 ELSE 0 END) as overdue_count,
+        SUM(CASE WHEN status = 'pending' AND event_date BETWEEN date('now', 'localtime') AND date('now', 'localtime', '+7 days') THEN 1 ELSE 0 END) as due_this_week_count,
+        SUM(CASE WHEN status IN ('paid', 'completed') THEN 1 ELSE 0 END) as completed_count
+      FROM accounts_calendar_events
+    `;
+
+    db.get(statsQuery, [], (sErr, stats) => {
+      res.json({
+        events: events || [],
+        stats: stats || {
+          total_events: 0,
+          total_pending: 0,
+          critical_fines_count: 0,
+          total_amount_due: 0,
+          overdue_count: 0,
+          due_this_week_count: 0,
+          completed_count: 0
+        }
+      });
+    });
+  });
+});
+
+// 2. CREATE A NEW CALENDAR EVENT / BILL DEADLINE
+router.post('/calendar-events', async (req, res) => {
+  const {
+    title,
+    description,
+    event_category,
+    event_date,
+    due_time,
+    amount,
+    fine_risk,
+    is_critical,
+    status,
+    recurrence,
+    reminder_days,
+    created_by_name,
+    notify_whatsapp
+  } = req.body;
+
+  if (!title || !event_date) {
+    return res.status(400).json({ error: 'Title and Event Date are required' });
+  }
+
+  const query = `
+    INSERT INTO accounts_calendar_events (
+      title, description, event_category, event_date, due_time, amount,
+      fine_risk, is_critical, status, recurrence, reminder_days, created_by_name
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `;
+
+  const params = [
+    title,
+    description || '',
+    event_category || 'statutory_tax',
+    event_date,
+    due_time || '17:00',
+    parseFloat(amount) || 0,
+    fine_risk || '',
+    is_critical ? 1 : 0,
+    status || 'pending',
+    recurrence || 'none',
+    parseInt(reminder_days) || 3,
+    created_by_name || 'Accounts Staff'
+  ];
+
+  db.run(query, params, function (err) {
+    if (err) return res.status(500).json({ error: err.message });
+    const newId = this.lastID;
+
+    db.get('SELECT * FROM accounts_calendar_events WHERE id = ?', [newId], async (gErr, event) => {
+      if (gErr) return res.status(500).json({ error: gErr.message });
+
+      const io = req.app.get('io');
+      if (io) {
+        io.emit('accounts_calendar_updated', { action: 'created', event });
+      }
+
+      let whatsappInfo = null;
+      if (notify_whatsapp) {
+        try {
+          const settings = await new Promise(r => db.get('SELECT * FROM accounts_calendar_settings WHERE id = 1', (e, row) => r(row)));
+          const devPhone = settings?.developer_whatsapp || process.env.DEVELOPER_PHONE || '';
+          if (devPhone) {
+            const msg = whatsappService.formatAccountsEventWhatsAppMessage(event, 'Developer');
+            const { cleanPhone, apiUrl, shortUrl } = whatsappService.generateWhatsAppUrl(devPhone, msg);
+            const autoRes = await whatsappService.sendAutomatedWhatsApp(cleanPhone, msg);
+            db.run('UPDATE accounts_calendar_events SET whatsapp_sent_at = CURRENT_TIMESTAMP WHERE id = ?', [newId]);
+            whatsappInfo = { cleanPhone, apiUrl, shortUrl, automated: autoRes };
+          }
+        } catch (wErr) {
+          console.warn('Could not dispatch initial WhatsApp:', wErr.message);
+        }
+      }
+
+      res.status(201).json({
+        message: 'Accounts calendar event created successfully',
+        event,
+        whatsapp: whatsappInfo
+      });
+    });
+  });
+});
+
+// 3. UPDATE AN EVENT / MARK AS PAID OR COMPLETED
+router.put('/calendar-events/:id', (req, res) => {
+  const { id } = req.params;
+  const {
+    title,
+    description,
+    event_category,
+    event_date,
+    due_time,
+    amount,
+    fine_risk,
+    is_critical,
+    status,
+    recurrence,
+    reminder_days,
+    paid_ref
+  } = req.body;
+
+  let isPaidOrDone = status === 'paid' || status === 'completed';
+
+  const query = `
+    UPDATE accounts_calendar_events SET
+      title = COALESCE(?, title),
+      description = COALESCE(?, description),
+      event_category = COALESCE(?, event_category),
+      event_date = COALESCE(?, event_date),
+      due_time = COALESCE(?, due_time),
+      amount = COALESCE(?, amount),
+      fine_risk = COALESCE(?, fine_risk),
+      is_critical = COALESCE(?, is_critical),
+      status = COALESCE(?, status),
+      recurrence = COALESCE(?, recurrence),
+      reminder_days = COALESCE(?, reminder_days),
+      paid_ref = COALESCE(?, paid_ref),
+      paid_at = CASE WHEN ? = 1 AND paid_at IS NULL THEN CURRENT_TIMESTAMP ELSE paid_at END,
+      updated_at = CURRENT_TIMESTAMP
+    WHERE id = ?
+  `;
+
+  const params = [
+    title,
+    description,
+    event_category,
+    event_date,
+    due_time,
+    amount !== undefined ? parseFloat(amount) : null,
+    fine_risk,
+    is_critical !== undefined ? (is_critical ? 1 : 0) : null,
+    status,
+    recurrence,
+    reminder_days !== undefined ? parseInt(reminder_days) : null,
+    paid_ref,
+    isPaidOrDone ? 1 : 0,
+    id
+  ];
+
+  db.run(query, params, function (err) {
+    if (err) return res.status(500).json({ error: err.message });
+
+    db.get('SELECT * FROM accounts_calendar_events WHERE id = ?', [id], (gErr, event) => {
+      if (gErr) return res.status(500).json({ error: gErr.message });
+
+      const io = req.app.get('io');
+      if (io) {
+        io.emit('accounts_calendar_updated', { action: 'updated', event });
+      }
+
+      res.json({
+        message: 'Accounts calendar event updated successfully',
+        event
+      });
+    });
+  });
+});
+
+// 4. DELETE AN EVENT
+router.delete('/calendar-events/:id', (req, res) => {
+  const { id } = req.params;
+  db.run('DELETE FROM accounts_calendar_events WHERE id = ?', [id], function (err) {
+    if (err) return res.status(500).json({ error: err.message });
+
+    const io = req.app.get('io');
+    if (io) {
+      io.emit('accounts_calendar_updated', { action: 'deleted', id });
+    }
+
+    res.json({ message: 'Accounts calendar event deleted successfully', id });
+  });
+});
+
+// 5. GET CALENDAR SETTINGS (GOOGLE CALENDAR URL & DEVELOPER WHATSAPP)
+router.get('/calendar-settings', (req, res) => {
+  db.get('SELECT * FROM accounts_calendar_settings WHERE id = 1', [], (err, row) => {
+    if (err) return res.status(500).json({ error: err.message });
+    res.json({
+      settings: row || {
+        id: 1,
+        google_calendar_url: '',
+        developer_whatsapp: '',
+        auto_remind_whatsapp: 1,
+        last_synced_at: null
+      }
+    });
+  });
+});
+
+// 6. UPDATE CALENDAR SETTINGS
+router.post('/calendar-settings', (req, res) => {
+  const { google_calendar_url, developer_whatsapp, auto_remind_whatsapp } = req.body;
+
+  const query = `
+    UPDATE accounts_calendar_settings SET
+      google_calendar_url = COALESCE(?, google_calendar_url),
+      developer_whatsapp = COALESCE(?, developer_whatsapp),
+      auto_remind_whatsapp = COALESCE(?, auto_remind_whatsapp),
+      updated_at = CURRENT_TIMESTAMP
+    WHERE id = 1
+  `;
+
+  db.run(query, [google_calendar_url, developer_whatsapp, auto_remind_whatsapp !== undefined ? (auto_remind_whatsapp ? 1 : 0) : null], function (err) {
+    if (err) return res.status(500).json({ error: err.message });
+
+    db.get('SELECT * FROM accounts_calendar_settings WHERE id = 1', [], (gErr, row) => {
+      if (gErr) return res.status(500).json({ error: gErr.message });
+      res.json({
+        message: 'Calendar settings updated successfully',
+        settings: row
+      });
+    });
+  });
+});
+
+// 7. SYNC FROM GOOGLE CALENDAR / IMPORT ICAL FEED
+router.post('/calendar-sync', async (req, res) => {
+  const { calendar_url, ics_content } = req.body;
+  let rawFeed = ics_content || '';
+  const targetUrl = calendar_url ? calendar_url.trim() : '';
+
+  try {
+    if (!rawFeed && targetUrl) {
+      // If it's a direct Google Calendar embed or web URL, save it
+      if (targetUrl.includes('google.com/calendar/embed') || targetUrl.includes('group.calendar.google.com')) {
+        db.run('UPDATE accounts_calendar_settings SET google_calendar_url = ?, last_synced_at = CURRENT_TIMESTAMP WHERE id = 1', [targetUrl]);
+        // If not an ics link, save and return
+        if (!targetUrl.includes('.ics')) {
+          const io = req.app.get('io');
+          if (io) io.emit('accounts_calendar_updated', { action: 'settings_updated', google_calendar_url: targetUrl });
+          return res.json({
+            message: 'Google Calendar link linked successfully (Embed & Live Feed active)',
+            synced_url: targetUrl,
+            events_imported: 0
+          });
+        }
+      }
+
+      // Fetch the remote .ics file
+      rawFeed = await fetchRemoteUrl(targetUrl);
+    }
+
+    if (!rawFeed || !rawFeed.includes('BEGIN:VCALENDAR')) {
+      // Even if raw feed is not iCal, keep the link saved
+      if (targetUrl) {
+        db.run('UPDATE accounts_calendar_settings SET google_calendar_url = ?, last_synced_at = CURRENT_TIMESTAMP WHERE id = 1', [targetUrl]);
+      }
+      return res.json({
+        message: 'Google Calendar URL saved. Provide an .ics public/secret link to auto-parse individual events.',
+        synced_url: targetUrl,
+        events_imported: 0
+      });
+    }
+
+    const parsedEvents = parseICalContent(rawFeed);
+    if (!parsedEvents || parsedEvents.length === 0) {
+      return res.json({
+        message: 'Calendar parsed but found 0 events.',
+        events_imported: 0
+      });
+    }
+
+    // Upsert parsed events into accounts_calendar_events
+    let inserted = 0;
+    const stmt = db.prepare(`
+      INSERT INTO accounts_calendar_events (
+        title, description, event_category, event_date, due_time, amount,
+        fine_risk, is_critical, status, google_event_id, created_by_name
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, 'Google Calendar Sync')
+    `);
+
+    for (const ev of parsedEvents) {
+      // Check if event already exists by google_event_id or title+date
+      const exists = await new Promise((r) => {
+        if (ev.google_event_id) {
+          db.get('SELECT id FROM accounts_calendar_events WHERE google_event_id = ?', [ev.google_event_id], (e, row) => r(row));
+        } else {
+          db.get('SELECT id FROM accounts_calendar_events WHERE title = ? AND event_date = ?', [ev.title, ev.event_date], (e, row) => r(row));
+        }
+      });
+
+      if (!exists) {
+        stmt.run(
+          ev.title,
+          ev.description || '',
+          ev.event_category || 'general_task',
+          ev.event_date,
+          ev.due_time || '17:00',
+          ev.amount || 0,
+          ev.fine_risk || '',
+          ev.is_critical || 0,
+          ev.google_event_id || ''
+        );
+        inserted++;
+      }
+    }
+    stmt.finalize();
+
+    if (targetUrl) {
+      db.run('UPDATE accounts_calendar_settings SET google_calendar_url = ?, last_synced_at = CURRENT_TIMESTAMP WHERE id = 1', [targetUrl]);
+    }
+
+    const io = req.app.get('io');
+    if (io) {
+      io.emit('accounts_calendar_updated', { action: 'synced', imported_count: inserted });
+    }
+
+    res.json({
+      message: `Successfully synced ${inserted} events from Google Calendar (${parsedEvents.length} total in feed)`,
+      events_imported: inserted,
+      total_in_feed: parsedEvents.length,
+      synced_url: targetUrl
+    });
+  } catch (err) {
+    console.error('Calendar sync error:', err);
+    res.status(500).json({ error: 'Failed to sync calendar feed: ' + err.message });
+  }
+});
+
+// 8. SEND WHATSAPP REMINDER FOR SPECIFIC EVENT
+router.post('/calendar-events/:id/send-whatsapp', (req, res) => {
+  const { id } = req.params;
+  const { phone, recipient_name } = req.body;
+
+  db.get('SELECT * FROM accounts_calendar_events WHERE id = ?', [id], async (err, event) => {
+    if (err) return res.status(500).json({ error: err.message });
+    if (!event) return res.status(404).json({ error: 'Event not found' });
+
+    let targetPhone = phone;
+    if (!targetPhone) {
+      const settings = await new Promise(r => db.get('SELECT * FROM accounts_calendar_settings WHERE id = 1', (e, row) => r(row)));
+      targetPhone = settings?.developer_whatsapp || process.env.DEVELOPER_PHONE || '919876543210';
+    }
+
+    const recName = recipient_name || 'Accounts Team';
+    const message = whatsappService.formatAccountsEventWhatsAppMessage(event, recName);
+    const { cleanPhone, apiUrl, shortUrl } = whatsappService.generateWhatsAppUrl(targetPhone, message);
+
+    const autoResult = await whatsappService.sendAutomatedWhatsApp(cleanPhone, message);
+
+    db.run('UPDATE accounts_calendar_events SET whatsapp_sent_at = CURRENT_TIMESTAMP WHERE id = ?', [id]);
+
+    const io = req.app.get('io');
+    if (io) {
+      io.emit('accounts_calendar_updated', { action: 'whatsapp_sent', id });
+    }
+
+    res.json({
+      message: autoResult.automated 
+        ? 'WhatsApp notification delivered via automated gateway'
+        : 'WhatsApp reminder link generated (ready to send)',
+      cleanPhone,
+      whatsapp_url: apiUrl,
+      whatsapp_short_url: shortUrl,
+      whatsapp_message: message,
+      automated: autoResult
+    });
+  });
+});
+
+// 9. TEST WHATSAPP NOTIFICATION
+router.post('/calendar/test-whatsapp', async (req, res) => {
+  const { phone } = req.body;
+  let targetPhone = phone;
+  if (!targetPhone) {
+    const settings = await new Promise(r => db.get('SELECT * FROM accounts_calendar_settings WHERE id = 1', (e, row) => r(row)));
+    targetPhone = settings?.developer_whatsapp || process.env.DEVELOPER_PHONE || '919876543210';
+  }
+
+  const dummyEvent = {
+    title: 'Accounts Compliance & Fine Alert Test',
+    event_category: 'statutory_tax',
+    event_date: new Date().toISOString().split('T')[0],
+    due_time: '17:00',
+    amount: 50000,
+    fine_risk: 'Late filing fees & interest under Sec 50 applicable if overdue.',
+    is_critical: 1,
+    status: 'pending'
+  };
+
+  const message = whatsappService.formatAccountsEventWhatsAppMessage(dummyEvent, req.body.recipient_name || 'Accounts Team');
+  const { cleanPhone, apiUrl, shortUrl } = whatsappService.generateWhatsAppUrl(targetPhone, message);
+  const autoResult = await whatsappService.sendAutomatedWhatsApp(cleanPhone, message);
+
+  res.json({
+    message: autoResult.automated 
+      ? 'Test WhatsApp alert delivered successfully' 
+      : 'Test WhatsApp alert link ready (Click below to test in WhatsApp)',
+    cleanPhone,
+    whatsapp_url: apiUrl,
+    whatsapp_short_url: shortUrl,
+    whatsapp_message: message,
+    automated: autoResult
   });
 });
 
