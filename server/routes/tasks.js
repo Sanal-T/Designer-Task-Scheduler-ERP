@@ -314,6 +314,24 @@ router.post('/', (req, res) => {
     return res.status(400).json({ error: 'User ID, title, and task_date are required' });
   }
 
+  // Akhil P Kumar profile task delegation restriction (allowed: himself and signage department designers)
+  if (Number(assigned_by_id) === 8 || Number(delegated_by_id) === 8) {
+    const allowedAkhilAssignees = [6, 7, 8, 9, 10, 11];
+    if (!allowedAkhilAssignees.includes(Number(user_id))) {
+      return res.status(403).json({ error: 'Akhil P Kumar can only assign tasks to himself and designer employees in his department.' });
+    }
+  }
+
+  // Sign Technician Leads (Joshy Vasu: 51, Devadas E K: 44, Akash Rana: 83, Ratheesh K S: 65)
+  const signLeadIds = [51, 44, 83, 65];
+  const assignerId = Number(assigned_by_id) || Number(delegated_by_id);
+  if (signLeadIds.includes(assignerId)) {
+    const allowedTechAssignees = [54, 57, 60, 61, 64, assignerId];
+    if (!allowedTechAssignees.includes(Number(user_id))) {
+      return res.status(403).json({ error: 'Sign Technician leads can only assign tasks to subordinate Sign Technicians (Nav Raj Rana, Pappu Kumar Rana, Rahul R Nair, Raj Kumar Rana, Raju Rana).' });
+    }
+  }
+
   let query, params;
   if (id) {
     query = `
