@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   X, User, Mail, Phone, Briefcase, Calendar, ShieldCheck, 
   ClipboardList, Plus, CheckCircle2, Clock, AlertTriangle, Layers,
@@ -9,6 +9,18 @@ import {
 import AnimatedModal from './AnimatedModal';
 import WorkReportModal from './WorkReportModal';
 import { getEmployeeReportingManager } from '../utils/companyHierarchy';
+import { recordSystemEdit } from '../utils/undoRedoHub';
+
+const STANDARD_SHIFTS = [
+  'Day Shift (9:00 AM - 6:00 PM)',
+  'Standard Office Shift (9:30 AM - 6:30 PM)',
+  'Early Production Shift (8:00 AM - 5:00 PM)',
+  'Morning Shift (7:00 AM - 4:00 PM)',
+  'Late Day Shift (10:00 AM - 7:00 PM)',
+  'Afternoon / Evening Shift (1:00 PM - 10:00 PM)',
+  'Night Fabrication Shift (9:00 PM - 6:00 AM)',
+  'Flexi / Half Day (9:00 AM - 2:00 PM)'
+];
 
 export default function EmployeeProfileModal({
   isOpen,
@@ -16,7 +28,8 @@ export default function EmployeeProfileModal({
   currentUser,
   allEmployees = [],
   onClose,
-  theme = 'light'
+  theme = 'light',
+  pushUndoAction
 }) {
   if (!isOpen || !employee) return null;
 
@@ -37,7 +50,29 @@ export default function EmployeeProfileModal({
 
   // Form states
   const [editForm, setEditForm] = useState({});
+  const [isCustomShift, setIsCustomShift] = useState(false);
+  const customShiftInputRef = useRef(null);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [staffList, setStaffList] = useState(Array.isArray(allEmployees) && allEmployees.length > 0 ? allEmployees : []);
+
+  useEffect(() => {
+    if (isEditModalOpen) {
+      setIsCustomShift(!STANDARD_SHIFTS.includes(editForm.work_shift));
+    }
+  }, [isEditModalOpen]);
+
+  useEffect(() => {
+    if (Array.isArray(allEmployees) && allEmployees.length > 0) {
+      setStaffList(allEmployees);
+    } else {
+      fetch('/api/users')
+        .then(res => res.json())
+        .then(data => {
+          if (Array.isArray(data)) setStaffList(data);
+        })
+        .catch(() => {});
+    }
+  }, [allEmployees]);
 
   // Upload Form states
   const [uploadFile, setUploadFile] = useState(null);
@@ -75,15 +110,15 @@ export default function EmployeeProfileModal({
           employee_code: data.profile?.employee_code || `EMP-${String(employee.id).padStart(3, '0')}`,
           joining_date: data.profile?.joining_date || '',
           dob: data.profile?.dob || '',
-          gender: data.profile?.gender || 'Male',
-          blood_group: data.profile?.blood_group || 'O+',
-          marital_status: data.profile?.marital_status || 'Single',
+          gender: data.profile?.gender || '',
+          blood_group: data.profile?.blood_group || '',
+          marital_status: data.profile?.marital_status || '',
           fathers_name: data.profile?.fathers_name || '',
           current_address: data.profile?.current_address || '',
           permanent_address: data.profile?.permanent_address || '',
-          city: data.profile?.city || 'Kochi',
-          district: data.profile?.district || 'Ernakulam',
-          state: data.profile?.state || 'Kerala',
+          city: data.profile?.city || '',
+          district: data.profile?.district || '',
+          state: data.profile?.state || '',
           pincode: data.profile?.pincode || '',
           primary_phone: data.profile?.primary_phone || data.user?.phone || '',
           alternate_phone: data.profile?.alternate_phone || '',
@@ -95,7 +130,7 @@ export default function EmployeeProfileModal({
           department: data.profile?.department || data.user?.department || employee.department || '',
           employment_type: data.profile?.employment_type || 'Full-time Permanent',
           work_shift: data.profile?.work_shift || 'Day Shift (9:00 AM - 6:00 PM)',
-          work_location: data.profile?.work_location || 'Aluva Main Facility',
+          work_location: data.profile?.work_location || 'Inter Ext Pvt. Ltd. Office, Thodupuzha',
           reporting_manager: (data.profile?.reporting_manager && data.profile?.reporting_manager !== 'Ajeesh Vijayan / Manoj P M')
             ? data.profile.reporting_manager
             : getEmployeeReportingManager(data.user || employee).reportingManager,
@@ -117,15 +152,43 @@ export default function EmployeeProfileModal({
           notes: data.profile?.notes || ''
         });
 
+        const initialShift = data.profile?.work_shift || 'Day Shift (9:00 AM - 6:00 PM)';
+        setIsCustomShift(!STANDARD_SHIFTS.includes(initialShift));
+
         setPromoForm(prev => ({
           ...prev,
           previous_designation: data.profile?.designation || employee.specialization || '',
           previous_department: data.profile?.department || employee.department || '',
           new_department: data.profile?.department || employee.department || ''
         }));
+      } else {
+        setProfileData({
+          user: employee,
+          profile: {
+            employee_code: `EMP-${String(employee.id || 'NEW').padStart(3, '0')}`,
+            work_location: 'Inter Ext Pvt. Ltd. Office, Thodupuzha',
+            department: employee.department || 'Operations',
+            designation: employee.designation || employee.role || 'Staff Member',
+            reporting_manager: 'Manoj P M'
+          },
+          promotions: [],
+          documents: []
+        });
       }
     } catch (err) {
       console.error('Failed to load full employee profile:', err);
+      setProfileData({
+        user: employee,
+        profile: {
+          employee_code: `EMP-${String(employee.id || 'NEW').padStart(3, '0')}`,
+          work_location: 'Inter Ext Pvt. Ltd. Office, Thodupuzha',
+          department: employee.department || 'Operations',
+          designation: employee.designation || employee.role || 'Staff Member',
+          reporting_manager: 'Manoj P M'
+        },
+        promotions: [],
+        documents: []
+      });
     } finally {
       setLoading(false);
     }
@@ -148,6 +211,21 @@ export default function EmployeeProfileModal({
   // Save profile edits
   const handleSaveEdit = async (e) => {
     e.preventDefault();
+    const prevData = {
+      ...(profileData?.profile || {}),
+      name: profileData?.user?.name || employee.name || '',
+      email: profileData?.user?.email || employee.email || '',
+      primary_phone: profileData?.profile?.primary_phone || profileData?.user?.phone || employee.phone || '',
+      phone: profileData?.profile?.primary_phone || profileData?.user?.phone || employee.phone || '',
+      designation: profileData?.profile?.designation || employee.specialization || employee.designation || '',
+      department: profileData?.profile?.department || employee.department || '',
+      work_shift: profileData?.profile?.work_shift || 'Day Shift (9:00 AM - 6:00 PM)',
+      work_location: profileData?.profile?.work_location || 'Inter Ext Pvt. Ltd. Office, Thodupuzha',
+      reporting_manager: profileData?.profile?.reporting_manager || '',
+      notes: profileData?.profile?.notes || ''
+    };
+    const newData = { ...editForm };
+
     try {
       setSavingEdit(true);
       const res = await fetch(`/api/employee-profiles/${employee.id}`, {
@@ -158,6 +236,33 @@ export default function EmployeeProfileModal({
       if (res.ok) {
         setIsEditModalOpen(false);
         fetchFullProfile();
+
+        const actionPayload = {
+          label: `Updated profile for "${editForm.name || employee.name}"`,
+          undoLabel: `Reverted profile changes for "${editForm.name || employee.name}"`,
+          redoLabel: `Re-applied profile changes for "${editForm.name || employee.name}"`,
+          undo: async () => {
+            await fetch(`/api/employee-profiles/${employee.id}`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(prevData)
+            });
+            fetchFullProfile();
+          },
+          redo: async () => {
+            await fetch(`/api/employee-profiles/${employee.id}`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(newData)
+            });
+            fetchFullProfile();
+          }
+        };
+
+        if (typeof pushUndoAction === 'function') {
+          pushUndoAction(actionPayload);
+        }
+        recordSystemEdit(actionPayload);
       }
     } catch (err) {
       console.error('Failed to update employee profile:', err);
@@ -275,8 +380,16 @@ export default function EmployeeProfileModal({
   const hasLicense = documents.some(d => d.doc_type === 'license');
   const hasPan = documents.some(d => d.doc_type === 'pan');
 
+  const aadhaarDoc = documents.find(d => (d.doc_type || '').toLowerCase() === 'aadhaar' || (d.title || '').toLowerCase().includes('aadhaar'));
+  const panDoc = documents.find(d => (d.doc_type || '').toLowerCase() === 'pan' || (d.title || '').toLowerCase().includes('pan'));
+  const licenseDoc = documents.find(d => (d.doc_type || '').toLowerCase() === 'license' || (d.doc_type || '').toLowerCase() === 'driving_license' || (d.title || '').toLowerCase().includes('license'));
+
   const p = profileData?.profile || {};
   const u = profileData?.user || employee;
+
+  const effectiveAadhaarNo = p.aadhaar_no || (aadhaarDoc?.title && /^\d{10,14}$/.test(aadhaarDoc.title.replace(/\s+/g, '')) ? aadhaarDoc.title : null);
+  const effectivePanNo = p.pan_no || (panDoc?.title && /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/i.test(panDoc.title.replace(/\s+/g, '')) ? panDoc.title.toUpperCase() : null);
+  const effectiveLicenseNo = p.license_no || (licenseDoc?.title && licenseDoc.title.length >= 5 ? licenseDoc.title : null);
 
   return (
     <>
@@ -333,7 +446,7 @@ export default function EmployeeProfileModal({
               </div>
 
               {/* Header Action Buttons */}
-              <div className="flex items-center space-x-2 shrink-0">
+              <div className="flex items-center space-x-2 shrink-0 pr-12 sm:pr-14">
                 <button
                   type="button"
                   onClick={() => setIsEditModalOpen(true)}
@@ -496,11 +609,22 @@ export default function EmployeeProfileModal({
                       <div className={`p-5 rounded-2xl border space-y-3.5 ${
                         isLight ? 'bg-white border-slate-200 shadow-xs' : 'bg-[#161b22] border-[#30363d]'
                       }`}>
-                        <div className="flex items-center space-x-2 border-b pb-2.5 border-slate-100 dark:border-slate-800">
-                          <User className="w-4 h-4 text-amber-500" />
-                          <h4 className="font-heading font-black text-sm text-slate-900 dark:text-white">
-                            Personal & Demographics
-                          </h4>
+                        <div className="flex items-center justify-between border-b pb-2.5 border-slate-100 dark:border-slate-800">
+                          <div className="flex items-center space-x-2">
+                            <User className="w-4 h-4 text-amber-500" />
+                            <h4 className="font-heading font-black text-sm text-slate-900 dark:text-white">
+                              Personal & Demographics
+                            </h4>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setIsEditModalOpen(true)}
+                            className="px-2.5 py-1 rounded-xl text-xs font-bold bg-amber-500/10 text-amber-600 hover:bg-amber-500/20 border border-amber-500/30 flex items-center space-x-1 cursor-pointer transition active:scale-95"
+                            title="Edit Personal Information"
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                            <span>Edit</span>
+                          </button>
                         </div>
 
                         <div className="grid grid-cols-2 gap-3 text-xs">
@@ -510,26 +634,42 @@ export default function EmployeeProfileModal({
                           </div>
                           <div>
                             <span className="text-slate-400 font-bold text-[11px]">Gender / Marital</span>
-                            <div className="font-semibold text-slate-700 dark:text-slate-300 mt-0.5">{p.gender || 'Male'} &bull; {p.marital_status || 'Single'}</div>
-                          </div>
-                          <div>
-                            <span className="text-slate-400 font-bold text-[11px]">Date of Birth (DOB)</span>
-                            <div className="font-semibold text-slate-700 dark:text-slate-300 mt-0.5">{p.dob || 'Not Set'}</div>
-                          </div>
-                          <div>
-                            <span className="text-slate-400 font-bold text-[11px]">Blood Group</span>
-                            <div className="font-black text-rose-600 dark:text-rose-400 mt-0.5 flex items-center space-x-1">
-                              <HeartPulse className="w-3 h-3" />
-                              <span>{p.blood_group || 'O+'}</span>
+                            <div className="font-semibold text-slate-700 dark:text-slate-300 mt-0.5">
+                              {p.gender ? (
+                                <>{p.gender} {p.marital_status ? `• ${p.marital_status}` : ''}</>
+                              ) : (
+                                <span className="text-slate-400 font-normal italic">Not specified</span>
+                              )}
                             </div>
                           </div>
                           <div>
+                            <span className="text-slate-400 font-bold text-[11px]">Date of Birth (DOB)</span>
+                            <div className="font-semibold text-slate-700 dark:text-slate-300 mt-0.5">
+                              {p.dob || <span className="text-slate-400 font-normal italic">Not specified</span>}
+                            </div>
+                          </div>
+                          <div>
+                            <span className="text-slate-400 font-bold text-[11px]">Blood Group</span>
+                            {p.blood_group ? (
+                              <div className="font-black text-rose-600 dark:text-rose-400 mt-0.5 flex items-center space-x-1">
+                                <HeartPulse className="w-3 h-3" />
+                                <span>{p.blood_group}</span>
+                              </div>
+                            ) : (
+                              <div className="font-semibold text-slate-400 font-normal italic mt-0.5">Not recorded</div>
+                            )}
+                          </div>
+                          <div>
                             <span className="text-slate-400 font-bold text-[11px]">Father's / Guardian Name</span>
-                            <div className="font-semibold text-slate-700 dark:text-slate-300 mt-0.5">{p.fathers_name || 'N/A'}</div>
+                            <div className="font-semibold text-slate-700 dark:text-slate-300 mt-0.5">
+                              {p.fathers_name || <span className="text-slate-400 font-normal italic">Not specified</span>}
+                            </div>
                           </div>
                           <div>
                             <span className="text-slate-400 font-bold text-[11px]">Highest Qualification</span>
-                            <div className="font-semibold text-slate-700 dark:text-slate-300 mt-0.5">{p.highest_qualification || 'Diploma / Degree'}</div>
+                            <div className="font-semibold text-slate-700 dark:text-slate-300 mt-0.5">
+                              {p.highest_qualification || <span className="text-slate-400 font-normal italic">Not specified</span>}
+                            </div>
                           </div>
                         </div>
                       </div>
@@ -554,14 +694,14 @@ export default function EmployeeProfileModal({
                           <div className="flex items-center justify-between">
                             <span className="text-slate-400 font-bold">Contact Person:</span>
                             <span className="font-extrabold text-slate-800 dark:text-slate-200">
-                              {p.emergency_contact_name || 'Family Emergency Contact'}
+                              {p.emergency_contact_name || <span className="text-slate-400 font-normal italic">Not recorded</span>}
                             </span>
                           </div>
 
                           <div className="flex items-center justify-between">
                             <span className="text-slate-400 font-bold">Relationship:</span>
                             <span className="font-semibold text-slate-700 dark:text-slate-300">
-                              {p.emergency_contact_relation || 'Parent / Spouse / Next of Kin'}
+                              {p.emergency_contact_relation || <span className="text-slate-400 font-normal italic">Not recorded</span>}
                             </span>
                           </div>
 
@@ -624,7 +764,7 @@ export default function EmployeeProfileModal({
 
                           <div className="flex items-center justify-between">
                             <span className="text-slate-400 font-bold">Alternate Phone:</span>
-                            <span className="font-mono text-slate-700 dark:text-slate-300">{p.alternate_phone || 'None'}</span>
+                            <span className="font-mono text-slate-700 dark:text-slate-300">{p.alternate_phone || <span className="text-slate-400 font-normal italic">None</span>}</span>
                           </div>
 
                           <div className="flex items-center justify-between">
@@ -652,19 +792,27 @@ export default function EmployeeProfileModal({
                         <div className="space-y-3 text-xs">
                           <div>
                             <span className="text-slate-400 font-bold text-[11px]">Current / Residential Address:</span>
-                            <p className="text-slate-700 dark:text-slate-300 font-medium mt-0.5 leading-relaxed">
-                              {p.current_address || 'Ernakulam, Kerala'}
-                              {p.city && `, ${p.city}`}
-                              {p.district && `, ${p.district}`}
-                              {p.pincode && ` - ${p.pincode}`}
-                            </p>
+                            {p.current_address ? (
+                              <p className="text-slate-700 dark:text-slate-300 font-medium mt-0.5 leading-relaxed">
+                                {p.current_address}
+                                {p.city && `, ${p.city}`}
+                                {p.district && `, ${p.district}`}
+                                {p.pincode && ` - ${p.pincode}`}
+                              </p>
+                            ) : (
+                              <p className="text-slate-400 font-normal italic mt-0.5">Not recorded</p>
+                            )}
                           </div>
 
                           <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
                             <span className="text-slate-400 font-bold text-[11px]">Permanent Home Address:</span>
-                            <p className="text-slate-700 dark:text-slate-300 font-medium mt-0.5 leading-relaxed">
-                              {p.permanent_address || p.current_address || 'Ernakulam, Kerala'}
-                            </p>
+                            {p.permanent_address ? (
+                              <p className="text-slate-700 dark:text-slate-300 font-medium mt-0.5 leading-relaxed">
+                                {p.permanent_address}
+                              </p>
+                            ) : (
+                              <p className="text-slate-400 font-normal italic mt-0.5">Not recorded</p>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -681,16 +829,27 @@ export default function EmployeeProfileModal({
                     <div className={`p-5 rounded-2xl border space-y-4 ${
                       isLight ? 'bg-white border-slate-200 shadow-xs' : 'bg-[#161b22] border-[#30363d]'
                     }`}>
-                      <div className="flex items-center justify-between border-b pb-3 border-slate-100 dark:border-slate-800">
+                      <div className="flex items-center justify-between border-b pb-3 border-slate-100 dark:border-slate-800 flex-wrap gap-2">
                         <div className="flex items-center space-x-2">
                           <Briefcase className="w-4 h-4 text-amber-500" />
                           <h4 className="font-heading font-black text-sm text-slate-900 dark:text-white">
                             Company Employment Profile
                           </h4>
                         </div>
-                        <span className="font-mono text-xs font-black text-indigo-600 dark:text-indigo-400">
-                          Tenure: {calculateTenure(p.joining_date)}
-                        </span>
+                        <div className="flex items-center space-x-2.5">
+                          <span className="font-mono text-xs font-black text-indigo-600 dark:text-indigo-400">
+                            Tenure: {calculateTenure(p.joining_date)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setIsEditModalOpen(true)}
+                            className="px-2.5 py-1 rounded-xl text-xs font-bold bg-amber-500/10 text-amber-600 hover:bg-amber-500/20 border border-amber-500/30 flex items-center space-x-1 cursor-pointer transition active:scale-95"
+                            title="Edit Work Shift, Designation, Location & Terms"
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                            <span>Edit Employment & Shift</span>
+                          </button>
+                        </div>
                       </div>
 
                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5 text-xs">
@@ -703,7 +862,7 @@ export default function EmployeeProfileModal({
                         <div>
                           <span className="text-slate-400 font-bold">Date of Joining (DOJ)</span>
                           <div className="font-semibold text-slate-700 dark:text-slate-300 mt-0.5">
-                            {p.joining_date || '2024-01-15'}
+                            {p.joining_date || <span className="text-slate-400 font-normal italic">Not recorded</span>}
                           </div>
                         </div>
                         <div>
@@ -743,16 +902,39 @@ export default function EmployeeProfileModal({
                             );
                           })()}
                         </div>
-                        <div>
-                          <span className="text-slate-400 font-bold">Work Shift</span>
-                          <div className="font-semibold text-slate-700 dark:text-slate-300 mt-0.5">
-                            {p.work_shift || 'Day Shift (9:00 AM - 6:00 PM)'}
+                        <div className="group relative">
+                          <div className="flex items-center justify-between">
+                            <span className="text-slate-400 font-bold">Work Shift</span>
+                            <button
+                              type="button"
+                              onClick={() => setIsEditModalOpen(true)}
+                              className="text-[10px] text-amber-500 hover:underline font-bold flex items-center space-x-0.5 cursor-pointer"
+                              title="Edit Work Shift Timing"
+                            >
+                              <Edit2 className="w-2.5 h-2.5 inline" />
+                              <span>Edit Shift</span>
+                            </button>
+                          </div>
+                          <div className="font-semibold text-slate-700 dark:text-slate-300 mt-0.5 flex items-center space-x-1.5">
+                            <Clock className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                            <span>{p.work_shift || 'Day Shift (9:00 AM - 6:00 PM)'}</span>
                           </div>
                         </div>
-                        <div>
-                          <span className="text-slate-400 font-bold">Primary Work Location</span>
+                        <div className="group relative">
+                          <div className="flex items-center justify-between">
+                            <span className="text-slate-400 font-bold">Primary Work Location</span>
+                            <button
+                              type="button"
+                              onClick={() => setIsEditModalOpen(true)}
+                              className="text-[10px] text-amber-500 hover:underline font-bold flex items-center space-x-0.5 cursor-pointer"
+                              title="Edit Primary Work Location"
+                            >
+                              <Edit2 className="w-2.5 h-2.5 inline" />
+                              <span>Edit</span>
+                            </button>
+                          </div>
                           <div className="font-semibold text-slate-700 dark:text-slate-300 mt-0.5">
-                            {p.work_location || 'Aluva Central Facility'}
+                            {p.work_location || 'Inter Ext Pvt. Ltd. Office, Thodupuzha'}
                           </div>
                         </div>
                         {p.salary_ctc && (
@@ -792,7 +974,7 @@ export default function EmployeeProfileModal({
                           className="px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 border border-indigo-200/50 hover:bg-indigo-100 text-xs font-black transition flex items-center space-x-1 cursor-pointer"
                         >
                           <Plus className="w-3.5 h-3.5" />
-                          <span>+ Add Promotion</span>
+                          <span>Add Promotion</span>
                         </button>
                       </div>
 
@@ -859,68 +1041,181 @@ export default function EmployeeProfileModal({
                     <div className={`p-5 rounded-2xl border space-y-4 ${
                       isLight ? 'bg-white border-slate-200 shadow-xs' : 'bg-[#161b22] border-[#30363d]'
                     }`}>
-                      <div className="flex items-center space-x-2 border-b pb-3 border-slate-100 dark:border-slate-800">
-                        <CreditCard className="w-4 h-4 text-emerald-500" />
-                        <h4 className="font-heading font-black text-sm text-slate-900 dark:text-white">
-                          Government Statutory Identifications
-                        </h4>
+                      <div className="flex items-center justify-between border-b pb-3 border-slate-100 dark:border-slate-800">
+                        <div className="flex items-center space-x-2">
+                          <CreditCard className="w-4 h-4 text-emerald-500" />
+                          <h4 className="font-heading font-black text-sm text-slate-900 dark:text-white">
+                            Government Statutory Identifications
+                          </h4>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setIsEditModalOpen(true)}
+                          className="px-2.5 py-1 rounded-xl text-xs font-bold bg-amber-500/10 text-amber-600 hover:bg-amber-500/20 border border-amber-500/30 flex items-center space-x-1 cursor-pointer transition active:scale-95"
+                          title="Edit Statutory IDs & Documents"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                          <span>Edit IDs</span>
+                        </button>
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                        {/* 1. Aadhaar Card */}
                         <div className={`p-3.5 rounded-xl border ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#0d1117] border-[#30363d]'}`}>
                           <div className="flex items-center justify-between">
-                            <span className="font-bold text-slate-400 text-[11px]">Aadhaar Card Number (UIDAI)</span>
-                            {p.aadhaar_no && (
-                              <button
-                                type="button"
-                                onClick={() => handleCopy(p.aadhaar_no, 'aadhaar')}
-                                className="text-slate-400 hover:text-amber-500 cursor-pointer"
-                                title="Copy Aadhaar"
-                              >
-                                {copiedKey === 'aadhaar' ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
-                              </button>
-                            )}
+                            <span className="font-bold text-slate-400 text-[11px] flex items-center gap-1.5">
+                              <span>Aadhaar Card Number (UIDAI)</span>
+                              {(hasAadhaar || aadhaarDoc) && (
+                                <span className="px-1.5 py-0.2 rounded-full text-[9px] font-black uppercase bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                                  ✓ Uploaded
+                                </span>
+                              )}
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              {effectiveAadhaarNo && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopy(effectiveAadhaarNo, 'aadhaar')}
+                                  className="text-slate-400 hover:text-amber-500 cursor-pointer p-0.5"
+                                  title="Copy Aadhaar"
+                                >
+                                  {copiedKey === 'aadhaar' ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                                </button>
+                              )}
+                              {aadhaarDoc?.file_url && (
+                                <a
+                                  href={aadhaarDoc.file_url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-slate-400 hover:text-amber-500 cursor-pointer p-0.5"
+                                  title="Open Uploaded Aadhaar File"
+                                >
+                                  <ExternalLink className="w-3.5 h-3.5" />
+                                </a>
+                              )}
+                            </div>
                           </div>
-                          <div className="font-mono font-black text-sm text-slate-900 dark:text-white mt-1">
-                            {p.aadhaar_no ? p.aadhaar_no : <span className="text-rose-500 font-normal italic">Not uploaded</span>}
+                          <div className="font-mono font-black text-sm text-slate-900 dark:text-white mt-1 flex items-center justify-between flex-wrap gap-1">
+                            <span>
+                              {effectiveAadhaarNo || (aadhaarDoc ? 'Aadhaar Document Uploaded' : <span className="text-slate-400 font-normal italic">Not uploaded</span>)}
+                            </span>
+                            {aadhaarDoc?.file_url && (
+                              <a
+                                href={aadhaarDoc.file_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-[10px] font-sans font-bold text-amber-600 dark:text-amber-400 hover:underline flex items-center gap-1 ml-auto"
+                              >
+                                <Eye className="w-3 h-3" />
+                                <span>Preview File</span>
+                              </a>
+                            )}
                           </div>
                         </div>
 
+                        {/* 2. PAN Card */}
                         <div className={`p-3.5 rounded-xl border ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#0d1117] border-[#30363d]'}`}>
                           <div className="flex items-center justify-between">
-                            <span className="font-bold text-slate-400 text-[11px]">PAN Card Number</span>
-                            {p.pan_no && (
-                              <button
-                                type="button"
-                                onClick={() => handleCopy(p.pan_no, 'pan')}
-                                className="text-slate-400 hover:text-amber-500 cursor-pointer"
-                                title="Copy PAN"
-                              >
-                                {copiedKey === 'pan' ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
-                              </button>
-                            )}
+                            <span className="font-bold text-slate-400 text-[11px] flex items-center gap-1.5">
+                              <span>PAN Card Number</span>
+                              {(hasPan || panDoc) && (
+                                <span className="px-1.5 py-0.2 rounded-full text-[9px] font-black uppercase bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                                  ✓ Uploaded
+                                </span>
+                              )}
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              {effectivePanNo && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopy(effectivePanNo, 'pan')}
+                                  className="text-slate-400 hover:text-amber-500 cursor-pointer p-0.5"
+                                  title="Copy PAN"
+                                >
+                                  {copiedKey === 'pan' ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                                </button>
+                              )}
+                              {panDoc?.file_url && (
+                                <a
+                                  href={panDoc.file_url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-slate-400 hover:text-amber-500 cursor-pointer p-0.5"
+                                  title="Open Uploaded PAN File"
+                                >
+                                  <ExternalLink className="w-3.5 h-3.5" />
+                                </a>
+                              )}
+                            </div>
                           </div>
-                          <div className="font-mono font-black text-sm text-slate-900 dark:text-white mt-1 uppercase">
-                            {p.pan_no ? p.pan_no : <span className="text-slate-400 font-normal italic">Not recorded</span>}
+                          <div className="font-mono font-black text-sm text-slate-900 dark:text-white mt-1 flex items-center justify-between flex-wrap gap-1 uppercase">
+                            <span>
+                              {effectivePanNo || (panDoc ? 'PAN Document Uploaded' : <span className="text-slate-400 font-normal italic">Not recorded</span>)}
+                            </span>
+                            {panDoc?.file_url && (
+                              <a
+                                href={panDoc.file_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-[10px] font-sans font-bold text-amber-600 dark:text-amber-400 hover:underline flex items-center gap-1 ml-auto lowercase"
+                              >
+                                <Eye className="w-3 h-3" />
+                                <span>Preview File</span>
+                              </a>
+                            )}
                           </div>
                         </div>
 
+                        {/* 3. Driving License */}
                         <div className={`p-3.5 rounded-xl border ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#0d1117] border-[#30363d]'}`}>
                           <div className="flex items-center justify-between">
-                            <span className="font-bold text-slate-400 text-[11px]">Driving License Number</span>
-                            {p.license_no && (
-                              <button
-                                type="button"
-                                onClick={() => handleCopy(p.license_no, 'license')}
-                                className="text-slate-400 hover:text-amber-500 cursor-pointer"
-                                title="Copy License"
-                              >
-                                {copiedKey === 'license' ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
-                              </button>
-                            )}
+                            <span className="font-bold text-slate-400 text-[11px] flex items-center gap-1.5">
+                              <span>Driving License Number</span>
+                              {(hasLicense || licenseDoc) && (
+                                <span className="px-1.5 py-0.2 rounded-full text-[9px] font-black uppercase bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                                  ✓ Uploaded
+                                </span>
+                              )}
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              {effectiveLicenseNo && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopy(effectiveLicenseNo, 'license')}
+                                  className="text-slate-400 hover:text-amber-500 cursor-pointer p-0.5"
+                                  title="Copy License"
+                                >
+                                  {copiedKey === 'license' ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                                </button>
+                              )}
+                              {licenseDoc?.file_url && (
+                                <a
+                                  href={licenseDoc.file_url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-slate-400 hover:text-amber-500 cursor-pointer p-0.5"
+                                  title="Open Uploaded License File"
+                                >
+                                  <ExternalLink className="w-3.5 h-3.5" />
+                                </a>
+                              )}
+                            </div>
                           </div>
-                          <div className="font-mono font-black text-sm text-slate-900 dark:text-white mt-1">
-                            {p.license_no ? p.license_no : <span className="text-slate-400 font-normal italic">Not applicable / Not added</span>}
+                          <div className="font-mono font-black text-sm text-slate-900 dark:text-white mt-1 flex items-center justify-between flex-wrap gap-1">
+                            <span>
+                              {effectiveLicenseNo || (licenseDoc ? 'License Document Uploaded' : <span className="text-slate-400 font-normal italic">Not applicable / Not added</span>)}
+                            </span>
+                            {licenseDoc?.file_url && (
+                              <a
+                                href={licenseDoc.file_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-[10px] font-sans font-bold text-amber-600 dark:text-amber-400 hover:underline flex items-center gap-1 ml-auto"
+                              >
+                                <Eye className="w-3 h-3" />
+                                <span>Preview File</span>
+                              </a>
+                            )}
                           </div>
                           {p.license_expiry && (
                             <div className="text-[10px] text-slate-400 mt-1">
@@ -942,39 +1237,50 @@ export default function EmployeeProfileModal({
                     <div className={`p-5 rounded-2xl border space-y-4 ${
                       isLight ? 'bg-white border-slate-200 shadow-xs' : 'bg-[#161b22] border-[#30363d]'
                     }`}>
-                      <div className="flex items-center space-x-2 border-b pb-3 border-slate-100 dark:border-slate-800">
-                        <Building2 className="w-4 h-4 text-purple-500" />
-                        <h4 className="font-heading font-black text-sm text-slate-900 dark:text-white">
-                          Bank Account & Salary Disbursement Details
-                        </h4>
+                      <div className="flex items-center justify-between border-b pb-3 border-slate-100 dark:border-slate-800">
+                        <div className="flex items-center space-x-2">
+                          <Building2 className="w-4 h-4 text-purple-500" />
+                          <h4 className="font-heading font-black text-sm text-slate-900 dark:text-white">
+                            Bank Account & Salary Disbursement Details
+                          </h4>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setIsEditModalOpen(true)}
+                          className="px-2.5 py-1 rounded-xl text-xs font-bold bg-amber-500/10 text-amber-600 hover:bg-amber-500/20 border border-amber-500/30 flex items-center space-x-1 cursor-pointer transition active:scale-95"
+                          title="Edit Bank Account Details"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                          <span>Edit Bank Details</span>
+                        </button>
                       </div>
 
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 text-xs">
                         <div>
                           <span className="text-slate-400 font-bold">Bank Name</span>
                           <div className="font-extrabold text-slate-900 dark:text-white mt-0.5">
-                            {p.bank_name || 'State Bank of India / Federal Bank'}
+                            {p.bank_name || <span className="text-slate-400 font-normal italic">Not recorded</span>}
                           </div>
                         </div>
 
                         <div>
                           <span className="text-slate-400 font-bold">Account Number</span>
                           <div className="font-mono font-black text-slate-900 dark:text-white mt-0.5">
-                            {p.bank_account_no || 'Pending addition'}
+                            {p.bank_account_no || <span className="text-slate-400 font-normal italic">Not recorded</span>}
                           </div>
                         </div>
 
                         <div>
                           <span className="text-slate-400 font-bold">IFSC Code</span>
                           <div className="font-mono font-bold text-indigo-600 dark:text-indigo-400 mt-0.5">
-                            {p.bank_ifsc || 'SBIN0000000'}
+                            {p.bank_ifsc || <span className="text-slate-400 font-normal italic">Not recorded</span>}
                           </div>
                         </div>
 
                         <div>
                           <span className="text-slate-400 font-bold">Branch Name</span>
                           <div className="font-semibold text-slate-700 dark:text-slate-300 mt-0.5">
-                            {p.bank_branch || 'Aluva / Ernakulam'}
+                            {p.bank_branch || <span className="text-slate-400 font-normal italic">Not recorded</span>}
                           </div>
                         </div>
                       </div>
@@ -1006,7 +1312,7 @@ export default function EmployeeProfileModal({
                         className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs shadow-sm transition flex items-center space-x-1.5 cursor-pointer"
                       >
                         <Upload className="w-3.5 h-3.5" />
-                        <span>+ Upload Document / File</span>
+                        <span>Upload Document / File</span>
                       </button>
                     </div>
 
@@ -1018,7 +1324,7 @@ export default function EmployeeProfileModal({
                           No Files Uploaded Yet
                         </h3>
                         <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
-                          Click "+ Upload Document / File" to upload the employee's CV, Aadhaar card scan, or driving license.
+                          Click "Upload Document / File" to upload the employee's CV, Aadhaar card scan, or driving license.
                         </p>
                         <button
                           type="button"
@@ -1201,7 +1507,7 @@ export default function EmployeeProfileModal({
         <AnimatedModal onClose={() => setIsEditModalOpen(false)} maxWidth="max-w-3xl" theme={theme} zIndex="z-[110]">
           {() => (
             <div className="space-y-4">
-              <div className="flex items-center justify-between border-b pb-3 border-slate-200 dark:border-slate-800">
+              <div className="flex items-center justify-between border-b pb-3 border-slate-200 dark:border-slate-800 pr-8">
                 <div className="flex items-center space-x-2">
                   <div className="p-2 rounded-xl bg-amber-500/10 text-amber-600">
                     <Edit2 className="w-4 h-4" />
@@ -1210,13 +1516,6 @@ export default function EmployeeProfileModal({
                     Update Detailed Employee Profile: {u.name}
                   </h3>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setIsEditModalOpen(false)}
-                  className="p-1 rounded-lg text-slate-400 hover:text-slate-600 cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
               </div>
 
               <form onSubmit={handleSaveEdit} className="space-y-4 max-h-[70vh] overflow-y-auto pr-1">
@@ -1289,14 +1588,173 @@ export default function EmployeeProfileModal({
                         <option value="Apprentice / Trainee">Apprentice / Trainee</option>
                       </select>
                     </div>
+                    <div className="sm:col-span-1">
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="font-bold text-slate-400">Reporting Manager / Line</label>
+                        {editForm.reporting_manager && (
+                          <button
+                            type="button"
+                            onClick={() => setEditForm({ ...editForm, reporting_manager: '' })}
+                            className="text-[10px] text-red-500 hover:underline cursor-pointer"
+                          >
+                            Clear
+                          </button>
+                        )}
+                      </div>
+                      <div className="space-y-1.5">
+                        <input
+                          type="text"
+                          placeholder="e.g. Shinod N T / Manoj P M"
+                          value={editForm.reporting_manager || ''}
+                          onChange={(e) => setEditForm({ ...editForm, reporting_manager: e.target.value })}
+                          className={`w-full px-3 py-2 rounded-xl font-semibold border ${isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-white'}`}
+                        />
+                        <select
+                          value=""
+                          onChange={(e) => {
+                            if (e.target.value) {
+                              setEditForm(prev => ({ ...prev, reporting_manager: e.target.value }));
+                            }
+                          }}
+                          className={`w-full px-2.5 py-1.5 rounded-lg border text-xs font-bold cursor-pointer transition ${
+                            isLight 
+                              ? 'bg-amber-50/70 hover:bg-amber-100/70 border-amber-300 text-amber-950' 
+                              : 'bg-amber-950/20 hover:bg-amber-950/40 border-amber-800/40 text-amber-200'
+                          }`}
+                        >
+                          <option value="">👤 Select Reporting Person ({staffList.length})...</option>
+                          <optgroup label="🏢 Executive &amp; Department Heads">
+                            <option value="Manoj P M">Manoj P M (Managing Director)</option>
+                            <option value="Shinod N T">Shinod N T (Signage Project Head)</option>
+                            <option value="Pratheesh K S">Pratheesh K S (Interior &amp; Exterior Head)</option>
+                            <option value="Anish Kumar">Anish Kumar (General Manager)</option>
+                            <option value="Manu Mahesh">Manu Mahesh (Sales &amp; Marketing Manager)</option>
+                            <option value="M S Arjun">M S Arjun (AI Engineer &amp; Systems Architect)</option>
+                            <option value="Anusree Subramanian">Anusree Subramanian (Admin &amp; HR Manager)</option>
+                            <option value="Ajeesh Vijayan">Ajeesh Vijayan (Purchase Manager)</option>
+                            <option value="Rebeesh K S">Rebeesh K S (Accounts &amp; Finance Manager)</option>
+                            <option value="Sajitha Manoj">Sajitha Manoj (Office Manager)</option>
+                          </optgroup>
+                          <optgroup label="👥 All Staff &amp; Team Leads">
+                            {staffList
+                              .filter(e => e.name && e.name !== (profileData?.user?.name || employee?.name))
+                              .map(e => (
+                                <option key={e.id || e.name} value={e.name}>
+                                  {e.name} {e.specialization || e.role || e.designation ? `(${e.specialization || e.role || e.designation})` : ''}
+                                </option>
+                              ))}
+                          </optgroup>
+                        </select>
+                      </div>
+                    </div>
+
+                    {/* Work Shift / Shift Timing */}
+                    <div className="sm:col-span-2">
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="font-bold text-slate-400">
+                          Work Shift / Shift Timing *
+                        </label>
+                        {editForm.work_shift && (
+                          <span className="text-[10px] text-amber-500 font-bold truncate max-w-[200px]">
+                            Current: {editForm.work_shift}
+                          </span>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <select
+                          value={
+                            isCustomShift
+                              ? '__custom__'
+                              : (STANDARD_SHIFTS.includes(editForm.work_shift) ? editForm.work_shift : '__custom__')
+                          }
+                          onChange={(e) => {
+                            if (e.target.value === '__custom__') {
+                              setIsCustomShift(true);
+                              if (STANDARD_SHIFTS.includes(editForm.work_shift)) {
+                                setEditForm(prev => ({ ...prev, work_shift: '' }));
+                              }
+                              setTimeout(() => {
+                                customShiftInputRef.current?.focus();
+                              }, 50);
+                            } else {
+                              setIsCustomShift(false);
+                              setEditForm(prev => ({ ...prev, work_shift: e.target.value }));
+                            }
+                          }}
+                          className={`w-full px-3 py-2 rounded-xl font-bold text-xs border cursor-pointer ${
+                            isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-white'
+                          }`}
+                        >
+                          <option value="Day Shift (9:00 AM - 6:00 PM)">☀️ General Day Shift (9:00 AM - 6:00 PM)</option>
+                          <option value="Standard Office Shift (9:30 AM - 6:30 PM)">💼 Standard Office Shift (9:30 AM - 6:30 PM)</option>
+                          <option value="Early Production Shift (8:00 AM - 5:00 PM)">🏭 Early Production Shift (8:00 AM - 5:00 PM)</option>
+                          <option value="Morning Shift (7:00 AM - 4:00 PM)">🌅 Morning Shift (7:00 AM - 4:00 PM)</option>
+                          <option value="Late Day Shift (10:00 AM - 7:00 PM)">⏰ Late Day Shift (10:00 AM - 7:00 PM)</option>
+                          <option value="Afternoon / Evening Shift (1:00 PM - 10:00 PM)">🌆 Afternoon / Evening Shift (1:00 PM - 10:00 PM)</option>
+                          <option value="Night Fabrication Shift (9:00 PM - 6:00 AM)">🌙 Night Fabrication Shift (9:00 PM - 6:00 AM)</option>
+                          <option value="Flexi / Half Day (9:00 AM - 2:00 PM)">⏱️ Flexi / Half Day (9:00 AM - 2:00 PM)</option>
+                          <option value="__custom__">✏️ Custom Specific Timing (Enter Below)...</option>
+                        </select>
+
+                        <input
+                          ref={customShiftInputRef}
+                          type="text"
+                          placeholder="Type custom shift (e.g. 10:30 AM - 7:30 PM / Rotational)"
+                          value={editForm.work_shift || ''}
+                          onChange={(e) => {
+                            setIsCustomShift(true);
+                            setEditForm(prev => ({ ...prev, work_shift: e.target.value }));
+                          }}
+                          className={`w-full px-3 py-2 rounded-xl font-bold text-xs border transition-all ${
+                            isCustomShift
+                              ? 'border-amber-500 ring-2 ring-amber-500/20'
+                              : isLight ? 'border-slate-200' : 'border-[#30363d]'
+                          } ${
+                            isLight ? 'bg-slate-50 text-slate-900' : 'bg-[#21262d] text-white'
+                          }`}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Primary Work Location */}
                     <div>
-                      <label className="font-bold text-slate-400">Reporting Manager / Line</label>
+                      <label className="font-bold text-slate-400">Primary Work Location</label>
                       <input
                         type="text"
-                        placeholder="e.g. Shinod N T / Manoj P M"
-                        value={editForm.reporting_manager || ''}
-                        onChange={(e) => setEditForm({ ...editForm, reporting_manager: e.target.value })}
-                        className={`w-full mt-1 px-3 py-2 rounded-xl font-semibold border ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'}`}
+                        placeholder="e.g. Inter Ext Pvt. Ltd. Office, Thodupuzha"
+                        value={editForm.work_location || ''}
+                        onChange={(e) => setEditForm({ ...editForm, work_location: e.target.value })}
+                        className={`w-full mt-1 px-3 py-2 rounded-xl font-semibold border ${
+                          isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+                        }`}
+                      />
+                    </div>
+
+                    {/* Salary / CTC */}
+                    <div>
+                      <label className="font-bold text-slate-400">Salary / Monthly CTC</label>
+                      <input
+                        type="text"
+                        placeholder="e.g. ₹35,000 / month or ₹4.2 LPA"
+                        value={editForm.salary_ctc || ''}
+                        onChange={(e) => setEditForm({ ...editForm, salary_ctc: e.target.value })}
+                        className={`w-full mt-1 px-3 py-2 rounded-xl font-mono font-bold text-emerald-600 border ${
+                          isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+                        }`}
+                      />
+                    </div>
+
+                    {/* Core Skills & Specializations */}
+                    <div className="sm:col-span-2">
+                      <label className="font-bold text-slate-400">Core Skillsets & Specializations</label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Purchase Negotiation, Vendor Coordination, LED Wiring, CNC Routing"
+                        value={editForm.skills || ''}
+                        onChange={(e) => setEditForm({ ...editForm, skills: e.target.value })}
+                        className={`w-full mt-1 px-3 py-2 rounded-xl font-semibold border ${
+                          isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+                        }`}
                       />
                     </div>
                   </div>
@@ -1498,7 +1956,7 @@ export default function EmployeeProfileModal({
         <AnimatedModal onClose={() => setIsUploadModalOpen(false)} maxWidth="max-w-md" theme={theme} zIndex="z-[110]">
           {() => (
             <div className="space-y-4">
-              <div className="flex items-center justify-between border-b pb-3 border-slate-200 dark:border-slate-800">
+              <div className="flex items-center justify-between border-b pb-3 border-slate-200 dark:border-slate-800 pr-8">
                 <div className="flex items-center space-x-2">
                   <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-600">
                     <Upload className="w-4 h-4" />
@@ -1507,13 +1965,6 @@ export default function EmployeeProfileModal({
                     Upload Employee Document
                   </h3>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setIsUploadModalOpen(false)}
-                  className="p-1 rounded-lg text-slate-400 hover:text-slate-600 cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
               </div>
 
               <form onSubmit={handleUploadDocument} className="space-y-3.5 text-xs">
@@ -1597,7 +2048,7 @@ export default function EmployeeProfileModal({
         <AnimatedModal onClose={() => setIsAddPromoModalOpen(false)} maxWidth="max-w-md" theme={theme} zIndex="z-[110]">
           {() => (
             <div className="space-y-4">
-              <div className="flex items-center justify-between border-b pb-3 border-slate-200 dark:border-slate-800">
+              <div className="flex items-center justify-between border-b pb-3 border-slate-200 dark:border-slate-800 pr-8">
                 <div className="flex items-center space-x-2">
                   <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-600">
                     <Award className="w-4 h-4" />
@@ -1606,13 +2057,6 @@ export default function EmployeeProfileModal({
                     Log Promotion / Career Elevation
                   </h3>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setIsAddPromoModalOpen(false)}
-                  className="p-1 rounded-lg text-slate-400 hover:text-slate-600 cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
               </div>
 
               <form onSubmit={handleAddPromotion} className="space-y-3.5 text-xs">
