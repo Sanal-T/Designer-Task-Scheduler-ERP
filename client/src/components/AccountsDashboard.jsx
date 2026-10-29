@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { playNotificationChime } from '../utils/notificationUtils';
 import { io } from 'socket.io-client';
 import {
   ShoppingBag,
@@ -25,6 +26,7 @@ import {
   Mail,
   Edit3,
   Trash2,
+  RotateCcw,
   Play,
   Pause,
   ArrowRight,
@@ -71,12 +73,13 @@ import {
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import { isSourcingUser } from '../App';
-import { formatIndianTime, formatIndianReportDate, formatDurationExact, parseUtcDate } from '../utils/timeUtils';
+import { formatIndianTime, formatDeadlineTime, formatIndianReportDate, formatDurationExact, parseUtcDate } from '../utils/timeUtils';
 import { exportAoaToExcel } from '../utils/excelExport';
 import ConfirmModal from './ConfirmModal';
 import FilePreviewModal from './FilePreviewModal';
 import SpotlightCard from './ios/SpotlightCard';
 import ShinyText from './ios/ShinyText';
+import AccountsCalendarTab from './AccountsCalendarTab';
 
 function ModalPortal({ children }) {
   if (typeof document === 'undefined') return null;
@@ -124,6 +127,7 @@ export default function AccountsDashboard({
   // /accounts/work-confirmed -> 'work_confirmed' (Fifth)
   const getTabFromPath = (pathname) => {
     const cleanPath = pathname.replace(/\/+$/, '');
+    if (cleanPath.endsWith('/calendar')) return 'calendar';
     if (cleanPath.endsWith('/communications')) return 'communications';
     if (cleanPath.endsWith('/purchases') || cleanPath.endsWith('/purchase-orders')) return 'purchases';
     if (!isSourcingUser(currentUser)) {
@@ -136,6 +140,7 @@ export default function AccountsDashboard({
 
   const getPathForTab = (tab) => {
     switch (tab) {
+      case 'calendar': return '/accounts/calendar';
       case 'communications': return '/accounts/communications';
       case 'purchases': return '/accounts/purchases';
       case 'quotations': return isSourcingUser(currentUser) ? '/accounts/purchases' : '/accounts/quotations';
@@ -216,12 +221,76 @@ export default function AccountsDashboard({
   const [isQuotationModalOpen, setIsQuotationModalOpen] = useState(false);
   const [isConvertModalOpen, setIsConvertModalOpen] = useState(false);
   const [selectedQuoteForConvert, setSelectedQuoteForConvert] = useState(null);
-  const [paymentRecordModal, setPaymentRecordModal] = useState({ open: false, purchase: null, amount: '' });
+  const [paymentRecordModal, setPaymentRecordModal] = useState({ open: false, purchase: null, amount: '', paymentMode: 'Bank Transfer', invoiceNo: '', notes: '' });
+  const [paymentHistoryModal, setPaymentHistoryModal] = useState({ open: false, purchase: null });
+  const [isCustomPaymentRecordMode, setIsCustomPaymentRecordMode] = useState(false);
   const [billingUpdateModal, setBillingUpdateModal] = useState({ open: false, work: null, advance: '', billNo: '', billAmount: '' });
   
   // Work Confirmed Project Folder States
   const [selectedFolderWork, setSelectedFolderWork] = useState(null);
-  const [folderActiveTab, setFolderActiveTab] = useState('overview'); // 'overview' | 'design' | 'quotation' | 'bill' | 'other'
+  const [folderActiveTab, setFolderActiveTab] = useState('overview');
+  const [jobCardForm, setJobCardForm] = useState({ no: '', date: '', notes: '' });
+  const [isEditingFolderQuoteNo, setIsEditingFolderQuoteNo] = useState(false);
+  const [folderQuoteNoInput, setFolderQuoteNoInput] = useState('');
+
+  useEffect(() => {
+    if (selectedFolderWork) {
+      setJobCardForm({
+        no: selectedFolderWork.job_card_no || '',
+        date: selectedFolderWork.job_card_date || new Date().toISOString().split('T')[0],
+        notes: selectedFolderWork.job_card_notes || ''
+      });
+      setFolderQuoteNoInput(selectedFolderWork.confirmed_quotation_no || '');
+      setIsEditingFolderQuoteNo(false);
+    }
+  }, [selectedFolderWork?.id]);
+
+  const handleSaveFolderQuoteNo = async (e) => {
+    if (e) e.preventDefault();
+    if (!selectedFolderWork) return;
+    try {
+      const trimmed = folderQuoteNoInput.trim();
+      const res = await fetch(`/api/accounts/work-confirmed/${selectedFolderWork.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          confirmed_quotation_no: trimmed
+        })
+      });
+      const updated = await res.json();
+      if (res.ok) {
+        setSelectedFolderWork((prev) => prev ? { ...prev, ...updated, confirmed_quotation_no: trimmed, files: prev.files || [] } : prev);
+        setWorkConfirmed((prev) => prev.map((w) => w.id === selectedFolderWork.id ? { ...w, ...updated, confirmed_quotation_no: trimmed, files: w.files || [] } : w));
+        setIsEditingFolderQuoteNo(false);
+        showSystemAlert(trimmed ? `Quotation reference set to #${trimmed}` : 'Project marked as Direct Order (no quote #)', 'Quotation Reference Updated', 'success');
+      }
+    } catch (err) {
+      console.error('Error saving quote no:', err);
+    }
+  };
+
+  const handleSaveJobCardInfo = async (workId, jobCardNo, jobCardDate, jobCardNotes) => {
+    try {
+      const res = await fetch(`/api/accounts/work-confirmed/${workId}/job-card`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          job_card_no: jobCardNo,
+          job_card_date: jobCardDate,
+          job_card_notes: jobCardNotes
+        })
+      });
+      const data = await res.json();
+      if (res.ok && data.work) {
+        setSelectedFolderWork((prev) => prev ? { ...prev, ...data.work } : prev);
+        setWorkConfirmed((prev) => prev.map((w) => w.id === workId ? { ...w, ...data.work } : w));
+        showSystemAlert(`Job Card #${jobCardNo} saved successfully.`, 'Job Card Saved', 'success');
+      }
+    } catch (err) {
+      console.error('Error saving job card:', err);
+    }
+  };
+ // 'overview' | 'design' | 'quotation' | 'bill' | 'other'
   const [folderUploading, setFolderUploading] = useState(false);
   const [renameModal, setRenameModal] = useState({
     isOpen: false,
@@ -497,7 +566,7 @@ export default function AccountsDashboard({
     description: '',
     scope: 'General Team Coordination',
     icon: 'Users',
-    selected_member_ids: []
+    members: []
   });
   const [createGroupMemberSearch, setCreateGroupMemberSearch] = useState('');
 
@@ -525,6 +594,49 @@ export default function AccountsDashboard({
     return Array.from(map.values()).sort((a, b) => Number(b.id) - Number(a.id));
   };
 
+  // Dedicated real-time communications sync
+  const syncCommunications = useCallback(async () => {
+    try {
+      const myId = currentUser?.id;
+      const commsUrl = myId
+        ? `/api/accounts/communications?user_id=${myId}&_t=${Date.now()}`
+        : `/api/accounts/communications?_t=${Date.now()}`;
+      const res = await fetch(commsUrl, { cache: 'no-store' });
+      if (res.ok) {
+        const msgs = await res.json();
+        if (Array.isArray(msgs)) {
+          setCommunications((prev) => {
+            if (prev.length === msgs.length && prev[prev.length - 1]?.id === msgs[msgs.length - 1]?.id) {
+              const prevLast = prev[prev.length - 1];
+              const newLast = msgs[msgs.length - 1];
+              if (prevLast?.updated_at === newLast?.updated_at && prevLast?.read_count === newLast?.read_count) {
+                return prev;
+              }
+            }
+            return msgs;
+          });
+        }
+      }
+    } catch (e) {
+      // quiet fail on background sync
+    }
+  }, [currentUser?.id]);
+
+  // Real-time live polling & focus sync when on Communications tab (2.5s interval fallback)
+  useEffect(() => {
+    if (activeTab !== 'communications') return;
+
+    syncCommunications();
+    const interval = setInterval(syncCommunications, 2500);
+    const handleFocus = () => syncCommunications();
+    window.addEventListener('focus', handleFocus);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('focus', handleFocus);
+    };
+  }, [activeTab, syncCommunications]);
+
   // Fetch all accounts data
   const fetchData = async () => {
     try {
@@ -539,7 +651,7 @@ export default function AccountsDashboard({
         fetch('/api/accounts/purchases').then(r => r.json()),
         fetch('/api/accounts/purchase-orders').then(r => r.json()),
         fetch('/api/accounts/work-confirmed').then(r => r.json()),
-        fetch('/api/accounts/daily-tasks').then(r => r.json()),
+        fetch(`/api/accounts/daily-tasks?t=${Date.now()}`, { cache: 'no-store' }).then(r => r.json()),
         fetch(commsUrl).then(r => r.json()),
         fetch('/api/accounts/quotations').then(r => r.json()),
         fetch(channelsUrl).then(r => r.json()),
@@ -563,7 +675,15 @@ export default function AccountsDashboard({
 
   useEffect(() => {
     fetchData();
-    const handleAccountsRefresh = () => {
+    const handleAccountsRefresh = (e) => {
+      if (e?.detail?.type === 'task_deleted' && e.detail.taskId) {
+        setDailyTasks((prev) => prev.filter((t) => t.id !== e.detail.taskId));
+      } else if (e?.detail?.type === 'task_restored' && e.detail.task) {
+        setDailyTasks((prev) => {
+          if (prev.some((t) => t.id === e.detail.task.id)) return prev;
+          return [e.detail.task, ...prev];
+        });
+      }
       fetchData();
     };
     window.addEventListener('accounts_erp_refresh', handleAccountsRefresh);
@@ -612,7 +732,15 @@ export default function AccountsDashboard({
       if (isCreateGroupOpen) { setIsCreateGroupOpen(false); return; }
       if (isConvertModalOpen) { setIsConvertModalOpen(false); return; }
       if (billingUpdateModal.open) { setBillingUpdateModal({ open: false, work: null, advance: '', billNo: '', billAmount: '' }); return; }
-      if (paymentRecordModal.open) { setPaymentRecordModal({ open: false, purchase: null, amount: '' }); return; }
+      if (paymentHistoryModal.open) {
+        setPaymentHistoryModal({ open: false, purchase: null });
+        return;
+      }
+      if (paymentRecordModal.open) {
+        setPaymentRecordModal({ open: false, purchase: null, amount: '', paymentMode: 'Bank Transfer', invoiceNo: '', notes: '' });
+        setIsCustomPaymentRecordMode(false);
+        return;
+      }
       if (isQuotationModalOpen) { setIsQuotationModalOpen(false); return; }
       if (isTaskModalOpen) { setIsTaskModalOpen(false); return; }
       if (isWorkModalOpen) { setIsWorkModalOpen(false); return; }
@@ -624,39 +752,64 @@ export default function AccountsDashboard({
     previewFile, messageInfoModal.isOpen, alertDialog.isOpen, confirmDialog.isOpen,
     selectedFolderWork, selectedUserForProfile, isAddParticipantOpen, isGroupInfoOpen,
     isNewPersonalChatOpen, isCreateGroupOpen, isConvertModalOpen, billingUpdateModal.open,
-    paymentRecordModal.open, isQuotationModalOpen, isTaskModalOpen, isWorkModalOpen, isPurchaseModalOpen
+    paymentRecordModal.open, paymentHistoryModal.open, isQuotationModalOpen, isTaskModalOpen, isWorkModalOpen, isPurchaseModalOpen
   ]);
 
   // Socket.IO real-time listener for communications & channel membership
   useEffect(() => {
     let socket = null;
     try {
-      socket = io(window.location.origin);
+      socket = io(window.location.origin, {
+        transports: ['websocket', 'polling'],
+        reconnection: true,
+        reconnectionAttempts: Infinity,
+        reconnectionDelay: 1000
+      });
+      socket.on('connect', () => {
+        syncCommunications();
+      });
+      socket.on('reconnect', () => {
+        syncCommunications();
+      });
       socket.on('accounts_communication_message', (newMsg) => {
+        if (!newMsg || !newMsg.id) return;
+
         setCommunications((prev) => {
           if (prev.some((m) => m.id === newMsg.id)) return prev;
           const myId = Number(currentUser?.id);
-          if (!myId) return prev;
+          const isDirectorOrDev = currentUser?.role === 'director' || currentUser?.role === 'developer';
 
           // Personal 1-on-1 direct message
           if (newMsg.channel === 'direct') {
-            if (Number(newMsg.sender_id) === myId || Number(newMsg.recipient_id) === myId) {
+            if (isDirectorOrDev || Number(newMsg.sender_id) === myId || Number(newMsg.recipient_id) === myId) {
+              if (Number(newMsg.sender_id) !== myId) {
+                playNotificationChime('chime');
+              }
               return [...prev, newMsg];
             }
             return prev;
           }
 
-          // Group channel message: STRICT ISOLATION
-          if (Array.isArray(newMsg.member_user_ids)) {
-            if (!newMsg.member_user_ids.includes(myId)) return prev;
-          } else {
-            const ch = channels.find((c) => c.key === newMsg.channel);
-            const isMem = ch ? (ch.members || []).some((m) => Number(m.user_id) === myId) : false;
-            if (!isMem) return prev;
+          // Group channel message
+          if (isDirectorOrDev) {
+            if (Number(newMsg.sender_id) !== myId) {
+              playNotificationChime('chime');
+            }
+            return [...prev, newMsg];
           }
 
+          if (Array.isArray(newMsg.member_user_ids)) {
+            if (!newMsg.member_user_ids.includes(myId)) return prev;
+          }
+
+          if (Number(newMsg.sender_id) !== myId) {
+            playNotificationChime('chime');
+          }
           return [...prev, newMsg];
         });
+
+        // Instant background sync to update message states
+        syncCommunications();
       });
       socket.on('accounts_communication_updated', (updatedMsg) => {
         setCommunications((prev) =>
@@ -828,8 +981,11 @@ export default function AccountsDashboard({
       });
 
       socket.on('accounts_work_confirmed_created', (newWork) => {
+        if (!newWork || !newWork.id) return;
         setWorkConfirmed((prev) => {
-          if (prev.some((w) => w.id === newWork.id)) return prev;
+          if (prev.some((w) => Number(w.id) === Number(newWork.id))) {
+            return prev.map((w) => (Number(w.id) === Number(newWork.id) ? { ...w, ...newWork } : w));
+          }
           return [{ ...newWork, files: newWork.files || [] }, ...prev];
         });
       });
@@ -850,6 +1006,26 @@ export default function AccountsDashboard({
       socket.on('accounts_work_confirmed_deleted', ({ id }) => {
         setWorkConfirmed((prev) => prev.filter((w) => w.id !== Number(id)));
         setSelectedFolderWork((prev) => (prev && prev.id === Number(id) ? null : prev));
+      });
+
+      socket.on('accounts_task_created', (newTask) => {
+        if (!newTask || !newTask.id) return;
+        setDailyTasks((prev) => {
+          if (prev.some((t) => t.id === newTask.id)) return prev;
+          return [newTask, ...prev];
+        });
+      });
+
+      socket.on('accounts_task_updated', (updatedTask) => {
+        if (!updatedTask || !updatedTask.id) return;
+        setDailyTasks((prev) =>
+          prev.map((t) => (t.id === updatedTask.id ? { ...t, ...updatedTask } : t))
+        );
+      });
+
+      socket.on('accounts_task_deleted', ({ id }) => {
+        if (!id) return;
+        setDailyTasks((prev) => prev.filter((t) => t.id !== Number(id)));
       });
     } catch (err) {
       console.error('Socket communication listener error:', err);
@@ -1137,7 +1313,9 @@ export default function AccountsDashboard({
         description: createGroupForm.description.trim(),
         scope: createGroupForm.scope.trim(),
         icon: createGroupForm.icon || 'Users',
-        initial_member_ids: createGroupForm.selected_member_ids || [],
+        initial_member_ids: (Array.isArray(createGroupForm.members) && createGroupForm.members.length > 0)
+          ? createGroupForm.members
+          : (createGroupForm.selected_member_ids || []),
         created_by_id: currentUser?.id,
         created_by_name: currentUser?.name || 'Staff'
       };
@@ -1162,7 +1340,7 @@ export default function AccountsDashboard({
           description: '',
           scope: 'General Team Coordination',
           icon: 'Users',
-          selected_member_ids: []
+          members: []
         });
         setCreateGroupMemberSearch('');
         // Refresh communications so welcome message appears
@@ -1170,6 +1348,37 @@ export default function AccountsDashboard({
         fetch(commsUrl).then(r => r.json()).then(msgs => {
           if (Array.isArray(msgs)) setCommunications(msgs);
         });
+
+        if (pushUndoAction) {
+          pushUndoAction({
+            type: 'ACCOUNTS_CREATE_GROUP',
+            channelKey: data.key,
+            channelName: data.name,
+            label: `Created group channel "${data.name}"`,
+            undoLabel: `Undone group channel "${data.name}"`,
+            redoLabel: `Recreated group channel "${data.name}"`,
+            undo: async () => {
+              const delRes = await fetch(`/api/accounts/channels/${data.key}`, { method: 'DELETE' });
+              if (delRes.ok) {
+                setChannels(prev => prev.filter(c => c.key !== data.key));
+                setCommChannel(prev => prev === data.key ? 'accounts_team' : prev);
+                window.dispatchEvent(new CustomEvent('accounts_erp_refresh'));
+              }
+            },
+            redo: async () => {
+              const addRes = await fetch('/api/accounts/channels', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+              });
+              if (addRes.ok) {
+                const restoredChannel = await addRes.json();
+                setChannels(prev => [...prev.filter(c => c.key !== restoredChannel.key), restoredChannel]);
+                window.dispatchEvent(new CustomEvent('accounts_erp_refresh'));
+              }
+            }
+          });
+        }
       } else {
         showSystemAlert(data.error || 'Failed to create group channel.', 'Error', 'error');
       }
@@ -1514,55 +1723,242 @@ export default function AccountsDashboard({
     }
   };
 
-  // Handle Record Purchase Payment
+  // Handle Record Purchase Payment with Installments Ledger
   const handleRecordPaymentSubmit = async (e) => {
     e.preventDefault();
     if (!paymentRecordModal.purchase) return;
     const { id, amount, paid_amount } = paymentRecordModal.purchase;
     const addAmt = Number(paymentRecordModal.amount) || 0;
-    const newPaid = Number(paid_amount) + addAmt;
+    const newPaid = Math.min(Number(amount), Number(paid_amount) + addAmt);
     const newStatus = newPaid >= Number(amount) ? 'paid' : 'partial';
+
+    // Normalize existing payment_history or synthesize initial payment if none exists
+    let baseHistory = [];
+    if (Array.isArray(paymentRecordModal.purchase.payment_history)) {
+      baseHistory = [...paymentRecordModal.purchase.payment_history];
+    } else if (typeof paymentRecordModal.purchase.payment_history === 'string' && paymentRecordModal.purchase.payment_history.trim()) {
+      try { baseHistory = JSON.parse(paymentRecordModal.purchase.payment_history); } catch (e) { baseHistory = []; }
+    }
+
+    if (baseHistory.length === 0 && Number(paid_amount) > 0) {
+      baseHistory.push({
+        id: 'pay-init-' + Date.now(),
+        installment_no: 1,
+        amount: Number(paid_amount),
+        payment_date: paymentRecordModal.purchase.bill_date || new Date().toISOString().split('T')[0],
+        payment_time: '10:00 AM',
+        created_at: paymentRecordModal.purchase.created_at || new Date().toISOString(),
+        payment_mode: paymentRecordModal.purchase.payment_mode || 'Bank Transfer',
+        invoice_no: paymentRecordModal.purchase.invoice_no || '',
+        notes: 'Initial recorded payment',
+        paid_by: paymentRecordModal.purchase.created_by_name || 'Accounts Staff',
+        remaining_balance: Math.max(0, Number(amount) - Number(paid_amount))
+      });
+    }
+
+    const currentRemaining = Math.max(0, Number(amount) - newPaid);
+    const chosenMode = (isCustomPaymentRecordMode && paymentRecordModal.paymentMode.trim())
+      ? paymentRecordModal.paymentMode.trim()
+      : (paymentRecordModal.paymentMode || 'Bank Transfer');
+
+    const newInstallment = {
+      id: 'pay-' + Date.now(),
+      installment_no: baseHistory.length + 1,
+      amount: addAmt,
+      payment_date: new Date().toISOString().split('T')[0],
+      payment_time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      created_at: new Date().toISOString(),
+      payment_mode: chosenMode,
+      invoice_no: paymentRecordModal.invoiceNo !== undefined && paymentRecordModal.invoiceNo.trim() !== '' ? paymentRecordModal.invoiceNo.trim() : (paymentRecordModal.purchase.invoice_no || ''),
+      notes: paymentRecordModal.notes ? paymentRecordModal.notes.trim() : '',
+      paid_by: currentUser?.name || 'Accounts Staff',
+      remaining_balance: currentRemaining
+    };
+
+    const updatedHistory = [...baseHistory, newInstallment];
+
+    const prevPurchase = { ...paymentRecordModal.purchase };
+    const prevPaid = Number(paid_amount) || 0;
+    const prevStatus = paymentRecordModal.purchase.payment_status || (prevPaid >= Number(amount) ? 'paid' : (prevPaid > 0 ? 'partial' : 'pending'));
+    const prevNotes = paymentRecordModal.purchase.notes || '';
+    const prevMode = paymentRecordModal.purchase.payment_mode || 'Bank Transfer';
+    const prevInvoice = paymentRecordModal.purchase.invoice_no || '';
+
+    const newNotes = paymentRecordModal.notes && paymentRecordModal.notes.trim() !== ''
+      ? (paymentRecordModal.purchase.notes ? `${paymentRecordModal.purchase.notes} | Paid ₹${addAmt}: ${paymentRecordModal.notes.trim()}` : `Paid ₹${addAmt}: ${paymentRecordModal.notes.trim()}`)
+      : paymentRecordModal.purchase.notes;
 
     try {
       const res = await fetch(`/api/accounts/purchases/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ paid_amount: newPaid, payment_status: newStatus })
+        body: JSON.stringify({
+          paid_amount: newPaid,
+          payment_status: newStatus,
+          payment_mode: chosenMode,
+          invoice_no: paymentRecordModal.invoiceNo !== undefined && paymentRecordModal.invoiceNo.trim() !== '' ? paymentRecordModal.invoiceNo.trim() : paymentRecordModal.purchase.invoice_no,
+          notes: newNotes,
+          payment_history: updatedHistory
+        })
       });
       const data = await res.json();
       if (res.ok) {
         setPurchases(prev => prev.map(p => p.id === id ? data : p));
+        if (paymentHistoryModal.open && paymentHistoryModal.purchase && paymentHistoryModal.purchase.id === id) {
+          setPaymentHistoryModal({ open: true, purchase: data });
+        }
+        if (showSystemAlert) {
+          showSystemAlert(`Payment installment of ₹${addAmt.toLocaleString()} recorded for ${paymentRecordModal.purchase.vendor_name}!`, 'Payment Recorded', 'success');
+        }
+        setPaymentRecordModal({ open: false, purchase: null, amount: '', paymentMode: 'Bank Transfer', invoiceNo: '', notes: '' });
+        setIsCustomPaymentRecordMode(false);
+
         if (pushUndoAction) {
           pushUndoAction({
-            label: `Recorded payment of ₹${addAmt.toLocaleString()} for ${paymentRecordModal.purchase.purchase_no || paymentRecordModal.purchase.vendor_name}`,
+            type: 'ACCOUNTS_RECORD_PAYMENT',
+            purchaseId: id,
+            vendorName: prevPurchase.vendor_name,
+            amount: addAmt,
+            label: `Recorded payment of ₹${addAmt.toLocaleString()} for "${prevPurchase.vendor_name}"`,
+            undoLabel: `Undone payment of ₹${addAmt.toLocaleString()} for "${prevPurchase.vendor_name}"`,
+            redoLabel: `Redone payment of ₹${addAmt.toLocaleString()} for "${prevPurchase.vendor_name}"`,
             undo: async () => {
               const revertRes = await fetch(`/api/accounts/purchases/${id}`, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ paid_amount, payment_status: paymentRecordModal.purchase.payment_status })
+                body: JSON.stringify({
+                  paid_amount: prevPaid,
+                  payment_status: prevStatus,
+                  payment_mode: prevMode,
+                  invoice_no: prevInvoice,
+                  notes: prevNotes,
+                  payment_history: baseHistory
+                })
               });
               if (revertRes.ok) {
                 const revertedData = await revertRes.json();
                 setPurchases(prev => prev.map(p => p.id === id ? revertedData : p));
+                setPaymentHistoryModal(prev => (prev.open && prev.purchase?.id === id ? { open: true, purchase: revertedData } : prev));
+                window.dispatchEvent(new CustomEvent('accounts_erp_refresh'));
               }
             },
             redo: async () => {
               const redoRes = await fetch(`/api/accounts/purchases/${id}`, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ paid_amount: newPaid, payment_status: newStatus })
+                body: JSON.stringify({
+                  paid_amount: newPaid,
+                  payment_status: newStatus,
+                  payment_mode: chosenMode,
+                  invoice_no: paymentRecordModal.invoiceNo !== undefined && paymentRecordModal.invoiceNo.trim() !== '' ? paymentRecordModal.invoiceNo.trim() : prevInvoice,
+                  notes: newNotes,
+                  payment_history: updatedHistory
+                })
               });
               if (redoRes.ok) {
-                const redoData = await redoRes.json();
-                setPurchases(prev => prev.map(p => p.id === id ? redoData : p));
+                const redoneData = await redoRes.json();
+                setPurchases(prev => prev.map(p => p.id === id ? redoneData : p));
+                setPaymentHistoryModal(prev => (prev.open && prev.purchase?.id === id ? { open: true, purchase: redoneData } : prev));
+                window.dispatchEvent(new CustomEvent('accounts_erp_refresh'));
               }
             }
           });
         }
-        setPaymentRecordModal({ open: false, purchase: null, amount: '' });
       }
     } catch (err) {
       console.error('Error recording payment:', err);
+    }
+  };
+
+  // Handle Delete / Revert an Individual Payment Installment
+  const handleDeletePaymentInstallment = async (purchase, installmentId) => {
+    if (!purchase) return;
+    let baseHistory = [];
+    if (Array.isArray(purchase.payment_history)) {
+      baseHistory = [...purchase.payment_history];
+    } else if (typeof purchase.payment_history === 'string' && purchase.payment_history.trim()) {
+      try { baseHistory = JSON.parse(purchase.payment_history); } catch (e) { baseHistory = []; }
+    }
+
+    const targetIdx = baseHistory.findIndex(item => item.id === installmentId);
+    if (targetIdx === -1) return;
+    const removedInst = baseHistory[targetIdx];
+    const prevHistory = [...baseHistory];
+
+    const newHistory = baseHistory.filter((_, idx) => idx !== targetIdx).map((inst, idx) => ({
+      ...inst,
+      installment_no: idx + 1
+    }));
+
+    const newPaid = newHistory.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+    const newStatus = newPaid >= Number(purchase.amount) ? 'paid' : (newPaid > 0 ? 'partial' : 'pending');
+
+    try {
+      const res = await fetch(`/api/accounts/purchases/${purchase.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          paid_amount: newPaid,
+          payment_status: newStatus,
+          payment_history: newHistory
+        })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setPurchases(prev => prev.map(p => p.id === purchase.id ? data : p));
+        setPaymentHistoryModal({ open: true, purchase: data });
+        if (showSystemAlert) {
+          showSystemAlert(`Reverted installment #${removedInst.installment_no || (targetIdx + 1)} of ₹${Number(removedInst.amount || 0).toLocaleString()} for ${purchase.vendor_name}.`, 'Installment Reverted', 'success');
+        }
+
+        if (pushUndoAction) {
+          pushUndoAction({
+            type: 'ACCOUNTS_DELETE_PAYMENT_INSTALLMENT',
+            purchaseId: purchase.id,
+            vendorName: purchase.vendor_name,
+            amount: removedInst.amount,
+            label: `Reverted installment of ₹${Number(removedInst.amount || 0).toLocaleString()} for "${purchase.vendor_name}"`,
+            undoLabel: `Restored installment of ₹${Number(removedInst.amount || 0).toLocaleString()} for "${purchase.vendor_name}"`,
+            redoLabel: `Reverted installment of ₹${Number(removedInst.amount || 0).toLocaleString()} for "${purchase.vendor_name}"`,
+            undo: async () => {
+              const restoreRes = await fetch(`/api/accounts/purchases/${purchase.id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  paid_amount: purchase.paid_amount,
+                  payment_status: purchase.payment_status,
+                  payment_history: prevHistory
+                })
+              });
+              if (restoreRes.ok) {
+                const restoredData = await restoreRes.json();
+                setPurchases(prev => prev.map(p => p.id === purchase.id ? restoredData : p));
+                setPaymentHistoryModal(prev => (prev.open && prev.purchase?.id === purchase.id ? { open: true, purchase: restoredData } : prev));
+                window.dispatchEvent(new CustomEvent('accounts_erp_refresh'));
+              }
+            },
+            redo: async () => {
+              const redoRes = await fetch(`/api/accounts/purchases/${purchase.id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  paid_amount: newPaid,
+                  payment_status: newStatus,
+                  payment_history: newHistory
+                })
+              });
+              if (redoRes.ok) {
+                const redoneData = await redoRes.json();
+                setPurchases(prev => prev.map(p => p.id === purchase.id ? redoneData : p));
+                setPaymentHistoryModal(prev => (prev.open && prev.purchase?.id === purchase.id ? { open: true, purchase: redoneData } : prev));
+                window.dispatchEvent(new CustomEvent('accounts_erp_refresh'));
+              }
+            }
+          });
+        }
+      }
+    } catch (err) {
+      console.error('Error deleting installment:', err);
     }
   };
 
@@ -1593,7 +1989,12 @@ export default function AccountsDashboard({
       });
       const data = await res.json();
       if (res.ok) {
-        setWorkConfirmed(prev => [data, ...prev]);
+        setWorkConfirmed((prev) => {
+          if (prev.some((w) => Number(w.id) === Number(data.id))) {
+            return prev.map((w) => (Number(w.id) === Number(data.id) ? { ...w, ...data } : w));
+          }
+          return [data, ...prev];
+        });
         if (pushUndoAction) {
           pushUndoAction({
             type: 'ACCOUNTS_CREATE_WORK',
@@ -1624,6 +2025,64 @@ export default function AccountsDashboard({
     } catch (err) {
       console.error('Error creating work confirmed:', err);
     }
+  };
+
+  // Handle Delete Confirmed Work Project
+  const handleDeleteWork = (workId, projectName) => {
+    const targetWork = workConfirmed.find(w => Number(w.id) === Number(workId));
+    setConfirmDialog({
+      isOpen: true,
+      title: 'Delete Confirmed Work Project',
+      message: `Are you sure you want to delete project "${projectName || 'this project'}"?`,
+      subMessage: 'This will permanently remove the confirmed project and all its uploaded files from the ERP.',
+      confirmText: 'Delete Project',
+      cancelText: 'Cancel',
+      isDanger: true,
+      icon: Trash2,
+      onConfirm: async () => {
+        try {
+          const res = await fetch(`/api/accounts/work-confirmed/${workId}`, { method: 'DELETE' });
+          if (res.ok) {
+            setWorkConfirmed(prev => prev.filter(w => Number(w.id) !== Number(workId)));
+            if (selectedFolderWork && Number(selectedFolderWork.id) === Number(workId)) {
+              setSelectedFolderWork(null);
+            }
+            if (showSystemAlert) {
+              showSystemAlert(`Confirmed project "${projectName}" has been permanently deleted.`, 'Project Deleted', 'success');
+            }
+            if (pushUndoAction && targetWork) {
+              pushUndoAction({
+                type: 'ACCOUNTS_DELETE_WORK',
+                workId,
+                projectName: targetWork.project_name || projectName,
+                workData: targetWork,
+                label: `Deleted project "${targetWork.project_name || projectName}"`,
+                undoLabel: `Restored project "${targetWork.project_name || projectName}"`,
+                redoLabel: `Deleted project "${targetWork.project_name || projectName}"`,
+                undo: async () => {
+                  const restoreRes = await fetch('/api/accounts/work-confirmed', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(targetWork)
+                  });
+                  if (restoreRes.ok) {
+                    window.dispatchEvent(new CustomEvent('accounts_erp_refresh'));
+                  }
+                },
+                redo: async () => {
+                  const deleteRes = await fetch(`/api/accounts/work-confirmed/${workId}`, { method: 'DELETE' });
+                  if (deleteRes.ok) {
+                    window.dispatchEvent(new CustomEvent('accounts_erp_refresh'));
+                  }
+                }
+              });
+            }
+          }
+        } catch (err) {
+          console.error('Error deleting confirmed work:', err);
+        }
+      }
+    });
   };
 
   // Handle Update Billing / Advance on Confirmed Work
@@ -2187,7 +2646,25 @@ export default function AccountsDashboard({
             type: 'ACCOUNTS_CREATE_TASK',
             taskId: data.id,
             taskTitle: data.title,
+            task: data,
             taskData: payload,
+            undo: async () => {
+              await fetch(`/api/accounts/daily-tasks/${data.id}`, { method: 'DELETE' });
+              setDailyTasks(prev => prev.filter(t => t.id !== data.id));
+              window.dispatchEvent(new CustomEvent('accounts_erp_refresh', { detail: { type: 'task_deleted', taskId: data.id } }));
+            },
+            redo: async () => {
+              const redoRes = await fetch('/api/accounts/daily-tasks', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+              });
+              if (redoRes.ok) {
+                const redone = await redoRes.json();
+                setDailyTasks(prev => [redone, ...prev]);
+                window.dispatchEvent(new CustomEvent('accounts_erp_refresh', { detail: { type: 'task_restored', task: redone } }));
+              }
+            },
             label: isSelf
               ? `Added self task "${data.title}"`
               : `Assigned accounts task "${data.title}" to ${targetUserName}`
@@ -2219,24 +2696,61 @@ export default function AccountsDashboard({
   };
 
   // Delete Accounts Daily Task
-  const handleDeleteAccountsTask = async (taskId, taskTitle) => {
-    if (!window.confirm(`Are you sure you want to delete accounts task "${taskTitle || 'this task'}"?`)) return;
-    try {
-      const res = await fetch(`/api/accounts/daily-tasks/${taskId}`, { method: 'DELETE' });
-      if (res.ok) {
-        setDailyTasks(prev => prev.filter(t => t.id !== taskId));
-        if (pushUndoAction) {
-          pushUndoAction({
-            type: 'ACCOUNTS_DELETE_TASK',
-            taskId,
-            taskTitle,
-            label: `Deleted accounts task "${taskTitle}"`
-          });
+  const handleDeleteAccountsTask = (taskOrId, maybeTitle) => {
+    const targetTask = typeof taskOrId === 'object' && taskOrId !== null
+      ? taskOrId
+      : dailyTasks.find((t) => Number(t.id) === Number(taskOrId) || String(t.id) === String(taskOrId));
+    const taskId = targetTask?.id || taskOrId;
+    const taskTitle = targetTask?.title || maybeTitle || 'Accounts Task';
+    setConfirmDialog({
+      isOpen: true,
+      title: 'Delete Accounts Task',
+      message: `Are you sure you want to delete task "${taskTitle || 'this task'}"?`,
+      subMessage: 'This task will be removed from your accounts daily task list.',
+      confirmText: 'Delete Task',
+      cancelText: 'Cancel',
+      isDanger: true,
+      icon: Trash2,
+      onConfirm: async () => {
+        try {
+          const res = await fetch(`/api/accounts/daily-tasks/${taskId}`, { method: 'DELETE' });
+          if (res.ok) {
+            setDailyTasks(prev => prev.filter(t => t.id !== taskId));
+            if (pushUndoAction) {
+              pushUndoAction({
+                type: 'ACCOUNTS_DELETE_TASK',
+                taskId,
+                taskTitle,
+                task: targetTask,
+                taskData: targetTask,
+                undo: async () => {
+                  if (targetTask) {
+                    const restoreRes = await fetch('/api/accounts/daily-tasks', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify(targetTask)
+                    });
+                    if (restoreRes.ok) {
+                      const restored = await restoreRes.json();
+                      setDailyTasks(prev => [restored, ...prev]);
+                      window.dispatchEvent(new CustomEvent('accounts_erp_refresh', { detail: { type: 'task_restored', task: restored } }));
+                    }
+                  }
+                },
+                redo: async () => {
+                  await fetch(`/api/accounts/daily-tasks/${taskId}`, { method: 'DELETE' });
+                  setDailyTasks(prev => prev.filter(t => t.id !== taskId));
+                  window.dispatchEvent(new CustomEvent('accounts_erp_refresh', { detail: { type: 'task_deleted', taskId } }));
+                },
+                label: `Deleted accounts task "${taskTitle}"`
+              });
+            }
+          }
+        } catch (err) {
+          console.error('Error deleting accounts task:', err);
         }
       }
-    } catch (err) {
-      console.error('Error deleting accounts task:', err);
-    }
+    });
   };
 
   // Toggle Task Status (Pending -> In Progress -> Completed)
@@ -2258,6 +2772,30 @@ export default function AccountsDashboard({
             prevStatus: task.status,
             newStatus: nextStatus,
             taskTitle: task.title,
+            undo: async () => {
+              const revertRes = await fetch(`/api/accounts/daily-tasks/${task.id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ status: task.status })
+              });
+              if (revertRes.ok) {
+                const updated = await revertRes.json();
+                setDailyTasks(prev => prev.map(t => t.id === task.id ? updated : t));
+                window.dispatchEvent(new CustomEvent('accounts_erp_refresh'));
+              }
+            },
+            redo: async () => {
+              const reapplyRes = await fetch(`/api/accounts/daily-tasks/${task.id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ status: nextStatus })
+              });
+              if (reapplyRes.ok) {
+                const updated = await reapplyRes.json();
+                setDailyTasks(prev => prev.map(t => t.id === task.id ? updated : t));
+                window.dispatchEvent(new CustomEvent('accounts_erp_refresh'));
+              }
+            },
             label: `Updated task "${task.title}" status to ${nextStatus}`
           });
         }
@@ -2332,7 +2870,14 @@ export default function AccountsDashboard({
       });
       const data = await res.json();
       if (res.ok) {
-        setWorkConfirmed(prev => [data.workConfirmed, ...prev]);
+        if (data.workConfirmed) {
+          setWorkConfirmed((prev) => {
+            if (prev.some((w) => Number(w.id) === Number(data.workConfirmed.id))) {
+              return prev.map((w) => (Number(w.id) === Number(data.workConfirmed.id) ? { ...w, ...data.workConfirmed } : w));
+            }
+            return [data.workConfirmed, ...prev];
+          });
+        }
         setQuotations(prev => prev.map(q => q.id === selectedQuoteForConvert.id ? { ...q, status: 'approved' } : q));
         setIsConvertModalOpen(false);
         setSelectedQuoteForConvert(null);
@@ -2367,7 +2912,7 @@ export default function AccountsDashboard({
   // Excel Export for Confirmed Work
   const exportWorkConfirmedExcel = () => {
     const headers = ['# ID', 'Project Name', 'Client Name', 'Phone', 'Category', 'Quotation No', 'Quotation Amount (₹)', 'Advance Received (₹)', 'Balance Outstanding (₹)', 'Billing Status', 'Designer Assigned', 'Production Status'];
-    const rows = workConfirmed.map((w, idx) => [
+    const rows = uniqueWorkConfirmed.map((w, idx) => [
       idx + 1,
       w.project_name,
       w.client_name,
@@ -2386,7 +2931,25 @@ export default function AccountsDashboard({
 
   // Filtered views
   const filteredPurchases = purchases.filter(p => {
-    const matchStatus = purchaseFilter === 'all' || p.payment_status === purchaseFilter;
+    const amt = Number(p.amount) || 0;
+    const paid = Number(p.paid_amount) || 0;
+    const bal = Math.max(0, amt - paid);
+
+    let matchStatus = true;
+    if (purchaseFilter === 'all') {
+      matchStatus = true;
+    } else if (purchaseFilter === 'pending_dues') {
+      matchStatus = bal > 0;
+    } else if (purchaseFilter === 'pending') {
+      matchStatus = p.payment_status === 'pending' || (paid === 0 && amt > 0);
+    } else if (purchaseFilter === 'partial') {
+      matchStatus = p.payment_status === 'partial' || (paid > 0 && bal > 0);
+    } else if (purchaseFilter === 'paid') {
+      matchStatus = p.payment_status === 'paid' || (amt > 0 && bal === 0);
+    } else {
+      matchStatus = p.payment_status === purchaseFilter;
+    }
+
     const matchSearch = !purchaseSearch.trim() || 
       p.vendor_name.toLowerCase().includes(purchaseSearch.toLowerCase()) ||
       p.purchase_no.toLowerCase().includes(purchaseSearch.toLowerCase()) ||
@@ -2451,7 +3014,10 @@ export default function AccountsDashboard({
         body: JSON.stringify({ status: newStatus })
       });
       if (res.ok) {
-        fetchData();
+        await fetchData();
+        if (newStatus === 'received') {
+          showSystemAlert('Purchase Order marked as Received and recorded in the Purchases list!', 'PO Received & Converted', 'success');
+        }
       }
     } catch (err) {
       console.error('Error updating PO status:', err);
@@ -2459,6 +3025,7 @@ export default function AccountsDashboard({
   };
 
   const handleDeletePo = (id, poNo) => {
+    const targetPo = purchaseOrders.find(p => p.id === id);
     setConfirmDialog({
       isOpen: true,
       title: 'Delete Purchase Order',
@@ -2472,6 +3039,34 @@ export default function AccountsDashboard({
         try {
           const res = await fetch(`/api/accounts/purchase-orders/${id}`, { method: 'DELETE' });
           if (res.ok) {
+            setPurchaseOrders(prev => prev.filter(p => p.id !== id));
+            if (pushUndoAction && targetPo) {
+              pushUndoAction({
+                type: 'ACCOUNTS_DELETE_PO',
+                poId: id,
+                poNo: targetPo.po_no || poNo,
+                poData: targetPo,
+                label: `Deleted purchase order "${targetPo.po_no || poNo}"`,
+                undoLabel: `Restored purchase order "${targetPo.po_no || poNo}"`,
+                redoLabel: `Deleted purchase order "${targetPo.po_no || poNo}"`,
+                undo: async () => {
+                  const restoreRes = await fetch('/api/accounts/purchase-orders', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(targetPo)
+                  });
+                  if (restoreRes.ok) {
+                    window.dispatchEvent(new CustomEvent('accounts_erp_refresh'));
+                  }
+                },
+                redo: async () => {
+                  const deleteRes = await fetch(`/api/accounts/purchase-orders/${id}`, { method: 'DELETE' });
+                  if (deleteRes.ok) {
+                    window.dispatchEvent(new CustomEvent('accounts_erp_refresh'));
+                  }
+                }
+              });
+            }
             fetchData();
           }
         } catch (err) {
@@ -2485,14 +3080,68 @@ export default function AccountsDashboard({
     try {
       const url = isEditing ? `/api/accounts/purchase-orders/${poId}` : '/api/accounts/purchase-orders';
       const method = isEditing ? 'PUT' : 'POST';
+      const prevPo = isEditing ? purchaseOrders.find(p => p.id === poId) : null;
       const res = await fetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(formData)
       });
       if (res.ok) {
+        const savedPo = await res.json();
         setPoModal({ isOpen: false, po: null });
         fetchData();
+        if (pushUndoAction) {
+          if (isEditing && prevPo) {
+            pushUndoAction({
+              type: 'ACCOUNTS_EDIT_PO',
+              poId,
+              poNo: formData.po_no || prevPo.po_no,
+              prevPoData: prevPo,
+              newPoData: formData,
+              label: `Edited purchase order "${formData.po_no || prevPo.po_no}"`,
+              undoLabel: `Reverted edits for purchase order "${formData.po_no || prevPo.po_no}"`,
+              redoLabel: `Re-applied edits for purchase order "${formData.po_no || prevPo.po_no}"`,
+              undo: async () => {
+                await fetch(`/api/accounts/purchase-orders/${poId}`, {
+                  method: 'PUT',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify(prevPo)
+                });
+                window.dispatchEvent(new CustomEvent('accounts_erp_refresh'));
+              },
+              redo: async () => {
+                await fetch(`/api/accounts/purchase-orders/${poId}`, {
+                  method: 'PUT',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify(formData)
+                });
+                window.dispatchEvent(new CustomEvent('accounts_erp_refresh'));
+              }
+            });
+          } else {
+            pushUndoAction({
+              type: 'ACCOUNTS_CREATE_PO',
+              poId: savedPo.id,
+              poNo: formData.po_no || savedPo.po_no,
+              poData: formData,
+              label: `Created purchase order "${formData.po_no || savedPo.po_no}"`,
+              undoLabel: `Undone purchase order "${formData.po_no || savedPo.po_no}"`,
+              redoLabel: `Restored purchase order "${formData.po_no || savedPo.po_no}"`,
+              undo: async () => {
+                await fetch(`/api/accounts/purchase-orders/${savedPo.id}`, { method: 'DELETE' });
+                window.dispatchEvent(new CustomEvent('accounts_erp_refresh'));
+              },
+              redo: async () => {
+                await fetch('/api/accounts/purchase-orders', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify(formData)
+                });
+                window.dispatchEvent(new CustomEvent('accounts_erp_refresh'));
+              }
+            });
+          }
+        }
       }
     } catch (err) {
       console.error('Error saving PO:', err);
@@ -2523,8 +3172,43 @@ export default function AccountsDashboard({
     }
   };
 
-  const filteredWork = workConfirmed.filter(w => {
-    const matchStatus = workFilter === 'all' || w.billing_status === workFilter;
+  // Deduplicate work confirmed projects by ID to prevent duplicate cards/stats from socket + HTTP race conditions
+  const uniqueWorkConfirmed = useMemo(() => {
+    const seen = new Set();
+    const result = [];
+    for (const w of workConfirmed) {
+      if (!w || !w.id) continue;
+      const idKey = Number(w.id);
+      if (!seen.has(idKey)) {
+        seen.add(idKey);
+        result.push(w);
+      }
+    }
+    return result;
+  }, [workConfirmed]);
+
+  const filteredWork = uniqueWorkConfirmed.filter(w => {
+    const qAmt = Number(w.quotation_amount) || 0;
+    const adv = Number(w.advance_received) || 0;
+    const bal = Math.max(0, qAmt - adv);
+
+    let matchStatus = true;
+    if (workFilter === 'all') {
+      matchStatus = true;
+    } else if (workFilter === 'receivables_due' || workFilter === 'pending_balance') {
+      matchStatus = bal > 0;
+    } else if (workFilter === 'advance_pending') {
+      matchStatus = w.billing_status === 'advance_pending' || (adv === 0 && qAmt > 0);
+    } else if (workFilter === 'partially_billed') {
+      matchStatus = w.billing_status === 'partially_billed' || (adv > 0 && bal > 0);
+    } else if (workFilter === 'advance_paid') {
+      matchStatus = w.billing_status === 'advance_paid' || adv > 0;
+    } else if (workFilter === 'fully_paid') {
+      matchStatus = w.billing_status === 'fully_paid' || (qAmt > 0 && bal === 0);
+    } else {
+      matchStatus = w.billing_status === workFilter;
+    }
+
     const matchSearch = !workSearch.trim() ||
       w.project_name.toLowerCase().includes(workSearch.toLowerCase()) ||
       w.client_name.toLowerCase().includes(workSearch.toLowerCase()) ||
@@ -2717,13 +3401,20 @@ export default function AccountsDashboard({
   const totalPurchasePaid = purchases.reduce((acc, p) => acc + (Number(p.paid_amount) || 0), 0);
   const totalPurchasePending = Math.max(0, totalPurchaseSpend - totalPurchasePaid);
 
-  const totalConfirmedValue = workConfirmed.reduce((acc, w) => acc + (Number(w.quotation_amount) || 0), 0);
-  const totalAdvanceCollected = workConfirmed.reduce((acc, w) => acc + (Number(w.advance_received) || 0), 0);
+  const totalConfirmedValue = uniqueWorkConfirmed.reduce((acc, w) => acc + (Number(w.quotation_amount) || 0), 0);
+  const totalAdvanceCollected = uniqueWorkConfirmed.reduce((acc, w) => acc + (Number(w.advance_received) || 0), 0);
   const totalReceivablesDue = Math.max(0, totalConfirmedValue - totalAdvanceCollected);
 
   const todayStr = new Date().toISOString().split('T')[0];
   const todayTasks = dailyTasks.filter(t => t.task_date === todayStr);
   const todayTasksCompleted = todayTasks.filter(t => t.status === 'completed').length;
+
+  const scrollToWorkflowTabs = () => {
+    const el = document.getElementById('accounts-workflow-tabs');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
 
   return (
     <div className="w-full max-w-full overflow-x-hidden px-3.5 sm:px-6 lg:px-8 pt-3 sm:pt-4 pb-12 space-y-3 sm:space-y-4 animate-fade-slide">
@@ -2828,9 +3519,18 @@ export default function AccountsDashboard({
         <SpotlightCard
           isLight={isLight}
           spotlightColor="rgba(244, 63, 94, 0.15)"
-          className={`ios-card-interactive p-4 rounded-[22px] border ${
-            isLight ? 'bg-white border-slate-200 shadow-sm' : 'bg-[#161b22] border-[#30363d]'
+          onClick={() => {
+            handleTabChange('purchases');
+            setPurchaseSubTab('purchases');
+            setPurchaseFilter(purchaseFilter === 'pending_dues' ? 'all' : 'pending_dues');
+            scrollToWorkflowTabs();
+          }}
+          className={`ios-card-interactive p-4 rounded-[22px] border cursor-pointer select-none transition-all duration-200 hover:-translate-y-0.5 ${
+            activeTab === 'purchases' && purchaseSubTab === 'purchases' && purchaseFilter === 'pending_dues'
+              ? 'ring-2 ring-rose-500/70 border-rose-500/80 shadow-md bg-rose-500/5'
+              : isLight ? 'bg-white border-slate-200 shadow-sm hover:border-rose-300' : 'bg-[#161b22] border-[#30363d] hover:border-rose-500/40'
           }`}
+          title="Click to view Outstanding Vendor Payables"
         >
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Pending Payables</span>
@@ -2842,9 +3542,12 @@ export default function AccountsDashboard({
             <span className="text-rose-500 text-lg mr-0.5 font-sans">₹</span>
             {totalPurchasePending.toLocaleString()}
           </div>
-          <div className="mt-2 flex items-center">
+          <div className="mt-2 flex items-center justify-between">
             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 truncate">
               Vendor Dues Outstanding
+            </span>
+            <span className="text-[10px] font-bold text-rose-500 dark:text-rose-400 flex items-center opacity-80 group-hover:opacity-100">
+              View →
             </span>
           </div>
         </SpotlightCard>
@@ -2854,9 +3557,17 @@ export default function AccountsDashboard({
           <SpotlightCard
             isLight={isLight}
             spotlightColor="rgba(16, 185, 129, 0.15)"
-            className={`ios-card-interactive p-4 rounded-[22px] border ${
-              isLight ? 'bg-white border-slate-200 shadow-sm' : 'bg-[#161b22] border-[#30363d]'
+            onClick={() => {
+              handleTabChange('work_confirmed');
+              setWorkFilter(workFilter === 'receivables_due' ? 'all' : 'receivables_due');
+              scrollToWorkflowTabs();
+            }}
+            className={`ios-card-interactive p-4 rounded-[22px] border cursor-pointer select-none transition-all duration-200 hover:-translate-y-0.5 ${
+              activeTab === 'work_confirmed' && workFilter === 'receivables_due'
+                ? 'ring-2 ring-emerald-500/70 border-emerald-500/80 shadow-md bg-emerald-500/5'
+                : isLight ? 'bg-white border-slate-200 shadow-sm hover:border-emerald-300' : 'bg-[#161b22] border-[#30363d] hover:border-emerald-500/40'
             }`}
+            title="Click to view Confirmed Job Orders with Client Inflow Pending (₹193,000)"
           >
             <div className="flex items-center justify-between mb-2">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Balance Receivables</span>
@@ -2868,9 +3579,12 @@ export default function AccountsDashboard({
               <span className="text-emerald-500 text-lg mr-0.5 font-sans">₹</span>
               {totalReceivablesDue.toLocaleString()}
             </div>
-            <div className="mt-2 flex items-center">
+            <div className="mt-2 flex items-center justify-between">
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 truncate">
                 Client Inflow Pending
+              </span>
+              <span className="text-[10px] font-bold text-emerald-500 dark:text-emerald-400 flex items-center opacity-80 group-hover:opacity-100">
+                View →
               </span>
             </div>
           </SpotlightCard>
@@ -2880,9 +3594,16 @@ export default function AccountsDashboard({
         <SpotlightCard
           isLight={isLight}
           spotlightColor="rgba(245, 158, 11, 0.15)"
-          className={`ios-card-interactive p-4 rounded-[22px] border ${
-            isLight ? 'bg-white border-slate-200 shadow-sm' : 'bg-[#161b22] border-[#30363d]'
+          onClick={() => {
+            handleTabChange('daily_tasks');
+            scrollToWorkflowTabs();
+          }}
+          className={`ios-card-interactive p-4 rounded-[22px] border cursor-pointer select-none transition-all duration-200 hover:-translate-y-0.5 ${
+            activeTab === 'daily_tasks'
+              ? 'ring-2 ring-amber-500/70 border-amber-500/80 shadow-md bg-amber-500/5'
+              : isLight ? 'bg-white border-slate-200 shadow-sm hover:border-amber-300' : 'bg-[#161b22] border-[#30363d] hover:border-amber-500/40'
           }`}
+          title="Click to view Accounts Daily Tasks & Personnel Checklists"
         >
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Daily Tasks</span>
@@ -2893,9 +3614,12 @@ export default function AccountsDashboard({
           <div className="text-2xl sm:text-3xl font-heading font-black font-mono tracking-tight text-slate-900 dark:text-white">
             {todayTasks.length}
           </div>
-          <div className="mt-2 flex items-center">
+          <div className="mt-2 flex items-center justify-between">
             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 truncate">
               {todayTasksCompleted} Completed Today
+            </span>
+            <span className="text-[10px] font-bold text-amber-500 dark:text-amber-400 flex items-center opacity-80 group-hover:opacity-100">
+              View →
             </span>
           </div>
         </SpotlightCard>
@@ -2904,9 +3628,18 @@ export default function AccountsDashboard({
         <SpotlightCard
           isLight={isLight}
           spotlightColor="rgba(59, 130, 246, 0.15)"
-          className={`ios-card-interactive p-4 rounded-[22px] border ${
-            isLight ? 'bg-white border-slate-200 shadow-sm' : 'bg-[#161b22] border-[#30363d]'
+          onClick={() => {
+            handleTabChange('purchases');
+            setPurchaseSubTab('orders');
+            setPoFilter('all');
+            scrollToWorkflowTabs();
+          }}
+          className={`ios-card-interactive p-4 rounded-[22px] border cursor-pointer select-none transition-all duration-200 hover:-translate-y-0.5 ${
+            activeTab === 'purchases' && purchaseSubTab === 'orders'
+              ? 'ring-2 ring-blue-500/70 border-blue-500/80 shadow-md bg-blue-500/5'
+              : isLight ? 'bg-white border-slate-200 shadow-sm hover:border-blue-300' : 'bg-[#161b22] border-[#30363d] hover:border-blue-500/40'
           }`}
+          title="Click to view Purchase Orders & Procurement Records"
         >
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Purchase Orders</span>
@@ -2917,9 +3650,12 @@ export default function AccountsDashboard({
           <div className="text-2xl sm:text-3xl font-heading font-black font-mono tracking-tight text-slate-900 dark:text-white">
             {purchases.length}
           </div>
-          <div className="mt-2 flex items-center">
+          <div className="mt-2 flex items-center justify-between">
             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 truncate">
               Procurement Records
+            </span>
+            <span className="text-[10px] font-bold text-blue-500 dark:text-blue-400 flex items-center opacity-80 group-hover:opacity-100">
+              View →
             </span>
           </div>
         </SpotlightCard>
@@ -2929,9 +3665,17 @@ export default function AccountsDashboard({
           <SpotlightCard
             isLight={isLight}
             spotlightColor="rgba(168, 85, 247, 0.15)"
-            className={`ios-card-interactive p-4 rounded-[22px] border ${
-              isLight ? 'bg-white border-slate-200 shadow-sm' : 'bg-[#161b22] border-[#30363d]'
+            onClick={() => {
+              handleTabChange('work_confirmed');
+              setWorkFilter('all');
+              scrollToWorkflowTabs();
+            }}
+            className={`ios-card-interactive p-4 rounded-[22px] border cursor-pointer select-none transition-all duration-200 hover:-translate-y-0.5 ${
+              activeTab === 'work_confirmed' && workFilter === 'all'
+                ? 'ring-2 ring-purple-500/70 border-purple-500/80 shadow-md bg-purple-500/5'
+                : isLight ? 'bg-white border-slate-200 shadow-sm hover:border-purple-300' : 'bg-[#161b22] border-[#30363d] hover:border-purple-500/40'
             }`}
+            title="Click to view Confirmed Job Orders"
           >
             <div className="flex items-center justify-between mb-2">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Work Confirmed</span>
@@ -2940,11 +3684,14 @@ export default function AccountsDashboard({
               </div>
             </div>
             <div className="text-2xl sm:text-3xl font-heading font-black font-mono tracking-tight text-slate-900 dark:text-white">
-              {workConfirmed.length}
+              {uniqueWorkConfirmed.length}
             </div>
-            <div className="mt-2 flex items-center">
+            <div className="mt-2 flex items-center justify-between">
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 truncate">
                 Confirmed Job Orders
+              </span>
+              <span className="text-[10px] font-bold text-purple-500 dark:text-purple-400 flex items-center opacity-80 group-hover:opacity-100">
+                View →
               </span>
             </div>
           </SpotlightCard>
@@ -2952,7 +3699,9 @@ export default function AccountsDashboard({
       </div>
 
       {/* 2. Primary Workflow Tabs (iOS Segmented Track & Spring Haptics) */}
-      <div className={`p-1.5 rounded-[20px] border flex items-center space-x-1.5 overflow-x-auto no-scrollbar scroll-smooth transition-all ${
+      <div 
+        id="accounts-workflow-tabs"
+        className={`p-1.5 rounded-[20px] border flex items-center space-x-1.5 overflow-x-auto no-scrollbar scroll-smooth transition-all ${
         isLight 
           ? 'bg-black/[0.04] border-black/[0.06] shadow-inner' 
           : 'bg-white/[0.05] border-white/[0.08] shadow-[inset_0_1px_3px_rgba(0,0,0,0.5)]'
@@ -3069,11 +3818,48 @@ export default function AccountsDashboard({
                 ? 'bg-amber-500/20 text-amber-600 dark:text-amber-300 border border-amber-500/30'
                 : 'bg-slate-200/70 text-slate-700 dark:bg-[#21262d] dark:text-slate-300'
             }`}>
-              {workConfirmed.length}
+              {uniqueWorkConfirmed.length}
+            </span>
+          </button>
+        )}
+
+        {/* TAB 6: ACCOUNTS CALENDAR & COMPLIANCE (Hidden for Sourcing Profile) */}
+        {!isSourcingUser(currentUser) && (
+          <button
+            type="button"
+            onClick={() => handleTabChange('calendar')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center space-x-2 shrink-0 cursor-pointer ios-btn-spring select-none ${
+              activeTab === 'calendar'
+                ? isLight
+                  ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-black/5 font-black'
+                  : 'bg-white/[0.14] text-white shadow-[0_2px_12px_rgba(0,0,0,0.3)] ring-1 ring-white/15 font-black backdrop-blur-md'
+                : isLight ? 'text-slate-600 hover:text-slate-950 hover:bg-white/60 font-medium' : 'text-slate-400 hover:text-white hover:bg-white/[0.06] font-medium'
+            }`}
+          >
+            <Calendar className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+            <span>Accounts Calendar</span>
+            <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono shrink-0 transition-all font-bold ${
+              activeTab === 'calendar'
+                ? 'bg-amber-500/20 text-amber-600 dark:text-amber-300 border border-amber-500/30'
+                : 'bg-slate-200/70 text-slate-700 dark:bg-[#21262d] dark:text-slate-300'
+            }`}>
+              Live
             </span>
           </button>
         )}
       </div>
+
+      {/* ========================================================= */}
+      {/* TAB 6: ACCOUNTS CALENDAR & COMPLIANCE                     */}
+      {/* ========================================================= */}
+      {activeTab === 'calendar' && (
+        <AccountsCalendarTab
+          currentUser={currentUser}
+          theme={theme}
+          isLight={isLight}
+          setConfirmDialog={setConfirmDialog}
+        />
+      )}
 
       {/* ========================================================= */}
       {/* TAB 1: PURCHASE DETAILS                                  */}
@@ -3196,7 +3982,7 @@ export default function AccountsDashboard({
                     className="px-4 py-2 rounded-xl text-xs font-extrabold btn-premium-primary text-white shadow-md flex items-center space-x-1.5 transition-all ios-btn-spring cursor-pointer select-none"
                   >
                     <Plus className="w-4 h-4 stroke-[2.5]" />
-                    <span>+ Create Purchase Order</span>
+                    <span>Create Purchase Order</span>
                   </button>
                 </div>
               </div>
@@ -3213,6 +3999,7 @@ export default function AccountsDashboard({
                     const isReceived = p.status === 'received';
                     const isPlaced = p.status === 'placed';
                     const isCancelled = p.status === 'cancelled';
+                    const existingPurchase = purchases.find(pur => pur.purchase_no === p.po_no || (p.po_no && pur.notes && pur.notes.includes(p.po_no)));
 
                     return (
                       <div
@@ -3334,28 +4121,58 @@ export default function AccountsDashboard({
                                 type="button"
                                 onClick={() => handleUpdatePoStatus(p.id, 'received')}
                                 className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] cursor-pointer flex items-center space-x-1"
+                                title="Mark received and automatically add to Purchases list"
                               >
                                 <Check className="w-3 h-3" />
                                 <span>Mark Received</span>
                               </button>
                             )}
-                            {!isCancelled && (
-                              <button
-                                type="button"
-                                onClick={() => setPoConvertModal({
-                                  isOpen: true,
-                                  po: p,
-                                  invoiceNo: '',
-                                  paidAmount: String(p.estimated_amount || ''),
-                                  paymentMode: 'Bank Transfer',
-                                  notes: `Converted from PO ${p.po_no}`
-                                })}
-                                className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-amber-500 hover:text-slate-950 text-slate-700 dark:text-slate-200 font-bold text-[11px] cursor-pointer border border-slate-200 dark:border-slate-700 flex items-center space-x-1 transition"
-                                title="Convert this PO into a recorded purchase/bill"
-                              >
-                                <Receipt className="w-3 h-3 text-amber-500" />
-                                <span>Convert to Bill</span>
-                              </button>
+                            {existingPurchase ? (
+                              <div className="flex items-center space-x-1.5 flex-wrap gap-1">
+                                <span 
+                                  className="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-bold text-[11px] border border-emerald-500/30 flex items-center space-x-1"
+                                  title={`Recorded in Purchases list (${existingPurchase.purchase_no})`}
+                                >
+                                  <Check className="w-3 h-3 text-emerald-500" />
+                                  <span>In Purchases List</span>
+                                </span>
+                                {Number(existingPurchase.amount) > Number(existingPurchase.paid_amount) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setPaymentRecordModal({
+                                      open: true,
+                                      purchase: existingPurchase,
+                                      amount: String(Math.max(0, Number(existingPurchase.amount) - Number(existingPurchase.paid_amount))),
+                                      paymentMode: existingPurchase.payment_mode || 'Bank Transfer',
+                                      invoiceNo: existingPurchase.invoice_no || '',
+                                      notes: ''
+                                    })}
+                                    className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-[11px] cursor-pointer shadow-xs transition"
+                                    title="Record vendor payment for this PO"
+                                  >
+                                    Record Payment
+                                  </button>
+                                )}
+                              </div>
+                            ) : (
+                              !isCancelled && (
+                                <button
+                                  type="button"
+                                  onClick={() => setPoConvertModal({
+                                    isOpen: true,
+                                    po: p,
+                                    invoiceNo: '',
+                                    paidAmount: String(p.estimated_amount || ''),
+                                    paymentMode: 'Bank Transfer',
+                                    notes: `Converted from PO ${p.po_no}`
+                                  })}
+                                  className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-amber-500 hover:text-slate-950 text-slate-700 dark:text-slate-200 font-bold text-[11px] cursor-pointer border border-slate-200 dark:border-slate-700 flex items-center space-x-1 transition"
+                                  title="Record or convert this PO into Purchases list"
+                                >
+                                  <Receipt className="w-3 h-3 text-amber-500" />
+                                  <span>{isReceived ? 'Add to Purchases' : 'Convert to Bill'}</span>
+                                </button>
+                              )
                             )}
                           </div>
                         </div>
@@ -3421,18 +4238,24 @@ export default function AccountsDashboard({
                   <div className={`p-1 rounded-xl border flex items-center space-x-1 ${
                     isLight ? 'bg-black/[0.04] border-black/[0.06]' : 'bg-white/[0.05] border-white/[0.08]'
                   }`}>
-                    {['all', 'paid', 'partial', 'pending'].map((st) => (
+                    {[
+                      { key: 'all', label: 'All' },
+                      { key: 'pending_dues', label: 'Dues Pending' },
+                      { key: 'partial', label: 'Partial' },
+                      { key: 'pending', label: 'Unpaid' },
+                      { key: 'paid', label: 'Paid' }
+                    ].map((st) => (
                       <button
-                        key={st}
+                        key={st.key}
                         type="button"
-                        onClick={() => setPurchaseFilter(st)}
+                        onClick={() => setPurchaseFilter(st.key)}
                         className={`px-3 py-1 rounded-lg text-xs font-bold uppercase transition-all cursor-pointer ios-btn-spring select-none ${
-                          purchaseFilter === st
+                          purchaseFilter === st.key
                             ? 'btn-premium-primary text-white shadow-xs'
                             : isLight ? 'text-slate-600 hover:text-slate-950 hover:bg-white/70' : 'text-slate-400 hover:text-white hover:bg-white/10'
                         }`}
                       >
-                        {st}
+                        {st.label}
                       </button>
                     ))}
                   </div>
@@ -3456,7 +4279,7 @@ export default function AccountsDashboard({
                     className="px-4 py-2 rounded-xl text-xs font-extrabold btn-premium-primary text-white shadow-md flex items-center space-x-1.5 transition-all ios-btn-spring cursor-pointer select-none"
                   >
                     <Plus className="w-4 h-4 stroke-[2.5]" />
-                    <span>+ Record Purchase</span>
+                    <span>Record Purchase</span>
                   </button>
                 </div>
               </div>
@@ -3503,7 +4326,28 @@ export default function AccountsDashboard({
                                 </span>
                               </td>
                               <td className="py-3 px-4 font-mono font-extrabold text-sm">₹{Number(p.amount).toLocaleString()}</td>
-                              <td className="py-3 px-4 font-mono text-orange-500 dark:text-orange-400 font-bold">₹{Number(p.paid_amount).toLocaleString()}</td>
+                              <td className="py-3 px-4 font-mono text-orange-500 dark:text-orange-400 font-bold">
+                                <div>₹{Number(p.paid_amount).toLocaleString()}</div>
+                                {Number(p.paid_amount) > 0 && (() => {
+                                  let histCount = 1;
+                                  if (Array.isArray(p.payment_history)) {
+                                    histCount = p.payment_history.length || 1;
+                                  } else if (typeof p.payment_history === 'string' && p.payment_history.trim()) {
+                                    try { histCount = JSON.parse(p.payment_history).length || 1; } catch (e) { histCount = 1; }
+                                  }
+                                  return (
+                                    <button
+                                      type="button"
+                                      onClick={() => setPaymentHistoryModal({ open: true, purchase: p })}
+                                      className="inline-flex items-center space-x-1 text-[10px] font-bold text-amber-600 dark:text-amber-400 hover:underline cursor-pointer mt-0.5"
+                                      title="Click to view full chronological installment history"
+                                    >
+                                      <Clock className="w-2.5 h-2.5 shrink-0" />
+                                      <span>History ({histCount})</span>
+                                    </button>
+                                  );
+                                })()}
+                              </td>
                               <td className="py-3 px-4 font-mono font-bold text-rose-500">₹{bal.toLocaleString()}</td>
                               <td className="py-3 px-4 text-center">
                                 <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border ${
@@ -3517,15 +4361,44 @@ export default function AccountsDashboard({
                                 </span>
                               </td>
                               <td className="py-3 px-4 text-right">
-                                {bal > 0 && (
-                                  <button
-                                    type="button"
-                                    onClick={() => setPaymentRecordModal({ open: true, purchase: p, amount: String(bal) })}
-                                    className="px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500 hover:text-slate-950 transition border border-amber-500/20"
-                                  >
-                                    Record Payment
-                                  </button>
-                                )}
+                                <div className="inline-flex items-center justify-end space-x-1.5">
+                                  {Number(p.paid_amount) > 0 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setPaymentHistoryModal({ open: true, purchase: p })}
+                                      className={`px-2 py-1 rounded-lg text-[11px] font-bold border transition flex items-center space-x-1 cursor-pointer ${
+                                        isLight
+                                          ? 'bg-white border-slate-200 text-slate-700 hover:border-amber-400 hover:text-amber-600 shadow-2xs'
+                                          : 'bg-[#21262d] border-[#30363d] text-slate-200 hover:border-amber-500 shadow-2xs'
+                                      }`}
+                                      title="View payment installments ledger & details"
+                                    >
+                                      <Receipt className="w-3 h-3 text-amber-500 shrink-0" />
+                                      <span>History</span>
+                                    </button>
+                                  )}
+                                  {bal > 0 ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => setPaymentRecordModal({
+                                        open: true,
+                                        purchase: p,
+                                        amount: String(bal),
+                                        paymentMode: p.payment_mode || 'Bank Transfer',
+                                        invoiceNo: p.invoice_no || '',
+                                        notes: ''
+                                      })}
+                                      className="px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-amber-500 hover:bg-amber-600 text-slate-950 transition border border-amber-400 shadow-xs cursor-pointer"
+                                    >
+                                      Record Payment
+                                    </button>
+                                  ) : (
+                                    <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg text-[11px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20">
+                                      <Check className="w-3 h-3 text-emerald-500" />
+                                      <span>Settled</span>
+                                    </span>
+                                  )}
+                                </div>
                               </td>
                             </tr>
                           );
@@ -3550,7 +4423,7 @@ export default function AccountsDashboard({
             <div className={`p-5 rounded-2xl border shadow-xs ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
               <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">Total Confirmed Value</div>
               <div className="text-2xl font-black font-mono text-amber-600 dark:text-amber-400 mt-1">₹{totalConfirmedValue.toLocaleString()}</div>
-              <div className="text-[11px] text-slate-400 mt-1">{workConfirmed.length} projects confirmed</div>
+              <div className="text-[11px] text-slate-400 mt-1">{uniqueWorkConfirmed.length} projects confirmed</div>
             </div>
 
             <div className={`p-5 rounded-2xl border shadow-xs ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
@@ -3559,16 +4432,27 @@ export default function AccountsDashboard({
               <div className="text-[11px] text-slate-400 mt-1">Deposit payments secured</div>
             </div>
 
-            <div className={`p-5 rounded-2xl border shadow-xs ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
-              <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">Pending Receivables</div>
-              <div className="text-2xl font-black font-mono text-amber-500 mt-1">₹{totalReceivablesDue.toLocaleString()}</div>
+            <div
+              onClick={() => setWorkFilter(workFilter === 'receivables_due' ? 'all' : 'receivables_due')}
+              className={`p-5 rounded-2xl border shadow-xs cursor-pointer select-none transition-all duration-200 hover:-translate-y-0.5 ${
+                workFilter === 'receivables_due'
+                  ? 'ring-2 ring-emerald-500/70 border-emerald-500/80 bg-emerald-500/5 shadow-md'
+                  : isLight ? 'bg-white border-slate-200 hover:border-emerald-300' : 'bg-[#161b22] border-[#30363d] hover:border-emerald-500/40'
+              }`}
+              title="Click to filter projects with pending receivables"
+            >
+              <div className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center justify-between">
+                <span>Pending Receivables</span>
+                <span className="text-[10px] text-emerald-500 font-extrabold">Filter ▾</span>
+              </div>
+              <div className="text-2xl font-black font-mono text-emerald-600 dark:text-emerald-400 mt-1">₹{totalReceivablesDue.toLocaleString()}</div>
               <div className="text-[11px] text-slate-400 mt-1">Balance to bill and collect</div>
             </div>
 
             <div className={`p-5 rounded-2xl border shadow-xs ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}>
               <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">In Production</div>
               <div className="text-2xl font-black font-mono text-blue-500 mt-1">
-                {workConfirmed.filter(w => w.billing_status !== 'fully_paid').length}
+                {uniqueWorkConfirmed.filter(w => w.billing_status !== 'fully_paid').length}
               </div>
               <div className="text-[11px] text-slate-400 mt-1">Active manufacturing jobs</div>
             </div>
@@ -3596,7 +4480,8 @@ export default function AccountsDashboard({
               <div className="flex items-center space-x-1">
                 {[
                   { key: 'all', label: 'All' },
-                  { key: 'advance_paid', label: 'Advance Paid' },
+                  { key: 'receivables_due', label: 'Receivables Due' },
+                  { key: 'advance_pending', label: 'Advance Pending' },
                   { key: 'partially_billed', label: 'Partial' },
                   { key: 'fully_paid', label: 'Fully Paid' }
                 ].map((st) => (
@@ -3606,7 +4491,7 @@ export default function AccountsDashboard({
                     onClick={() => setWorkFilter(st.key)}
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase transition ${
                       workFilter === st.key
-                        ? 'btn-premium-primary text-white'
+                        ? 'btn-premium-primary text-white shadow-xs'
                         : isLight ? 'bg-slate-100 text-slate-600 hover:bg-slate-200' : 'bg-[#21262d] text-slate-400 hover:bg-[#30363d]'
                     }`}
                   >
@@ -3639,8 +4524,8 @@ export default function AccountsDashboard({
             </div>
           </div>
 
-          {/* Confirmed Projects Folders Grid (Compact Small Folders) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3.5 sm:gap-4">
+          {/* Confirmed Projects Folders Grid (Spacious, Uncongested Cards) */}
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-5">
             {filteredWork.length === 0 ? (
               <div className={`p-10 col-span-full text-center rounded-2xl border border-dashed text-xs text-slate-400 ${
                 isLight ? 'border-slate-300' : 'border-[#30363d]'
@@ -3664,7 +4549,7 @@ export default function AccountsDashboard({
                 return (
                   <div
                     key={w.id}
-                    className={`group rounded-2xl border transition-all duration-200 hover:shadow-lg hover:border-amber-400/80 p-4 flex flex-col justify-between space-y-3.5 relative ${
+                    className={`group rounded-2xl border transition-all duration-200 hover:shadow-xl hover:border-amber-400/80 p-5 flex flex-col justify-between space-y-4 relative ${
                       isLight
                         ? 'bg-white border-slate-200 hover:shadow-slate-200/60'
                         : 'bg-[#161b22] border-[#30363d] hover:border-amber-500/40'
@@ -3672,32 +4557,37 @@ export default function AccountsDashboard({
                   >
                     {/* 1. Header: Category Badge, Quotation #, and Billing Status */}
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center space-x-1.5 truncate">
-                        <span className="px-2.5 py-1 rounded-xl text-[10px] font-extrabold uppercase tracking-wider bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20 flex items-center space-x-1 shrink-0">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span 
+                          className="px-2.5 py-1 rounded-xl text-[10px] font-extrabold uppercase tracking-wider bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20 inline-flex items-center space-x-1 shrink-0 shadow-2xs"
+                          title={w.project_category}
+                        >
                           <Folder className="w-3 h-3 text-amber-500 shrink-0" />
-                          <span className="truncate max-w-[110px]">{w.project_category}</span>
+                          <span className="truncate max-w-[110px] sm:max-w-[130px]">{w.project_category}</span>
                         </span>
-                        <span className="px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-[#21262d] border border-slate-200/80 dark:border-[#30363d] shrink-0">
+                        <span className="px-2 py-1 rounded-xl text-[10px] font-mono font-black text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-[#21262d] border border-slate-200/90 dark:border-[#30363d] shrink-0 whitespace-nowrap shadow-2xs">
                           #{w.confirmed_quotation_no || `PRJ-${w.id}`}
                         </span>
                       </div>
 
-                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border shrink-0 flex items-center space-x-1.5 ${
-                        w.billing_status === 'fully_paid'
-                          ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
-                          : w.billing_status === 'partially_billed' || w.billing_status === 'advance_paid'
-                          ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
-                          : 'bg-rose-500/10 text-rose-600 border-rose-500/20'
-                      }`}>
-                        <span className={`w-1.5 h-1.5 rounded-full ${
+                      <div className="flex items-center shrink-0">
+                        <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border shrink-0 inline-flex items-center space-x-1.5 whitespace-nowrap ${
                           w.billing_status === 'fully_paid'
-                            ? 'bg-emerald-500'
+                            ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
                             : w.billing_status === 'partially_billed' || w.billing_status === 'advance_paid'
-                            ? 'bg-amber-500'
-                            : 'bg-rose-500'
-                        }`} />
-                        <span>{w.billing_status.replace('_', ' ')}</span>
-                      </span>
+                            ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
+                            : 'bg-rose-500/10 text-rose-600 border-rose-500/20'
+                        }`}>
+                          <span className={`w-1.5 h-1.5 rounded-full ${
+                            w.billing_status === 'fully_paid'
+                              ? 'bg-emerald-500'
+                              : w.billing_status === 'partially_billed' || w.billing_status === 'advance_paid'
+                              ? 'bg-amber-500'
+                              : 'bg-rose-500'
+                          }`} />
+                          <span>{w.billing_status.replace('_', ' ')}</span>
+                        </span>
+                      </div>
                     </div>
 
                     {/* 2. Project Title & Value */}
@@ -3719,14 +4609,18 @@ export default function AccountsDashboard({
                         </span>
                       </div>
 
-                      <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                        <span className="truncate">
+                      <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 mt-1 min-h-[20px]">
+                        <span className="truncate flex-1 pr-2">
                           Client: <strong className="text-slate-700 dark:text-slate-200">{w.client_name}</strong>
                           {w.client_phone && <span className="opacity-75"> &bull; {w.client_phone}</span>}
                         </span>
-                        {w.designer_assigned && (
-                          <span className="text-[10px] font-semibold text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 px-1.5 py-0.5 rounded-md shrink-0 ml-1">
+                        {w.designer_assigned ? (
+                          <span className="text-[10px] font-semibold text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 px-1.5 py-0.5 rounded-md shrink-0">
                             {w.designer_assigned}
+                          </span>
+                        ) : (
+                          <span className="text-[10px] font-medium text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 px-1.5 py-0.5 rounded-md shrink-0 opacity-60">
+                            Unassigned
                           </span>
                         )}
                       </div>
@@ -3831,6 +4725,22 @@ export default function AccountsDashboard({
                       </div>
 
                       <div className="flex items-center space-x-1.5">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteWork(w.id, w.project_name);
+                          }}
+                          className={`p-1.5 rounded-xl border transition cursor-pointer active:scale-95 shadow-2xs ${
+                            isLight
+                              ? 'border-slate-200 bg-white hover:border-rose-300 text-slate-400 hover:text-rose-500 hover:bg-rose-50'
+                              : 'border-[#30363d] bg-[#21262d] hover:border-rose-500/40 text-slate-400 hover:text-rose-400 hover:bg-rose-950/20'
+                          }`}
+                          title={`Delete project "${w.project_name}"`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+
                         <button
                           type="button"
                           onClick={() => setBillingUpdateModal({ open: true, work: w, advance: '', billNo: '', billAmount: '' })}
@@ -3965,113 +4875,129 @@ export default function AccountsDashboard({
                 return (
                   <div
                     key={t.id}
-                    className={`p-4 rounded-2xl border transition flex flex-col md:flex-row md:items-center justify-between gap-4 ${
+                    className={`p-4 rounded-2xl border transition-all duration-200 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-2xs ${
                       isCompleted 
-                        ? (isLight ? 'bg-slate-50/60 border-slate-200 opacity-80' : 'bg-[#161b22]/50 border-[#30363d] opacity-75')
-                        : (isLight ? 'bg-white border-slate-200 shadow-xs' : 'bg-[#161b22] border-[#30363d]')
+                        ? (isLight ? 'bg-slate-50/70 border-slate-200/80 opacity-80' : 'bg-[#161b22]/50 border-[#30363d]/70 opacity-75')
+                        : isInProgress
+                        ? (isLight ? 'bg-amber-50/20 border-amber-300/60 shadow-xs' : 'bg-amber-950/10 border-amber-500/30 shadow-xs')
+                        : (isLight ? 'bg-white border-slate-200 shadow-xs hover:border-slate-300' : 'bg-[#161b22] border-[#30363d] hover:border-slate-600')
                     }`}
                   >
-                    <div className="flex items-start space-x-3.5">
-                      <button
-                        type="button"
-                        onClick={() => handleToggleTaskStatus(t)}
-                        className={`mt-0.5 w-6 h-6 rounded-lg border flex items-center justify-center transition ${
-                          isCompleted
-                            ? 'bg-amber-500 border-amber-500 text-white'
-                            : isInProgress
-                            ? 'bg-amber-500 border-amber-500 text-white animate-pulse'
-                            : isLight ? 'border-slate-300 hover:border-amber-500' : 'border-[#30363d] hover:border-amber-500'
-                        }`}
-                        title={isCompleted ? 'Mark Pending' : 'Toggle status'}
-                      >
-                        {isCompleted && <Check className="w-4 h-4 stroke-[3]" />}
-                        {isInProgress && <Clock className="w-3.5 h-3.5 stroke-[2.5]" />}
-                      </button>
-
-                      <div>
-                        <div className="flex items-center space-x-2 flex-wrap gap-y-1">
-                          <span className={`font-heading font-black text-sm ${isCompleted ? 'line-through text-slate-400' : ''}`}>
-                            {t.title}
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center space-x-2 flex-wrap gap-y-1">
+                        <span className={`font-heading font-black text-sm tracking-tight ${isCompleted ? 'line-through text-slate-400' : isLight ? 'text-slate-800' : 'text-slate-100'}`}>
+                          {t.title}
+                        </span>
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                          t.priority === 'high' 
+                            ? 'bg-rose-500/10 text-rose-600 border border-rose-500/20' 
+                            : 'bg-slate-500/10 text-slate-600 dark:text-slate-300 border border-slate-500/20'
+                        }`}>
+                          {t.priority}
+                        </span>
+                        {Boolean(t.is_midday) && (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 flex items-center gap-1">
+                            <Zap className="w-3 h-3 text-amber-500" />
+                            <span>Urgent Push</span>
                           </span>
-                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                            t.priority === 'high' 
-                              ? 'bg-rose-500/10 text-rose-600 border border-rose-500/20' 
-                              : 'bg-slate-500/10 text-slate-600 dark:text-slate-300 border border-slate-500/20'
-                          }`}>
-                            {t.priority}
+                        )}
+                        {t.deadline_at && (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/25 flex items-center gap-1">
+                            <Clock className="w-3 h-3 text-amber-500" />
+                            <span>Deadline: {formatDeadlineTime(t.deadline_at, true)}</span>
                           </span>
-                          {Boolean(t.is_midday) && (
-                            <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 flex items-center gap-1">
-                              <Zap className="w-3 h-3 text-amber-500" />
-                              <span>Urgent Push</span>
-                            </span>
-                          )}
-                          {t.deadline_at && (
-                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/25 flex items-center gap-1">
-                              <Clock className="w-3 h-3 text-amber-500" />
-                              <span>Deadline: {formatIndianTime(t.deadline_at)}</span>
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <span>Category: <strong className="text-amber-600 dark:text-amber-400">{t.category}</strong></span>
-                          {t.assigned_to_name && (
-                            <span className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded-md font-bold text-[11px] ${
-                              (t.is_self_task || Number(t.user_id) === Number(currentUser?.id))
-                                ? (isLight ? 'bg-amber-100 text-amber-950 border border-amber-300' : 'bg-amber-950/60 text-amber-300 border border-amber-500/40')
-                                : (isLight ? 'bg-blue-50 text-blue-900 border border-blue-200' : 'bg-blue-950/40 text-blue-300 border border-blue-500/30')
-                            }`}>
-                              <User className="w-3 h-3 text-amber-600 dark:text-amber-400" />
-                              <span>
-                                {(t.is_self_task || Number(t.user_id) === Number(currentUser?.id))
-                                  ? `Self Task (${t.assigned_to_name})`
-                                  : `Assigned to: ${t.assigned_to_name}`}
-                              </span>
-                            </span>
-                          )}
-                          {t.assigned_by_name && Number(t.assigned_by_id) !== Number(t.user_id) && (
-                            <span className="text-[11px] text-slate-400 font-medium">
-                              (by {t.assigned_by_name})
-                            </span>
-                          )}
-                          {t.task_date && <span>&bull; Date: {t.task_date}</span>}
-                        </p>
-                        {t.description && (
-                          <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 font-medium">{t.description}</p>
                         )}
                       </div>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                        <span>Category: <strong className="text-amber-600 dark:text-amber-400 font-semibold">{t.category}</strong></span>
+                        {t.assigned_to_name && (
+                          <span className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded-md font-bold text-[11px] ${
+                            (t.is_self_task || Number(t.user_id) === Number(currentUser?.id))
+                              ? (isLight ? 'bg-amber-100 text-amber-950 border border-amber-300' : 'bg-amber-950/60 text-amber-300 border border-amber-500/40')
+                              : (isLight ? 'bg-blue-50 text-blue-900 border border-blue-200' : 'bg-blue-950/40 text-blue-300 border border-blue-500/30')
+                          }`}>
+                            <User className="w-3 h-3 text-amber-600 dark:text-amber-400" />
+                            <span>
+                              {(t.is_self_task || Number(t.user_id) === Number(currentUser?.id))
+                                ? `Self Task (${t.assigned_to_name})`
+                                : `Assigned to: ${t.assigned_to_name}`}
+                            </span>
+                          </span>
+                        )}
+                        {t.assigned_by_name && Number(t.assigned_by_id) !== Number(t.user_id) && (
+                          <span className="text-[11px] text-slate-400 font-medium">
+                            (by {t.assigned_by_name})
+                          </span>
+                        )}
+                        {t.task_date && <span>&bull; Date: {t.task_date}</span>}
+                      </p>
+                      {t.description && (
+                        <p className="text-xs text-slate-600 dark:text-slate-300 mt-1.5 font-medium leading-relaxed">{t.description}</p>
+                      )}
                     </div>
 
-                    <div className="flex items-center space-x-2.5 self-end md:self-auto">
-                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border ${
+                    <div className="flex items-center space-x-2.5 shrink-0 self-end md:self-auto">
+                      {/* Premium Status Pill with Status Dot */}
+                      <span className={`px-2.5 py-1 rounded-full text-[10.5px] font-black uppercase tracking-wider border inline-flex items-center gap-1.5 shadow-2xs ${
                         isCompleted
-                          ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30'
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200/90 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/40'
                           : isInProgress
-                          ? 'bg-amber-500/15 text-amber-600 border-amber-500/30'
-                          : 'bg-slate-500/15 text-slate-500 border-slate-500/30'
+                          ? 'bg-sky-50 text-sky-700 border-sky-200/90 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800/40'
+                          : 'bg-amber-50 text-amber-800 border-amber-200/80 dark:bg-amber-950/30 dark:text-amber-300 dark:border-amber-700/40'
                       }`}>
-                        {t.status.replace('_', ' ')}
+                        <span className={`w-1.5 h-1.5 rounded-full ${
+                          isCompleted
+                            ? 'bg-emerald-500'
+                            : isInProgress
+                            ? 'bg-sky-500 animate-pulse'
+                            : 'bg-amber-500'
+                        }`} />
+                        <span>{t.status.replace('_', ' ')}</span>
                       </span>
 
+                      {/* Premium Action Button */}
                       <button
                         type="button"
                         onClick={() => handleToggleTaskStatus(t)}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer active:scale-95 ${
+                        className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all duration-150 inline-flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-95 ${
                           isCompleted
-                            ? 'bg-slate-100 dark:bg-[#21262d] text-slate-500'
-                            : 'btn-premium-primary text-white shadow-xs'
+                            ? (isLight 
+                                ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300' 
+                                : 'bg-[#21262d] hover:bg-[#30363d] text-slate-300 border border-[#30363d]')
+                            : isInProgress
+                            ? 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-emerald-500/20'
+                            : 'bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-white shadow-amber-500/25'
                         }`}
+                        title={isCompleted ? 'Reopen Task' : (isInProgress ? 'Mark Task Completed' : 'Start Task')}
                       >
-                        {isCompleted ? 'Reopen' : (isInProgress ? 'Complete' : 'Start')}
+                        {isCompleted ? (
+                          <>
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            <span>Reopen</span>
+                          </>
+                        ) : isInProgress ? (
+                          <>
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>Complete</span>
+                          </>
+                        ) : (
+                          <>
+                            <Play className="w-3.5 h-3.5 fill-current" />
+                            <span>Start</span>
+                          </>
+                        )}
                       </button>
 
+                      {/* Luxury Delete Button */}
                       <button
                         type="button"
-                        onClick={() => handleDeleteAccountsTask(t.id, t.title)}
-                        className={`p-1.5 rounded-xl border text-rose-500 hover:bg-rose-500/10 transition cursor-pointer active:scale-95 ${
-                          isLight ? 'border-slate-200 bg-white hover:border-rose-200' : 'border-[#30363d] bg-[#21262d] hover:border-rose-500/40'
+                        onClick={() => handleDeleteAccountsTask(t)}
+                        className={`p-2 rounded-xl border transition-all duration-150 cursor-pointer shadow-2xs active:scale-95 ${
+                          isLight 
+                            ? 'border-slate-200 bg-white text-slate-400 hover:text-rose-600 hover:bg-rose-50 hover:border-rose-200' 
+                            : 'border-[#30363d] bg-[#21262d] text-slate-400 hover:text-rose-400 hover:bg-rose-950/30 hover:border-rose-500/40'
                         }`}
-                        title="Delete Accounts Task"
+                        title="Delete Task"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -4735,36 +5661,105 @@ export default function AccountsDashboard({
                             </div>
                           ) : (
                             /* Active Message Bubble */
-                            <div className={`relative px-4 py-2.5 rounded-2xl text-[13px] leading-relaxed shadow-xs transition-all ${
+                            <div className={`relative px-4 py-2.5 rounded-2xl text-[13px] leading-relaxed shadow-xs transition-all min-w-[190px] ${
                               isMe
                                 ? 'bg-gradient-to-br from-amber-500 via-amber-600 to-orange-600 text-white rounded-tr-xs shadow-amber-950/10'
                                 : isLight
                                 ? 'bg-white text-slate-800 rounded-tl-xs border border-slate-200/90 shadow-slate-900/5'
                                 : 'bg-[#21262d] text-[#e6edf3] rounded-tl-xs border border-[#30363d]/80 shadow-black/20'
                             }`}>
-                              {/* WhatsApp-Style In-Bubble Dropdown Menu Chevron */}
+                              {/* WhatsApp-Style In-Bubble Dropdown Menu Chevron & Menu */}
                               {!isDeleted && (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setMessageActionMenuId(messageActionMenuId === msg.id ? null : msg.id);
-                                  }}
-                                  className={`absolute top-1.5 right-1.5 p-1 rounded-lg opacity-0 group-hover/bubble:opacity-100 transition-opacity cursor-pointer z-10 ${
-                                    isMe
-                                      ? 'bg-black/20 hover:bg-black/35 text-white/95 backdrop-blur-md'
-                                      : isLight
-                                      ? 'bg-slate-100 hover:bg-slate-200 text-slate-600'
-                                      : 'bg-[#161b22] hover:bg-[#30363d] text-slate-300'
-                                  }`}
-                                  title="Message options"
-                                >
-                                  <ChevronDown className="w-3.5 h-3.5" />
-                                </button>
+                                <div className="absolute top-1.5 right-1.5 z-20">
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setMessageActionMenuId(messageActionMenuId === msg.id ? null : msg.id);
+                                    }}
+                                    className={`p-1 rounded-lg transition-opacity cursor-pointer ${
+                                      messageActionMenuId === msg.id ? 'opacity-100' : 'opacity-0 group-hover/bubble:opacity-100'
+                                    } ${
+                                      isMe
+                                        ? 'bg-black/20 hover:bg-black/35 text-white/95 backdrop-blur-md'
+                                        : isLight
+                                        ? 'bg-slate-100 hover:bg-slate-200 text-slate-600'
+                                        : 'bg-[#161b22] hover:bg-[#30363d] text-slate-300'
+                                    }`}
+                                    title="Message options"
+                                  >
+                                    <ChevronDown className="w-3.5 h-3.5" />
+                                  </button>
+
+                                  {/* Action Dropdown Menu - Directly below Chevron */}
+                                  {messageActionMenuId === msg.id && (
+                                    <div
+                                      className={`absolute top-full right-0 mt-1 w-44 rounded-2xl border shadow-2xl p-1 text-xs font-semibold backdrop-blur-md animate-fade-in ${
+                                        isLight
+                                          ? 'bg-white/98 border-slate-200 text-slate-800 shadow-slate-900/20'
+                                          : 'bg-[#1c2128]/98 border-[#30363d] text-slate-100 shadow-black/50'
+                                      }`}
+                                      onClick={(e) => e.stopPropagation()}
+                                    >
+                                      {/* 1. Message Info */}
+                                      <button
+                                        type="button"
+                                        onClick={() => handleOpenMessageInfo(msg)}
+                                        className={`w-full px-2.5 py-1.5 rounded-xl text-left flex items-center space-x-2 transition cursor-pointer ${
+                                          isLight ? 'hover:bg-slate-100 text-slate-700' : 'hover:bg-[#21262d] text-slate-200'
+                                        }`}
+                                      >
+                                        <Info className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+                                        <span>Message info</span>
+                                      </button>
+
+                                      {/* 2. Copy Message */}
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          navigator.clipboard?.writeText(msg.message);
+                                          setMessageActionMenuId(null);
+                                        }}
+                                        className={`w-full px-2.5 py-1.5 rounded-xl text-left flex items-center space-x-2 transition cursor-pointer ${
+                                          isLight ? 'hover:bg-slate-100 text-slate-700' : 'hover:bg-[#21262d] text-slate-200'
+                                        }`}
+                                      >
+                                        <Copy className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                        <span>Copy text</span>
+                                      </button>
+
+                                      {canEdit && (
+                                        <button
+                                          type="button"
+                                          onClick={() => handleStartEditMessage(msg)}
+                                          className={`w-full px-2.5 py-1.5 rounded-xl text-left flex items-center space-x-2 transition cursor-pointer ${
+                                            isLight ? 'hover:bg-slate-100 text-slate-700' : 'hover:bg-[#21262d] text-slate-200'
+                                          }`}
+                                        >
+                                          <Edit3 className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                                          <span>Edit message</span>
+                                        </button>
+                                      )}
+
+                                      {canDelete && (
+                                        <button
+                                          type="button"
+                                          onClick={() => handleDeleteMessage(msg)}
+                                          className={`w-full px-2.5 py-1.5 rounded-xl text-left flex items-center space-x-2 text-rose-500 transition cursor-pointer ${
+                                            isLight ? 'hover:bg-rose-50' : 'hover:bg-rose-950/40'
+                                          }`}
+                                        >
+                                          <Trash2 className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                                          <span>Delete message</span>
+                                        </button>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
                               )}
 
                               {/* Message Text Content */}
-                              <div className="whitespace-pre-wrap break-words pr-4 select-text">{msg.message}</div>
+                              <div className="whitespace-pre-wrap break-words pr-5 select-text">{msg.message}</div>
 
                               {/* WhatsApp-Style Bottom-Right Timestamp & Double Checkmarks (Ticks) */}
                               <div className={`flex items-center justify-end space-x-1.5 mt-1 select-none ${
@@ -4806,71 +5801,6 @@ export default function AccountsDashboard({
                                   </button>
                                 )}
                               </div>
-
-                              {/* Action Dropdown Menu */}
-                              {messageActionMenuId === msg.id && (
-                                <div
-                                  className={`absolute z-30 right-1.5 top-8 w-40 rounded-2xl border shadow-xl p-1 text-xs font-semibold backdrop-blur-md animate-fade-in ${
-                                    isLight
-                                      ? 'bg-white/98 border-slate-200 text-slate-800 shadow-slate-900/15'
-                                      : 'bg-[#1c2128]/98 border-[#30363d] text-slate-100 shadow-black/40'
-                                  }`}
-                                  onClick={(e) => e.stopPropagation()}
-                                >
-                                  {/* 1. Message Info */}
-                                  <button
-                                    type="button"
-                                    onClick={() => handleOpenMessageInfo(msg)}
-                                    className={`w-full px-2.5 py-1.5 rounded-xl text-left flex items-center space-x-2 transition cursor-pointer ${
-                                      isLight ? 'hover:bg-slate-100 text-slate-700' : 'hover:bg-[#21262d] text-slate-200'
-                                    }`}
-                                  >
-                                    <Info className="w-3.5 h-3.5 text-sky-500 shrink-0" />
-                                    <span>Message info</span>
-                                  </button>
-
-                                  {/* 2. Copy Message */}
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      navigator.clipboard?.writeText(msg.message);
-                                      setMessageActionMenuId(null);
-                                    }}
-                                    className={`w-full px-2.5 py-1.5 rounded-xl text-left flex items-center space-x-2 transition cursor-pointer ${
-                                      isLight ? 'hover:bg-slate-100 text-slate-700' : 'hover:bg-[#21262d] text-slate-200'
-                                    }`}
-                                  >
-                                    <Copy className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                                    <span>Copy text</span>
-                                  </button>
-
-                                  {canEdit && (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleStartEditMessage(msg)}
-                                      className={`w-full px-2.5 py-1.5 rounded-xl text-left flex items-center space-x-2 transition cursor-pointer ${
-                                        isLight ? 'hover:bg-slate-100 text-slate-700' : 'hover:bg-[#21262d] text-slate-200'
-                                      }`}
-                                    >
-                                      <Edit3 className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                                      <span>Edit message</span>
-                                    </button>
-                                  )}
-
-                                  {canDelete && (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleDeleteMessage(msg)}
-                                      className={`w-full px-2.5 py-1.5 rounded-xl text-left flex items-center space-x-2 text-rose-500 transition cursor-pointer ${
-                                        isLight ? 'hover:bg-rose-50' : 'hover:bg-rose-950/40'
-                                      }`}
-                                    >
-                                      <Trash2 className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                                      <span>Delete message</span>
-                                    </button>
-                                  )}
-                                </div>
-                              )}
                             </div>
                           )}
                         </div>
@@ -5417,7 +6347,10 @@ export default function AccountsDashboard({
       {/* ========================================================= */}
       {paymentRecordModal.open && (
         <div 
-          onClick={() => setPaymentRecordModal({ open: false, purchase: null, amount: '' })}
+          onClick={() => {
+            setPaymentRecordModal({ open: false, purchase: null, amount: '', paymentMode: 'Bank Transfer', invoiceNo: '', notes: '' });
+            setIsCustomPaymentRecordMode(false);
+          }}
           className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop-overlay cursor-pointer animate-backdrop-fade"
         >
           <div 
@@ -5425,32 +6358,172 @@ export default function AccountsDashboard({
             className={`w-full max-w-sm p-6 rounded-3xl border shadow-2xl space-y-4 cursor-default ${
             isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
           }`}>
-            <h3 className="font-heading font-black text-base flex items-center gap-2">
-              <DollarSign className="w-5 h-5 text-amber-500" />
-              <span>Record Vendor Payment</span>
-            </h3>
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-[#30363d]">
+              <h3 className="font-heading font-black text-base flex items-center gap-2">
+                <DollarSign className="w-5 h-5 text-amber-500" />
+                <span>Record Vendor Payment</span>
+              </h3>
+              <button 
+                type="button" 
+                onClick={() => {
+                  setPaymentRecordModal({ open: false, purchase: null, amount: '', paymentMode: 'Bank Transfer', invoiceNo: '', notes: '' });
+                  setIsCustomPaymentRecordMode(false);
+                }} 
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-white p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 transition cursor-pointer"
+                title="Close"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
 
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Vendor: <strong>{paymentRecordModal.purchase?.vendor_name}</strong><br />
-              Total: ₹{paymentRecordModal.purchase?.amount} &bull; Already Paid: ₹{paymentRecordModal.purchase?.paid_amount}
-            </p>
+            <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-xs space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500 dark:text-slate-400 font-bold">Vendor:</span>
+                <span className="font-extrabold text-slate-800 dark:text-slate-100">{paymentRecordModal.purchase?.vendor_name}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500 dark:text-slate-400 font-bold">Bill Total:</span>
+                <span className="font-mono font-bold">₹{Number(paymentRecordModal.purchase?.amount || 0).toLocaleString()}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500 dark:text-slate-400 font-bold">Already Paid:</span>
+                <span className="font-mono font-bold text-orange-500">₹{Number(paymentRecordModal.purchase?.paid_amount || 0).toLocaleString()}</span>
+              </div>
+              <div className="flex items-center justify-between pt-1 border-t border-amber-500/20">
+                <span className="text-slate-500 dark:text-slate-400 font-bold">Balance Due:</span>
+                <span className="font-mono font-black text-rose-500">₹{Math.max(0, Number(paymentRecordModal.purchase?.amount || 0) - Number(paymentRecordModal.purchase?.paid_amount || 0)).toLocaleString()}</span>
+              </div>
+              {Number(paymentRecordModal.purchase?.paid_amount || 0) > 0 && (
+                <div className="pt-2 border-t border-amber-500/20 flex items-center justify-between">
+                  <span className="text-[10px] text-slate-400">Multi-stage installments recorded:</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const p = paymentRecordModal.purchase;
+                      setPaymentRecordModal({ open: false, purchase: null, amount: '', paymentMode: 'Bank Transfer', invoiceNo: '', notes: '' });
+                      setPaymentHistoryModal({ open: true, purchase: p });
+                    }}
+                    className="inline-flex items-center space-x-1 text-[11px] font-bold text-amber-600 dark:text-amber-400 hover:underline cursor-pointer"
+                  >
+                    <Clock className="w-3 h-3" />
+                    <span>View Previous Installments</span>
+                  </button>
+                </div>
+              )}
+            </div>
 
             <form onSubmit={handleRecordPaymentSubmit} className="space-y-3 text-xs font-bold">
               <div>
-                <label className="block mb-1 text-slate-400 uppercase">Payment Amount to Add (₹) *</label>
+                <label className="block mb-1 text-slate-400 uppercase">Payment Amount to Settle (₹) *</label>
                 <input
                   type="number"
                   required
+                  min="1"
+                  max={Math.max(0, Number(paymentRecordModal.purchase?.amount || 0) - Number(paymentRecordModal.purchase?.paid_amount || 0))}
                   value={paymentRecordModal.amount}
                   onChange={(e) => setPaymentRecordModal({ ...paymentRecordModal, amount: e.target.value })}
-                  className={`w-full p-2.5 rounded-xl border focus:outline-none font-mono text-sm ${isLight ? 'bg-slate-50 border-slate-300' : 'bg-[#21262d] border-[#30363d]'}`}
+                  className={`w-full p-2.5 rounded-xl border focus:outline-none font-mono text-sm font-black ${isLight ? 'bg-slate-50 border-slate-300' : 'bg-[#21262d] border-[#30363d]'}`}
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-slate-400 uppercase text-[11px] font-bold">
+                    Payment Mode {isCustomPaymentRecordMode && <span className="text-amber-500 font-bold">(Custom)</span>}
+                  </label>
+                  {isCustomPaymentRecordMode && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsCustomPaymentRecordMode(false);
+                        setPaymentRecordModal(prev => ({ ...prev, paymentMode: 'Bank Transfer' }));
+                      }}
+                      className="text-[10px] text-amber-500 font-bold hover:underline cursor-pointer"
+                    >
+                      Choose from list
+                    </button>
+                  )}
+                </div>
+
+                {isCustomPaymentRecordMode ? (
+                  <div className="relative">
+                    <input
+                      type="text"
+                      required
+                      autoFocus
+                      placeholder="e.g. Demand Draft, PDC, Wire Transfer, Petty Cash..."
+                      value={paymentRecordModal.paymentMode}
+                      onChange={(e) => setPaymentRecordModal({ ...paymentRecordModal, paymentMode: e.target.value })}
+                      className={`w-full p-2.5 pr-8 rounded-xl border focus:outline-none font-bold text-xs ${
+                        isLight ? 'bg-slate-50 border-slate-300' : 'bg-[#21262d] border-[#30363d]'
+                      }`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsCustomPaymentRecordMode(false);
+                        setPaymentRecordModal(prev => ({ ...prev, paymentMode: 'Bank Transfer' }));
+                      }}
+                      className="absolute right-2 top-2.5 p-1 text-slate-400 hover:text-rose-500 cursor-pointer"
+                      title="Cancel custom payment mode"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <select
+                    value={paymentRecordModal.paymentMode}
+                    onChange={(e) => {
+                      if (e.target.value === '__custom__') {
+                        setIsCustomPaymentRecordMode(true);
+                        setPaymentRecordModal({ ...paymentRecordModal, paymentMode: '' });
+                      } else {
+                        setPaymentRecordModal({ ...paymentRecordModal, paymentMode: e.target.value });
+                      }
+                    }}
+                    className={`w-full p-2.5 rounded-xl border focus:outline-none cursor-pointer ${
+                      isLight ? 'bg-slate-50 border-slate-300' : 'bg-[#21262d] border-[#30363d]'
+                    }`}
+                  >
+                    <option value="Bank Transfer">Bank Transfer / NEFT / RTGS</option>
+                    <option value="UPI / GPay">UPI / GPay / PhonePe</option>
+                    <option value="Cash">Cash</option>
+                    <option value="Cheque">Cheque</option>
+                    <option value="Company Card">Company Card</option>
+                    <option value="__custom__" className="text-amber-600 dark:text-amber-400 font-extrabold">+ Custom Payment Mode...</option>
+                  </select>
+                )}
+              </div>
+
+              <div>
+                <label className="block mb-1 text-slate-400 uppercase">Vendor Invoice / Bill No (Optional)</label>
+                <input
+                  type="text"
+                  placeholder="e.g. INV-9842"
+                  value={paymentRecordModal.invoiceNo}
+                  onChange={(e) => setPaymentRecordModal({ ...paymentRecordModal, invoiceNo: e.target.value })}
+                  className={`w-full p-2.5 rounded-xl border focus:outline-none ${isLight ? 'bg-slate-50 border-slate-300' : 'bg-[#21262d] border-[#30363d]'}`}
+                />
+              </div>
+
+              <div>
+                <label className="block mb-1 text-slate-400 uppercase">Payment Ref / Notes (Optional)</label>
+                <input
+                  type="text"
+                  placeholder="e.g. UTR / Transaction ID / Paid via SBI"
+                  value={paymentRecordModal.notes}
+                  onChange={(e) => setPaymentRecordModal({ ...paymentRecordModal, notes: e.target.value })}
+                  className={`w-full p-2.5 rounded-xl border focus:outline-none ${isLight ? 'bg-slate-50 border-slate-300' : 'bg-[#21262d] border-[#30363d]'}`}
                 />
               </div>
 
               <div className="flex items-center justify-end space-x-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setPaymentRecordModal({ open: false, purchase: null, amount: '' })}
+                  onClick={() => {
+                    setPaymentRecordModal({ open: false, purchase: null, amount: '', paymentMode: 'Bank Transfer', invoiceNo: '', notes: '' });
+                    setIsCustomPaymentRecordMode(false);
+                  }}
                   className="px-3.5 py-1.5 rounded-xl border text-slate-400"
                 >
                   Cancel
@@ -5466,6 +6539,274 @@ export default function AccountsDashboard({
           </div>
         </div>
       )}
+
+      {/* ========================================================= */}
+      {/* MODAL: VENDOR PAYMENT INSTALLMENTS & HISTORY LEDGER       */}
+      {/* ========================================================= */}
+      {paymentHistoryModal.open && paymentHistoryModal.purchase && (() => {
+        const p = paymentHistoryModal.purchase;
+        const total = Number(p.amount) || 0;
+        const paid = Number(p.paid_amount) || 0;
+        const bal = Math.max(0, total - paid);
+        const percent = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 0;
+
+        let installments = [];
+        if (Array.isArray(p.payment_history)) {
+          installments = [...p.payment_history];
+        } else if (typeof p.payment_history === 'string' && p.payment_history.trim()) {
+          try { installments = JSON.parse(p.payment_history); } catch (e) { installments = []; }
+        }
+
+        // If no installments recorded yet but paid_amount > 0, backfill initial payment
+        if (installments.length === 0 && paid > 0) {
+          installments = [{
+            id: 'pay-init',
+            installment_no: 1,
+            amount: paid,
+            payment_date: p.bill_date || 'Earlier',
+            payment_time: '',
+            payment_mode: p.payment_mode || 'Bank Transfer',
+            invoice_no: p.invoice_no || '',
+            notes: 'Initial recorded payment',
+            paid_by: p.created_by_name || 'Accounts Desk',
+            remaining_balance: bal
+          }];
+        }
+
+        return (
+          <div 
+            onClick={() => setPaymentHistoryModal({ open: false, purchase: null })}
+            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 modal-backdrop-overlay cursor-pointer animate-backdrop-fade"
+          >
+            <div 
+              onClick={(e) => e.stopPropagation()}
+              className={`w-full max-w-2xl rounded-3xl border shadow-2xl overflow-hidden flex flex-col max-h-[90vh] cursor-default animate-modal-pop ${
+                isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+              }`}
+            >
+              {/* Modal Header */}
+              <div className={`p-4 sm:p-5 border-b flex items-start justify-between gap-3 shrink-0 ${
+                isLight ? 'bg-slate-50/80 border-slate-200' : 'bg-[#21262d]/50 border-[#30363d]'
+              }`}>
+                <div className="flex items-center space-x-3">
+                  <div className="w-10 h-10 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold shadow-xs">
+                    <Receipt className="w-5 h-5 stroke-[2.2]" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="font-heading font-black text-base sm:text-lg text-slate-900 dark:text-white">
+                        Vendor Payment History
+                      </h3>
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border ${
+                        p.payment_status === 'paid'
+                          ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30'
+                          : p.payment_status === 'partial'
+                          ? 'bg-amber-500/15 text-amber-600 border-amber-500/30'
+                          : 'bg-rose-500/15 text-rose-600 border-rose-500/30'
+                      }`}>
+                        {p.payment_status}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      <strong className="text-slate-800 dark:text-slate-200">{p.vendor_name}</strong> • PO: {p.purchase_no || `#${p.id}`} • {p.category}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setPaymentHistoryModal({ open: false, purchase: null })}
+                  className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#30363d] transition cursor-pointer"
+                  title="Close modal (Esc)"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Financial Summary Cards */}
+              <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-[#30363d] shrink-0">
+                <div className="grid grid-cols-3 gap-3">
+                  <div className={`p-3.5 rounded-2xl border text-center ${
+                    isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#0d1117] border-[#30363d]'
+                  }`}>
+                    <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Total Bill Amount</div>
+                    <div className="text-base sm:text-lg font-mono font-black text-slate-900 dark:text-white mt-0.5">
+                      ₹{total.toLocaleString()}
+                    </div>
+                  </div>
+
+                  <div className={`p-3.5 rounded-2xl border text-center ${
+                    isLight ? 'bg-orange-50/60 border-orange-200' : 'bg-orange-950/20 border-orange-500/30'
+                  }`}>
+                    <div className="text-[10px] font-bold text-orange-600 dark:text-orange-400 uppercase tracking-wider">Total Paid ({percent}%)</div>
+                    <div className="text-base sm:text-lg font-mono font-black text-orange-600 dark:text-orange-400 mt-0.5">
+                      ₹{paid.toLocaleString()}
+                    </div>
+                  </div>
+
+                  <div className={`p-3.5 rounded-2xl border text-center ${
+                    isLight ? 'bg-rose-50/60 border-rose-200' : 'bg-rose-950/20 border-rose-500/30'
+                  }`}>
+                    <div className="text-[10px] font-bold text-rose-600 dark:text-rose-400 uppercase tracking-wider">Outstanding Balance</div>
+                    <div className="text-base sm:text-lg font-mono font-black text-rose-600 dark:text-rose-400 mt-0.5">
+                      ₹{bal.toLocaleString()}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Progress Bar */}
+                <div className="mt-3">
+                  <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                    <div
+                      className="h-full bg-linear-to-r from-amber-500 to-orange-500 rounded-full transition-all duration-500"
+                      style={{ width: `${percent}%` }}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Installment Ledger List */}
+              <div className="p-4 sm:p-5 overflow-y-auto flex-1 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center space-x-1.5">
+                    <Clock className="w-3.5 h-3.5 text-amber-500" />
+                    <span>Installment Payments Timeline ({installments.length})</span>
+                  </h4>
+                  <span className="text-[11px] font-semibold text-slate-400">
+                    Chronological order
+                  </span>
+                </div>
+
+                {installments.length === 0 ? (
+                  <div className="text-center py-8 text-slate-400 text-xs">
+                    No installment records found for this purchase bill.
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {installments.map((inst, idx) => (
+                      <div
+                        key={inst.id || idx}
+                        className={`p-3.5 rounded-2xl border transition hover:shadow-xs ${
+                          isLight ? 'bg-slate-50/70 border-slate-200 hover:border-amber-300' : 'bg-[#0d1117] border-[#30363d] hover:border-amber-500/40'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex items-start space-x-3">
+                            <div className="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-400 flex items-center justify-center font-mono font-black text-xs shrink-0 mt-0.5">
+                              #{inst.installment_no || (idx + 1)}
+                            </div>
+                            <div>
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-mono font-black text-sm text-slate-900 dark:text-white">
+                                  ₹{Number(inst.amount || 0).toLocaleString()}
+                                </span>
+                                <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                                  {inst.payment_mode || 'Bank Transfer'}
+                                </span>
+                                {inst.invoice_no && (
+                                  <span className="text-[10px] font-mono text-slate-400">
+                                    Inv: {inst.invoice_no}
+                                  </span>
+                                )}
+                              </div>
+
+                              {inst.notes && (
+                                <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 font-medium">
+                                  {inst.notes}
+                                </p>
+                              )}
+
+                              <div className="text-[10px] text-slate-400 mt-1 flex items-center space-x-2 flex-wrap">
+                                <span>Paid on: <strong className="text-slate-600 dark:text-slate-300">{inst.payment_date || 'Recorded'} {inst.payment_time || ''}</strong></span>
+                                {inst.paid_by && (
+                                  <>
+                                    <span>•</span>
+                                    <span>By: <strong className="text-slate-600 dark:text-slate-300">{inst.paid_by}</strong></span>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center space-x-2.5 shrink-0">
+                            <div className="text-right">
+                              <div className="text-[10px] text-slate-400">Balance After:</div>
+                              <div className="font-mono font-bold text-xs text-rose-500">
+                                ₹{Number(inst.remaining_balance !== undefined ? inst.remaining_balance : Math.max(0, total - (installments.slice(0, idx + 1).reduce((s, x) => s + Number(x.amount || 0), 0)))).toLocaleString()}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setConfirmDialog({
+                                  isOpen: true,
+                                  title: 'Revert Payment Installment',
+                                  message: `Are you sure you want to revert installment #${inst.installment_no || (idx + 1)} of ₹${Number(inst.amount || 0).toLocaleString()}?`,
+                                  subMessage: 'The purchase balance will be adjusted accordingly. You can undo this action anytime.',
+                                  confirmText: 'Revert Installment',
+                                  cancelText: 'Cancel',
+                                  isDanger: true,
+                                  icon: RotateCcw,
+                                  onConfirm: () => handleDeletePaymentInstallment(p, inst.id)
+                                });
+                              }}
+                              className="p-1.5 rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition cursor-pointer"
+                              title="Revert / Delete this installment"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Modal Footer */}
+              <div className={`p-4 sm:p-5 border-t flex items-center justify-between gap-3 shrink-0 ${
+                isLight ? 'bg-slate-50/80 border-slate-200' : 'bg-[#21262d]/50 border-[#30363d]'
+              }`}>
+                <button
+                  type="button"
+                  onClick={() => setPaymentHistoryModal({ open: false, purchase: null })}
+                  className="px-4 py-2 rounded-xl text-xs font-bold border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                >
+                  Close
+                </button>
+
+                {bal > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const cur = p;
+                      setPaymentHistoryModal({ open: false, purchase: null });
+                      setPaymentRecordModal({
+                        open: true,
+                        purchase: cur,
+                        amount: String(bal),
+                        paymentMode: cur.payment_mode || 'Bank Transfer',
+                        invoiceNo: cur.invoice_no || '',
+                        notes: ''
+                      });
+                    }}
+                    className="px-4 py-2 rounded-xl text-xs font-black bg-amber-500 hover:bg-amber-400 text-slate-950 transition shadow-md flex items-center space-x-1.5 cursor-pointer active:scale-95"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Pay Next Installment (₹{bal.toLocaleString()} due)</span>
+                  </button>
+                ) : (
+                  <div className="flex items-center space-x-1.5 text-xs font-bold text-emerald-600 dark:text-emerald-400 px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
+                    <Check className="w-4 h-4 text-emerald-500 stroke-[2.5]" />
+                    <span>Entire Bill Settled in Full</span>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* ========================================================= */}
       {/* MODAL: NEW WORK CONFIRMED                                 */}
@@ -5605,6 +6946,17 @@ export default function AccountsDashboard({
               </div>
 
               <div>
+                <label className="block mb-1 text-slate-400 uppercase text-[10px] font-bold">Quotation Reference # (Optional)</label>
+                <input
+                  type="text"
+                  placeholder="e.g. QT-2026-095 (leave empty for auto #PRJ-ID)"
+                  value={workForm.confirmed_quotation_no || ''}
+                  onChange={(e) => setWorkForm({ ...workForm, confirmed_quotation_no: e.target.value })}
+                  className={`w-full p-2.5 rounded-xl border font-mono focus:outline-none ${isLight ? 'bg-slate-50 border-slate-300' : 'bg-[#21262d] border-[#30363d]'}`}
+                />
+              </div>
+
+              <div>
                 <label className="block mb-1 text-slate-400 uppercase">Confirmed Design Specs & Details</label>
                 <textarea
                   rows={2}
@@ -5648,10 +7000,20 @@ export default function AccountsDashboard({
             className={`w-full max-w-sm p-6 rounded-3xl border shadow-2xl space-y-4 cursor-default ${
             isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
           }`}>
-            <h3 className="font-heading font-black text-base flex items-center gap-2">
-              <Receipt className="w-5 h-5 text-amber-500" />
-              <span>Update Project Billing</span>
-            </h3>
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-[#30363d]">
+              <h3 className="font-heading font-black text-base flex items-center gap-2">
+                <Receipt className="w-5 h-5 text-amber-500" />
+                <span>Update Project Billing</span>
+              </h3>
+              <button 
+                type="button" 
+                onClick={() => setBillingUpdateModal({ open: false, work: null, advance: '', billNo: '', billAmount: '' })} 
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-white p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 transition cursor-pointer"
+                title="Close"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
 
             <p className="text-xs text-slate-500 dark:text-slate-400">
               Project: <strong>{billingUpdateModal.work?.project_name}</strong><br />
@@ -7154,7 +8516,7 @@ export default function AccountsDashboard({
               <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-[#30363d]">
                 <div className="flex items-center justify-between">
                   <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                    Select Initial Members ({createGroupForm.members.length} selected)
+                    Select Initial Members ({(createGroupForm.members || []).length} selected)
                   </label>
                   <span className="text-[10px] text-amber-500 font-bold">Non-designers eligible</span>
                 </div>
@@ -7192,7 +8554,7 @@ export default function AccountsDashboard({
                     }
 
                     return eligible.map(user => {
-                      const isSelected = createGroupForm.members.includes(Number(user.id));
+                      const isSelected = (createGroupForm.members || []).includes(Number(user.id));
                       const isMe = Number(user.id) === Number(currentUser?.id);
 
                       return (
@@ -7214,12 +8576,12 @@ export default function AccountsDashboard({
                                 if (e.target.checked) {
                                   setCreateGroupForm(prev => ({
                                     ...prev,
-                                    members: [...prev.members, uid]
+                                    members: [...(prev.members || []), uid]
                                   }));
                                 } else {
                                   setCreateGroupForm(prev => ({
                                     ...prev,
-                                    members: prev.members.filter(id => id !== uid)
+                                    members: (prev.members || []).filter(id => id !== uid)
                                   }));
                                 }
                               }}
@@ -7359,6 +8721,7 @@ export default function AccountsDashboard({
         const quoteFiles = folderFiles.filter(f => f.category === 'quotation');
         const billFiles = folderFiles.filter(f => f.category === 'bill');
         const otherFiles = folderFiles.filter(f => f.category === 'other');
+        const jobCardFiles = folderFiles.filter(f => f.category === 'job_card');
         const billsList = Array.isArray(selectedFolderWork.bills) ? selectedFolderWork.bills : [];
 
         return (
@@ -7372,25 +8735,31 @@ export default function AccountsDashboard({
           >
             <div 
               onClick={(e) => e.stopPropagation()}
-              className={`w-full max-w-5xl rounded-2xl sm:rounded-3xl border-2 shadow-2xl flex flex-col max-h-[95vh] sm:max-h-[92vh] overflow-hidden relative cursor-default ${
+              className={`w-full max-w-6xl rounded-2xl sm:rounded-3xl border-2 shadow-2xl flex flex-col max-h-[95vh] sm:max-h-[92vh] overflow-hidden relative cursor-default ${
               isLight ? 'bg-white border-amber-300' : 'bg-[#161b22] border-amber-500/40'
             }`}>
               {/* Pinned Top-Right Close Button */}
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedFolderWork(null);
-                  setIsFolderAddingBill(false);
-                  setIsFolderEditingProject(false);
-                }}
-                className="absolute top-3 right-3 sm:top-4 sm:right-4 p-2 rounded-xl sm:rounded-2xl text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#21262d] transition cursor-pointer z-20"
-                title="Close Project Folder"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <div className="absolute top-3 right-3 sm:top-4 sm:right-4 z-20">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedFolderWork(null);
+                    setIsFolderAddingBill(false);
+                    setIsFolderEditingProject(false);
+                  }}
+                  className={`p-2 rounded-xl sm:rounded-2xl border transition cursor-pointer active:scale-95 shadow-2xs ${
+                    isLight
+                      ? 'bg-white hover:bg-slate-100 border-slate-200 text-slate-500 hover:text-slate-900 shadow-2xs'
+                      : 'bg-[#21262d] hover:bg-[#30363d] border-[#30363d] text-slate-400 hover:text-white'
+                  }`}
+                  title="Close Project Folder"
+                >
+                  <X className="w-5 h-5 stroke-[2.5]" />
+                </button>
+              </div>
 
               {/* Folder Header Bar */}
-              <div className={`p-3.5 sm:p-5 pr-12 sm:pr-14 md:pr-16 border-b flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 relative ${
+              <div className={`p-3.5 sm:p-5 pr-14 sm:pr-16 md:pr-20 border-b flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 relative ${
                 isLight
                   ? 'bg-gradient-to-r from-amber-500/10 via-amber-100/40 to-orange-500/10 border-amber-200'
                   : 'bg-gradient-to-r from-[#21262d] via-[#1c2128] to-[#21262d] border-[#30363d]'
@@ -7407,6 +8776,11 @@ export default function AccountsDashboard({
                       <span className="text-[11px] sm:text-xs font-mono font-bold text-slate-400 shrink-0">
                         Quote #{selectedFolderWork.confirmed_quotation_no || `PRJ-${selectedFolderWork.id}`}
                       </span>
+                      {selectedFolderWork.job_card_no && (
+                        <span className="px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-mono font-black bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/30 shrink-0">
+                          JC #{selectedFolderWork.job_card_no}
+                        </span>
+                      )}
                       <span className={`px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-black uppercase tracking-wider border shrink-0 ${
                         selectedFolderWork.billing_status === 'fully_paid'
                           ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30'
@@ -7446,7 +8820,7 @@ export default function AccountsDashboard({
               </div>
 
               {/* Inside Folder Tab Bar */}
-              <div className={`px-2.5 sm:px-5 pt-2 sm:pt-3 border-b flex items-center space-x-1 sm:space-x-2 overflow-x-auto scrollbar-none no-scrollbar shrink-0 ${
+              <div className={`px-2 sm:px-4 pt-2 sm:pt-2.5 border-b flex items-center space-x-1 sm:space-x-1.5 overflow-x-auto scrollbar-thin shrink-0 ${
                 isLight ? 'bg-slate-50/70 border-slate-200' : 'bg-[#161b22]/70 border-[#30363d]'
               }`}>
                 {[
@@ -7455,6 +8829,12 @@ export default function AccountsDashboard({
                     label: 'Project Overview',
                     icon: Info,
                     count: null
+                  },
+                  {
+                    key: 'job_card',
+                    label: 'Job Card',
+                    icon: Tag,
+                    count: jobCardFiles.length
                   },
                   {
                     key: 'design',
@@ -7488,7 +8868,7 @@ export default function AccountsDashboard({
                       key={tab.key}
                       type="button"
                       onClick={() => setFolderActiveTab(tab.key)}
-                      className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-xs font-bold transition-all flex items-center space-x-1.5 shrink-0 whitespace-nowrap cursor-pointer ios-btn-spring select-none ${
+                      className={`px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl text-xs font-bold transition-all flex items-center space-x-1 sm:space-x-1.5 shrink-0 whitespace-nowrap cursor-pointer ios-btn-spring select-none ${
                         isActive
                           ? (isLight 
                               ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-black/5 font-black' 
@@ -7516,6 +8896,277 @@ export default function AccountsDashboard({
 
             {/* Folder Body Content (Scrollable) */}
             <div className="flex-1 overflow-y-auto p-3.5 sm:p-5 md:p-6 space-y-4 sm:space-y-6">
+
+              {/* ========================================================= */}
+              {/* TAB 0: JOB CARD & WORK ORDER                              */}
+              {/* ========================================================= */}
+              {folderActiveTab === 'job_card' && (
+                <div className="space-y-4 sm:space-y-6">
+                  {/* Job Card Spec & Number Form Card */}
+                  <div className={`p-4 sm:p-5 rounded-2xl sm:rounded-3xl border ${
+                    isLight ? 'bg-amber-50/50 border-amber-200' : 'bg-[#21262d]/60 border-amber-500/20'
+                  }`}>
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 mb-3 border-b border-amber-200/60 dark:border-amber-500/20">
+                      <div className="flex items-center space-x-2">
+                        <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold">
+                          <Tag className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <h4 className="font-heading font-black text-sm text-slate-900 dark:text-white">
+                            Job Card & Work Order Information
+                          </h4>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                            Assign unique Job Card ID, issue date, and production instructions
+                          </p>
+                        </div>
+                      </div>
+                      {selectedFolderWork.job_card_no && (
+                        <span className="self-start sm:self-auto px-3 py-1 rounded-full text-xs font-mono font-black bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/30">
+                          Active JC #{selectedFolderWork.job_card_no}
+                        </span>
+                      )}
+                    </div>
+
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        handleSaveJobCardInfo(selectedFolderWork.id, jobCardForm.no, jobCardForm.date, jobCardForm.notes);
+                      }}
+                      className="space-y-3"
+                    >
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                            Job Card Number *
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            placeholder="e.g. JC-2026-095"
+                            value={jobCardForm.no}
+                            onChange={(e) => setJobCardForm(p => ({ ...p, no: e.target.value }))}
+                            className={`w-full p-2.5 rounded-xl border text-xs font-mono font-bold tracking-wider ${
+                              isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#161b22] border-[#30363d] text-white'
+                            }`}
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                            Job Card Date
+                          </label>
+                          <input
+                            type="date"
+                            value={jobCardForm.date}
+                            onChange={(e) => setJobCardForm(p => ({ ...p, date: e.target.value }))}
+                            className={`w-full p-2.5 rounded-xl border text-xs font-bold ${
+                              isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#161b22] border-[#30363d] text-white'
+                            }`}
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                          Production & Workshop Instructions / Notes
+                        </label>
+                        <textarea
+                          rows={2}
+                          placeholder="Special fabrication, printing, finishing, or installation instructions..."
+                          value={jobCardForm.notes}
+                          onChange={(e) => setJobCardForm(p => ({ ...p, notes: e.target.value }))}
+                          className={`w-full p-2.5 rounded-xl border text-xs font-medium ${
+                            isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#161b22] border-[#30363d] text-white'
+                          }`}
+                        />
+                      </div>
+
+                      <div className="flex justify-end pt-1">
+                        <button
+                          type="submit"
+                          className="px-4 py-2 rounded-xl text-xs font-black bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 hover:opacity-95 shadow-md shadow-amber-500/20 transition flex items-center space-x-1.5 cursor-pointer"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          <span>Save Job Card Details</span>
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+
+                  {/* Upload Job Card File Dropzone */}
+                  <div className={`p-4 sm:p-6 rounded-2xl sm:rounded-3xl border-2 border-dashed transition ${
+                    isLight ? 'bg-slate-50/70 border-slate-300 hover:border-amber-500' : 'bg-[#21262d]/40 border-[#30363d] hover:border-amber-500/60'
+                  }`}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                        handleFolderFileUpload(selectedFolderWork.id, 'job_card', e.dataTransfer.files);
+                      }
+                    }}
+                  >
+                    <div className="text-center space-y-2">
+                      <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-500/20 to-orange-500/20 text-amber-500 mx-auto flex items-center justify-center">
+                        <UploadCloud className="w-6 h-6" />
+                      </div>
+                      <h4 className="font-heading font-black text-sm text-slate-900 dark:text-white">
+                        Upload Official Job Card Document
+                      </h4>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 max-w-lg mx-auto">
+                        Upload scanned job cards, signed workshop orders, CAD cutting sheets, or PDF production cards.
+                      </p>
+
+                      <label className="inline-flex items-center justify-center space-x-2 px-5 py-2.5 rounded-xl font-extrabold text-xs bg-gradient-to-r from-amber-500 to-orange-600 text-white shadow-md shadow-amber-500/25 cursor-pointer hover:opacity-95 active:scale-95 transition">
+                        <Upload className="w-4 h-4" />
+                        <span>{folderUploading ? 'Uploading...' : 'Browse & Upload Job Card Document'}</span>
+                        <input
+                          type="file"
+                          multiple
+                          accept=".pdf,.png,.jpg,.jpeg,.webp,.svg,.xlsx,.xls,.docx,.doc,.txt,.zip"
+                          disabled={folderUploading}
+                          onChange={(e) => {
+                            if (e.target.files && e.target.files.length > 0) {
+                              handleFolderFileUpload(selectedFolderWork.id, 'job_card', e.target.files);
+                              e.target.value = '';
+                            }
+                          }}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                  </div>
+
+                  {/* Uploaded Job Card Files List */}
+                  <div className="space-y-3">
+                    <h4 className="font-heading font-black text-sm text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <FileCheck className="w-4 h-4 text-amber-500" />
+                      <span>Uploaded Job Card Documents ({jobCardFiles.length})</span>
+                    </h4>
+
+                    {jobCardFiles.length === 0 ? (
+                      <div className={`p-8 text-center rounded-2xl border border-dashed text-xs text-slate-400 ${
+                        isLight ? 'border-slate-200' : 'border-[#30363d]'
+                      }`}>
+                        No job card documents uploaded yet. Use the upload box above to attach the signed job card scan.
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        {jobCardFiles.map((file) => {
+                          const badge = getFileBadge(file.original_name);
+                          return (
+                            <div
+                              key={file.id}
+                              className={`p-3.5 rounded-2xl border flex flex-col justify-between transition hover:shadow-md ${
+                                isLight ? 'bg-white border-slate-200' : 'bg-[#21262d]/60 border-[#30363d]'
+                              }`}
+                            >
+                              <div className="flex items-start space-x-3">
+                                <div
+                                  onClick={() => badge.canPreview && setPreviewFile(file)}
+                                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border overflow-hidden ${
+                                    badge.canPreview ? 'cursor-pointer hover:opacity-90' : ''
+                                  } ${
+                                    badge.isImage
+                                      ? 'border-purple-500/30'
+                                      : badge.isPdf
+                                      ? 'bg-rose-500/10 border-rose-500/20 text-rose-500'
+                                      : badge.isExcel
+                                      ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-500'
+                                      : badge.isWord
+                                      ? 'bg-blue-500/10 border-blue-500/20 text-blue-500'
+                                      : 'bg-amber-500/10 border-amber-500/20 text-amber-600 dark:text-amber-400'
+                                  }`}
+                                  title={badge.canPreview ? 'Click to preview' : file.original_name}
+                                >
+                                  {badge.isImage ? (
+                                    <img src={file.file_url} alt={file.original_name} className="w-full h-full object-cover" />
+                                  ) : badge.isPdf ? (
+                                    <FileText className="w-5 h-5 text-rose-500" />
+                                  ) : badge.isExcel ? (
+                                    <FileSpreadsheet className="w-5 h-5 text-emerald-500" />
+                                  ) : badge.isWord ? (
+                                    <FileText className="w-5 h-5 text-blue-500" />
+                                  ) : (
+                                    <File className="w-5 h-5" />
+                                  )}
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center space-x-1.5">
+                                    <span className={`px-2 py-0.5 rounded text-[9px] font-mono font-black uppercase border ${badge.color}`}>
+                                      {badge.label}
+                                    </span>
+                                    <span className="text-[10px] text-slate-400 font-mono">
+                                      {formatFileSize(file.file_size)}
+                                    </span>
+                                  </div>
+                                  <h5
+                                    onClick={() => badge.canPreview && setPreviewFile(file)}
+                                    className={`font-extrabold text-xs truncate mt-1 text-slate-900 dark:text-white ${
+                                      badge.canPreview ? 'cursor-pointer hover:text-amber-600 dark:hover:text-amber-400 transition' : ''
+                                    }`}
+                                    title={file.original_name}
+                                  >
+                                    {file.original_name}
+                                  </h5>
+                                  <div className="text-[10px] text-slate-400 mt-1 flex items-center gap-1 font-mono">
+                                    <span>By {file.uploaded_by_name || 'Staff'}</span>
+                                    <span>&bull;</span>
+                                    <span>{new Date(file.created_at).toLocaleDateString()}</span>
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center justify-end space-x-2 pt-3 mt-3 border-t border-slate-100 dark:border-[#30363d]/60">
+                                {badge.canPreview && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setPreviewFile(file)}
+                                    className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition flex items-center space-x-1 cursor-pointer ${
+                                      isLight ? 'bg-slate-50 hover:bg-slate-100 border-slate-300 text-slate-700' : 'bg-[#161b22] hover:bg-[#282f37] border-[#30363d] text-slate-200'
+                                    }`}
+                                  >
+                                    <Eye className="w-3.5 h-3.5 text-amber-500" />
+                                    <span>Preview</span>
+                                  </button>
+                                )}
+
+                                <button
+                                  type="button"
+                                  onClick={() => promptRenameFolderFile(file)}
+                                  className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition flex items-center space-x-1 cursor-pointer ${
+                                    isLight ? 'bg-slate-50 hover:bg-slate-100 border-slate-300 text-slate-700' : 'bg-[#161b22] hover:bg-[#282f37] border-[#30363d] text-slate-200'
+                                  }`}
+                                  title="Rename file"
+                                >
+                                  <Edit3 className="w-3.5 h-3.5 text-blue-500" />
+                                  <span>Rename</span>
+                                </button>
+
+                                <a
+                                  href={`/api/accounts/work-confirmed/files/${file.id}/download`}
+                                  download={file.original_name}
+                                  className="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500 hover:text-slate-950 transition border border-amber-500/20 flex items-center space-x-1"
+                                >
+                                  <Download className="w-3.5 h-3.5" />
+                                  <span>Download</span>
+                                </a>
+
+                                <button
+                                  type="button"
+                                  onClick={() => promptDeleteFolderFile(selectedFolderWork.id, file)}
+                                  className="p-1.5 rounded-xl text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition"
+                                  title="Delete file"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
 
               {/* ========================================================= */}
               {/* TAB 1: CONFIRMED DESIGN                                   */}
@@ -7734,11 +9385,69 @@ export default function AccountsDashboard({
                   <div className={`p-4 rounded-2xl border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
                     isLight ? 'bg-amber-50/50 border-amber-200/80' : 'bg-[#21262d]/50 border-amber-500/20'
                   }`}>
-                    <div>
-                      <div className="text-[10px] uppercase font-bold text-slate-400">Quotation Reference</div>
-                      <div className="text-base font-black font-mono text-slate-900 dark:text-white mt-0.5">
-                        #{selectedFolderWork.confirmed_quotation_no || 'N/A'}
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[10px] uppercase font-bold text-slate-400 flex items-center space-x-2">
+                        <span>Quotation Reference</span>
+                        {!isEditingFolderQuoteNo && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFolderQuoteNoInput(selectedFolderWork.confirmed_quotation_no || '');
+                              setIsEditingFolderQuoteNo(true);
+                            }}
+                            className="text-amber-600 dark:text-amber-400 hover:underline cursor-pointer text-[10px] font-bold inline-flex items-center space-x-0.5"
+                          >
+                            <Edit3 className="w-3 h-3" />
+                            <span>{selectedFolderWork.confirmed_quotation_no ? 'Edit #' : '+ Set Quote #'}</span>
+                          </button>
+                        )}
                       </div>
+
+                      {isEditingFolderQuoteNo ? (
+                        <form onSubmit={handleSaveFolderQuoteNo} className="flex items-center space-x-2 mt-1.5 flex-wrap gap-y-1">
+                          <input
+                            type="text"
+                            autoFocus
+                            placeholder="e.g. QT-2026-095"
+                            value={folderQuoteNoInput}
+                            onChange={(e) => setFolderQuoteNoInput(e.target.value)}
+                            className={`px-3 py-1 text-xs font-mono font-bold rounded-xl border focus:outline-none ${
+                              isLight ? 'bg-white border-amber-500 text-slate-900 shadow-2xs' : 'bg-[#161b22] border-amber-500 text-white'
+                            }`}
+                          />
+                          <button
+                            type="submit"
+                            className="px-3 py-1 rounded-xl text-xs font-extrabold bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 hover:opacity-95 shadow-2xs cursor-pointer"
+                          >
+                            Save
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setIsEditingFolderQuoteNo(false)}
+                            className="px-2.5 py-1 rounded-xl text-xs font-semibold text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </form>
+                      ) : (
+                        <div className="flex items-center space-x-2 mt-0.5">
+                          {selectedFolderWork.confirmed_quotation_no ? (
+                            <span className="text-base font-black font-mono text-slate-900 dark:text-white">
+                              #{selectedFolderWork.confirmed_quotation_no}
+                            </span>
+                          ) : (
+                            <div className="flex items-center space-x-1.5">
+                              <span className="text-xs font-mono font-bold text-slate-700 dark:text-slate-200 bg-amber-500/10 px-2 py-0.5 rounded-lg border border-amber-500/20">
+                                #PRJ-{selectedFolderWork.id}
+                              </span>
+                              <span className="text-[11px] font-semibold text-slate-400">
+                                (Direct Confirmed Project)
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
                       <div className="text-xs text-slate-500 mt-1">
                         Client: <strong>{selectedFolderWork.client_name}</strong>
                       </div>
@@ -8151,9 +9860,17 @@ export default function AccountsDashboard({
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    if (window.confirm(`Delete bill ${bill.invoice_no || ''}?`)) {
-                                      handleFolderDeleteBill(bIdx);
-                                    }
+                                    setConfirmDialog({
+                                      isOpen: true,
+                                      title: 'Delete Bill',
+                                      message: `Are you sure you want to delete bill ${bill.invoice_no ? `"${bill.invoice_no}"` : ''}?`,
+                                      subMessage: 'This bill record will be removed from this project folder.',
+                                      confirmText: 'Delete Bill',
+                                      cancelText: 'Cancel',
+                                      isDanger: true,
+                                      icon: Trash2,
+                                      onConfirm: () => handleFolderDeleteBill(bIdx)
+                                    });
                                   }}
                                   className="p-1 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition-colors"
                                   title="Delete Bill"
@@ -8530,28 +10247,40 @@ export default function AccountsDashboard({
                         <h4 className="font-heading font-black text-sm text-slate-900 dark:text-white">
                           Project Master Information
                         </h4>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setFolderEditProjectForm({
-                              project_name: selectedFolderWork.project_name || '',
-                              client_name: selectedFolderWork.client_name || '',
-                              client_phone: selectedFolderWork.client_phone || '',
-                              client_email: selectedFolderWork.client_email || '',
-                              project_category: selectedFolderWork.project_category || 'Signage',
-                              designer_assigned: selectedFolderWork.designer_assigned || '',
-                              confirmed_design_info: selectedFolderWork.confirmed_design_info || '',
-                              production_status: selectedFolderWork.production_status || 'Confirmed / In Progress',
-                              billing_status: selectedFolderWork.billing_status || 'advance_pending',
-                              notes: selectedFolderWork.notes || ''
-                            });
-                            setIsFolderEditingProject(true);
-                          }}
-                          className="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500 hover:text-slate-950 transition border border-amber-500/20 flex items-center space-x-1 cursor-pointer"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                          <span>Edit Project Info</span>
-                        </button>
+                        <div className="flex items-center space-x-2">
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteWork(selectedFolderWork.id, selectedFolderWork.project_name)}
+                            className="px-3 py-1.5 rounded-xl text-xs font-bold border border-rose-300 dark:border-rose-900/60 bg-rose-50/60 dark:bg-rose-950/20 hover:bg-rose-500 hover:text-white text-rose-600 dark:text-rose-400 transition flex items-center space-x-1.5 cursor-pointer active:scale-95 shadow-2xs"
+                            title={`Delete project "${selectedFolderWork.project_name}"`}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Delete Project</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFolderEditProjectForm({
+                                project_name: selectedFolderWork.project_name || '',
+                                client_name: selectedFolderWork.client_name || '',
+                                client_phone: selectedFolderWork.client_phone || '',
+                                client_email: selectedFolderWork.client_email || '',
+                                project_category: selectedFolderWork.project_category || 'Signage',
+                                confirmed_quotation_no: selectedFolderWork.confirmed_quotation_no || '',
+                                designer_assigned: selectedFolderWork.designer_assigned || '',
+                                confirmed_design_info: selectedFolderWork.confirmed_design_info || '',
+                                production_status: selectedFolderWork.production_status || 'Confirmed / In Progress',
+                                billing_status: selectedFolderWork.billing_status || 'advance_pending',
+                                notes: selectedFolderWork.notes || ''
+                              });
+                              setIsFolderEditingProject(true);
+                            }}
+                            className="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500 hover:text-slate-950 transition border border-amber-500/20 flex items-center space-x-1 cursor-pointer"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            <span>Edit Project Info</span>
+                          </button>
+                        </div>
                       </div>
 
                       <div className={`p-5 rounded-3xl border grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs ${
@@ -8586,6 +10315,13 @@ export default function AccountsDashboard({
                           <div className="text-[10px] uppercase font-bold text-slate-400">Production Status</div>
                           <div className="font-bold text-slate-800 dark:text-slate-200 mt-0.5">
                             {selectedFolderWork.production_status || 'In Progress'}
+                          </div>
+                        </div>
+
+                        <div>
+                          <div className="text-[10px] uppercase font-bold text-slate-400">Quotation Reference</div>
+                          <div className="font-bold font-mono text-slate-800 dark:text-slate-200 mt-0.5">
+                            {selectedFolderWork.confirmed_quotation_no ? `#${selectedFolderWork.confirmed_quotation_no}` : `#PRJ-${selectedFolderWork.id} (Direct Order)`}
                           </div>
                         </div>
 
@@ -8667,6 +10403,17 @@ export default function AccountsDashboard({
                             ))}
                           </select>
                         </div>
+
+                        <div>
+                          <label className="block mb-1 text-slate-400 uppercase">Quotation Reference # (Optional)</label>
+                          <input
+                            type="text"
+                            placeholder="e.g. QT-2026-095"
+                            value={folderEditProjectForm.confirmed_quotation_no || ''}
+                            onChange={(e) => setFolderEditProjectForm({ ...folderEditProjectForm, confirmed_quotation_no: e.target.value })}
+                            className={`w-full p-2.5 rounded-xl border font-mono focus:outline-none ${isLight ? 'bg-slate-50 border-slate-300' : 'bg-[#161b22] border-[#30363d]'}`}
+                          />
+                        </div>
                       </div>
 
                       <div className="text-xs font-bold">
@@ -8710,17 +10457,28 @@ export default function AccountsDashboard({
                 <span className="truncate">Project Folder ID #{selectedFolderWork.id} &bull; {folderFiles.length} Total Files Stored</span>
               </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedFolderWork(null);
-                  setIsFolderAddingBill(false);
-                  setIsFolderEditingProject(false);
-                }}
-                className="w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-bold border border-slate-300 dark:border-[#30363d] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#21262d] transition cursor-pointer text-center"
-              >
-                Close Folder
-              </button>
+              <div className="flex items-center space-x-2 w-full sm:w-auto">
+                <button
+                  type="button"
+                  onClick={() => handleDeleteWork(selectedFolderWork.id, selectedFolderWork.project_name)}
+                  className="w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-bold border border-rose-500/30 text-rose-500 hover:bg-rose-500/10 transition cursor-pointer text-center flex items-center justify-center space-x-1.5"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Delete Project</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedFolderWork(null);
+                    setIsFolderAddingBill(false);
+                    setIsFolderEditingProject(false);
+                  }}
+                  className="w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-bold border border-slate-300 dark:border-[#30363d] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#21262d] transition cursor-pointer text-center"
+                >
+                  Close Folder
+                </button>
+              </div>
             </div>
           </div>
         </div>
