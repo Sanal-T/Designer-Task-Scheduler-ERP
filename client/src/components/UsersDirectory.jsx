@@ -84,12 +84,12 @@ export default function UsersDirectory({
       const s = (u.specialization || '').toLowerCase();
       const d = (u.department || '').toLowerCase();
 
-      if (r === 'management' || r === 'manager' || r === 'director' || s.includes('manager') || s.includes('director') || s.includes('executive')) mgmt++;
+      if (r === 'accounts' || d.includes('accounts') || d.includes('finance')) acc++;
+      else if (r === 'management' || r === 'manager' || r === 'director' || s.includes('manager') || s.includes('director') || s.includes('executive')) mgmt++;
       else if (r === 'designer' || s.includes('designer')) des++;
       else if (s.includes('welder') || d.includes('welding') || d.includes('fabrication')) fab++;
       else if (s.includes('technician') || s.includes('operator') || d.includes('production') || s.includes('cnc')) tech++;
       else if (s.includes('driver') || d.includes('fleet') || d.includes('transport')) fleet++;
-      else if (r === 'accounts' || d.includes('accounts') || d.includes('finance')) acc++;
       else if (s.includes('house keeping') || d.includes('maintenance')) maint++;
       else if (r === 'developer' || s.includes('developer') || d.includes('engineering')) dev++;
     });
@@ -110,7 +110,7 @@ export default function UsersDirectory({
 
         switch (selectedCategory) {
           case 'management':
-            return r === 'management' || r === 'manager' || r === 'director' || s.includes('manager') || s.includes('director') || s.includes('executive');
+            return (r === 'management' || r === 'manager' || r === 'director' || s.includes('manager') || s.includes('director') || s.includes('executive')) && !(r === 'accounts' || d.includes('accounts') || d.includes('finance'));
           case 'designer':
             return r === 'designer' || s.includes('designer');
           case 'fabrication':
