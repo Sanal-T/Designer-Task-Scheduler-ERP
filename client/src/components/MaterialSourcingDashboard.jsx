@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Truck,
@@ -37,7 +37,9 @@ import {
   Layers,
   Sparkles,
   CreditCard,
-  UserCheck
+  UserCheck,
+  Box,
+  Upload
 } from 'lucide-react';
 import { exportAoaToExcel } from '../utils/excelExport';
 import ConfirmModal from './ConfirmModal';
@@ -45,7 +47,11 @@ import SpotlightCard from './ios/SpotlightCard';
 import VehicleProfileModal from './VehicleProfileModal';
 import WhatsAppDispatchModal from './WhatsAppDispatchModal';
 import FleetComplianceWatchModal from './FleetComplianceWatchModal';
+import DailyFuelRatesModal, { FUEL_PRIORITY } from './DailyFuelRatesModal';
+import WorkReportModal from './WorkReportModal';
+import SupervisorForwardModal from './SupervisorForwardModal';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { recordSystemEdit } from '../utils/undoRedoHub';
 
 function formatCurrency(val) {
   const num = Number(val) || 0;
@@ -66,6 +72,113 @@ function formatDateDisplay(dateStr) {
     }
   } catch (e) {}
   return dateStr;
+}
+
+export function clean3DModelUrl(url) {
+  if (!url) return '';
+  const str = String(url).trim();
+  
+  // Sketchfab URL resolver & local compressed 3D digital twin accelerator
+  const match = str.match(/sketchfab\.com\/(?:3d-models\/[^\/]+-([a-f0-9]{32})|models\/([a-f0-9]{32}))/i);
+  if (match) {
+    const modelId = match[1] || match[2];
+    // Map known fleet models directly to duplicated, low-end-PC optimized compressed GLBs
+    if (modelId === 'c36bbd35b91f42d5b02d8e8b4e6d7966' || modelId === 'e8a1eed782024ab9936238885d48eb9e') {
+      return '/uploads/mahindra_bolero_kl38f9716.glb';
+    }
+    if (modelId === '97e42c17df95452093aceb7c8680b8b8') {
+      return '/uploads/force_traveller_kl03ac9836.glb';
+    }
+    if (modelId === 'e2427c68f2f14b1aa4abe104cfad6496') {
+      return '/uploads/omni_kl05am9853.glb';
+    }
+    return `https://sketchfab.com/models/${modelId}/embed?autostart=1&transparent=1&ui_controls=0&ui_infos=0&ui_watermark=0&ui_hint=0&ui_theme=dark&ui_stop=0&ui_fade=0&ui_settings=0&ui_help=0&ui_vr=0&ui_fullscreen=0&ui_annotations=0&scrollwheel=0&animation_autoplay=0&ui_animations=0&ui_general_controls=0&dnt=1`;
+  }
+
+  // Tripo3D smart resolver (Tripo3D blocks direct iframes with X-Frame-Options: SAMEORIGIN; auto-map to verified 3D models)
+  if (str.includes('tripo3d.ai')) {
+    if (str.toLowerCase().includes('ashok') || str.toLowerCase().includes('dost') || str.includes('d4cc9ec4')) {
+      return '/uploads/ashok_leyland_dost.glb';
+    }
+    if (str.toLowerCase().includes('ace') || str.toLowerCase().includes('tata')) {
+      return '/uploads/tata_ace.glb';
+    }
+  }
+
+  return str;
+}
+
+export function SketchfabModelViewer({ src, title, className, style }) {
+  const iframeRef = useRef(null);
+  const match = (src || '').match(/sketchfab\.com\/(?:3d-models\/[^\/]+-([a-f0-9]{32})|models\/([a-f0-9]{32}))/i);
+  const modelId = match ? (match[1] || match[2]) : null;
+
+  useEffect(() => {
+    if (!modelId || !iframeRef.current) return;
+    let isMounted = true;
+
+    const initSketchfab = () => {
+      if (!window.Sketchfab || !iframeRef.current || !isMounted) return;
+      try {
+        const client = new window.Sketchfab('1.12.1', iframeRef.current);
+        client.init(modelId, {
+          autostart: 1,
+          transparent: 1,
+          ui_controls: 0,
+          ui_infos: 0,
+          ui_watermark: 0,
+          ui_hint: 0,
+          ui_theme: 'dark',
+          ui_stop: 0,
+          ui_animations: 0,
+          animation_autoplay: 0,
+          scrollwheel: 0,
+          success: (api) => {
+            if (!isMounted) return;
+            api.start();
+            api.addEventListener('viewerready', () => {
+              if (!isMounted) return;
+              api.setBackground({ transparent: true });
+            });
+          },
+          error: () => {}
+        });
+      } catch (e) {}
+    };
+
+    if (window.Sketchfab) {
+      initSketchfab();
+    } else {
+      if (!document.getElementById('sketchfab-api-script')) {
+        const script = document.createElement('script');
+        script.id = 'sketchfab-api-script';
+        script.src = 'https://static.sketchfab.com/api/sketchfab-viewer-1.12.1.js';
+        script.async = true;
+        script.onload = () => { if (isMounted) initSketchfab(); };
+        document.head.appendChild(script);
+      } else {
+        const existing = document.getElementById('sketchfab-api-script');
+        existing.addEventListener('load', () => { if (isMounted) initSketchfab(); });
+      }
+    }
+
+    return () => { isMounted = false; };
+  }, [modelId]);
+
+  return (
+    <iframe
+      ref={iframeRef}
+      title={title}
+      src={clean3DModelUrl(src)}
+      className={className}
+      style={{
+        ...style
+      }}
+      allow="autoplay; fullscreen; xr-spatial-tracking"
+      allowTransparency="true"
+      allowFullScreen
+    />
+  );
 }
 
 function getCategoryInfo(rawCat) {
@@ -95,9 +208,27 @@ function getCategoryInfo(rawCat) {
 
 export default function MaterialSourcingDashboard({
   currentUser,
-  theme = 'light'
+  allEmployees = [],
+  theme = 'light',
+  onUndo,
+  onRedo,
+  canUndo = false,
+  canRedo = false,
+  onOpenHistory,
+  historyCount = 0,
+  pushUndoAction
 }) {
   const isLight = theme === 'light';
+  const isAjeesh = Boolean(
+    currentUser && (Number(currentUser.id) === 34 || (currentUser.name || '').trim().toLowerCase().includes('ajeesh'))
+  );
+  const isDirector = Boolean(
+    currentUser && (
+      currentUser.role === 'director' || 
+      Number(currentUser.id) === 19 || 
+      ['manoj p m', 'manoj', 'manoj pm'].includes((currentUser.name || '').trim().toLowerCase())
+    )
+  );
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -106,6 +237,7 @@ export default function MaterialSourcingDashboard({
     const clean = (pathname || '').replace(/\/+$/, '').toLowerCase();
     if (clean.endsWith('/drivers')) return 'drivers';
     if (clean.endsWith('/vehicles')) return 'vehicles';
+    if (clean.endsWith('/reports') || clean.endsWith('/work-reports')) return 'reports';
     return 'allocations'; // default
   };
 
@@ -113,6 +245,7 @@ export default function MaterialSourcingDashboard({
     switch (tab) {
       case 'drivers': return '/sourcing/drivers';
       case 'vehicles': return '/sourcing/vehicles';
+      case 'reports': return '/sourcing/reports';
       case 'allocations':
       default: return '/sourcing/allocations';
     }
@@ -154,18 +287,79 @@ export default function MaterialSourcingDashboard({
   const [reminders, setReminders] = useState(null);
   const [profileVehicleModal, setProfileVehicleModal] = useState({ isOpen: false, vehicleId: null, initialTab: 'compliance' });
   const [complianceWatchModalOpen, setComplianceWatchModalOpen] = useState(false);
+  const [dailyRatesModalOpen, setDailyRatesModalOpen] = useState(false);
+  const [fuelRates, setFuelRates] = useState([]);
+  const [expanded3dVehicleId, setExpanded3dVehicleId] = useState(null);
   const [whatsAppModal, setWhatsAppModal] = useState({ isOpen: false, trip: null });
+
+  // Work Reports State (Drivers, Sreeja & Purchase Sourcing Deliverables)
+  const [workReports, setWorkReports] = useState([]);
+  const [loadingReports, setLoadingReports] = useState(false);
+  const [reportSubTab, setReportSubTab] = useState('team'); // 'team' (Drivers & Sreeja) | 'personal' (My Reports)
+  const [isWorkReportModalOpen, setIsWorkReportModalOpen] = useState(false);
+  const [forwardModal, setForwardModal] = useState({ isOpen: false, report: null });
+  const [approvingReportId, setApprovingReportId] = useState(null);
+
+  const fetchWorkReports = useCallback(async () => {
+    if (!currentUser?.id) return;
+    try {
+      setLoadingReports(true);
+      const res = await fetch(`/api/work-reports?userId=${currentUser.id}&includeReceived=true`);
+      if (res.ok) {
+        const data = await res.json();
+        setWorkReports(Array.isArray(data) ? data : []);
+      }
+    } catch (err) {
+      console.error('Error fetching work reports in sourcing:', err);
+    } finally {
+      setLoadingReports(false);
+    }
+  }, [currentUser?.id]);
+
+  const teamReports = useMemo(() => {
+    return workReports.filter(r => Number(r.user_id) !== Number(currentUser?.id));
+  }, [workReports, currentUser?.id]);
+
+  const myReports = useMemo(() => {
+    return workReports.filter(r => Number(r.user_id) === Number(currentUser?.id));
+  }, [workReports, currentUser?.id]);
+
+  // Handle Quick Supervisor Approval
+  const handleApproveReport = async (reportId) => {
+    try {
+      setApprovingReportId(reportId);
+      const res = await fetch(`/api/work-reports/${reportId}/supervisor-review`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          supervisor_id: currentUser?.id,
+          supervisor_name: currentUser?.name || 'Ajeesh Vijayan',
+          supervisor_role: currentUser?.specialization || 'Purchase & Fleet Manager',
+          review_notes: 'Reviewed and verified by Purchase & Fleet Manager.',
+          review_decision: 'approved'
+        })
+      });
+      if (res.ok) {
+        await fetchWorkReports();
+      }
+    } catch (err) {
+      console.error('Failed to approve work report:', err);
+    } finally {
+      setApprovingReportId(null);
+    }
+  };
 
   // Fetch all Sourcing Data
   const fetchAllData = useCallback(async () => {
     try {
       setLoading(true);
-      const [resStats, resDrivers, resVehicles, resAllocs, resReminders] = await Promise.all([
+      const [resStats, resDrivers, resVehicles, resAllocs, resReminders, resRates] = await Promise.all([
         fetch('/api/sourcing/stats').then(r => r.json()),
         fetch('/api/sourcing/drivers').then(r => r.json()),
         fetch('/api/sourcing/vehicles').then(r => r.json()),
         fetch('/api/sourcing/allocations').then(r => r.json()),
-        fetch('/api/sourcing/vehicles/reminders').then(r => r.json()).catch(() => null)
+        fetch('/api/sourcing/vehicles/reminders').then(r => r.json()).catch(() => null),
+        fetch('/api/sourcing/fuel-rates').then(r => r.json()).catch(() => [])
       ]);
 
       setStats(resStats);
@@ -173,6 +367,12 @@ export default function MaterialSourcingDashboard({
       setVehicles(resVehicles || []);
       setAllocations(resAllocs || []);
       setReminders(resReminders);
+      const sortedRates = (resRates || []).slice().sort((a, b) => {
+        const indexA = FUEL_PRIORITY.indexOf(a.fuel_type);
+        const indexB = FUEL_PRIORITY.indexOf(b.fuel_type);
+        return (indexA === -1 ? 99 : indexA) - (indexB === -1 ? 99 : indexB);
+      });
+      setFuelRates(sortedRates);
     } catch (err) {
       console.error('Error fetching material sourcing data:', err);
     } finally {
@@ -182,16 +382,28 @@ export default function MaterialSourcingDashboard({
 
   useEffect(() => {
     fetchAllData();
-  }, [fetchAllData]);
+    fetchWorkReports();
+  }, [fetchAllData, fetchWorkReports]);
 
   // Real-time updates sync via window/socket events
   useEffect(() => {
     const handleSourcingUpdate = () => {
       fetchAllData();
+      fetchWorkReports();
     };
     window.addEventListener('sourcing_update', handleSourcingUpdate);
-    return () => window.removeEventListener('sourcing_update', handleSourcingUpdate);
-  }, [fetchAllData]);
+    window.addEventListener('sourcing_erp_refresh', handleSourcingUpdate);
+    window.addEventListener('work_report_updated', handleSourcingUpdate);
+    window.addEventListener('work_report_forwarded', handleSourcingUpdate);
+    window.addEventListener('work_report_submitted', handleSourcingUpdate);
+    return () => {
+      window.removeEventListener('sourcing_update', handleSourcingUpdate);
+      window.removeEventListener('sourcing_erp_refresh', handleSourcingUpdate);
+      window.removeEventListener('work_report_updated', handleSourcingUpdate);
+      window.removeEventListener('work_report_forwarded', handleSourcingUpdate);
+      window.removeEventListener('work_report_submitted', handleSourcingUpdate);
+    };
+  }, [fetchAllData, fetchWorkReports]);
 
   // Filtered lists
   const filteredDrivers = useMemo(() => {
@@ -265,15 +477,59 @@ export default function MaterialSourcingDashboard({
     }
   };
 
-  // Quick Delete Handler
+  // Quick Delete Handler with Universal System Undo & Redo Integration
   const handleDeleteItem = async () => {
     if (!deleteConfirm) return;
-    const { endpoint, id } = deleteConfirm;
+    const { endpoint, id, item, itemType } = deleteConfirm;
     try {
       const res = await fetch(`${endpoint}/${id}`, { method: 'DELETE' });
       if (res.ok) {
         setDeleteConfirm(null);
         fetchAllData();
+
+        // Push delete action into Universal Undo / Redo Hub
+        const itemName = item?.client_name || item?.purpose || item?.name || item?.reg_no || 'Item';
+        const typeLabel = itemType === 'allocation' 
+          ? 'Trip Allocation' 
+          : itemType === 'driver' 
+          ? 'Driver Profile' 
+          : itemType === 'vehicle' 
+          ? 'Vehicle' 
+          : 'Item';
+
+        recordSystemEdit({
+          type: itemType === 'allocation' 
+            ? 'SOURCING_DELETE_ALLOCATION' 
+            : itemType === 'driver' 
+            ? 'SOURCING_DELETE_DRIVER' 
+            : 'SOURCING_DELETE_VEHICLE',
+          label: `Deleted ${typeLabel}: ${itemName}`,
+          undoLabel: `Restored ${typeLabel}: ${itemName}`,
+          redoLabel: `Deleted ${typeLabel}: ${itemName}`,
+          itemData: item,
+          itemId: id,
+          endpoint,
+          undo: async () => {
+            if (item) {
+              const restoreRes = await fetch(endpoint, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(item)
+              });
+              if (restoreRes.ok) {
+                fetchAllData();
+                window.dispatchEvent(new CustomEvent('sourcing_erp_refresh'));
+              }
+            }
+          },
+          redo: async () => {
+            const delRes = await fetch(`${endpoint}/${id}`, { method: 'DELETE' });
+            if (delRes.ok) {
+              fetchAllData();
+              window.dispatchEvent(new CustomEvent('sourcing_erp_refresh'));
+            }
+          }
+        });
       }
     } catch (e) {
       console.error('Error deleting item:', e);
@@ -284,11 +540,24 @@ export default function MaterialSourcingDashboard({
   const handleExportTab = () => {
     const today = new Date().toISOString().split('T')[0];
     if (activeTab === 'allocations') {
-      const headers = ['Client / Company / Location', 'Trip Date', 'Status', 'Driver Name', 'Driver Phone', 'Vehicle', 'Reg No', 'Purpose', 'Pickup Location', 'Drop Location', 'Start Time', 'Expected Return'];
+      const headers = ['Client / Company / Location', 'Trip Date', 'Status', 'Driver Name', 'Driver Phone', 'Vehicle', 'Reg No', 'Purpose', 'Pickup Location', 'Drop Location', 'Start Time', 'Expected Return', 'Allocated By', 'Under Supervision Of / Requested By'];
       const rows = filteredAllocations.map(a => [
-        a.client_name || a.drop_location || a.purpose, a.trip_date, a.status.toUpperCase(), a.driver_name, a.driver_phone, a.vehicle_name, a.vehicle_reg_no, a.purpose, a.pickup_location, a.drop_location, a.start_time, a.expected_return
+        a.client_name || a.drop_location || a.purpose, 
+        a.trip_date, 
+        a.status.toUpperCase(), 
+        a.driver_name, 
+        a.driver_phone, 
+        a.vehicle_name, 
+        a.vehicle_reg_no, 
+        a.purpose, 
+        a.pickup_location, 
+        a.drop_location, 
+        a.start_time, 
+        a.expected_return,
+        a.allocated_by_name || 'Ajeesh Vijayan',
+        a.supervised_by_name || ''
       ]);
-      exportAoaToExcel([headers, ...rows], `Driver_Allocations_${today}`);
+      exportAoaToExcel(`Driver_Allocations_${today}.xlsx`, 'Driver Allocations', [headers, ...rows]);
     } else if (activeTab === 'drivers') {
       const headers = ['Name', 'Phone', 'Status', 'License No', 'Validity Details', 'Blood Group', 'Emergency Contact', 'Emergency Relation', 'Notes'];
       const rows = filteredDrivers.map(d => {
@@ -313,13 +582,13 @@ export default function MaterialSourcingDashboard({
           d.name, d.phone, d.status.toUpperCase(), d.license_no, validitiesText, d.blood_group, cleanEmergency, rel, d.notes
         ];
       });
-      exportAoaToExcel([headers, ...rows], `Company_Drivers_Roster_${today}`);
+      exportAoaToExcel(`Company_Drivers_Roster_${today}.xlsx`, 'Drivers Roster', [headers, ...rows]);
     } else if (activeTab === 'vehicles') {
       const headers = ['Vehicle Name', 'Reg No', 'Type', 'Fuel', 'Status', 'Service Health', 'Odometer (km)', 'Insurance Expiry', 'Fitness Expiry', 'Pollution Expiry'];
       const rows = filteredVehicles.map(v => [
         v.name, v.reg_no, v.type, v.fuel_type, v.status.toUpperCase(), v.service_status, v.current_odometer, v.insurance_expiry, v.fitness_expiry, v.pollution_expiry
       ]);
-      exportAoaToExcel([headers, ...rows], `Company_Vehicles_Fleet_${today}`);
+      exportAoaToExcel(`Company_Vehicles_Fleet_${today}.xlsx`, 'Vehicles Fleet', [headers, ...rows]);
     }
   };
 
@@ -399,12 +668,38 @@ export default function MaterialSourcingDashboard({
               <Truck className="w-3.5 h-3.5 text-amber-500" />
               <span>+ Add Vehicle</span>
             </button>
+
+            <button
+              type="button"
+              onClick={() => setDailyRatesModalOpen(true)}
+              className={`ios-btn-spring px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-xl border text-xs font-bold flex items-center justify-center space-x-1.5 transition cursor-pointer shadow-2xs ${
+                isLight ? 'border-amber-300 bg-amber-50/70 hover:bg-amber-100/70 text-amber-900 shadow-2xs' : 'border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300'
+              }`}
+              title="Daily market fuel prices (Petrol, Diesel, EV, etc.)"
+            >
+              <Fuel className="w-3.5 h-3.5 text-amber-500" />
+              <span>Daily Fuel Rates</span>
+            </button>
+
+            {isAjeesh && !isDirector && (
+              <button
+                type="button"
+                onClick={() => setIsWorkReportModalOpen(true)}
+                className={`ios-btn-spring px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-xl border text-xs font-bold flex items-center justify-center space-x-1.5 transition cursor-pointer shadow-2xs ${
+                  isLight ? 'border-amber-400 bg-amber-500/20 hover:bg-amber-500/30 text-amber-950 font-black' : 'border-amber-500/40 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-black'
+                }`}
+                title="Give Daily Work Report to Project Heads & GM"
+              >
+                <FileText className="w-3.5 h-3.5 text-amber-500" />
+                <span>+ Give Work Report</span>
+              </button>
+            )}
           </div>
         </div>
       </div>
 
       {/* Sourcing Executive KPI Ribbon (ReactBits SpotlightCard & iOS Squircle) */}
-      <div className="grid gap-3 sm:gap-3.5 grid-cols-1 sm:grid-cols-3">
+      <div className="grid gap-3 sm:gap-3.5 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
         {/* 1. Trip Allocations */}
         <SpotlightCard
           isLight={isLight}
@@ -485,6 +780,33 @@ export default function MaterialSourcingDashboard({
             </span>
           </div>
         </SpotlightCard>
+
+        {/* 4. Work Reports */}
+        <SpotlightCard
+          isLight={isLight}
+          spotlightColor="rgba(245, 158, 11, 0.15)"
+          className={`ios-card-interactive p-4 rounded-[22px] border cursor-pointer ${
+            activeTab === 'reports'
+              ? 'ring-2 ring-amber-500/60 border-amber-500 shadow-md'
+              : isLight ? 'bg-white border-slate-200 shadow-sm' : 'bg-[#161b22] border-[#30363d]'
+          }`}
+          onClick={() => { handleTabChange('reports'); }}
+        >
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Work Reports</span>
+            <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center shadow-xs">
+              <FileText className="w-4 h-4 stroke-[2.5]" />
+            </div>
+          </div>
+          <div className="text-2xl sm:text-3xl font-heading font-black font-mono tracking-tight text-slate-900 dark:text-white">
+            {teamReports.length}
+          </div>
+          <div className="mt-2 flex items-center">
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 truncate">
+              {teamReports.length} Team Reports • {myReports.length} Submitted
+            </span>
+          </div>
+        </SpotlightCard>
       </div>
 
       {/* Primary Workflow Tabs (iOS Segmented Track & Spring Haptics) */}
@@ -556,6 +878,28 @@ export default function MaterialSourcingDashboard({
               : 'bg-slate-200/80 text-slate-700 dark:bg-white/10 dark:text-slate-300'
           }`}>
             {vehicles.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => handleTabChange('reports')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center space-x-2 shrink-0 cursor-pointer ios-btn-spring select-none ${
+            activeTab === 'reports'
+              ? isLight
+                ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-black/5 font-black'
+                : 'bg-white/[0.14] text-white shadow-[0_2px_12px_rgba(0,0,0,0.3)] ring-1 ring-white/15 font-black backdrop-blur-md'
+              : isLight ? 'text-slate-600 hover:text-slate-950 hover:bg-white/60 font-medium' : 'text-slate-400 hover:text-white hover:bg-white/[0.06] font-medium'
+          }`}
+        >
+          <FileText className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+          <span>Work Reports</span>
+          <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono shrink-0 transition-all font-bold ${
+            activeTab === 'reports'
+              ? 'bg-amber-500/20 text-amber-600 dark:text-amber-300 border border-amber-500/30'
+              : 'bg-slate-200/80 text-slate-700 dark:bg-white/10 dark:text-slate-300'
+          }`}>
+            {workReports.length}
           </span>
         </button>
       </div>
@@ -703,7 +1047,9 @@ export default function MaterialSourcingDashboard({
                             title: 'Delete Trip Allocation',
                             message: `Are you sure you want to delete allocation for "${a.client_name || a.purpose}"?`,
                             endpoint: '/api/sourcing/allocations',
-                            id: a.id
+                            id: a.id,
+                            item: a,
+                            itemType: 'allocation'
                           })}
                           className="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-400 hover:text-rose-500 cursor-pointer transition"
                           title="Delete Allocation"
@@ -776,10 +1122,18 @@ export default function MaterialSourcingDashboard({
                     )}
 
                     {/* Trip Status Quick Switcher Buttons */}
-                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
-                      <span className="text-[10px] text-slate-400 font-medium">
-                        By {a.allocated_by_name || 'Ajeesh Vijayan'}
-                      </span>
+                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                        <span className="text-slate-400 font-medium">
+                          Allocated by <strong className="text-slate-700 dark:text-slate-300">{a.allocated_by_name || 'Ajeesh Vijayan'}</strong>
+                        </span>
+                        {a.supervised_by_name && (
+                          <span className="px-2 py-0.5 rounded-md font-bold bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-500/20 flex items-center gap-1">
+                            <ShieldCheck className="w-2.5 h-2.5 text-amber-500" />
+                            <span>Supervised by: {a.supervised_by_name}</span>
+                          </span>
+                        )}
+                      </div>
 
                       <div className="flex items-center space-x-1.5">
                         <button
@@ -890,7 +1244,9 @@ export default function MaterialSourcingDashboard({
                           title: 'Delete Driver',
                           message: `Are you sure you want to delete driver profile for "${d.name}"?`,
                           endpoint: '/api/sourcing/drivers',
-                          id: d.id
+                          id: d.id,
+                          item: d,
+                          itemType: 'driver'
                         })}
                         className="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-400 hover:text-rose-500 cursor-pointer"
                         title="Delete Driver"
@@ -1023,6 +1379,34 @@ export default function MaterialSourcingDashboard({
       {/* ========================================================================= */}
       {activeTab === 'vehicles' && (
         <div className="space-y-6">
+          {/* Daily Fuel Rates Bar (Rates change daily) */}
+          <div className={`p-3 sm:p-3.5 rounded-2xl border flex items-center justify-between gap-3 text-xs overflow-x-auto no-scrollbar shadow-2xs ${
+            isLight ? 'bg-amber-50/50 border-amber-200/80 text-slate-700' : 'bg-amber-950/20 border-amber-800/40 text-slate-300'
+          }`}>
+            <div className="flex items-center space-x-2 shrink-0">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+              <span className="font-extrabold uppercase tracking-wider text-[11px] text-amber-600 dark:text-amber-400">
+                Daily Fuel Rates:
+              </span>
+            </div>
+            <div className="flex items-center space-x-4 shrink-0 font-mono text-[11px] overflow-x-auto no-scrollbar">
+              {(fuelRates || []).map(r => (
+                <span key={r.fuel_type} className="inline-flex items-center space-x-1">
+                  <strong className="font-semibold text-slate-500 dark:text-slate-400">{r.fuel_type}:</strong>
+                  <span className="font-black text-slate-900 dark:text-white">₹{r.rate}/{r.unit}</span>
+                </span>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => setDailyRatesModalOpen(true)}
+              className="text-[11px] font-black text-amber-600 dark:text-amber-400 hover:underline shrink-0 cursor-pointer ml-auto flex items-center space-x-1"
+            >
+              <Edit2 className="w-3 h-3" />
+              <span>Update Today's Rates</span>
+            </button>
+          </div>
+
           {/* Fleet Expiry & 1-Month Advance Reminders Banner */}
           {reminders && (reminders.expired_count > 0 || reminders.expiring_soon_count > 0 || (reminders.reminders && reminders.reminders.length > 0)) && (
             <div
@@ -1117,8 +1501,8 @@ export default function MaterialSourcingDashboard({
             </div>
           )}
 
-          {/* Vehicle Cards Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+          {/* Vehicle Cards Grid (Adaptive Responsive 3 to 4 cols without zoom cropping) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4">
             {filteredVehicles.length === 0 ? (
               <div className="col-span-full p-10 text-center border border-dashed rounded-[24px] text-slate-400 text-xs font-semibold">
                 No fleet vehicles registered. Click "+ Add Vehicle" above to register a company vehicle.
@@ -1145,9 +1529,9 @@ export default function MaterialSourcingDashboard({
                           <h4 className="font-heading font-black text-sm text-slate-900 dark:text-white truncate">
                             {v.name}
                           </h4>
-                          <div className="font-mono text-xs font-extrabold text-amber-600 dark:text-amber-400">
+                          <span className="text-xs font-mono font-bold text-amber-600 dark:text-amber-400 mt-0.5 block tracking-wider">
                             {v.reg_no}
-                          </div>
+                          </span>
                         </div>
                       </div>
 
@@ -1166,7 +1550,9 @@ export default function MaterialSourcingDashboard({
                             title: 'Delete Vehicle',
                             message: `Are you sure you want to delete vehicle "${v.name}" (${v.reg_no})?`,
                             endpoint: '/api/sourcing/vehicles',
-                            id: v.id
+                            id: v.id,
+                            item: v,
+                            itemType: 'vehicle'
                           })}
                           className="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-400 hover:text-rose-500 cursor-pointer"
                           title="Delete Vehicle"
@@ -1175,6 +1561,52 @@ export default function MaterialSourcingDashboard({
                         </button>
                       </div>
                     </div>
+
+                    {/* Clean 3D Model Viewport (Native Compressed .GLB Digital Twin, Hardware-accelerated for Low-End PCs) */}
+                    {v.model_3d_url && (() => {
+                      const resolvedUrl = clean3DModelUrl(v.model_3d_url);
+                      const isGlb = resolvedUrl.endsWith('.glb') || resolvedUrl.includes('.glb') || resolvedUrl.startsWith('/uploads/');
+                      return (
+                        <div className="relative w-full h-48 sm:h-52 overflow-hidden rounded-2xl bg-transparent select-none my-1 group flex items-center justify-center">
+                          {isGlb ? (
+                            <model-viewer
+                              title={`${v.name} 3D Model`}
+                              src={resolvedUrl}
+                              auto-rotate
+                              auto-rotate-delay="800"
+                              rotation-per-second="24deg"
+                              camera-controls
+                              interaction-prompt="none"
+                              loading="lazy"
+                              reveal="auto"
+                              shadow-intensity="0.75"
+                              shadow-softness="0.9"
+                              exposure="1.05"
+                              camera-orbit="45deg 75deg 120%"
+                              field-of-view="32deg"
+                              style={{
+                                width: '100%',
+                                height: '100%',
+                                backgroundColor: 'transparent'
+                              }}
+                            />
+                          ) : (
+                            <SketchfabModelViewer
+                              title={`${v.name} 3D Model`}
+                              src={resolvedUrl}
+                              className="absolute -top-[14%] -bottom-[14%] -left-[10%] -right-[10%] w-[120%] h-[128%] border-0 pointer-events-auto bg-transparent transform origin-center transition-transform duration-300"
+                            />
+                          )}
+
+                          {/* Top-Right Corner Indicator */}
+                          <div className="absolute top-2 right-2 pointer-events-none z-10 opacity-70 group-hover:opacity-100 transition">
+                            <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-slate-900/80 text-white/90 backdrop-blur-xs">
+                              3D Live
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })()}
 
                     {/* Vehicle Details */}
                     <div className="space-y-2 text-xs">
@@ -1266,6 +1698,380 @@ export default function MaterialSourcingDashboard({
         </div>
       )}
 
+      {/* ========================================================================= */}
+      {/* SECTION 4: FLEET & PURCHASE WORK REPORTS                                 */}
+      {/* ========================================================================= */}
+      {activeTab === 'reports' && (
+        <div className="space-y-4 animate-fade-slide">
+          {/* Section Sub-header */}
+          <div className={`p-4 sm:p-5 rounded-2xl sm:rounded-3xl border flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-sm ${
+            isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+          }`}>
+            <div>
+              <div className="flex items-center space-x-2.5">
+                <div className="w-9 h-9 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold">
+                  <FileText className="w-4 h-4 stroke-[2.2]" />
+                </div>
+                <div>
+                  <h3 className="font-heading font-black text-sm sm:text-base text-slate-900 dark:text-white">
+                    Fleet Drivers &amp; Sreeja Work Reports
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {isDirector
+                      ? "Oversee reports submitted by drivers, sourcing team & fleet staff."
+                      : isAjeesh
+                        ? "Oversee reports submitted by your drivers & Sreeja, review logged hours, or give your daily report to Project Heads & GM."
+                        : "Oversee reports submitted by drivers and fleet staff."}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center space-x-2 shrink-0">
+              <button
+                type="button"
+                onClick={fetchWorkReports}
+                className={`p-2 px-3 rounded-xl border text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer ${
+                  isLight ? 'border-slate-200 hover:bg-slate-100 text-slate-700' : 'border-slate-700 hover:bg-slate-800 text-slate-300'
+                }`}
+                title="Refresh Work Reports"
+              >
+                <RotateCcw className={`w-3.5 h-3.5 ${loadingReports ? 'animate-spin' : ''}`} />
+                <span>Refresh</span>
+              </button>
+
+              {isAjeesh && !isDirector && (
+                <button
+                  type="button"
+                  onClick={() => setIsWorkReportModalOpen(true)}
+                  className="px-4 py-2 rounded-xl text-xs font-black bg-amber-500 hover:bg-amber-400 text-slate-950 transition shadow-md flex items-center space-x-1.5 cursor-pointer active:scale-95"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>+ Give Work Report</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Sub-Pills Selector */}
+          {isAjeesh && !isDirector ? (
+            <div className="flex items-center space-x-2">
+              <button
+                type="button"
+                onClick={() => setReportSubTab('team')}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition cursor-pointer select-none flex items-center space-x-1.5 ${
+                  reportSubTab === 'team'
+                    ? 'bg-amber-500 text-slate-950 shadow-sm'
+                    : isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-600' : 'bg-white/5 hover:bg-white/10 text-slate-400'
+                }`}
+              >
+                <Users className="w-3.5 h-3.5" />
+                <span>Team Reports (Drivers &amp; Sreeja)</span>
+                <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-black bg-black/15">
+                  {teamReports.length}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setReportSubTab('personal')}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition cursor-pointer select-none flex items-center space-x-1.5 ${
+                  reportSubTab === 'personal'
+                    ? 'bg-amber-500 text-slate-950 shadow-sm'
+                    : isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-600' : 'bg-white/5 hover:bg-white/10 text-slate-400'
+                }`}
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>My Submitted Reports</span>
+                <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-black bg-black/15">
+                  {myReports.length}
+                </span>
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center space-x-2">
+              <div className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold flex items-center space-x-1.5 ${
+                isLight ? 'bg-amber-100/80 text-amber-950' : 'bg-amber-500/20 text-amber-300'
+              }`}>
+                <Users className="w-3.5 h-3.5" />
+                <span>Team Reports (Drivers &amp; Sreeja)</span>
+                <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-black bg-black/15">
+                  {teamReports.length}
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* Report Cards Grid */}
+          {(!isAjeesh || isDirector || reportSubTab === 'team') ? (
+            teamReports.length === 0 ? (
+              <div className={`p-10 rounded-3xl border text-center ${
+                isLight ? 'bg-slate-50/70 border-slate-200 text-slate-400' : 'bg-[#161b22] border-[#30363d] text-slate-400'
+              }`}>
+                <FileText className="w-10 h-10 mx-auto mb-2.5 opacity-30" />
+                <h4 className="font-heading font-black text-sm text-slate-700 dark:text-slate-300">
+                  No Team Work Reports Yet
+                </h4>
+                <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
+                  When Ashik, Mahin KJ, Stephin Pious, Rahul Das, or Sreeja submit daily work reports, they will be listed here automatically.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {teamReports.map((rep) => {
+                  let flowData = {};
+                  try {
+                    if (rep.reporting_flow_data) flowData = JSON.parse(rep.reporting_flow_data);
+                  } catch (e) {}
+
+                  const isForwarded = Boolean(
+                    rep.is_forwarded_to_md || 
+                    rep.current_reporting_stage === 'forwarded_to_md' ||
+                    rep.current_reporting_stage === 'forwarded_to_gm' ||
+                    flowData.last_forwarded_by
+                  );
+
+                  return (
+                    <div
+                      key={rep.id}
+                      className={`p-4 sm:p-5 rounded-2xl sm:rounded-3xl border transition shadow-sm hover:shadow-md flex flex-col justify-between ${
+                        isLight ? 'bg-white border-slate-200/90' : 'bg-[#161b22] border-[#30363d]'
+                      }`}
+                    >
+                      <div className="space-y-3">
+                        {/* Card Header: Employee info & status */}
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex items-center space-x-3">
+                            <div className="w-10 h-10 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-400 flex items-center justify-center font-black text-sm shrink-0">
+                              {(rep.employee_name || 'U').slice(0, 2).toUpperCase()}
+                            </div>
+                            <div>
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <h4 className="font-heading font-black text-sm text-slate-900 dark:text-white">
+                                  {rep.employee_name}
+                                </h4>
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                                  {rep.employee_specialization || rep.department || 'Fleet Staff'}
+                                </span>
+                              </div>
+                              <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 flex items-center space-x-2">
+                                <span>{rep.target_date || 'Today'}</span>
+                                <span>•</span>
+                                <span>{rep.shift || 'Day Shift'}</span>
+                                <span>•</span>
+                                <span className="font-mono font-bold text-amber-600">{rep.hours_spent || 8} hrs</span>
+                              </div>
+                            </div>
+                          </div>
+
+                          <span className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${
+                            isForwarded
+                              ? 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/20'
+                              : rep.status === 'completed_full' || rep.reviewed_at
+                              ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20'
+                              : 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20'
+                          }`}>
+                            {isForwarded ? 'Forwarded' : rep.reviewed_at ? 'Approved' : 'Awaiting Review'}
+                          </span>
+                        </div>
+
+                        {/* Title & Description */}
+                        <div>
+                          <div className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white">
+                            {rep.title}
+                          </div>
+                          {rep.report_summary && (
+                            <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 font-medium leading-relaxed">
+                              {rep.report_summary}
+                            </p>
+                          )}
+                          {rep.report_details && rep.report_details !== rep.report_summary && (
+                            <div className="mt-2 p-2.5 rounded-xl bg-slate-50 dark:bg-[#0d1117] border border-slate-200/80 dark:border-[#30363d] text-[11px] text-slate-600 dark:text-slate-400 whitespace-pre-wrap">
+                              {rep.report_details}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Materials / Obstacles */}
+                        {(rep.materials_used || rep.obstacles_remarks) && (
+                          <div className="pt-2 border-t border-slate-100 dark:border-[#30363d] grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                            {rep.materials_used && (
+                              <div>
+                                <span className="text-[10px] font-bold text-slate-400 uppercase">Materials / Fuel:</span>
+                                <p className="text-slate-700 dark:text-slate-300">{rep.materials_used}</p>
+                              </div>
+                            )}
+                            {rep.obstacles_remarks && (
+                              <div>
+                                <span className="text-[10px] font-bold text-slate-400 uppercase">Obstacles / Remarks:</span>
+                                <p className="text-slate-700 dark:text-slate-300">{rep.obstacles_remarks}</p>
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Forwarding Status Note */}
+                        {isForwarded && (
+                          <div className="p-2 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/20 border border-indigo-200/80 dark:border-indigo-800/40 text-[11px] text-indigo-700 dark:text-indigo-300 flex items-center space-x-1.5">
+                            <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-indigo-500" />
+                            <span>✓ Forwarded to {flowData.last_forwarded_by ? `${flowData.last_forwarded_by} (${flowData.history?.[flowData.history.length - 1]?.forwarded_to || 'Management'})` : (rep.current_reviewer_name || 'Higher Tier')}</span>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Card Footer Actions */}
+                      <div className="pt-3 mt-3 border-t border-slate-100 dark:border-[#30363d] flex items-center justify-between gap-2">
+                        <div className="text-[10px] font-mono text-slate-400">
+                          Report #{rep.id} • {new Date(rep.created_at || rep.report_submission_time || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        </div>
+
+                        <div className="flex items-center space-x-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setForwardModal({ isOpen: true, report: rep })}
+                            className="px-2.5 py-1.5 rounded-xl border border-indigo-300 dark:border-indigo-700 bg-indigo-50/70 dark:bg-indigo-950/30 text-indigo-700 dark:text-indigo-300 font-bold text-xs hover:bg-indigo-100 transition flex items-center space-x-1 cursor-pointer"
+                            title="Forward to Project Head / GM"
+                          >
+                            <ArrowRight className="w-3.5 h-3.5" />
+                            <span>Forward</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleApproveReport(rep.id)}
+                            disabled={approvingReportId === rep.id || rep.reviewed_at}
+                            className={`px-3 py-1.5 rounded-xl font-bold text-xs transition flex items-center space-x-1 cursor-pointer ${
+                              rep.reviewed_at
+                                ? 'bg-emerald-500/10 text-emerald-600 border border-emerald-500/20 cursor-default'
+                                : 'bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-xs active:scale-95'
+                            }`}
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>{approvingReportId === rep.id ? 'Approving...' : rep.reviewed_at ? 'Approved' : 'Approve'}</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )
+          ) : (
+            myReports.length === 0 ? (
+              <div className={`p-10 rounded-3xl border text-center ${
+                isLight ? 'bg-slate-50/70 border-slate-200 text-slate-400' : 'bg-[#161b22] border-[#30363d] text-slate-400'
+              }`}>
+                <FileText className="w-10 h-10 mx-auto mb-2.5 opacity-30" />
+                <h4 className="font-heading font-black text-sm text-slate-700 dark:text-slate-300">
+                  No Personal Reports Submitted Yet
+                </h4>
+                <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
+                  Click the <strong>+ Give Work Report</strong> button above to submit your daily deliverables and work report directly to Pratheesh K S, Shinod N T, or Anish Kumar.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {myReports.map((rep) => {
+                  let recList = [];
+                  try {
+                    if (rep.selected_recipients) {
+                      recList = typeof rep.selected_recipients === 'string' ? JSON.parse(rep.selected_recipients) : rep.selected_recipients;
+                    }
+                  } catch (e) {}
+
+                  let flowData = {};
+                  try {
+                    if (rep.reporting_flow_data) flowData = JSON.parse(rep.reporting_flow_data);
+                  } catch (e) {}
+
+                  const isForwardedToMD = Boolean(
+                    rep.is_forwarded_to_md || 
+                    rep.current_reporting_stage === 'forwarded_to_md' ||
+                    (flowData.history && flowData.history.some(h => h.action === 'forwarded_to_md' || h.forwarded_to?.includes('Manoj')))
+                  );
+
+                  return (
+                    <div
+                      key={rep.id}
+                      className={`p-4 sm:p-5 rounded-2xl sm:rounded-3xl border transition shadow-sm flex flex-col justify-between ${
+                        isLight ? 'bg-white border-slate-200/90' : 'bg-[#161b22] border-[#30363d]'
+                      }`}
+                    >
+                      <div className="space-y-3">
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <span className="text-[10px] font-bold font-mono text-amber-600 dark:text-amber-400 uppercase tracking-wider">
+                              My Submitted Work Report
+                            </span>
+                            <h4 className="font-heading font-black text-sm sm:text-base text-slate-900 dark:text-white mt-0.5">
+                              {rep.title}
+                            </h4>
+                          </div>
+
+                          <span className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${
+                            isForwardedToMD
+                              ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30'
+                              : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                          }`}>
+                            {isForwardedToMD ? 'Forwarded to MD' : 'Submitted'}
+                          </span>
+                        </div>
+
+                        {/* Details */}
+                        {rep.report_summary && (
+                          <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed font-medium">
+                            {rep.report_summary}
+                          </p>
+                        )}
+                        {rep.report_details && rep.report_details !== rep.report_summary && (
+                          <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#0d1117] border border-slate-200/80 dark:border-[#30363d] text-[11px] text-slate-600 dark:text-slate-400 whitespace-pre-wrap">
+                            {rep.report_details}
+                          </div>
+                        )}
+
+                        {/* Direct Recipients Pill Tag */}
+                        {Array.isArray(recList) && recList.length > 0 && (
+                          <div className="pt-2 border-t border-slate-100 dark:border-[#30363d]">
+                            <span className="text-[10px] font-bold text-slate-400 uppercase block mb-1">
+                              Direct Recipients Sent To:
+                            </span>
+                            <div className="flex flex-wrap gap-1.5">
+                              {recList.map((rec, i) => (
+                                <span
+                                  key={i}
+                                  className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20"
+                                >
+                                  {rec.name} ({rec.role || rec.badge || 'Executive'})
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Escalation to MD Indicator */}
+                        {isForwardedToMD && (
+                          <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-[11px] text-amber-800 dark:text-amber-300 flex items-center space-x-2">
+                            <ShieldCheck className="w-4 h-4 shrink-0 text-amber-500" />
+                            <span>
+                              ✓ Successfully forwarded to <strong>Manoj P M (Managing Director)</strong> for executive review &amp; sign-off.
+                            </span>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="pt-3 mt-3 border-t border-slate-100 dark:border-[#30363d] flex items-center justify-between text-[10px] text-slate-400">
+                        <span>Date: {rep.target_date || 'Today'} • {rep.hours_spent || 8} hrs</span>
+                        <span className="font-mono">#{rep.id}</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )
+          )}
+        </div>
+      )}
+
 
       {/* ========================================================================= */}
       {/* SOURCING CRUD MODALS                                                      */}
@@ -1286,6 +2092,7 @@ export default function MaterialSourcingDashboard({
         <VehicleModal
           vehicle={vehicleModal.vehicle}
           drivers={drivers}
+          fuelRates={fuelRates}
           onClose={() => setVehicleModal({ isOpen: false, vehicle: null })}
           onSave={() => {
             setVehicleModal({ isOpen: false, vehicle: null });
@@ -1357,6 +2164,50 @@ export default function MaterialSourcingDashboard({
           trip={whatsAppModal.trip}
           onClose={() => setWhatsAppModal({ isOpen: false, trip: null })}
           isLight={isLight}
+        />
+      )}
+
+      {dailyRatesModalOpen && (
+        <DailyFuelRatesModal
+          isOpen={dailyRatesModalOpen}
+          onClose={() => setDailyRatesModalOpen(false)}
+          currentUser={currentUser}
+          isLight={isLight}
+          onRatesUpdated={(newRates) => {
+            setFuelRates(newRates);
+            fetchAllData();
+          }}
+        />
+      )}
+
+      {/* Work Report Submission Modal (strictly for Ajeesh Vijayan / Sourcing Manager, never for MD) */}
+      {isWorkReportModalOpen && isAjeesh && !isDirector && (
+        <WorkReportModal
+          isOpen={isWorkReportModalOpen}
+          mode="submit_report"
+          currentUser={currentUser}
+          allEmployees={allEmployees}
+          onClose={() => setIsWorkReportModalOpen(false)}
+          onSuccess={() => {
+            fetchWorkReports();
+            setIsWorkReportModalOpen(false);
+          }}
+          theme={theme}
+        />
+      )}
+
+      {/* Supervisor Forwarding Modal */}
+      {forwardModal.isOpen && forwardModal.report && (
+        <SupervisorForwardModal
+          isOpen={forwardModal.isOpen}
+          report={forwardModal.report}
+          currentUser={currentUser}
+          onClose={() => setForwardModal({ isOpen: false, report: null })}
+          onSuccess={() => {
+            fetchWorkReports();
+            setForwardModal({ isOpen: false, report: null });
+          }}
+          theme={theme}
         />
       )}
     </div>
@@ -1545,13 +2396,14 @@ function AllocationModal({ allocation, drivers, vehicles, onClose, onSave, isLig
     vehicle_name: allocation?.vehicle_name || (vehicles[0]?.name || ''),
     vehicle_reg_no: allocation?.vehicle_reg_no || (vehicles[0]?.reg_no || ''),
     purpose: allocation?.purpose || '',
-    pickup_location: allocation?.pickup_location || 'Inter Ext Central Workshop, Aluva',
+    pickup_location: allocation?.pickup_location || 'Inter Ext Pvt. Ltd. Office, Thodupuzha',
     drop_location: allocation?.drop_location || '',
     trip_date: allocation?.trip_date || new Date().toISOString().split('T')[0],
     start_time: allocation?.start_time || '10:00 AM',
     expected_return: allocation?.expected_return || '05:00 PM',
     status: allocation?.status || 'scheduled',
-    notes: allocation?.notes || ''
+    notes: allocation?.notes || '',
+    supervised_by_name: allocation?.supervised_by_name || ''
   });
 
   const handleDriverChange = (driverId) => {
@@ -1586,6 +2438,30 @@ function AllocationModal({ allocation, drivers, vehicles, onClose, onSave, isLig
         body: JSON.stringify(formData)
       });
       if (res.ok) {
+        const savedData = await res.json();
+        const clientName = formData.client_name || formData.purpose || 'Trip';
+        if (!isEditing) {
+          recordSystemEdit({
+            type: 'SOURCING_CREATE_ALLOCATION',
+            label: `Allocated Trip: ${clientName}`,
+            undoLabel: `Undone Trip: ${clientName}`,
+            redoLabel: `Allocated Trip: ${clientName}`,
+            itemData: savedData,
+            itemId: savedData.id,
+            undo: async () => {
+              await fetch(`/api/sourcing/allocations/${savedData.id}`, { method: 'DELETE' });
+              window.dispatchEvent(new CustomEvent('sourcing_erp_refresh'));
+            },
+            redo: async () => {
+              await fetch('/api/sourcing/allocations', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(savedData)
+              });
+              window.dispatchEvent(new CustomEvent('sourcing_erp_refresh'));
+            }
+          });
+        }
         onSave();
       }
     } catch (e) {
@@ -1633,7 +2509,7 @@ function AllocationModal({ allocation, drivers, vehicles, onClose, onSave, isLig
               <input
                 type="text"
                 required
-                placeholder="e.g. Malabar Gold / Kolancheri Site / Aluva"
+                placeholder="e.g. Malabar Gold / Kolancheri Site / Thodupuzha"
                 value={formData.client_name}
                 onChange={(e) => setFormData({ ...formData, client_name: e.target.value })}
                 className={`w-full mt-1 px-3 py-2 rounded-xl text-xs font-bold border ${
@@ -1834,6 +2710,73 @@ function AllocationModal({ allocation, drivers, vehicles, onClose, onSave, isLig
                   </option>
                 </select>
               )}
+            </div>
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label className="text-xs font-bold text-slate-400 flex items-center space-x-1.5">
+                <ShieldCheck className="w-3.5 h-3.5 text-amber-500" />
+                <span>Under the Supervision of / Requested By</span>
+              </label>
+              {formData.supervised_by_name && (
+                <button
+                  type="button"
+                  onClick={() => setFormData(p => ({ ...p, supervised_by_name: '' }))}
+                  className="text-[10px] text-red-500 hover:underline cursor-pointer"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+            <div className="space-y-1.5">
+              <input
+                type="text"
+                placeholder="e.g. Shinod N T / Pratheesh K S / Siju Thomas / Manoj P M"
+                value={formData.supervised_by_name}
+                onChange={(e) => setFormData({ ...formData, supervised_by_name: e.target.value })}
+                className={`w-full px-3 py-2 rounded-xl text-xs font-bold border ${
+                  isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-white'
+                }`}
+              />
+              <select
+                value=""
+                onChange={(e) => {
+                  if (e.target.value) {
+                    setFormData(prev => ({ ...prev, supervised_by_name: e.target.value }));
+                  }
+                }}
+                className={`w-full px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition ${
+                  isLight 
+                    ? 'bg-amber-50/70 hover:bg-amber-100/70 border-amber-300 text-amber-950' 
+                    : 'bg-amber-950/20 hover:bg-amber-950/40 border-amber-800/40 text-amber-200'
+                }`}
+              >
+                <option value="">👤 Select Supervising Head / Requester...</option>
+                <optgroup label="🏢 Executive &amp; Department Project Heads">
+                  <option value="Shinod N T (Signage Project Head)">Shinod N T (Signage Project Head)</option>
+                  <option value="Pratheesh K S (Interior &amp; Exterior Head)">Pratheesh K S (Interior &amp; Exterior Head)</option>
+                  <option value="Manoj P M (Managing Director)">Manoj P M (Managing Director)</option>
+                  <option value="Anish Kumar (General Manager)">Anish Kumar (General Manager)</option>
+                  <option value="Manu Mahesh (Sales &amp; Marketing Manager)">Manu Mahesh (Sales &amp; Marketing Manager)</option>
+                  <option value="M S Arjun (AI Engineer &amp; Systems Architect)">M S Arjun (AI Engineer &amp; Systems Architect)</option>
+                  <option value="Anusree Subramanian (Admin &amp; HR Manager)">Anusree Subramanian (Admin &amp; HR Manager)</option>
+                  <option value="Rebeesh K S (Accounts &amp; Finance)">Rebeesh K S (Accounts &amp; Finance)</option>
+                  <option value="Sajitha Manoj (Office Manager)">Sajitha Manoj (Office Manager)</option>
+                </optgroup>
+                <optgroup label="🔨 Site &amp; Fabrication Supervisors">
+                  <option value="Siju Thomas (Interior Supervisor)">Siju Thomas (Interior Supervisor)</option>
+                  <option value="Prasanth E M (Interior Site Supervisor)">Prasanth E M (Interior Site Supervisor)</option>
+                  <option value="Vijesh A V (Exterior Site Supervisor)">Vijesh A V (Exterior Site Supervisor)</option>
+                  <option value="Sunil Aliyar (Senior Fabricator &amp; Supervisor)">Sunil Aliyar (Senior Fabricator &amp; Supervisor)</option>
+                  <option value="George Thomas (Design Head)">George Thomas (Design Head)</option>
+                  <option value="Shahana Jabbar (Signage Design Head)">Shahana Jabbar (Signage Design Head)</option>
+                  <option value="Akhil P Kumar (Vehicle Branding Head)">Akhil P Kumar (Vehicle Branding Head)</option>
+                  <option value="Ratheesh P R (Signage Welders Lead)">Ratheesh P R (Signage Welders Lead)</option>
+                  <option value="Joshy (Signage Technicians Lead)">Joshy (Signage Technicians Lead)</option>
+                  <option value="Neethu Shaiju (Estimator &amp; Client Relations)">Neethu Shaiju (Estimator &amp; Client Relations)</option>
+                </optgroup>
+              </select>
             </div>
           </div>
 
@@ -2059,6 +3002,30 @@ function DriverModal({ driver, onClose, onSave, isLight }) {
         body: JSON.stringify(payload)
       });
       if (res.ok) {
+        const savedData = await res.json();
+        const driverName = formData.name || 'Driver';
+        if (!isEditing) {
+          recordSystemEdit({
+            type: 'SOURCING_CREATE_DRIVER',
+            label: `Added Driver Profile: ${driverName}`,
+            undoLabel: `Undone Driver Profile: ${driverName}`,
+            redoLabel: `Added Driver Profile: ${driverName}`,
+            itemData: savedData,
+            itemId: savedData.id,
+            undo: async () => {
+              await fetch(`/api/sourcing/drivers/${savedData.id}`, { method: 'DELETE' });
+              window.dispatchEvent(new CustomEvent('sourcing_erp_refresh'));
+            },
+            redo: async () => {
+              await fetch('/api/sourcing/drivers', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(savedData)
+              });
+              window.dispatchEvent(new CustomEvent('sourcing_erp_refresh'));
+            }
+          });
+        }
         onSave();
       }
     } catch (e) {
@@ -2357,20 +3324,22 @@ function DriverModal({ driver, onClose, onSave, isLight }) {
   ) : null;
 }
 
-function VehicleModal({ vehicle, drivers, onClose, onSave, isLight }) {
+function VehicleModal({ vehicle, drivers, fuelRates = [], onClose, onSave, isLight }) {
   const isEditing = Boolean(vehicle);
   const [formData, setFormData] = useState({
     name: vehicle?.name || '',
     reg_no: vehicle?.reg_no || '',
     type: vehicle?.type || 'Pickup Truck',
     fuel_type: vehicle?.fuel_type || 'Diesel',
+    color: vehicle?.color || 'black',
     status: vehicle?.status || 'available',
     service_status: vehicle?.service_status || 'Good Condition',
     current_odometer: vehicle?.current_odometer || 0,
     insurance_expiry: vehicle?.insurance_expiry || '',
     fitness_expiry: vehicle?.fitness_expiry || '',
     pollution_expiry: vehicle?.pollution_expiry || '',
-    notes: vehicle?.notes || ''
+    notes: vehicle?.notes || '',
+    model_3d_url: vehicle?.model_3d_url || ''
   });
 
   const handleSubmit = async (e) => {
@@ -2385,6 +3354,30 @@ function VehicleModal({ vehicle, drivers, onClose, onSave, isLight }) {
         body: JSON.stringify(formData)
       });
       if (res.ok) {
+        const savedData = await res.json();
+        const vehicleTitle = `${formData.name || 'Vehicle'} (${formData.reg_no || ''})`;
+        if (!isEditing) {
+          recordSystemEdit({
+            type: 'SOURCING_CREATE_VEHICLE',
+            label: `Added Vehicle: ${vehicleTitle}`,
+            undoLabel: `Undone Vehicle: ${vehicleTitle}`,
+            redoLabel: `Added Vehicle: ${vehicleTitle}`,
+            itemData: savedData,
+            itemId: savedData.id,
+            undo: async () => {
+              await fetch(`/api/sourcing/vehicles/${savedData.id}`, { method: 'DELETE' });
+              window.dispatchEvent(new CustomEvent('sourcing_erp_refresh'));
+            },
+            redo: async () => {
+              await fetch('/api/sourcing/vehicles', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(savedData)
+              });
+              window.dispatchEvent(new CustomEvent('sourcing_erp_refresh'));
+            }
+          });
+        }
         onSave();
       }
     } catch (e) {
@@ -2455,7 +3448,7 @@ function VehicleModal({ vehicle, drivers, onClose, onSave, isLight }) {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <CustomSelect
               label="Vehicle Type"
               value={formData.type}
@@ -2469,10 +3462,24 @@ function VehicleModal({ vehicle, drivers, onClose, onSave, isLight }) {
               label="Fuel Type"
               value={formData.fuel_type}
               onChange={(val) => setFormData({ ...formData, fuel_type: val })}
-              options={['Diesel', 'Petrol', 'CNG', 'Electric']}
-              customPlaceholder="e.g. Hybrid, Bio-Diesel, LPG..."
+              options={Array.from(new Set([...FUEL_PRIORITY, ...(fuelRates || []).map(r => r.fuel_type)])).filter(Boolean)}
+              customPlaceholder="e.g. Bio-Diesel, Hydrogen, Hybrid..."
               isLight={isLight}
               required
+            />
+            <CustomSelect
+              label="Body Color"
+              value={formData.color || 'black'}
+              onChange={(val) => setFormData({ ...formData, color: val })}
+              options={[
+                { value: 'black', label: 'Black (Metallic / Glossy)' },
+                { value: 'white', label: 'White' },
+                { value: 'silver', label: 'Silver / Grey' },
+                { value: 'red', label: 'Red' },
+                { value: 'blue', label: 'Blue' }
+              ]}
+              customPlaceholder="e.g. Black, White, Red..."
+              isLight={isLight}
             />
           </div>
 
