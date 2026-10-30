@@ -367,16 +367,114 @@ router.get('/vehicles/:id/profile', (req, res) => {
             });
           }
 
-          res.json({
-            vehicle,
-            fuel_logs: fuelLogs || [],
-            odometer_logs: odoLogs || [],
-            allocations: allocations || [],
-            compliance
+          db.all('SELECT * FROM sourcing_fuel_rates ORDER BY id ASC', [], (rErr, fuelRates) => {
+            res.json({
+              vehicle,
+              fuel_logs: fuelLogs || [],
+              odometer_logs: odoLogs || [],
+              allocations: allocations || [],
+              compliance,
+              fuel_rates: fuelRates || []
+            });
           });
         });
       });
     });
+  });
+});
+
+// =========================================================================
+// DAILY FUEL RATES (Rates change daily for Petrol, Diesel, EV, etc.)
+// =========================================================================
+
+// GET /api/sourcing/fuel-rates
+router.get('/fuel-rates', (req, res) => {
+  db.all('SELECT * FROM sourcing_fuel_rates ORDER BY id ASC', [], (err, rows) => {
+    if (err) return res.status(500).json({ error: err.message });
+    res.json(rows || []);
+  });
+});
+
+// POST /api/sourcing/fuel-rates (Update one or batch of daily fuel rates)
+router.post('/fuel-rates', (req, res) => {
+  const { rates, fuel_type, rate, unit, updated_by } = req.body;
+  const user = updated_by || 'Admin';
+
+  if (Array.isArray(rates)) {
+    let completed = 0;
+    if (rates.length === 0) return res.json({ message: 'No rates to update' });
+    
+    rates.forEach(r => {
+      db.run(
+        `INSERT INTO sourcing_fuel_rates (fuel_type, rate, unit, updated_at, updated_by)
+         VALUES (?, ?, ?, CURRENT_TIMESTAMP, ?)
+         ON CONFLICT(fuel_type) DO UPDATE SET
+           rate = excluded.rate,
+           unit = excluded.unit,
+           updated_at = CURRENT_TIMESTAMP,
+           updated_by = excluded.updated_by`,
+        [r.fuel_type, Number(r.rate), r.unit || 'L', user],
+        () => {
+          completed++;
+          if (completed === rates.length) {
+            broadcastUpdate(req, 'fuel_rates_updated', { updated_by: user });
+            db.all('SELECT * FROM sourcing_fuel_rates ORDER BY id ASC', [], (err, rows) => {
+              res.json({ message: 'Daily fuel rates updated successfully', rates: rows });
+            });
+          }
+        }
+      );
+    });
+  } else if (fuel_type && rate !== undefined) {
+    db.run(
+      `INSERT INTO sourcing_fuel_rates (fuel_type, rate, unit, updated_at, updated_by)
+       VALUES (?, ?, ?, CURRENT_TIMESTAMP, ?)
+       ON CONFLICT(fuel_type) DO UPDATE SET
+         rate = excluded.rate,
+         unit = excluded.unit,
+         updated_at = CURRENT_TIMESTAMP,
+         updated_by = excluded.updated_by`,
+      [fuel_type, Number(rate), unit || 'L', user],
+      function(err) {
+        if (err) return res.status(500).json({ error: err.message });
+        broadcastUpdate(req, 'fuel_rates_updated', { fuel_type, rate: Number(rate), updated_by: user });
+        db.all('SELECT * FROM sourcing_fuel_rates ORDER BY id ASC', [], (err, rows) => {
+          res.json({ message: 'Fuel rate updated', rates: rows });
+        });
+      }
+    );
+  } else {
+    res.status(400).json({ error: 'Fuel type and rate are required.' });
+  }
+});
+
+// DELETE /api/sourcing/fuel-rates/:id (Delete fuel type)
+router.delete('/fuel-rates/:id', (req, res) => {
+  const { id } = req.params;
+  db.get('SELECT fuel_type FROM sourcing_fuel_rates WHERE id = ?', [id], (err, row) => {
+    if (err) return res.status(500).json({ error: err.message });
+    if (!row) return res.status(404).json({ error: 'Fuel type not found' });
+
+    db.run('DELETE FROM sourcing_fuel_rates WHERE id = ?', [id], function(delErr) {
+      if (delErr) return res.status(500).json({ error: delErr.message });
+      broadcastUpdate(req, 'fuel_rates_updated', { deleted_id: Number(id), fuel_type: row.fuel_type });
+      db.all('SELECT * FROM sourcing_fuel_rates ORDER BY id ASC', [], (rErr, rows) => {
+        res.json({ message: `Fuel type '${row.fuel_type}' deleted successfully`, rates: rows || [] });
+      });
+    });
+  });
+});
+
+// PATCH /api/sourcing/vehicles/:id/fuel-type (Quickly update vehicle fuel type outside the modal)
+router.patch('/vehicles/:id/fuel-type', (req, res) => {
+  const { id } = req.params;
+  const { fuel_type } = req.body;
+  if (!fuel_type) return res.status(400).json({ error: 'Fuel type is required.' });
+
+  db.run('UPDATE sourcing_vehicles SET fuel_type = ? WHERE id = ?', [fuel_type, id], function(err) {
+    if (err) return res.status(500).json({ error: err.message });
+    broadcastUpdate(req, 'vehicle_updated', { id: Number(id), fuel_type });
+    res.json({ message: 'Vehicle fuel type updated', vehicle_id: Number(id), fuel_type });
   });
 });
 
@@ -562,6 +660,57 @@ router.delete('/vehicles/:vehicleId/odometer/:logId', (req, res) => {
   });
 });
 
+function format3DModelUrl(url) {
+  if (!url || !String(url).trim()) return null;
+  const str = String(url).trim();
+  const match = str.match(/sketchfab\.com\/(?:3d-models\/[^\/]+-([a-f0-9]{32})|models\/([a-f0-9]{32}))/i);
+  if (match) {
+    const modelId = match[1] || match[2];
+    if (modelId === 'c36bbd35b91f42d5b02d8e8b4e6d7966' || modelId === 'e8a1eed782024ab9936238885d48eb9e') {
+      return '/uploads/mahindra_bolero_kl38f9716.glb';
+    }
+    if (modelId === '97e42c17df95452093aceb7c8680b8b8') {
+      return '/uploads/force_traveller_kl03ac9836.glb';
+    }
+    if (modelId === 'e2427c68f2f14b1aa4abe104cfad6496') {
+      return '/uploads/omni_kl05am9853.glb';
+    }
+    return `https://sketchfab.com/models/${modelId}/embed?autostart=1&transparent=1&ui_controls=0&ui_infos=0&ui_watermark=0&ui_hint=0&ui_theme=dark&ui_stop=0&ui_fade=0&ui_settings=0&ui_help=0&ui_vr=0&ui_fullscreen=0&ui_annotations=0&scrollwheel=0&animation_autoplay=0&ui_animations=0`;
+  }
+  return str;
+}
+
+const multer = require('multer');
+const path = require('path');
+const fs = require('fs');
+
+const storage3D = multer.diskStorage({
+  destination: (req, file, cb) => {
+    const dir = path.join(__dirname, '../uploads/models');
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    cb(null, dir);
+  },
+  filename: (req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase() || '.glb';
+    const cleanName = path.basename(file.originalname, ext).replace(/[^a-zA-Z0-9_-]/g, '_');
+    cb(null, `model-${Date.now()}-${cleanName}${ext}`);
+  }
+});
+
+const upload3D = multer({
+  storage: storage3D,
+  limits: { fileSize: 100 * 1024 * 1024 } // 100MB limit for 3D assets
+});
+
+// Upload 3D Model Asset (e.g. .glb exported from Tripo3D or Blender)
+router.post('/vehicles/upload-3d', upload3D.single('file'), (req, res) => {
+  if (!req.file) {
+    return res.status(400).json({ error: 'No 3D model file uploaded' });
+  }
+  const fileUrl = `/uploads/models/${req.file.filename}`;
+  res.json({ success: true, url: fileUrl, filename: req.file.filename });
+});
+
 router.post('/vehicles', (req, res) => {
   const {
     name,
@@ -583,7 +732,8 @@ router.post('/vehicles', (req, res) => {
     next_service_odometer,
     next_service_date,
     assigned_driver_id,
-    notes
+    notes,
+    model_3d_url
   } = req.body;
 
   if (!name || !reg_no) {
@@ -598,9 +748,9 @@ router.post('/vehicles', (req, res) => {
       fitness_cert_no, fitness_expiry,
       road_tax_no, road_tax_expiry,
       next_service_odometer, next_service_date,
-      assigned_driver_id, notes
+      assigned_driver_id, notes, model_3d_url, color
     )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
   stmt.run([
@@ -623,7 +773,9 @@ router.post('/vehicles', (req, res) => {
     next_service_odometer || null,
     next_service_date || null,
     assigned_driver_id || null,
-    notes || null
+    notes || null,
+    format3DModelUrl(model_3d_url),
+    color || 'black'
   ], function(err) {
     if (err) {
       if (err.message.includes('UNIQUE')) {
@@ -661,7 +813,9 @@ router.put('/vehicles/:id', (req, res) => {
     next_service_odometer,
     next_service_date,
     assigned_driver_id,
-    notes
+    notes,
+    model_3d_url,
+    color
   } = req.body;
 
   db.run(
@@ -672,20 +826,22 @@ router.put('/vehicles/:id', (req, res) => {
       fuel_type = COALESCE(?, fuel_type),
       status = COALESCE(?, status),
       service_status = COALESCE(?, service_status),
-      current_odometer = COALESCE(?, current_odometer),
-      insurance_policy_no = COALESCE(?, insurance_policy_no),
-      insurance_provider = COALESCE(?, insurance_provider),
-      insurance_expiry = COALESCE(?, insurance_expiry),
-      pollution_cert_no = COALESCE(?, pollution_cert_no),
-      pollution_expiry = COALESCE(?, pollution_expiry),
-      fitness_cert_no = COALESCE(?, fitness_cert_no),
-      fitness_expiry = COALESCE(?, fitness_expiry),
-      road_tax_no = COALESCE(?, road_tax_no),
-      road_tax_expiry = COALESCE(?, road_tax_expiry),
-      next_service_odometer = COALESCE(?, next_service_odometer),
-      next_service_date = COALESCE(?, next_service_date),
-      assigned_driver_id = COALESCE(?, assigned_driver_id),
-      notes = COALESCE(?, notes),
+      current_odometer = (CASE WHEN ? = 1 THEN ? ELSE current_odometer END),
+      insurance_policy_no = (CASE WHEN ? = 1 THEN ? ELSE insurance_policy_no END),
+      insurance_provider = (CASE WHEN ? = 1 THEN ? ELSE insurance_provider END),
+      insurance_expiry = (CASE WHEN ? = 1 THEN ? ELSE insurance_expiry END),
+      pollution_cert_no = (CASE WHEN ? = 1 THEN ? ELSE pollution_cert_no END),
+      pollution_expiry = (CASE WHEN ? = 1 THEN ? ELSE pollution_expiry END),
+      fitness_cert_no = (CASE WHEN ? = 1 THEN ? ELSE fitness_cert_no END),
+      fitness_expiry = (CASE WHEN ? = 1 THEN ? ELSE fitness_expiry END),
+      road_tax_no = (CASE WHEN ? = 1 THEN ? ELSE road_tax_no END),
+      road_tax_expiry = (CASE WHEN ? = 1 THEN ? ELSE road_tax_expiry END),
+      next_service_odometer = (CASE WHEN ? = 1 THEN ? ELSE next_service_odometer END),
+      next_service_date = (CASE WHEN ? = 1 THEN ? ELSE next_service_date END),
+      assigned_driver_id = (CASE WHEN ? = 1 THEN ? ELSE assigned_driver_id END),
+      notes = (CASE WHEN ? = 1 THEN ? ELSE notes END),
+      model_3d_url = (CASE WHEN ? = 1 THEN ? ELSE model_3d_url END),
+      color = COALESCE(?, color),
       updated_at = CURRENT_TIMESTAMP
      WHERE id = ?`,
     [
@@ -695,20 +851,37 @@ router.put('/vehicles/:id', (req, res) => {
       fuel_type,
       status,
       service_status,
-      current_odometer,
-      insurance_policy_no,
-      insurance_provider,
-      insurance_expiry,
-      pollution_cert_no,
-      pollution_expiry,
-      fitness_cert_no,
-      fitness_expiry,
-      road_tax_no,
-      road_tax_expiry,
-      next_service_odometer,
-      next_service_date,
-      assigned_driver_id,
-      notes,
+      current_odometer !== undefined ? 1 : 0,
+      current_odometer !== undefined && current_odometer !== '' ? Number(current_odometer) : null,
+      insurance_policy_no !== undefined ? 1 : 0,
+      insurance_policy_no ? insurance_policy_no.trim() : null,
+      insurance_provider !== undefined ? 1 : 0,
+      insurance_provider ? insurance_provider.trim() : null,
+      insurance_expiry !== undefined ? 1 : 0,
+      insurance_expiry ? insurance_expiry.trim() : null,
+      pollution_cert_no !== undefined ? 1 : 0,
+      pollution_cert_no ? pollution_cert_no.trim() : null,
+      pollution_expiry !== undefined ? 1 : 0,
+      pollution_expiry ? pollution_expiry.trim() : null,
+      fitness_cert_no !== undefined ? 1 : 0,
+      fitness_cert_no ? fitness_cert_no.trim() : null,
+      fitness_expiry !== undefined ? 1 : 0,
+      fitness_expiry ? fitness_expiry.trim() : null,
+      road_tax_no !== undefined ? 1 : 0,
+      road_tax_no ? road_tax_no.trim() : null,
+      road_tax_expiry !== undefined ? 1 : 0,
+      road_tax_expiry ? road_tax_expiry.trim() : null,
+      next_service_odometer !== undefined ? 1 : 0,
+      next_service_odometer !== undefined && next_service_odometer !== '' ? Number(next_service_odometer) : null,
+      next_service_date !== undefined ? 1 : 0,
+      next_service_date ? next_service_date.trim() : null,
+      assigned_driver_id !== undefined ? 1 : 0,
+      assigned_driver_id !== undefined && assigned_driver_id !== '' ? Number(assigned_driver_id) : null,
+      notes !== undefined ? 1 : 0,
+      notes ? notes.trim() : null,
+      model_3d_url !== undefined ? 1 : 0,
+      model_3d_url && model_3d_url.trim() ? format3DModelUrl(model_3d_url) : null,
+      color,
       id
     ],
     function(err) {
@@ -758,7 +931,8 @@ router.post('/allocations', (req, res) => {
     expected_return,
     status = 'scheduled',
     notes,
-    allocated_by_name = 'Ajeesh Vijayan'
+    allocated_by_name = 'Ajeesh Vijayan',
+    supervised_by_name
   } = req.body;
 
   if (!driver_name || !vehicle_reg_no || !purpose || !trip_date) {
@@ -772,8 +946,8 @@ router.post('/allocations', (req, res) => {
       allocation_no, client_name, driver_id, driver_name, driver_phone,
       vehicle_id, vehicle_name, vehicle_reg_no, purpose,
       pickup_location, drop_location, trip_date, start_time,
-      expected_return, status, notes, allocated_by_name
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      expected_return, status, notes, allocated_by_name, supervised_by_name
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
   stmt.run([
@@ -793,7 +967,8 @@ router.post('/allocations', (req, res) => {
     expected_return || null,
     status,
     notes || null,
-    allocated_by_name
+    allocated_by_name,
+    supervised_by_name || null
   ], function(err) {
     if (err) return res.status(500).json({ error: err.message });
     const insertedId = this.lastID;
@@ -875,7 +1050,8 @@ router.put('/allocations/:id', (req, res) => {
     expected_return,
     status,
     notes,
-    allocated_by_name
+    allocated_by_name,
+    supervised_by_name
   } = req.body;
 
   db.run(
@@ -897,6 +1073,7 @@ router.put('/allocations/:id', (req, res) => {
       status = COALESCE(?, status),
       notes = COALESCE(?, notes),
       allocated_by_name = COALESCE(?, allocated_by_name),
+      supervised_by_name = COALESCE(?, supervised_by_name),
       updated_at = CURRENT_TIMESTAMP
      WHERE id = ?`,
     [
@@ -917,6 +1094,7 @@ router.put('/allocations/:id', (req, res) => {
       status,
       notes,
       allocated_by_name,
+      supervised_by_name,
       id
     ],
     function(err) {
@@ -1082,7 +1260,53 @@ router.put('/purchase-orders/:id', (req, res) => {
     function(err) {
       if (err) return res.status(500).json({ error: err.message });
       db.get('SELECT * FROM sourcing_purchase_orders WHERE id = ?', [id], (getErr, row) => {
+        if (!row) return res.status(404).json({ error: 'Purchase Order not found.' });
         broadcastUpdate(req, 'po_updated', row);
+
+        // If marked as received, automatically ensure it is recorded in the purchases list
+        if (row.status === 'received') {
+          db.get('SELECT id FROM accounts_purchases WHERE purchase_no = ? OR notes LIKE ?', [row.po_no, `%${row.po_no}%`], (pErr, existingP) => {
+            if (!existingP) {
+              const billDate = new Date().toISOString().split('T')[0];
+              const totalAmount = Number(row.estimated_amount) || 0;
+              const insSql = `
+                INSERT INTO accounts_purchases (
+                  purchase_no, vendor_name, vendor_phone, vendor_gst, category, description,
+                  amount, paid_amount, payment_status, payment_mode, bill_date, due_date,
+                  invoice_no, notes, created_by_name
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              `;
+              db.run(insSql, [
+                row.po_no,
+                row.vendor_name,
+                row.vendor_phone || '',
+                '',
+                row.category || 'Raw Materials',
+                row.items_summary || '',
+                totalAmount,
+                0,
+                'pending',
+                'Bank Transfer',
+                billDate,
+                row.expected_delivery || '',
+                `INV-${row.po_no}`,
+                `Auto-recorded on PO delivery receipt (${row.po_no})`,
+                row.created_by_name || 'Procurement'
+              ], function(insErr) {
+                if (!insErr && this.lastID) {
+                  db.get('SELECT * FROM accounts_purchases WHERE id = ?', [this.lastID], (newPErr, newP) => {
+                    const io = req.app.get('io');
+                    if (newP && io) {
+                      io.emit('accounts_purchase_created', newP);
+                      io.emit('accounts_erp_refresh', { type: 'purchase_created', data: newP });
+                    }
+                  });
+                }
+              });
+            }
+          });
+        }
+
         res.json(row);
       });
     }
