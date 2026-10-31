@@ -40,12 +40,13 @@ export default function WhatsAppDispatchModal({
     const clientPurpose = trip.client_name 
       ? `${trip.purpose || 'Material Transport'} (${trip.client_name})`
       : (trip.purpose || 'Material Logistics');
-    const startingPoint = trip.pickup_location || 'Inter Ext Workshop / Yard, Aluva';
+    const startingPoint = trip.pickup_location || 'Inter Ext Pvt. Ltd. Office, Thodupuzha';
     const drop = trip.drop_location || trip.client_name || 'Client Site';
     const tripDate = trip.trip_date || 'Today';
     const startTime = trip.start_time || 'Immediate / As Scheduled';
     const expectedReturn = trip.expected_return || 'Same Day';
     const dispatchedBy = trip.allocated_by_name || 'Ajeesh Vijayan';
+    const supervisedBy = trip.supervised_by_name || '';
 
     let msg = `🚚 *NEW TRIP SCHEDULED*\n\n`;
     msg += `Hello *${driverName}*, a new company trip has been allocated to you.\n\n`;
@@ -59,8 +60,11 @@ export default function WhatsAppDispatchModal({
     if (trip.notes && trip.notes.trim()) {
       msg += `📝 *Notes:* ${trip.notes.trim()}\n`;
     }
-    msg += `👤 *Dispatched By:* ${dispatchedBy}\n\n`;
-    msg += `_Please check vehicle documents and confirm your dispatch in the system._`;
+    msg += `👤 *Dispatched By:* ${dispatchedBy}\n`;
+    if (supervisedBy && supervisedBy.trim()) {
+      msg += `👔 *Under the Supervision of:* ${supervisedBy.trim()}\n`;
+    }
+    msg += `\n_Please check vehicle documents and confirm your dispatch in the system._`;
     return msg;
   };
 
@@ -202,6 +206,15 @@ export default function WhatsAppDispatchModal({
                 )}
               </div>
             </div>
+
+            {trip.supervised_by_name && (
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-slate-400">Under Supervision of:</span>
+                <span className="font-bold text-amber-600 dark:text-amber-400 truncate max-w-[200px]">
+                  {trip.supervised_by_name}
+                </span>
+              </div>
+            )}
           </div>
 
           {/* WhatsApp Message Bubble Preview */}
