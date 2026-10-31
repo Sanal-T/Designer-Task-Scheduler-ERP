@@ -32,6 +32,7 @@ import {
   X,
   Target,
   FileCheck2,
+  FileText,
   Award,
   CircleDot,
   UserPlus,
@@ -43,6 +44,7 @@ import {
 import { 
   getTaskDeadlineInfo, 
   formatIndianTime, 
+  formatDeadlineTime,
   formatIndianReportDate 
 } from '../utils/timeUtils';
 import { exportAoaToExcel } from '../utils/excelExport';
@@ -50,6 +52,9 @@ import { useScrollLock } from '../utils/scrollLock';
 import TaskDetailsModal from './TaskDetailsModal';
 import DesignersRosterView from './DesignersRosterView';
 import ConfirmModal from './ConfirmModal';
+import ExecutiveLeadershipReports from './ExecutiveLeadershipReports';
+import ExecutiveReportReviewModal from './ExecutiveReportReviewModal';
+import CompanyWideReportingCenter from './CompanyWideReportingCenter';
 
 function getLocalDateString(d = new Date()) {
   const year = d.getFullYear();
@@ -68,6 +73,7 @@ function getYesterdayDateString() {
 
 export default function ManagementDashboard({
   currentUser,
+  allEmployees = [],
   designers = [],
   managers = [],
   director = null,
@@ -95,18 +101,21 @@ export default function ManagementDashboard({
 
   const isDirector = currentUser?.role === 'director';
   const isDeveloper = currentUser?.role === 'developer';
+  const isMD = isDirector || (!currentUser?.name?.toLowerCase().includes('sajitha') && currentUser?.name?.toLowerCase().includes('manoj'));
   const canAssignTasks = isDirector || isDeveloper || currentUser?.role === 'management' || currentUser?.role === 'manager';
 
   const navigate = useNavigate();
   const location = useLocation();
 
-  // Route URL to viewMode mapping
+  // Route URL to viewMode mapping (Reporting System is default & first)
   const getViewModeFromPath = (pathname) => {
     const clean = (pathname || '').replace(/\/+$/, '').toLowerCase();
     if (clean.endsWith('/designers') || clean.endsWith('/roster')) return 'designers';
     if (clean.endsWith('/pipeline')) return 'tasks-pipeline';
     if (clean.endsWith('/ledger')) return 'ledger-table';
-    return 'executive-grid'; // default
+    if (clean.endsWith('/cards') || clean.endsWith('/executives')) return 'executive-grid';
+    if (clean.endsWith('/reports') || clean.endsWith('/executive-reports')) return 'executive-reports';
+    return 'executive-reports'; // default is now first tab: Reporting System
   };
 
   const getPathForViewMode = (mode) => {
@@ -114,24 +123,52 @@ export default function ManagementDashboard({
       case 'designers': return '/management/designers';
       case 'tasks-pipeline': return '/management/pipeline';
       case 'ledger-table': return '/management/ledger';
-      case 'executive-grid':
-      default: return '/management/executives';
+      case 'executive-grid': return '/management/executives';
+      case 'executive-reports':
+      default: return '/management/reports';
     }
   };
 
   const viewMode = getViewModeFromPath(location.pathname);
 
-  // Normalize /management to /management/executives
+  // Normalize /management to /management/reports
   useEffect(() => {
     const clean = (location.pathname || '').replace(/\/+$/, '');
-    if (clean === '/management') {
-      navigate('/management/executives', { replace: true });
+    if (clean === '/management' || clean === '/management/designers') {
+      navigate('/management/reports', { replace: true });
     }
   }, [location.pathname, navigate]);
 
   const handleViewModeChange = (newMode) => {
     navigate(getPathForViewMode(newMode), { preventScrollReset: true });
   };
+  // Tier-1 Executive Leadership Direct Reports State
+  const [executiveLeadershipData, setExecutiveLeadershipData] = useState(null);
+  const [loadingExecutiveReports, setLoadingExecutiveReports] = useState(false);
+  const [activeMDReviewReport, setActiveMDReviewReport] = useState(null);
+
+  const fetchExecutiveReports = async () => {
+    try {
+      setLoadingExecutiveReports(true);
+      const res = await fetch('/api/work-reports/executive-leadership');
+      if (res.ok) {
+        const data = await res.json();
+        setExecutiveLeadershipData(data);
+      }
+    } catch (e) {
+      console.error('Failed to load executive leadership reports:', e);
+    } finally {
+      setLoadingExecutiveReports(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchExecutiveReports();
+    const handleFocus = () => fetchExecutiveReports();
+    window.addEventListener('focus', handleFocus);
+    return () => window.removeEventListener('focus', handleFocus);
+  }, []);
+
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'pending' | 'inprogress' | 'completed' | 'issues'
   const [priorityFilter, setPriorityFilter] = useState('all'); // 'all' | 'high' | 'medium' | 'low'
@@ -145,6 +182,8 @@ export default function ManagementDashboard({
   const [taskToDelete, setTaskToDelete] = useState(null);
   const [reopenTaskItem, setReopenTaskItem] = useState(null);
   const [reopenReasonText, setReopenReasonText] = useState('Executive Management directive continuation / revision');
+  const [holdTaskItem, setHoldTaskItem] = useState(null);
+  const [holdReasonText, setHoldReasonText] = useState('');
   
   // Directive Inspection Pop-up Modal State
   const [directiveModal, setDirectiveModal] = useState({
@@ -297,10 +336,8 @@ export default function ManagementDashboard({
     } else if (targetStatus === 'pending') {
       onUpdateTaskStatus(task.id, 'pending', '');
     } else if (targetStatus === 'issues') {
-      const note = window.prompt('Specify obstacle / reason for holding this directive:', task.reason || 'Requires management clarification');
-      if (note !== null) {
-        onUpdateTaskStatus(task.id, 'incomplete', note.trim() || 'Executive hold');
-      }
+      setHoldTaskItem(task);
+      setHoldReasonText(task.reason || 'Requires management clarification');
     }
   };
 
@@ -340,7 +377,7 @@ export default function ManagementDashboard({
         t.description || '',
         (t.priority || 'medium').toUpperCase(),
         t.task_date || '',
-        t.deadline_at ? formatIndianTime(t.deadline_at) : 'None',
+        t.deadline_at ? formatDeadlineTime(t.deadline_at, true) : 'None',
         statusLabel,
         t.assigned_by_name || 'Managing Director'
       ];
@@ -471,7 +508,7 @@ export default function ManagementDashboard({
         t.description || '',
         (t.priority || 'medium').toUpperCase(),
         t.task_date || '',
-        t.deadline_at ? formatIndianTime(t.deadline_at) : 'None',
+        t.deadline_at ? formatDeadlineTime(t.deadline_at, true) : 'None',
         statusLabel,
         t.assigned_by_name || 'Managing Director'
       ];
@@ -486,81 +523,81 @@ export default function ManagementDashboard({
 
       {/* Top Banner: Executive C-Suite Portal Header */}
       <div className={`p-3.5 sm:p-4 lg:p-5 rounded-2xl sm:rounded-3xl border shadow-lg relative overflow-hidden transition-all ${
-        isLight 
-          ? 'bg-gradient-to-br from-white via-amber-50/25 to-slate-50 text-slate-900 border-slate-200/90 shadow-slate-200/50' 
-          : 'bg-gradient-to-br from-[#161b22] via-[#1c2128] to-[#0d1117] text-white border-[#30363d] shadow-black/40'
-      }`}>
-        {/* Subtle Decorative Ambient Glow */}
-        <div className={`absolute -top-24 -right-24 w-80 h-80 rounded-full blur-3xl pointer-events-none ${
-          isLight ? 'bg-amber-400/15' : 'bg-amber-500/15'
-        }`} />
-        <div className={`absolute -bottom-24 -left-24 w-80 h-80 rounded-full blur-3xl pointer-events-none ${
-          isLight ? 'bg-amber-400/15' : 'bg-amber-500/10'
-        }`} />
+            isLight 
+              ? 'bg-gradient-to-br from-white via-amber-50/25 to-slate-50 text-slate-900 border-slate-200/90 shadow-slate-200/50' 
+              : 'bg-gradient-to-br from-[#161b22] via-[#1c2128] to-[#0d1117] text-white border-[#30363d] shadow-black/40'
+          }`}>
+            {/* Subtle Decorative Ambient Glow */}
+            <div className={`absolute -top-24 -right-24 w-80 h-80 rounded-full blur-3xl pointer-events-none ${
+              isLight ? 'bg-amber-400/15' : 'bg-amber-500/15'
+            }`} />
+            <div className={`absolute -bottom-24 -left-24 w-80 h-80 rounded-full blur-3xl pointer-events-none ${
+              isLight ? 'bg-amber-400/15' : 'bg-amber-500/10'
+            }`} />
 
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-3.5 sm:gap-4">
-          <div className="space-y-1 sm:space-y-1.5">
-            <div className="flex items-center space-x-2.5">
-              <div className={`h-8 w-8 rounded-xl border flex items-center justify-center shrink-0 shadow-inner ${
-                isLight
-                  ? 'bg-amber-50 text-amber-600 border-amber-200/80 shadow-2xs'
-                  : 'bg-gradient-to-br from-amber-500/20 to-orange-500/20 border-amber-400/30 text-amber-400'
-              }`}>
-                <Briefcase className="w-4 h-4" />
+            <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-3.5 sm:gap-4">
+              <div className="space-y-1 sm:space-y-1.5">
+                <div className="flex items-center space-x-2.5">
+                  <div className={`h-8 w-8 rounded-xl border flex items-center justify-center shrink-0 shadow-inner ${
+                    isLight
+                      ? 'bg-amber-50 text-amber-600 border-amber-200/80 shadow-2xs'
+                      : 'bg-gradient-to-br from-amber-500/20 to-orange-500/20 border-amber-400/30 text-amber-400'
+                  }`}>
+                    <Briefcase className="w-4 h-4" />
+                  </div>
+                  <div className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border backdrop-blur-sm ${
+                    isLight
+                      ? 'bg-amber-50/80 border-amber-200/80 text-amber-700 shadow-2xs'
+                      : 'bg-amber-500/15 border-amber-400/30 text-amber-300'
+                  }`}>
+                    <Sparkles className="w-3.5 h-3.5 mr-1 text-amber-500" />
+                    <span>Executive Management Section</span>
+                  </div>
+                </div>
+
+                <h1 className={`text-base sm:text-lg lg:text-xl font-heading font-black tracking-tight ${
+                  isLight ? 'text-slate-900' : 'text-white'
+                }`}>
+                  Executive & Operations Management
+                </h1>
+                <p className={`text-[11px] sm:text-xs max-w-2xl lg:max-w-3xl font-normal leading-relaxed ${
+                  isLight ? 'text-slate-600' : 'text-slate-300'
+                }`}>
+                  Managing Director executive portal for assigning high-priority operational directives, strategic deliverables, project milestones, and commercial costing across executive managers.
+                </p>
               </div>
-              <div className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border backdrop-blur-sm ${
-                isLight
-                  ? 'bg-amber-50/80 border-amber-200/80 text-amber-700 shadow-2xs'
-                  : 'bg-amber-500/15 border-amber-400/30 text-amber-300'
-              }`}>
-                <Sparkles className="w-3 h-3 mr-1 text-amber-500" />
-                <span>Executive Management Section</span>
+
+              {/* Action Buttons: Add Profile, Assign Directive & Export */}
+              <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 shrink-0 self-start md:self-auto">
+                {onOpenAddDesignerModal && (isDirector || isDeveloper || currentUser?.role === 'manager' || currentUser?.role === 'management') && (
+                  <button
+                    type="button"
+                    onClick={onOpenAddDesignerModal}
+                    className={`ios-btn-spring px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-xl border text-xs font-bold flex items-center justify-center space-x-1.5 transition cursor-pointer shadow-2xs ${
+                      isLight
+                        ? 'border-slate-300 bg-white hover:bg-slate-50 text-slate-700 shadow-2xs'
+                        : 'border-white/20 bg-white/10 hover:bg-white/20 text-white'
+                    }`}
+                    title="Add new executive management profile"
+                  >
+                    <UserPlus className="w-3.5 h-3.5" />
+                    <span>Add Profile</span>
+                  </button>
+                )}
+
+                {canAssignTasks && onOpenTaskModal && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenTaskModal(null, null, 'management')}
+                    className="ios-btn-spring px-3.5 sm:px-4 py-1.5 sm:py-2 btn-premium-primary text-white text-xs font-extrabold rounded-xl shadow-md shadow-amber-500/25 flex items-center justify-center space-x-1.5 transition cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+                    <span>Assign Executive Directive</span>
+                  </button>
+                )}
               </div>
             </div>
-
-            <h1 className={`text-base sm:text-lg lg:text-xl font-heading font-black tracking-tight ${
-              isLight ? 'text-slate-900' : 'text-white'
-            }`}>
-              Executive & Operations Management
-            </h1>
-            <p className={`text-[11px] sm:text-xs max-w-2xl lg:max-w-3xl font-normal leading-relaxed ${
-              isLight ? 'text-slate-600' : 'text-slate-300'
-            }`}>
-              Managing Director executive portal for assigning high-priority operational directives, strategic deliverables, project milestones, and commercial costing across executive managers.
-            </p>
           </div>
-
-          {/* Action Buttons: Add Profile, Assign Directive & Export */}
-          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 shrink-0 self-start md:self-auto">
-            {onOpenAddDesignerModal && (isDirector || isDeveloper || currentUser?.role === 'manager' || currentUser?.role === 'management') && (
-              <button
-                type="button"
-                onClick={onOpenAddDesignerModal}
-                className={`ios-btn-spring px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-xl border text-xs font-bold flex items-center justify-center space-x-1.5 transition cursor-pointer shadow-2xs ${
-                  isLight
-                    ? 'border-slate-300 bg-white hover:bg-slate-50 text-slate-700 shadow-2xs'
-                    : 'border-white/20 bg-white/10 hover:bg-white/20 text-white'
-                }`}
-                title="Add new executive management profile"
-              >
-                <UserPlus className="w-3.5 h-3.5" />
-                <span>Add Profile</span>
-              </button>
-            )}
-
-            {canAssignTasks && onOpenTaskModal && (
-              <button
-                type="button"
-                onClick={() => onOpenTaskModal(null, null, 'management')}
-                className="ios-btn-spring px-3.5 sm:px-4 py-1.5 sm:py-2 btn-premium-primary text-white text-xs font-extrabold rounded-xl shadow-md shadow-amber-500/25 flex items-center justify-center space-x-1.5 transition cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-                <span>Assign Executive Directive</span>
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
 
       {/* C-Suite KPI Metric Ribbon */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
@@ -685,114 +722,151 @@ export default function ManagementDashboard({
       <div className={`p-4 sm:p-5 rounded-[24px] border flex flex-col lg:flex-row lg:items-center justify-between gap-4 transition-all ios-card ${
         isLight ? 'bg-white/90 border-slate-200/90 shadow-sm' : 'bg-[#161b22]/90 border-[#30363d]/90'
       }`}>
-        <div className="flex flex-wrap items-center gap-3">
-          {/* Search Box */}
-          <div className="relative w-full sm:w-64">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search directives, goals, managers..."
-              className={`w-full pl-9 pr-8 py-2 rounded-xl text-xs font-semibold border focus:outline-none transition ios-input ${
-                isLight 
-                  ? 'bg-slate-50 border-slate-200 text-slate-900 focus:border-amber-500 focus:bg-white' 
-                  : 'bg-[#21262d] border-[#30363d] text-white focus:border-amber-500'
-              }`}
-            />
-            {searchQuery && (
-              <button 
-                type="button" 
-                onClick={() => setSearchQuery('')}
-                className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-
-          {/* Filter by Executive Manager */}
-          <div className="flex items-center space-x-1.5">
-            <span className="text-xs font-bold text-slate-400">Executive:</span>
-            <select
-              value={selectedManagerId}
-              onChange={(e) => setSelectedManagerId(e.target.value)}
-              className={`py-2 px-3 rounded-xl text-xs font-bold border focus:outline-none transition cursor-pointer ${
-                isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-white'
-              }`}
-            >
-              <option value="all">All Management Executives ({executiveManagers.length})</option>
-              {executiveManagers.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name} ({m.specialization || 'Manager'})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Date Scope Filter */}
-          <div className="flex items-center space-x-1.5">
-            <span className="text-xs font-bold text-slate-400">Timeline:</span>
-            <select
-              value={dateScope}
-              onChange={(e) => setDateScope(e.target.value)}
-              className={`py-2 px-3 rounded-xl text-xs font-bold border focus:outline-none transition cursor-pointer ${
-                isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-white'
-              }`}
-            >
-              <option value="all">All Time</option>
-              <option value="today">Today ({todayStr})</option>
-              <option value="yesterday">Yesterday ({yesterdayStr})</option>
-              <option value="custom">Custom Date Range</option>
-            </select>
-          </div>
-
-          {/* Custom Date Inputs if custom scope selected */}
-          {dateScope === 'custom' && (
-            <div className="flex items-center space-x-2">
+        {(viewMode === 'tasks-pipeline' || viewMode === 'ledger-table') ? (
+          <div className="flex flex-wrap items-center gap-3">
+            {/* Search Box */}
+            <div className="relative w-full sm:w-64">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
               <input
-                type="date"
-                value={customStartDate}
-                onChange={(e) => setCustomStartDate(e.target.value)}
-                className={`py-1.5 px-2.5 rounded-xl text-xs font-semibold border ${
-                  isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-white'
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search directives, goals, managers..."
+                className={`w-full pl-9 pr-8 py-2 rounded-xl text-xs font-semibold border focus:outline-none transition ios-input ${
+                  isLight 
+                    ? 'bg-slate-50 border-slate-200 text-slate-900 focus:border-amber-500 focus:bg-white' 
+                    : 'bg-[#21262d] border-[#30363d] text-white focus:border-amber-500'
                 }`}
               />
-              <span className="text-xs text-slate-400 font-bold">to</span>
-              <input
-                type="date"
-                value={customEndDate}
-                onChange={(e) => setCustomEndDate(e.target.value)}
-                className={`py-1.5 px-2.5 rounded-xl text-xs font-semibold border ${
-                  isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-white'
-                }`}
-              />
+              {searchQuery && (
+                <button 
+                  type="button" 
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
-          )}
 
-          {/* Status Filter */}
-          <div className="flex items-center space-x-1.5">
-            <span className="text-xs font-bold text-slate-400">Status:</span>
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className={`py-2 px-3 rounded-xl text-xs font-bold border focus:outline-none transition cursor-pointer ${
-                isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-white'
-              }`}
-            >
-              <option value="all">All Directives</option>
-              <option value="pending">Pending Execution</option>
-              <option value="inprogress">Active In Progress</option>
-              <option value="completed">Delivered & Completed</option>
-              <option value="issues">Issues / Obstacles</option>
-            </select>
+            {/* Filter by Executive Manager */}
+            <div className="flex items-center space-x-1.5">
+              <span className="text-xs font-bold text-slate-400">Executive:</span>
+              <select
+                value={selectedManagerId}
+                onChange={(e) => setSelectedManagerId(e.target.value)}
+                className={`py-2 px-3 rounded-xl text-xs font-bold border focus:outline-none transition cursor-pointer ${
+                  isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-white'
+                }`}
+              >
+                <option value="all">All Management Executives ({executiveManagers.length})</option>
+                {executiveManagers.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name} ({m.specialization || 'Manager'})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Date Scope Filter */}
+            <div className="flex items-center space-x-1.5">
+              <span className="text-xs font-bold text-slate-400">Timeline:</span>
+              <select
+                value={dateScope}
+                onChange={(e) => setDateScope(e.target.value)}
+                className={`py-2 px-3 rounded-xl text-xs font-bold border focus:outline-none transition cursor-pointer ${
+                  isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-white'
+                }`}
+              >
+                <option value="all">All Time</option>
+                <option value="today">Today ({todayStr})</option>
+                <option value="yesterday">Yesterday ({yesterdayStr})</option>
+                <option value="custom">Custom Date Range</option>
+              </select>
+            </div>
+
+            {/* Custom Date Inputs if custom scope selected */}
+            {dateScope === 'custom' && (
+              <div className="flex items-center space-x-2">
+                <input
+                  type="date"
+                  value={customStartDate}
+                  onChange={(e) => setCustomStartDate(e.target.value)}
+                  className={`py-1.5 px-2.5 rounded-xl text-xs font-semibold border ${
+                    isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-white'
+                  }`}
+                />
+                <span className="text-xs text-slate-400 font-bold">to</span>
+                <input
+                  type="date"
+                  value={customEndDate}
+                  onChange={(e) => setCustomEndDate(e.target.value)}
+                  className={`py-1.5 px-2.5 rounded-xl text-xs font-semibold border ${
+                    isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-white'
+                  }`}
+                />
+              </div>
+            )}
+
+            {/* Status Filter */}
+            <div className="flex items-center space-x-1.5">
+              <span className="text-xs font-bold text-slate-400">Status:</span>
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className={`py-2 px-3 rounded-xl text-xs font-bold border focus:outline-none transition cursor-pointer ${
+                  isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-white'
+                }`}
+              >
+                <option value="all">All Directives</option>
+                <option value="pending">Pending Execution</option>
+                <option value="inprogress">Active In Progress</option>
+                <option value="completed">Delivered & Completed</option>
+                <option value="issues">Issues / Obstacles</option>
+              </select>
+            </div>
           </div>
-        </div>
+        ) : viewMode === 'executive-grid' ? (
+          <div className="flex items-center space-x-2.5 py-1">
+            <span className="inline-flex items-center px-3 py-1 rounded-xl bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20 font-black text-xs">
+              <Users className="w-3.5 h-3.5 mr-1.5 text-amber-500" />
+              Executive Management Profiles
+            </span>
+            <span className="hidden sm:inline text-slate-400 text-xs font-medium">
+              Organizational hierarchy, executive roles & direct assignments
+            </span>
+          </div>
+        ) : (
+          <div className="flex items-center space-x-2.5 py-1">
+            <span className="inline-flex items-center px-3 py-1 rounded-xl bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20 font-black text-xs">
+              <Sparkles className="w-3.5 h-3.5 mr-1.5 text-amber-500" />
+              Executive Leadership Reporting System
+            </span>
+            <span className="hidden sm:inline text-slate-400 text-xs font-medium">
+              Daily deliverables, logged hours & subordinate escalations
+            </span>
+          </div>
+        )}
 
-        {/* View Mode Switcher */}
-        <div className={`segmented-pill-track p-1 rounded-2xl border flex items-center space-x-1 shrink-0 ${
+        {/* View Mode Switcher (Reporting System is First) */}
+        <div className={`segmented-pill-track p-1 rounded-2xl border flex items-center space-x-1 shrink-0 overflow-x-auto w-full lg:w-auto scrollbar-none ${
           isLight ? 'bg-slate-100/90 border-slate-200' : 'bg-[#21262d]/90 border-[#30363d]'
         }`}>
+          {/* 1. Reporting System (FIRST TAB) */}
+          <button
+            type="button"
+            onClick={() => handleViewModeChange('executive-reports')}
+            className={`ios-btn-spring px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer select-none flex items-center space-x-1.5 ${
+              viewMode === 'executive-reports'
+                ? 'ios-tab-active'
+                : 'ios-tab-inactive'
+            }`}
+          >
+            <FileText className="w-3.5 h-3.5" />
+            <span>Reporting System</span>
+          </button>
+
+          {/* 2. Executive Cards */}
           <button
             type="button"
             onClick={() => handleViewModeChange('executive-grid')}
@@ -804,23 +878,8 @@ export default function ManagementDashboard({
           >
             Executive Cards
           </button>
-          <button
-            type="button"
-            onClick={() => handleViewModeChange('designers')}
-            className={`ios-btn-spring px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer select-none flex items-center space-x-1.5 ${
-              viewMode === 'designers'
-                ? 'ios-tab-active'
-                : 'ios-tab-inactive'
-            }`}
-          >
-            <Users className="w-3.5 h-3.5 text-amber-500" />
-            <span>Designers</span>
-            <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold ${
-              viewMode === 'designers' ? 'bg-amber-500/20 text-amber-600 dark:text-amber-300' : 'bg-slate-200/80 dark:bg-white/10 text-slate-700 dark:text-[#c9d1d9]'
-            }`}>
-              {designers.length}
-            </span>
-          </button>
+
+          {/* 3. Directives Pipeline */}
           <button
             type="button"
             onClick={() => handleViewModeChange('tasks-pipeline')}
@@ -832,6 +891,8 @@ export default function ManagementDashboard({
           >
             Directives Pipeline
           </button>
+
+          {/* 4. Ledger View */}
           <button
             type="button"
             onClick={() => handleViewModeChange('ledger-table')}
@@ -843,9 +904,17 @@ export default function ManagementDashboard({
           >
             Ledger View
           </button>
-          
         </div>
       </div>
+
+      {/* VIEW: Reporting System (Primary Tab) */}
+      {viewMode === 'executive-reports' && (
+        <CompanyWideReportingCenter
+          allEmployees={allEmployees.length > 0 ? allEmployees : [...managers, ...designers]}
+          currentUser={currentUser}
+          theme={theme}
+        />
+      )}
 
       {/* VIEW: DESIGNERS ROSTER (For General Manager & Executive Management) */}
       {viewMode === 'designers' && (
@@ -863,7 +932,8 @@ export default function ManagementDashboard({
 
       {/* VIEW 1: Executive Profile Cards Grid */}
       {viewMode === 'executive-grid' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
           {executiveManagers.length === 0 ? (
             <div className="col-span-full p-8 text-center border border-dashed rounded-[24px] text-slate-400 font-semibold text-xs">
               No Executive & Operations Management staff registered yet.
@@ -1203,6 +1273,7 @@ export default function ManagementDashboard({
             })
           )}
         </div>
+        </div>
       )}
 
       {/* VIEW 2: Kanban Pipeline View */}
@@ -1345,6 +1416,7 @@ export default function ManagementDashboard({
         </div>
       )}
 
+
       {/* VIEW 3: Executive Ledger Table */}
       {viewMode === 'ledger-table' && (
         <div className={`rounded-[26px] border overflow-hidden shadow-sm ios-card ${
@@ -1469,6 +1541,20 @@ export default function ManagementDashboard({
         </div>
       )}
 
+
+      {/* Managing Director Executive Report Review Modal */}
+      {activeMDReviewReport && (
+        <ExecutiveReportReviewModal
+          isOpen={Boolean(activeMDReviewReport)}
+          report={activeMDReviewReport}
+          currentUser={currentUser}
+          theme={theme}
+          onClose={() => setActiveMDReviewReport(null)}
+          onSuccess={() => {
+            fetchExecutiveReports();
+          }}
+        />
+      )}
 
       {/* Executive Directives Drilldown / Inspection Modal */}
       {directiveModal.isOpen && typeof document !== 'undefined' && createPortal(
@@ -1994,6 +2080,96 @@ export default function ManagementDashboard({
           onClose={() => setTaskToDelete(null)}
           theme={theme}
         />
+      )}
+
+      {/* Hold / Obstacle Directive Modal */}
+      {holdTaskItem && typeof document !== 'undefined' && createPortal(
+        <div 
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs animate-fadeIn"
+          onClick={() => setHoldTaskItem(null)}
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full max-w-md rounded-3xl border p-6 shadow-2xl relative overflow-hidden transition-all ${
+              isLight ? 'bg-white border-slate-200 text-slate-900 shadow-slate-300/50' : 'bg-[#161b22] border-white/15 text-white shadow-black/80'
+            }`}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-white/10 mb-4">
+              <div className="flex items-center gap-2.5">
+                <span className="p-2 rounded-xl bg-rose-500/15 text-rose-500 border border-rose-500/25">
+                  <AlertCircle className="w-5 h-5" />
+                </span>
+                <div>
+                  <h4 className="text-sm font-black uppercase tracking-wider text-rose-600 dark:text-rose-400">
+                    Hold Directive / Report Obstacle
+                  </h4>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Provide reason or required management clarification
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHoldTaskItem(null)}
+                className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-white/10 text-slate-400 transition cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-3 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200/80 dark:border-white/10 mb-3.5 text-xs">
+              <div className="font-bold text-slate-800 dark:text-slate-200">{`#${holdTaskItem.id} ${holdTaskItem.title}`}</div>
+              {holdTaskItem.user_name && (
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Assigned: {holdTaskItem.user_name}</div>
+              )}
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (onUpdateTaskStatus && holdTaskItem) {
+                  onUpdateTaskStatus(holdTaskItem.id, 'incomplete', holdReasonText.trim() || 'Executive hold');
+                }
+                setHoldTaskItem(null);
+              }}
+              className="space-y-3.5 text-xs"
+            >
+              <div>
+                <label className="block font-bold mb-1 text-slate-700 dark:text-slate-300">
+                  Obstacle / Reason for Hold *
+                </label>
+                <textarea
+                  rows="3"
+                  required
+                  autoFocus
+                  placeholder="Specify reason for holding directive, required approvals or clarification..."
+                  value={holdReasonText}
+                  onChange={(e) => setHoldReasonText(e.target.value)}
+                  className={`w-full px-3.5 py-2.5 rounded-xl border text-xs focus:outline-none focus:ring-2 focus:ring-rose-500/40 ${
+                    isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-black/30 border-white/10 text-white'
+                  }`}
+                />
+              </div>
+
+              <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-200 dark:border-white/10">
+                <button
+                  type="button"
+                  onClick={() => setHoldTaskItem(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-300 dark:border-white/10 font-bold hover:bg-slate-100 dark:hover:bg-white/5 transition cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl font-black bg-rose-600 hover:bg-rose-500 text-white shadow-md shadow-rose-500/25 transition cursor-pointer"
+                >
+                  Confirm Hold
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>,
+        document.body
       )}
 
     </div>
