@@ -5,10 +5,12 @@ import {
   CheckSquare, Bell, Flame, Trophy, Play, Pause, Square, Coffee, Users, Send, Share2, Eye, FileText, Edit3, Medal, Crown, Award, Palette, Ruler,
   Plus, UserCheck, User, Layers, Trash2, Search, Check, X, Settings, ShieldCheck,
   Filter, LayoutGrid, Columns, Kanban, Activity, Maximize2, ExternalLink, RotateCcw, GripVertical, Briefcase, Utensils, Wrench, MapPin,
-  ArrowRightLeft, ClipboardList
+  ArrowRightLeft, ClipboardList, CalendarDays, ArrowRight
 } from 'lucide-react';
 import AnimatedModal from './AnimatedModal';
 import WorkReportModal from './WorkReportModal';
+import SupervisorForwardModal from './SupervisorForwardModal';
+import CompanyScheduleCalendar from './CompanyScheduleCalendar';
 import { io } from 'socket.io-client';
 import TaskDetailsModal from './TaskDetailsModal';
 import DesignerLeaderboard from './DesignerLeaderboard';
@@ -243,7 +245,7 @@ export const getDesignerDepartment = (user) => {
 };
 
 export default function DesignerPopup({ 
-  designer, currentUser, designers = [], tasks = [], taskTransfers = [], onUpdateTaskStatus, onReopenTask, onDeleteTask, onRequestTransfer, onRespondTransfer, onOpenReportModal, onOpenTaskModal, newMiddayTaskAlert, theme, onUndo, onRedo, canUndo, canRedo, onOpenHistory, historyCount = 0 
+  designer, currentUser, designers = [], allEmployees = [], tasks = [], taskTransfers = [], onUpdateTaskStatus, onReopenTask, onDeleteTask, onRequestTransfer, onRespondTransfer, onOpenReportModal, onOpenTaskModal, newMiddayTaskAlert, theme, onUndo, onRedo, canUndo, canRedo, onOpenHistory, historyCount = 0 
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = searchParams.get('tab') || 'today'; // 'today', 'upcoming', 'completed', 'leaderboard', 'transfers'
@@ -261,11 +263,15 @@ export default function DesignerPopup({
   const [designerWorkReports, setDesignerWorkReports] = useState([]);
   const [isSubmitWorkReportOpen, setIsSubmitWorkReportOpen] = useState(false);
   const [selectedTaskForWorkReport, setSelectedTaskForWorkReport] = useState(null);
+  const [workReportModalMode, setWorkReportModalMode] = useState('submit_report'); // 'submit_report' | 'view' | 'allocate'
+  const [workReportTabFilter, setWorkReportTabFilter] = useState('personal'); // 'all' | 'team' | 'personal'
+  const [workReportDesignerFilter, setWorkReportDesignerFilter] = useState('all'); // 'all' or userId
+  const [forwardReportItem, setForwardReportItem] = useState(null); // For George Thomas forwarding to Pratheesh K S
 
   const fetchDesignerWorkReports = async () => {
     if (!activeUser?.id) return;
     try {
-      const res = await fetch(`/api/work-reports?userId=${activeUser.id}`);
+      const res = await fetch(`/api/work-reports?userId=${activeUser.id}&includeReceived=true`);
       if (res.ok) {
         const data = await res.json();
         setDesignerWorkReports(data);
@@ -602,6 +608,51 @@ export default function DesignerPopup({
     return isSenior || isGeorgeThomas || isShahana || isAkhil;
   }, [isSenior, isGeorgeThomas, isShahana, isAkhil]);
 
+  const isAkhilOrShahana = useMemo(() => {
+    return isAkhil || isShahana;
+  }, [isAkhil, isShahana]);
+
+  const isSeniorDesignerWithTeam = useMemo(() => {
+    return isAkhil || isShahana || isGeorgeThomas;
+  }, [isAkhil, isShahana, isGeorgeThomas]);
+
+  const teamReports = useMemo(() => {
+    return designerWorkReports.filter(r => Number(r.user_id) !== Number(activeUser?.id));
+  }, [designerWorkReports, activeUser?.id]);
+
+  const personalReports = useMemo(() => {
+    return designerWorkReports.filter(r => Number(r.user_id) === Number(activeUser?.id));
+  }, [designerWorkReports, activeUser?.id]);
+
+  const teamDesigners = useMemo(() => {
+    const map = new Map();
+    teamReports.forEach(r => {
+      if (r.user_id && !map.has(Number(r.user_id))) {
+        map.set(Number(r.user_id), {
+          id: r.user_id,
+          name: r.employee_name || `Designer #${r.user_id}`,
+          specialization: r.employee_specialization || 'Graphic Designer'
+        });
+      }
+    });
+    return Array.from(map.values()).sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+  }, [teamReports]);
+
+  const displayedWorkReports = useMemo(() => {
+    let list = designerWorkReports;
+    if (isSeniorDesignerWithTeam) {
+      if (workReportTabFilter === 'team') {
+        list = teamReports;
+        if (workReportDesignerFilter !== 'all') {
+          list = list.filter(r => String(r.user_id) === String(workReportDesignerFilter));
+        }
+      } else {
+        list = personalReports;
+      }
+    }
+    return list;
+  }, [designerWorkReports, isSeniorDesignerWithTeam, workReportTabFilter, workReportDesignerFilter, teamReports, personalReports]);
+
   const safeTasks = Array.isArray(tasks) ? tasks : [];
   const safeDesigners = Array.isArray(designers) ? designers : [];
   const safeTransfers = Array.isArray(taskTransfers) ? taskTransfers : [];
@@ -706,15 +757,23 @@ export default function DesignerPopup({
     };
   };
 
-  // Tasks assigned by this senior designer, or all department tasks for Senior Designers (Department Head oversight)
+  // Tasks assigned by this senior designer: ONLY tasks that are assigned or delegated by them
   const assignedByMeTasks = useMemo(() => {
     if (!isSenior || !designer || !designer.id) return [];
-    if (isDirectSeniorDelegator) {
-      const deptIds = new Set(departmentDesigners.map(d => Number(d.id)));
-      return safeTasks.filter(t => deptIds.has(Number(t.user_id)) || Number(t.assigned_by_id) === Number(designer.id) || Number(t.delegated_by_id) === Number(designer.id));
-    }
-    return safeTasks.filter(t => Number(t.assigned_by_id) === Number(designer.id) || Number(t.delegated_by_id) === Number(designer.id));
-  }, [safeTasks, designer, isSenior, isDirectSeniorDelegator, departmentDesigners]);
+    const dId = Number(designer.id);
+    const dName = (designer.name || '').trim().toLowerCase();
+
+    return safeTasks.filter(t => {
+      if (Number(t.assigned_by_id) === dId || Number(t.delegated_by_id) === dId) return true;
+      if (dName) {
+        const aName = (t.assigned_by_name || '').trim().toLowerCase();
+        const delName = (t.delegated_by_name || '').trim().toLowerCase();
+        if (aName && aName === dName) return true;
+        if (delName && delName === dName) return true;
+      }
+      return false;
+    });
+  }, [safeTasks, designer, isSenior]);
 
   // Metric counts for the pipeline ribbon
   const assignedPipelineMetrics = useMemo(() => {
@@ -1063,8 +1122,8 @@ export default function DesignerPopup({
     );
   }, [safeTransfers, designer, isGeorgeThomas, safeDesigners]);
 
-  // Senior Designer George Thomas quick approve & decline handlers
-  const handleApproveTransfer = async (transferId, defaultNote = 'Approved by Senior Designer George Thomas') => {
+  // Senior Designer quick approve & decline handlers
+  const handleApproveTransfer = async (transferId, defaultNote = `Approved by Senior Designer ${activeUser?.name || ''}`.trim()) => {
     if (!onRespondTransfer) return;
     try {
       await onRespondTransfer(transferId, 'accept', defaultNote, activeUser?.id, activeUser?.role);
@@ -1073,7 +1132,7 @@ export default function DesignerPopup({
     }
   };
 
-  const handleDeclineTransfer = async (transferId, defaultNote = 'Declined by Senior Designer George Thomas') => {
+  const handleDeclineTransfer = async (transferId, defaultNote = `Declined by Senior Designer ${activeUser?.name || ''}`.trim()) => {
     if (!onRespondTransfer) return;
     try {
       await onRespondTransfer(transferId, 'decline', defaultNote, activeUser?.id, activeUser?.role);
@@ -1462,7 +1521,7 @@ export default function DesignerPopup({
                     <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
                       From <strong className="text-amber-600 dark:text-amber-400">{req.from_user_name}</strong>
                       {' '}&rarr;{' '}
-                      To <strong className="text-amber-600 dark:text-amber-400">{isDirectlyToMe ? 'You (George Thomas)' : req.to_user_name}</strong>
+                      To <strong className="text-amber-600 dark:text-amber-400">{isDirectlyToMe ? 'You' : req.to_user_name}</strong>
                     </span>
                   </div>
                   
@@ -2089,10 +2148,18 @@ export default function DesignerPopup({
                 </div>
                 <div>
                   <h3 className="text-lg font-black text-slate-900 dark:text-white">
-                    Designer Work Reports & Task Allocations
+                    {isGeorgeThomas 
+                      ? 'Interior & Exterior Designers Work Reports' 
+                      : isAkhilOrShahana 
+                        ? 'Graphic Designers Work Reports & Department Allocations' 
+                        : 'Designer Work Reports & Task Allocations'}
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Submit work progress, report hours, and track allocated directives.
+                    {isGeorgeThomas
+                      ? 'Review work reports sent by Interior & Exterior designers (Deepthy K C, Gokul K, Sineesh Sasi) and forward to Project Head (Pratheesh K S).'
+                      : isAkhilOrShahana 
+                        ? 'Review work reports sent by graphic designers under your department, oversee logged hours, and manage allocations.'
+                        : 'Submit work progress, report hours, and track allocated directives.'}
                   </p>
                 </div>
               </div>
@@ -2101,7 +2168,7 @@ export default function DesignerPopup({
                 <button
                   type="button"
                   onClick={fetchDesignerWorkReports}
-                  className="p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 transition"
+                  className="p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 transition cursor-pointer"
                   title="Refresh reports"
                 >
                   <RotateCcw className="w-4 h-4" />
@@ -2110,6 +2177,7 @@ export default function DesignerPopup({
                   type="button"
                   onClick={() => {
                     setSelectedTaskForWorkReport(null);
+                    setWorkReportModalMode('submit_report');
                     setIsSubmitWorkReportOpen(true);
                   }}
                   className="px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-600 text-slate-950 font-black text-xs transition shadow-md flex items-center space-x-1.5 active:scale-95 cursor-pointer"
@@ -2124,92 +2192,284 @@ export default function DesignerPopup({
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-5 pt-4 border-t border-slate-100 dark:border-slate-800">
               <div className={`p-3 rounded-xl border ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-slate-900 border-slate-800'}`}>
                 <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">Total Allocations</span>
-                <div className="text-xl font-black font-mono text-slate-900 dark:text-white mt-0.5">{designerWorkReports.length}</div>
+                <div className="text-xl font-black font-mono text-slate-900 dark:text-white mt-0.5">{displayedWorkReports.length}</div>
               </div>
               <div className={`p-3 rounded-xl border ${isLight ? 'bg-emerald-50/50 border-emerald-200' : 'bg-emerald-950/20 border-emerald-800/40'}`}>
                 <span className="text-[10px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Reports Submitted</span>
                 <div className="text-xl font-black font-mono text-emerald-600 dark:text-emerald-400 mt-0.5">
-                  {designerWorkReports.filter(r => r.status === 'reported' || r.status === 'completed').length}
+                  {displayedWorkReports.filter(r => r.status === 'reported' || r.status === 'completed').length}
                 </div>
               </div>
               <div className={`p-3 rounded-xl border ${isLight ? 'bg-amber-50/50 border-amber-200' : 'bg-amber-950/20 border-amber-800/40'}`}>
-                <span className="text-[10px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400">Pending Tasks</span>
+                <span className="text-[10px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                  {isSeniorDesignerWithTeam ? 'Team Designers Active' : 'Pending Tasks'}
+                </span>
                 <div className="text-xl font-black font-mono text-amber-600 dark:text-amber-400 mt-0.5">
-                  {designerWorkReports.filter(r => r.status === 'pending').length}
+                  {isSeniorDesignerWithTeam ? `${teamDesigners.length} Designers` : displayedWorkReports.filter(r => r.status === 'pending').length}
                 </div>
               </div>
               <div className={`p-3 rounded-xl border ${isLight ? 'bg-cyan-50/50 border-cyan-200' : 'bg-cyan-950/20 border-cyan-800/40'}`}>
                 <span className="text-[10px] font-black uppercase tracking-wider text-cyan-600 dark:text-cyan-400">Reported Hours</span>
                 <div className="text-xl font-black font-mono text-cyan-600 dark:text-cyan-400 mt-0.5">
-                  {designerWorkReports.reduce((acc, r) => acc + (Number(r.hours_spent) || 0), 0)} hrs
+                  {displayedWorkReports.reduce((acc, r) => acc + (Number(r.hours_spent) || 0), 0)} hrs
                 </div>
               </div>
             </div>
+
+            {/* Senior Designer View Filter Segment & Quick Pills */}
+            {isSeniorDesignerWithTeam && (
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mt-4 pt-4 border-t border-slate-100 dark:border-slate-800">
+                {/* Segmented Filter: My Reports (first) & Team Reports */}
+                <div className="flex items-center space-x-1.5 p-1 rounded-2xl bg-slate-100 dark:bg-[#0d1117] border border-slate-200 dark:border-slate-800 text-xs font-bold w-fit">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setWorkReportTabFilter('personal');
+                      setWorkReportDesignerFilter('all');
+                    }}
+                    className={`px-3.5 py-1.5 rounded-xl transition flex items-center space-x-1.5 cursor-pointer ${
+                      workReportTabFilter === 'personal'
+                        ? 'bg-amber-500 text-slate-950 font-black shadow-xs'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    <User className="w-3.5 h-3.5" />
+                    <span>My Reports</span>
+                    <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
+                      workReportTabFilter === 'personal' ? 'bg-black/15 text-slate-950 font-black' : 'bg-black/10 dark:bg-white/10'
+                    }`}>
+                      {personalReports.length}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setWorkReportTabFilter('team');
+                      setWorkReportDesignerFilter('all');
+                    }}
+                    className={`px-3.5 py-1.5 rounded-xl transition flex items-center space-x-1.5 cursor-pointer ${
+                      workReportTabFilter === 'team'
+                        ? 'bg-amber-500 text-slate-950 font-black shadow-xs'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    <Users className="w-3.5 h-3.5" />
+                    <span>{isGeorgeThomas ? 'Interior & Exterior Designers Reports' : 'Graphic Designers Reports'}</span>
+                    <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
+                      workReportTabFilter === 'team' ? 'bg-black/15 text-slate-950 font-black' : 'bg-black/10 dark:bg-white/10'
+                    }`}>
+                      {teamReports.length}
+                    </span>
+                  </button>
+                </div>
+
+                {/* Individual Designer Filter Pills */}
+                {teamDesigners.length > 0 && workReportTabFilter === 'team' && (
+                  <div className="flex items-center space-x-1 overflow-x-auto scrollbar-none text-[11px] font-bold">
+                    <span className="text-slate-400 text-[10px] uppercase tracking-wider mr-1 shrink-0">Filter Designer:</span>
+                    <button
+                      type="button"
+                      onClick={() => setWorkReportDesignerFilter('all')}
+                      className={`px-2.5 py-1 rounded-lg transition cursor-pointer whitespace-nowrap ${
+                        workReportDesignerFilter === 'all'
+                          ? 'bg-slate-800 text-white font-extrabold dark:bg-slate-200 dark:text-slate-900'
+                          : isLight ? 'bg-slate-100 text-slate-600 hover:bg-slate-200' : 'bg-[#21262d] text-slate-400 hover:bg-[#30363d]'
+                      }`}
+                    >
+                      All Designers
+                    </button>
+                    {teamDesigners.map(td => (
+                      <button
+                        key={td.id}
+                        type="button"
+                        onClick={() => setWorkReportDesignerFilter(String(td.id))}
+                        className={`px-2.5 py-1 rounded-lg transition cursor-pointer whitespace-nowrap ${
+                          String(workReportDesignerFilter) === String(td.id)
+                            ? 'bg-amber-500 text-slate-950 font-extrabold'
+                            : isLight ? 'bg-slate-100 text-slate-600 hover:bg-slate-200' : 'bg-[#21262d] text-slate-400 hover:bg-[#30363d]'
+                        }`}
+                      >
+                        {td.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* List of Reports */}
-          <div className="space-y-3">
-            {designerWorkReports.length === 0 ? (
+          <div className="space-y-4">
+            {displayedWorkReports.length === 0 ? (
               <div className="p-12 text-center border border-dashed rounded-3xl border-slate-300 dark:border-slate-800">
                 <ClipboardList className="w-10 h-10 mx-auto text-slate-400 mb-2 opacity-50" />
-                <h4 className="text-sm font-extrabold text-slate-700 dark:text-slate-300">No Work Reports or Allocations Yet</h4>
+                <h4 className="text-sm font-extrabold text-slate-700 dark:text-slate-300">
+                  {isSeniorDesignerWithTeam && workReportTabFilter === 'team'
+                    ? (isGeorgeThomas ? 'No Interior & Exterior Designer Reports Found' : 'No Graphic Designer Reports Found')
+                    : isSeniorDesignerWithTeam && workReportTabFilter === 'personal'
+                      ? 'No Personal Reports Submitted Yet'
+                      : 'No Work Reports or Allocations Yet'}
+                </h4>
                 <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
-                  Allocated work tasks and your submitted reports will appear here.
+                  {isSeniorDesignerWithTeam
+                    ? (isGeorgeThomas 
+                        ? 'Work reports submitted by Interior & Exterior designers (Deepthy K C, Gokul K, Sineesh Sasi) will appear here for review and forwarding.' 
+                        : 'Work reports submitted by graphic designers under your department will appear here in real-time.')
+                    : 'Allocated work tasks and your submitted reports will appear here.'}
                 </p>
                 <button
                   type="button"
                   onClick={() => {
                     setSelectedTaskForWorkReport(null);
+                    setWorkReportModalMode('submit_report');
                     setIsSubmitWorkReportOpen(true);
                   }}
-                  className="mt-4 px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-600 text-slate-950 font-black text-xs transition"
+                  className="mt-4 px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-600 text-slate-950 font-black text-xs transition cursor-pointer"
                 >
                   + Give Direct Daily Report
                 </button>
               </div>
             ) : (
-              designerWorkReports.map(rep => {
+              displayedWorkReports.map(rep => {
                 const isReported = rep.status === 'reported' || rep.status === 'completed';
+                const isFromTeamMember = Number(rep.user_id) !== Number(activeUser?.id);
+
                 return (
                   <div
                     key={rep.id}
                     className={`p-5 rounded-2xl border transition-all ${
-                      isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+                      isLight ? 'bg-white border-slate-200 hover:border-slate-300' : 'bg-[#161b22] border-[#30363d] hover:border-slate-600'
                     }`}
                   >
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 mb-2 border-b border-slate-100 dark:border-slate-800">
-                      <div>
-                        <div className="flex items-center space-x-2">
-                          <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${
-                            isReported
-                              ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400'
-                              : 'bg-amber-500/20 text-amber-600 dark:text-amber-400'
-                          }`}>
-                            {rep.status}
-                          </span>
-                          <span className="text-xs text-slate-400 font-bold">
-                            Target: {rep.target_date || 'N/A'} ({rep.shift || 'Day Shift'})
-                          </span>
+                    {/* Team Designer Submitter Banner (If sent by Graphic Designer) */}
+                    {isFromTeamMember ? (
+                      <div className={`mb-3 pb-3 border-b flex flex-wrap items-center justify-between gap-2.5 ${
+                        isLight ? 'border-slate-100 bg-amber-50/50 -mx-5 -mt-5 p-4 rounded-t-2xl' : 'border-slate-800 bg-amber-950/20 -mx-5 -mt-5 p-4 rounded-t-2xl'
+                      }`}>
+                        <div className="flex items-center space-x-3">
+                          <div className="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/30 flex items-center justify-center font-black text-sm">
+                            {(rep.employee_name || 'D').charAt(0)}
+                          </div>
+                          <div>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-extrabold text-sm text-slate-900 dark:text-white">
+                                {rep.employee_name || `Designer #${rep.user_id}`}
+                              </span>
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                                {rep.employee_specialization || 'Graphic Designer'}
+                              </span>
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                                Sent to You (Senior Designer)
+                              </span>
+                            </div>
+                            <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium flex items-center gap-1.5 mt-0.5">
+                              <Clock className="w-3 h-3 text-slate-400" />
+                              <span>
+                                Submitted: {rep.report_submission_time ? new Date(rep.report_submission_time).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : (rep.target_date || 'Today')}
+                              </span>
+                              <span>•</span>
+                              <span>Shift: {rep.shift || 'Day Shift'}</span>
+                            </div>
+                          </div>
                         </div>
-                        <h4 className="text-base font-extrabold text-slate-900 dark:text-white mt-1">
+
+                        <div className="flex items-center space-x-2">
+                          <span className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase ${
+                            isReported
+                              ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
+                              : 'bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/30'
+                          }`}>
+                            {isReported ? '✓ Report Submitted' : 'Pending'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedTaskForWorkReport(rep);
+                              setWorkReportModalMode('view');
+                              setIsSubmitWorkReportOpen(true);
+                            }}
+                            className="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 transition cursor-pointer flex items-center space-x-1"
+                          >
+                            <FileText className="w-3 h-3" />
+                            <span>View Details</span>
+                          </button>
+
+                          {isGeorgeThomas && isReported && (() => {
+                            const isForwarded = rep.current_reporting_stage === 'forwarded_to_project_head' ||
+                                                rep.current_reviewer_id === 21 ||
+                                                (Array.isArray(rep.reporting_flow?.history) && rep.reporting_flow.history.some(h => h.by_id === 13 || h.forwarded_to === 'Pratheesh K S'));
+                            if (isForwarded) {
+                              return (
+                                <span className="px-2.5 py-1 rounded-lg text-[10px] font-black bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 flex items-center space-x-1">
+                                  <Check className="w-3 h-3 text-indigo-500 shrink-0" />
+                                  <span>Forwarded to Pratheesh K S</span>
+                                </span>
+                              );
+                            }
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => setForwardReportItem(rep)}
+                                className="px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition cursor-pointer flex items-center space-x-1.5 shadow-sm active:scale-95"
+                                title="Forward report to Pratheesh K S (Interior & Exterior Project Head)"
+                              >
+                                <ArrowRight className="w-3.5 h-3.5" />
+                                <span>Forward to Pratheesh K S</span>
+                              </button>
+                            );
+                          })()}
+                        </div>
+                      </div>
+                    ) : (
+                      /* Personal Report Header */
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 mb-2 border-b border-slate-100 dark:border-slate-800">
+                        <div>
+                          <div className="flex items-center space-x-2">
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${
+                              isReported
+                                ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400'
+                                : 'bg-amber-500/20 text-amber-600 dark:text-amber-400'
+                            }`}>
+                              {rep.status}
+                            </span>
+                            <span className="text-xs text-slate-400 font-bold">
+                              Target: {rep.target_date || 'N/A'} ({rep.shift || 'Day Shift'})
+                            </span>
+                            <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-cyan-500/20 text-cyan-600 dark:text-cyan-300">
+                              Personal Report
+                            </span>
+                          </div>
+                          <h4 className="text-base font-extrabold text-slate-900 dark:text-white mt-1">
+                            {rep.title}
+                          </h4>
+                        </div>
+
+                        {!isReported && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedTaskForWorkReport(rep);
+                              setWorkReportModalMode('submit_report');
+                              setIsSubmitWorkReportOpen(true);
+                            }}
+                            className="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-black text-xs shadow-sm flex items-center space-x-1.5 active:scale-95 cursor-pointer self-start sm:self-center"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>Submit Report</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Task Title & Description for Team reports */}
+                    {isFromTeamMember && (
+                      <div className="mb-2">
+                        <h4 className="text-base font-extrabold text-slate-900 dark:text-white">
                           {rep.title}
                         </h4>
                       </div>
-
-                      {!isReported && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedTaskForWorkReport(rep);
-                            setIsSubmitWorkReportOpen(true);
-                          }}
-                          className="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-black text-xs shadow-sm flex items-center space-x-1.5 active:scale-95 cursor-pointer self-start sm:self-center"
-                        >
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>Submit Report</span>
-                        </button>
-                      )}
-                    </div>
+                    )}
 
                     {rep.description && (
                       <p className="text-xs text-slate-600 dark:text-slate-300 mb-2">
@@ -2218,21 +2478,53 @@ export default function DesignerPopup({
                     )}
 
                     {isReported && rep.report_summary && (
-                      <div className="mt-2 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs">
-                        <div className="font-extrabold text-emerald-700 dark:text-emerald-300">
-                          Work Report Summary: {rep.report_summary}
+                      <div className="mt-2 p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs space-y-2">
+                        <div className="font-extrabold text-emerald-700 dark:text-emerald-300 flex items-start gap-1.5">
+                          <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400 mt-0.5" />
+                          <span>Work Report Summary: {rep.report_summary}</span>
                         </div>
                         {rep.report_details && (
-                          <div className="mt-1 text-slate-600 dark:text-slate-300 whitespace-pre-wrap">
+                          <div className="text-slate-600 dark:text-slate-300 whitespace-pre-wrap pl-5 text-[11px] leading-relaxed">
                             {rep.report_details}
                           </div>
                         )}
-                        <div className="mt-2 pt-2 border-t border-emerald-500/20 flex flex-wrap gap-4 text-[11px] text-slate-500">
-                          <span>Hours: <strong>{rep.hours_spent || 0} hrs</strong></span>
-                          <span>Progress: <strong>{rep.progress_percent || 100}%</strong></span>
-                          <span>Status: <strong className="capitalize">{(rep.report_status || '').replace('_', ' ')}</strong></span>
-                          {rep.obstacles_remarks && <span>Remarks: <strong>{rep.obstacles_remarks}</strong></span>}
+                        <div className="pt-2 border-t border-emerald-500/20 flex flex-wrap gap-4 text-[11px] text-slate-500">
+                          <span>Hours Logged: <strong className="text-slate-800 dark:text-slate-200">{rep.hours_spent || 0} hrs</strong></span>
+                          <span>Progress: <strong className="text-slate-800 dark:text-slate-200">{rep.progress_percent || 100}%</strong></span>
+                          <span>Status: <strong className="capitalize text-slate-800 dark:text-slate-200">{(rep.report_status || '').replace('_', ' ')}</strong></span>
+                          {rep.materials_used && <span>Materials: <strong className="text-slate-800 dark:text-slate-200">{rep.materials_used}</strong></span>}
+                          {rep.obstacles_remarks && <span>Remarks: <strong className="text-slate-800 dark:text-slate-200">{rep.obstacles_remarks}</strong></span>}
                         </div>
+                        {rep.selected_recipients && (() => {
+                          try {
+                            const list = typeof rep.selected_recipients === 'string'
+                              ? JSON.parse(rep.selected_recipients)
+                              : rep.selected_recipients;
+                            if (Array.isArray(list) && list.length > 0) {
+                              return (
+                                <div className="pt-2 border-t border-emerald-500/20 flex flex-wrap items-center gap-1.5 text-[11px]">
+                                  <span className="text-slate-400 font-bold">Recipients Sent To:</span>
+                                  {list.map((rec, i) => {
+                                    const isMe = Number(rec.id) === Number(activeUser?.id);
+                                    return (
+                                      <span
+                                        key={i}
+                                        className={`px-2 py-0.5 rounded-md font-bold text-[10px] ${
+                                          isMe 
+                                            ? 'bg-amber-500 text-slate-950 font-black shadow-xs' 
+                                            : 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20'
+                                        }`}
+                                      >
+                                        {rec.name} {isMe ? '(You)' : ''}
+                                      </span>
+                                    );
+                                  })}
+                                </div>
+                              );
+                            }
+                          } catch (e) {}
+                          return null;
+                        })()}
                       </div>
                     )}
                   </div>
@@ -2508,9 +2800,9 @@ export default function DesignerPopup({
                           isLight ? 'bg-white border-slate-300 text-slate-800' : 'bg-slate-900 border-[#30363d] text-slate-200'
                         }`}
                       >
-                        <option value="all">{isDirectSeniorDelegator ? `All Department Works (${assignedByMeTasks.length})` : `All Assigned Tasks (${assignedByMeTasks.length})`}</option>
-                        <option value="colleagues">{isDirectSeniorDelegator ? `Department Colleagues (${assignedByMeTasks.filter(t => Number(t.user_id) !== Number(designer?.id)).length})` : `Delegated to Colleagues (${assignedByMeTasks.filter(t => Number(t.user_id) !== Number(designer?.id)).length})`}</option>
-                        <option value="self">{isDirectSeniorDelegator ? `My Own Tasks (${assignedByMeTasks.filter(t => Number(t.user_id) === Number(designer?.id)).length})` : `Self-Assigned Tasks (${assignedByMeTasks.filter(t => Number(t.user_id) === Number(designer?.id)).length})`}</option>
+                        <option value="all">All Assigned Tasks ({assignedByMeTasks.length})</option>
+                        <option value="colleagues">Delegated to Colleagues ({assignedByMeTasks.filter(t => Number(t.user_id) !== Number(designer?.id)).length})</option>
+                        <option value="self">Self-Assigned Tasks ({assignedByMeTasks.filter(t => Number(t.user_id) === Number(designer?.id)).length})</option>
                         <optgroup label={isDirectSeniorDelegator ? `${myDeptLabel} Colleagues` : "Filter by Colleague"}>
                           {(isDirectSeniorDelegator ? departmentDelegates : safeDesigners.filter(d => Number(d.id) !== Number(designer?.id)))
                             .map((d) => (
@@ -4247,7 +4539,7 @@ export default function DesignerPopup({
                             <span>View Full Task</span>
                           </button>
 
-                          {onOpenTaskModal && (
+                          {(isSenior || Number(task.assigned_by_id) === Number(designer?.id)) && onOpenTaskModal && (
                             <button
                               type="button"
                               onClick={() => {
@@ -4409,19 +4701,37 @@ export default function DesignerPopup({
       {isSubmitWorkReportOpen && (
         <WorkReportModal
           isOpen={isSubmitWorkReportOpen}
-          mode="submit_report"
+          mode={workReportModalMode || 'submit_report'}
           reportItem={selectedTaskForWorkReport}
           currentUser={activeUser}
+          allEmployees={(Array.isArray(allEmployees) && allEmployees.length > 0) ? allEmployees : designers}
           onClose={() => {
             setIsSubmitWorkReportOpen(false);
             setSelectedTaskForWorkReport(null);
+            setWorkReportModalMode('submit_report');
           }}
           onSuccess={() => {
             fetchDesignerWorkReports();
             setIsSubmitWorkReportOpen(false);
             setSelectedTaskForWorkReport(null);
+            setWorkReportModalMode('submit_report');
           }}
           theme={theme}
+        />
+      )}
+
+      {/* Supervisor Forwarding Modal (For George Thomas forwarding to Pratheesh K S) */}
+      {forwardReportItem && (
+        <SupervisorForwardModal
+          isOpen={Boolean(forwardReportItem)}
+          report={forwardReportItem}
+          currentUser={activeUser}
+          theme={theme}
+          onClose={() => setForwardReportItem(null)}
+          onSuccess={() => {
+            fetchDesignerWorkReports();
+            setForwardReportItem(null);
+          }}
         />
       )}
 
