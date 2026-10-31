@@ -6,7 +6,7 @@ import {
   Building2, Users, User, ShieldCheck, CheckCircle2, Clock, AlertTriangle, 
   Search, Filter, Plus, UserPlus, RefreshCw, Eye, ArrowRightLeft, 
   BarChart3, Layers, FileText, ChevronLeft, ChevronRight, Sparkles, TrendingUp, Mail, Edit3, Edit,
-  X, ExternalLink, Zap, Calendar, XCircle, Briefcase, Printer, Download, Table, LayoutList,
+  X, ExternalLink, Zap, Calendar, CalendarDays, XCircle, Briefcase, Printer, Download, Table, LayoutList,
   Palette, Ruler, Coffee, FileSpreadsheet, Trophy, ClipboardList, RotateCcw, Flame
 } from 'lucide-react';
 import TaskDetailsModal from './TaskDetailsModal';
@@ -18,6 +18,7 @@ import WorkReportModal from './WorkReportModal';
 import UsersDirectory from './UsersDirectory';
 import DesignersRosterView from './DesignersRosterView';
 import ManagementStaffsModal from './ManagementStaffsModal';
+import CompanyScheduleCalendar from './CompanyScheduleCalendar';
 import { useScrollLock } from '../utils/scrollLock';
 import { useEscapeKey } from '../utils/escapeStack';
 import { formatIndianTime, formatIndianReportDate, formatDurationBrief, getTaskDeadlineInfo, getPersonDeduplicatedActiveSeconds, getUserAssociatedTasks, isBreakActivity, isBreakTask } from '../utils/timeUtils';
@@ -623,6 +624,27 @@ export default function DirectorDashboard({
   const selectedDateFilter = searchParams.get('dateScope') || 'all';
   const searchTerm = searchParams.get('search') || '';
 
+  // Matrix Pagination & Scheduled Date Filter States
+  const [matrixPageSize, setMatrixPageSize] = useState(30); // 30, 50, 100, or 'all'
+  const [matrixCurrentPage, setMatrixCurrentPage] = useState(1);
+  const [customScheduledDate, setCustomScheduledDate] = useState(() => {
+    return /^\d{4}-\d{2}-\d{2}$/.test(selectedDateFilter) ? selectedDateFilter : '';
+  });
+
+  // Reset pagination to page 1 whenever any matrix filter changes
+  useEffect(() => {
+    setMatrixCurrentPage(1);
+  }, [
+    searchTerm,
+    selectedManagerFilter,
+    selectedDesignerFilter,
+    selectedStatusFilter,
+    selectedPriorityFilter,
+    selectedDeadlineFilter,
+    selectedDateFilter,
+    matrixPageSize
+  ]);
+
   // Redirect users/managers/roster tabs to the dedicated top Users page
   useEffect(() => {
     if (activeTab === 'users' || activeTab === 'managers') {
@@ -630,6 +652,8 @@ export default function DirectorDashboard({
       navigate(`/users${cat !== 'all' ? `?category=${cat}` : ''}`, { replace: true });
     } else if (activeTab === 'employees-reports') {
       navigate('/director?tab=analytics', { replace: true });
+    } else if (activeTab === 'schedule' || activeTab === 'calendar') {
+      navigate('/schedule', { replace: true });
     }
   }, [activeTab]);
 
@@ -2497,6 +2521,41 @@ export default function DirectorDashboard({
         if (t.priority !== selectedPriorityFilter) return false;
       }
 
+      // Scheduled Date filter
+      if (selectedDateFilter !== 'all') {
+        const tDate = t.task_date || '';
+        if (!tDate) return false;
+
+        if (/^\d{4}-\d{2}-\d{2}$/.test(selectedDateFilter)) {
+          if (tDate !== selectedDateFilter) return false;
+        } else {
+          const now = new Date();
+          const todayStr = now.toISOString().split('T')[0];
+
+          if (selectedDateFilter === 'today') {
+            if (tDate !== todayStr) return false;
+          } else if (selectedDateFilter === 'yesterday') {
+            const y = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+            const yStr = y.toISOString().split('T')[0];
+            if (tDate !== yStr) return false;
+          } else if (selectedDateFilter === 'tomorrow') {
+            const tom = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+            const tomStr = tom.toISOString().split('T')[0];
+            if (tDate !== tomStr) return false;
+          } else if (selectedDateFilter === 'this_week') {
+            const day = now.getDay();
+            const startOfWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate() - day);
+            const endOfWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (6 - day));
+            const startStr = startOfWeek.toISOString().split('T')[0];
+            const endStr = endOfWeek.toISOString().split('T')[0];
+            if (tDate < startStr || tDate > endStr) return false;
+          } else if (selectedDateFilter === 'this_month') {
+            const currentYearMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+            if (!tDate.startsWith(currentYearMonth)) return false;
+          }
+        }
+      }
+
       // Deadline filter
       if (selectedDeadlineFilter !== 'all') {
         if (selectedDeadlineFilter === 'standard') {
@@ -2550,6 +2609,22 @@ export default function DirectorDashboard({
 
     return list;
   }, [tasks, selectedManagerFilter, selectedDesignerFilter, selectedStatusFilter, selectedPriorityFilter, selectedDeadlineFilter, selectedDateFilter, searchTerm]);
+
+  // Matrix Pagination Calculations (30 / 50 / 100 / All tasks per page)
+  const matrixTotalTasksCount = filteredTasks.length;
+  const isPageAll = matrixPageSize === 'all';
+  const effectivePageSize = isPageAll ? (matrixTotalTasksCount || 1) : Number(matrixPageSize);
+  const totalPages = isPageAll ? 1 : Math.ceil(matrixTotalTasksCount / effectivePageSize) || 1;
+  const validCurrentPage = Math.min(Math.max(1, matrixCurrentPage), totalPages);
+
+  const paginatedTasks = useMemo(() => {
+    if (isPageAll) return filteredTasks;
+    const start = (validCurrentPage - 1) * effectivePageSize;
+    return filteredTasks.slice(start, start + effectivePageSize);
+  }, [filteredTasks, validCurrentPage, effectivePageSize, isPageAll]);
+
+  const startTaskIndex = matrixTotalTasksCount === 0 ? 0 : (validCurrentPage - 1) * effectivePageSize + 1;
+  const endTaskIndex = isPageAll ? matrixTotalTasksCount : Math.min(validCurrentPage * effectivePageSize, matrixTotalTasksCount);
 
   // Extract and sort work session entries for each designer chronologically
   const getDesignerChronologicalEntries = (group, dateScope = null) => {
@@ -3012,7 +3087,7 @@ export default function DirectorDashboard({
                   : 'bg-amber-500/15 border-amber-400/30 text-amber-300'
               }`}>
                 <Sparkles class="w-3 h-3 mr-1 text-amber-500" />
-                <span>Managing Director Portal</span>
+                <span>Designer Section</span>
               </div>
             </div>
 
@@ -3029,6 +3104,22 @@ export default function DirectorDashboard({
           </div>
 
           <div class="flex flex-wrap items-center gap-2 sm:gap-2.5 shrink-0 self-start md:self-auto">
+            <button
+              onClick={() => navigate('/management/reports')}
+              title="View operational reports forwarded by the 4 Tier-1 Executives"
+              class={`px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-xl border text-xs font-bold transition flex items-center justify-center space-x-1.5 shadow-2xs cursor-pointer ios-btn-spring ${
+                isLight
+                  ? 'border-amber-300 bg-amber-50/80 hover:bg-amber-100/90 text-amber-900 shadow-2xs'
+                  : 'border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300'
+              }`}
+            >
+              <FileText class="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+              <span>Tier-1 Reports</span>
+              <span class="px-1.5 py-0.2 rounded-full text-[10px] font-black bg-amber-500 text-white shadow-xs">
+                4
+              </span>
+            </button>
+
             <button
               onClick={onOpenAddDesignerModal}
               class={`px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-xl border text-xs font-bold transition flex items-center justify-center space-x-1.5 shadow-2xs cursor-pointer ios-btn-spring ${
@@ -4496,6 +4587,53 @@ export default function DirectorDashboard({
                 </select>
               </div>
 
+              {/* Filter by Scheduled Date */}
+              <div class="flex items-center space-x-1.5">
+                <span class={`text-[11px] font-bold uppercase tracking-wider ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>Scheduled Date:</span>
+                <select
+                  value={/^\d{4}-\d{2}-\d{2}$/.test(selectedDateFilter) ? 'custom' : selectedDateFilter}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val === 'custom') {
+                      const today = new Date().toISOString().split('T')[0];
+                      setCustomScheduledDate(today);
+                      setSelectedDateFilter(today);
+                    } else {
+                      setCustomScheduledDate('');
+                      setSelectedDateFilter(val);
+                    }
+                  }}
+                  class={`px-3 py-2 rounded-xl text-xs font-semibold border focus:outline-none transition cursor-pointer ${
+                    selectedDateFilter !== 'all'
+                      ? 'border-amber-400 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 font-bold'
+                      : isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3]'
+                  }`}
+                >
+                  <option value="all">All Scheduled Dates</option>
+                  <option value="today">Today</option>
+                  <option value="yesterday">Yesterday</option>
+                  <option value="tomorrow">Tomorrow</option>
+                  <option value="this_week">This Week</option>
+                  <option value="this_month">This Month</option>
+                  <option value="custom">📅 Specific Date...</option>
+                </select>
+                {(selectedDateFilter === 'custom' || /^\d{4}-\d{2}-\d{2}$/.test(selectedDateFilter)) && (
+                  <input
+                    type="date"
+                    value={customScheduledDate || (/^\d{4}-\d{2}-\d{2}$/.test(selectedDateFilter) ? selectedDateFilter : '')}
+                    onChange={(e) => {
+                      setCustomScheduledDate(e.target.value);
+                      if (e.target.value) {
+                        setSelectedDateFilter(e.target.value);
+                      }
+                    }}
+                    class={`px-2.5 py-1.5 rounded-xl text-xs font-bold border focus:outline-none transition ${
+                      isLight ? 'bg-white border-amber-400 text-slate-900' : 'bg-[#21262d] border-amber-500/60 text-white'
+                    }`}
+                  />
+                )}
+              </div>
+
               {/* Reset Filter Button */}
               {(selectedManagerFilter !== 'all' || selectedDesignerFilter !== 'all' || selectedStatusFilter !== 'all' || selectedDeadlineFilter !== 'all' || selectedPriorityFilter !== 'all' || selectedDateFilter !== 'all' || searchTerm) && (
                 <button
@@ -4506,6 +4644,7 @@ export default function DirectorDashboard({
                     setSelectedDeadlineFilter('all');
                     setSelectedPriorityFilter('all');
                     setSelectedDateFilter('all');
+                    setCustomScheduledDate('');
                     setSearchTerm('');
                   }}
                   class={`px-3 py-2 text-xs font-bold rounded-xl transition border ${
@@ -4537,14 +4676,14 @@ export default function DirectorDashboard({
                   </tr>
                 </thead>
                 <tbody class={`divide-y ${isLight ? 'divide-slate-200' : 'divide-[#30363d]'}`}>
-                  {filteredTasks.length === 0 ? (
+                  {paginatedTasks.length === 0 ? (
                     <tr>
                       <td colSpan={7} class="py-12 text-center text-slate-400 font-medium">
                         No task dispatch records found matching your filters.
                       </td>
                     </tr>
                   ) : (
-                    filteredTasks.map((t) => {
+                    paginatedTasks.map((t) => {
                       const assignerName = t.assigned_by_name || 'Front Office Dispatch';
                       const assignerRole = t.assigned_by_role || 'Front Office Manager';
 
@@ -4693,6 +4832,140 @@ export default function DirectorDashboard({
                 </tbody>
               </table>
             </div>
+
+            {/* Pagination Controls Bar */}
+            {matrixTotalTasksCount > 0 && (
+              <div className={`p-4 border-t flex flex-col sm:flex-row items-center justify-between gap-3 text-xs ${
+                isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#1c2333]/60 border-white/10'
+              }`}>
+                {/* Count & Range Info */}
+                <div className="flex items-center gap-2">
+                  <span className={`font-semibold ${isLight ? 'text-slate-600' : 'text-[#8b949e]'}`}>
+                    Showing <span className="font-bold text-slate-900 dark:text-white">{startTaskIndex}-{endTaskIndex}</span> of <span className="font-bold text-amber-600 dark:text-amber-400">{matrixTotalTasksCount}</span> tasks
+                  </span>
+                  {!isPageAll && totalPages > 1 && (
+                    <span className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${
+                      isLight ? 'bg-white border border-slate-200 text-slate-700' : 'bg-[#21262d] text-slate-300'
+                    }`}>
+                      Page {validCurrentPage} of {totalPages}
+                    </span>
+                  )}
+                </div>
+
+                {/* Per-Page Selector & Navigation Controls */}
+                <div className="flex items-center flex-wrap gap-3">
+                  {/* Tasks Per Page Selector */}
+                  <div className="flex items-center space-x-1.5">
+                    <span className={`text-[11px] font-bold ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>Per Page:</span>
+                    <select
+                      value={matrixPageSize}
+                      onChange={(e) => {
+                        const val = e.target.value === 'all' ? 'all' : Number(e.target.value);
+                        setMatrixPageSize(val);
+                        setMatrixCurrentPage(1);
+                      }}
+                      className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border focus:outline-none transition cursor-pointer ${
+                        isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-white'
+                      }`}
+                    >
+                      <option value={30}>30 tasks</option>
+                      <option value={50}>50 tasks</option>
+                      <option value={100}>100 tasks</option>
+                      <option value="all">All ({matrixTotalTasksCount})</option>
+                    </select>
+                  </div>
+
+                  {/* Page Navigation Buttons */}
+                  {!isPageAll && totalPages > 1 && (
+                    <div className="flex items-center space-x-1">
+                      <button
+                        type="button"
+                        disabled={validCurrentPage <= 1}
+                        onClick={() => setMatrixCurrentPage(1)}
+                        className={`px-2.5 py-1.5 rounded-xl font-bold border transition cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${
+                          isLight 
+                            ? 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700' 
+                            : 'bg-[#21262d] hover:bg-[#30363d] border-[#30363d] text-slate-300'
+                        }`}
+                        title="First Page"
+                      >
+                        « First
+                      </button>
+                      <button
+                        type="button"
+                        disabled={validCurrentPage <= 1}
+                        onClick={() => setMatrixCurrentPage(p => Math.max(1, p - 1))}
+                        className={`p-1.5 rounded-xl border transition cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${
+                          isLight 
+                            ? 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700' 
+                            : 'bg-[#21262d] hover:bg-[#30363d] border-[#30363d] text-slate-300'
+                        }`}
+                        title="Previous Page"
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                      </button>
+
+                      {/* Numeric Page Buttons */}
+                      {(() => {
+                        const pages = [];
+                        const windowSize = 5;
+                        let start = Math.max(1, validCurrentPage - 2);
+                        let end = Math.min(totalPages, start + windowSize - 1);
+                        if (end - start + 1 < windowSize) {
+                          start = Math.max(1, end - windowSize + 1);
+                        }
+                        for (let i = start; i <= end; i++) {
+                          pages.push(i);
+                        }
+                        return pages.map(num => (
+                          <button
+                            key={num}
+                            type="button"
+                            onClick={() => setMatrixCurrentPage(num)}
+                            className={`w-8 h-8 rounded-xl font-black text-xs border transition cursor-pointer ${
+                              num === validCurrentPage
+                                ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                                : isLight 
+                                  ? 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700' 
+                                  : 'bg-[#21262d] hover:bg-[#30363d] border-[#30363d] text-slate-300'
+                            }`}
+                          >
+                            {num}
+                          </button>
+                        ));
+                      })()}
+
+                      <button
+                        type="button"
+                        disabled={validCurrentPage >= totalPages}
+                        onClick={() => setMatrixCurrentPage(p => Math.min(totalPages, p + 1))}
+                        className={`p-1.5 rounded-xl border transition cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${
+                          isLight 
+                            ? 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700' 
+                            : 'bg-[#21262d] hover:bg-[#30363d] border-[#30363d] text-slate-300'
+                        }`}
+                        title="Next Page"
+                      >
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={validCurrentPage >= totalPages}
+                        onClick={() => setMatrixCurrentPage(totalPages)}
+                        className={`px-2.5 py-1.5 rounded-xl font-bold border transition cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${
+                          isLight 
+                            ? 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700' 
+                            : 'bg-[#21262d] hover:bg-[#30363d] border-[#30363d] text-slate-300'
+                        }`}
+                        title="Last Page"
+                      >
+                        Last »
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
 
         </div>
@@ -5654,6 +5927,17 @@ export default function DirectorDashboard({
                 );
               }
             }}
+          />
+        </div>
+      )}
+
+      {/* VIEW 7: COMPANY-WIDE SCHEDULE & MASTER MONTHLY CALENDAR */}
+      {activeTab === 'schedule' && (
+        <div className="animate-fade-slide">
+          <CompanyScheduleCalendar
+            currentUser={currentUser}
+            theme={theme}
+            onAssignTask={onOpenTaskModal}
           />
         </div>
       )}
