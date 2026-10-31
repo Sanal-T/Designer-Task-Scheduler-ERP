@@ -899,7 +899,7 @@ export default function DesignerLeaderboard({
                 <div className="flex-1 flex flex-col items-center justify-center text-center py-2 space-y-1.5">
                   <div className="h-20 flex items-center justify-center mb-1">
                     <div className="relative inline-block">
-                      <div className="w-18 h-18 rounded-2xl bg-gradient-to-br from-amber-300 via-amber-400 to-yellow-500 text-amber-950 font-heading font-black text-2xl flex items-center justify-center mx-auto shadow-xl border-2 border-amber-200 ring-4 ring-amber-400/25">
+                      <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-amber-300 via-amber-400 to-yellow-500 text-amber-950 font-heading font-black text-xl flex items-center justify-center mx-auto shadow-xl border-2 border-amber-200 ring-4 ring-amber-400/25">
                         {getDesignerInitials(top3[0].name)}
                       </div>
                       <div className="absolute -top-2.5 -right-2 w-7 h-7 rounded-full bg-gradient-to-tr from-amber-400 via-yellow-300 to-amber-500 flex items-center justify-center text-amber-950 shadow-lg ring-2 ring-white dark:ring-slate-900">
