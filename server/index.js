@@ -13,6 +13,8 @@ const accountsRouter = require('./routes/accounts');
 const sourcingRouter = require('./routes/sourcing');
 const workReportsRouter = require('./routes/workReports');
 const employeeProfilesRouter = require('./routes/employeeProfiles');
+const schedulesRouter = require('./routes/schedules');
+const orgStructureRouter = require('./routes/orgStructure');
 const { initAutoPauseScheduler } = require('./services/autoPauseService');
 
 const app = express();
@@ -38,6 +40,10 @@ const io = new Server(server, {
 app.set('io', io);
 
 // API Routes
+app.post('/api/test-materials', (req, res) => {
+  console.log('RECEIVED MATERIALS:', JSON.stringify(req.body.materials?.map(m => ({ id: m.id, name: m.name }))));
+  res.json({ ok: true });
+});
 app.use('/api/users', usersRouter);
 app.use('/api/tasks', tasksRouter);
 app.use('/api/auth', authRouter);
@@ -46,8 +52,17 @@ app.use('/api/accounts', accountsRouter);
 app.use('/api/sourcing', sourcingRouter);
 app.use('/api/work-reports', workReportsRouter);
 app.use('/api/employee-profiles', employeeProfilesRouter);
+app.use('/api/schedules', schedulesRouter);
+app.use('/api/org-structure', orgStructureRouter);
 
 // System Health Check Endpoint
+
+app.post('/api/test-bg-result', (req, res) => {
+  console.log('TEST BG RESULT:', req.body);
+  fs.writeFileSync('bg_result.json', JSON.stringify(req.body, null, 2));
+  res.json({ ok: true });
+});
+
 app.get('/api/health', (req, res) => {
   res.json({
     status: 'online',
