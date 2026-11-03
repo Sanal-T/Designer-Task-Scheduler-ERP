@@ -311,6 +311,11 @@ db.serialize(() => {
     )
   `);
 
+  db.run("ALTER TABLE accounts_work_confirmed ADD COLUMN job_card_no TEXT", () => {});
+  db.run("ALTER TABLE accounts_work_confirmed ADD COLUMN job_card_date TEXT", () => {});
+  db.run("ALTER TABLE accounts_work_confirmed ADD COLUMN job_card_notes TEXT", () => {});
+  db.run("ALTER TABLE accounts_purchases ADD COLUMN payment_history TEXT DEFAULT '[]'", () => {});
+
   // 2b. Accounts Work Confirmed Files / Attachments Table (Supports ANY format)
   db.run(`
     CREATE TABLE IF NOT EXISTS accounts_work_confirmed_files (
@@ -456,10 +461,51 @@ db.serialize(() => {
     )
   `);
 
+  // 6. Accounts Department Compliance & Billing Calendar Table
+  db.run(`
+    CREATE TABLE IF NOT EXISTS accounts_calendar_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL,
+      description TEXT,
+      event_category TEXT DEFAULT 'statutory_tax',
+      event_date TEXT NOT NULL,
+      due_time TEXT DEFAULT '17:00',
+      amount REAL DEFAULT 0,
+      fine_risk TEXT,
+      is_critical INTEGER DEFAULT 1,
+      status TEXT CHECK(status IN ('pending', 'completed', 'paid', 'cancelled')) DEFAULT 'pending',
+      recurrence TEXT DEFAULT 'none',
+      reminder_days INTEGER DEFAULT 3,
+      google_event_id TEXT,
+      created_by_name TEXT,
+      paid_at DATETIME,
+      paid_ref TEXT,
+      whatsapp_sent_at DATETIME,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
+  // 7. Accounts Calendar & Google Calendar Integration Settings
+  db.run(`
+    CREATE TABLE IF NOT EXISTS accounts_calendar_settings (
+      id INTEGER PRIMARY KEY,
+      google_calendar_url TEXT DEFAULT '',
+      developer_whatsapp TEXT DEFAULT '',
+      auto_remind_whatsapp INTEGER DEFAULT 1,
+      last_synced_at DATETIME,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+  db.run(`
+    INSERT OR IGNORE INTO accounts_calendar_settings (id, google_calendar_url, developer_whatsapp, auto_remind_whatsapp)
+    VALUES (1, '', '', 1)
+  `, () => {});
+
   // Seed the 4 Accounts Profiles
   const ACCOUNTS_PROFILES = [
     { name: 'Bindhu Jose', role: 'accounts', specialization: 'Accountant', department: 'Accounts & Finance', email: 'bindhujose@interext.in', password: 'Staff@123' },
-    { name: 'Sino', role: 'accounts', specialization: 'Accountant', department: 'Accounts & Finance', email: 'sino@interext.in', password: 'Staff@123' },
+    { name: 'Sino V K', role: 'accounts', specialization: 'Accountant', department: 'Accounts & Finance', email: 'sino@interext.in', password: 'Staff@123' },
     { name: 'Sajitha Manoj', role: 'accounts', specialization: 'Accounts Manager', department: 'Accounts & Finance', email: 'sajithamanoj@interext.in', password: 'Staff@123' },
     { name: 'Rebeesh K S', role: 'accounts', specialization: 'Finance Manager', department: 'Accounts & Finance', email: 'rebeeshks@interext.in', password: 'Staff@123' }
   ];
@@ -485,7 +531,7 @@ db.serialize(() => {
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
       pStmt.run('PO-2026-001', 'Kottayam Acrylic Distributors', '9847123456', 'Acrylic & Sheets', '3mm & 5mm Cast Acrylic Sheets (White & Transparent)', 42500, 42500, 'paid', 'Bank Transfer', '2026-10-08', 'INV-KA-8821', 'Bindhu Jose');
-      pStmt.run('PO-2026-002', 'Apex LED & Power Modules', '9447556677', 'Electrical & LED', 'Samsung 1.2W LED Injection Modules & 12V 400W Power Supplies', 36000, 20000, 'partial', 'UPI', '2026-10-09', 'APEX-2026-409', 'Sino');
+      pStmt.run('PO-2026-002', 'Apex LED & Power Modules', '9447556677', 'Electrical & LED', 'Samsung 1.2W LED Injection Modules & 12V 400W Power Supplies', 36000, 20000, 'partial', 'UPI', '2026-10-09', 'APEX-2026-409', 'Sino V K');
       pStmt.run('PO-2026-003', 'Metro Fasteners & Aluminum', '9846011223', 'Hardware & Fasteners', 'Aluminium channels, SS Studs, and heavy-duty anchor bolts', 18500, 0, 'pending', 'Cheque', '2026-10-10', 'MF-OCT-112', 'Rebeesh K S');
       pStmt.finalize();
     }
@@ -576,7 +622,7 @@ db.serialize(() => {
       cmStmt.run('accounts_team', 32, 'Sajitha Manoj', 'accounts', 'Accounts Manager', 1, 'System');
       cmStmt.run('accounts_team', 30, 'Rebeesh K S', 'accounts', 'Finance Manager', 1, 'System');
       cmStmt.run('accounts_team', 31, 'Bindhu Jose', 'accounts', 'Accountant', 0, 'System');
-      cmStmt.run('accounts_team', 29, 'Sino', 'accounts', 'Accountant', 0, 'System');
+      cmStmt.run('accounts_team', 29, 'Sino V K', 'accounts', 'Accountant', 0, 'System');
 
       // 2. Management & Director Channel
       cmStmt.run('management', 19, 'Manoj P M', 'director', 'Managing Director', 1, 'System');
@@ -591,7 +637,7 @@ db.serialize(() => {
       cmStmt.run('front_office', 17, 'Neethu Shaiju', 'manager', 'Front Office Manager 2', 0, 'System');
       cmStmt.run('front_office', 32, 'Sajitha Manoj', 'accounts', 'Accounts Manager', 1, 'System');
       cmStmt.run('front_office', 31, 'Bindhu Jose', 'accounts', 'Accountant', 0, 'System');
-      cmStmt.run('front_office', 29, 'Sino', 'accounts', 'Accountant', 0, 'System');
+      cmStmt.run('front_office', 29, 'Sino V K', 'accounts', 'Accountant', 0, 'System');
 
       cmStmt.finalize();
     }
@@ -635,7 +681,7 @@ db.serialize(() => {
     // Ensure Managing Director and Developer are ALWAYS in ALL accounts channels with is_admin = 1
     db.all("SELECT id, name, role, specialization FROM users WHERE role IN ('director', 'developer')", [], (errExec, execUsers) => {
       if (!errExec && execUsers && execUsers.length > 0) {
-        db.all("SELECT key FROM accounts_channels", [], (errCh, chRows) => {
+        db.all("SELECT key FROM accounts_channels WHERE key IN ('accounts_team', 'management', 'front_office')", [], (errCh, chRows) => {
           if (!errCh && chRows && chRows.length > 0) {
             const insertStmt = db.prepare(`
               INSERT OR REPLACE INTO accounts_channel_members (
@@ -776,6 +822,8 @@ db.serialize(() => {
   db.run(`ALTER TABLE sourcing_vehicles ADD COLUMN avg_mileage REAL DEFAULT 0`, () => {});
   db.run(`ALTER TABLE sourcing_vehicles ADD COLUMN total_fuel_cost REAL DEFAULT 0`, () => {});
   db.run(`ALTER TABLE sourcing_vehicles ADD COLUMN total_fuel_liters REAL DEFAULT 0`, () => {});
+  db.run(`ALTER TABLE sourcing_vehicles ADD COLUMN model_3d_url TEXT`, () => {});
+  db.run(`ALTER TABLE sourcing_vehicles ADD COLUMN color TEXT DEFAULT 'black'`, () => {});
 
   // Odometer & KM Logs Table
   db.run(`
@@ -816,6 +864,36 @@ db.serialize(() => {
     )
   `);
 
+  // Daily Fuel Rates Table (Rates change daily for Petrol, Diesel, EV, etc.)
+  db.run(`
+    CREATE TABLE IF NOT EXISTS sourcing_fuel_rates (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      fuel_type TEXT UNIQUE NOT NULL,
+      rate REAL NOT NULL,
+      unit TEXT DEFAULT 'L',
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_by TEXT DEFAULT 'System'
+    )
+  `, (err) => {
+    if (!err) {
+      const defaultRates = [
+        ['Petrol', 115.34, 'L'],
+        ['Diesel', 104.06, 'L'],
+        ['Premium Petrol', 122.80, 'L'],
+        ['Premium Diesel', 107.50, 'L'],
+        ['EV', 15.00, 'kWh'],
+        ['CNG', 102.50, 'kg'],
+        ['LPG', 68.50, 'L']
+      ];
+      defaultRates.forEach(([type, rate, unit]) => {
+        db.run(
+          `INSERT OR IGNORE INTO sourcing_fuel_rates (fuel_type, rate, unit) VALUES (?, ?, ?)`,
+          [type, rate, unit]
+        );
+      });
+    }
+  });
+
   // 3. Driver Allocation & Trip Logistics Table
   db.run(`
     CREATE TABLE IF NOT EXISTS sourcing_driver_allocations (
@@ -847,6 +925,7 @@ db.serialize(() => {
   db.run(`ALTER TABLE sourcing_driver_allocations ADD COLUMN client_name TEXT`, () => {});
   db.run(`ALTER TABLE sourcing_driver_allocations ADD COLUMN whatsapp_status TEXT DEFAULT 'pending'`, () => {});
   db.run(`ALTER TABLE sourcing_driver_allocations ADD COLUMN whatsapp_sent_at DATETIME`, () => {});
+  db.run(`ALTER TABLE sourcing_driver_allocations ADD COLUMN supervised_by_name TEXT`, () => {});
 
   db.run(`ALTER TABLE sourcing_drivers ADD COLUMN user_id INTEGER`, () => {
     db.run("UPDATE sourcing_drivers SET user_id = 59 WHERE name LIKE '%Rahul%'");
@@ -997,7 +1076,7 @@ db.serialize(() => {
         'Mahindra Bolero Maxi Truck',
         'KL-07-BW-8910',
         'Signage Board and Structural Steel Dispatch to Malabar Village Site',
-        'Inter Ext Central Workshop, Aluva',
+        'Inter Ext Pvt. Ltd. Office, Thodupuzha',
         'Malabar Village, Kolancheri Site',
         '2026-10-19',
         '09:30 AM',
@@ -1016,7 +1095,7 @@ db.serialize(() => {
         'KL-07-CD-4521',
         'Acrylic and ACP Material Pickup from Polytech Broadway',
         'Polytech Acrylics, Broadway, Ernakulam',
-        'Inter Ext Central Workshop, Aluva',
+        'Inter Ext Pvt. Ltd. Office, Thodupuzha',
         '2026-10-20',
         '10:00 AM',
         '02:00 PM',
@@ -1062,6 +1141,8 @@ db.serialize(() => {
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     )
   `);
+
+  db.run(`ALTER TABLE employee_work_reports ADD COLUMN selected_recipients TEXT`, () => {});
 
   // Ensure all 72 company employees exist in users table
   const COMPANY_72_EMPLOYEES = [
@@ -1190,7 +1271,7 @@ db.serialize(() => {
       department TEXT,
       employment_type TEXT DEFAULT 'Full-time Permanent',
       work_shift TEXT DEFAULT 'Day Shift (9:00 AM - 6:00 PM)',
-      work_location TEXT DEFAULT 'Aluva Main Facility',
+      work_location TEXT DEFAULT 'Inter Ext Pvt. Ltd. Office, Thodupuzha',
       reporting_manager TEXT,
       salary_ctc TEXT,
       bank_name TEXT,
@@ -1214,6 +1295,7 @@ db.serialize(() => {
     )
   `);
 
+  
   db.run(`
     CREATE TABLE IF NOT EXISTS employee_promotions (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1232,6 +1314,7 @@ db.serialize(() => {
     )
   `);
 
+  
   db.run(`
     CREATE TABLE IF NOT EXISTS employee_documents (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1247,6 +1330,45 @@ db.serialize(() => {
       notes TEXT,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )
+  `);
+
+  
+  db.run(`
+    CREATE TABLE IF NOT EXISTS company_schedules (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      schedule_date TEXT NOT NULL,
+      start_time TEXT,
+      end_time TEXT,
+      title TEXT NOT NULL,
+      description TEXT,
+      schedule_type TEXT DEFAULT 'task',
+      priority TEXT DEFAULT 'medium',
+      status TEXT DEFAULT 'scheduled',
+      location TEXT,
+      shift_name TEXT,
+      notes TEXT,
+      created_by_id INTEGER,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )
+  `);
+
+  
+  db.run(`CREATE INDEX IF NOT EXISTS idx_company_schedules_user_date ON company_schedules(user_id, schedule_date)`);
+  db.run(`CREATE INDEX IF NOT EXISTS idx_company_schedules_date ON company_schedules(schedule_date)`);
+  db.run(`ALTER TABLE company_schedules ADD COLUMN task_id INTEGER`, () => {});
+  db.run(`CREATE INDEX IF NOT EXISTS idx_company_schedules_task_id ON company_schedules(task_id)`);
+
+  db.run(`
+    CREATE TABLE IF NOT EXISTS company_org_structure (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      structure_key TEXT UNIQUE NOT NULL DEFAULT 'primary_hierarchy',
+      data TEXT NOT NULL,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_by TEXT
     )
   `);
 });
