@@ -43,10 +43,72 @@ const broadcastUserUpdate = (req, user) => {
 };
 
 // Official Corporate Hierarchy Reporting Manager Resolver
-function getReportingManagerForUser(user) {
+function getReportingManagerForUser(user, orgStructure = null) {
   if (!user || !user.name) return 'Manoj P M (Managing Director)';
   const n = user.name.toLowerCase().trim();
-  
+
+  // Sukanto Mishal reports strictly to Shinod N T (Signage Project Head)
+  if (n.includes('sukanto')) {
+    return 'Shinod N T (Signage Project Head)';
+  }
+
+  // If a dynamic orgStructure is supplied, find user's supervisor dynamically!
+  if (orgStructure) {
+    try {
+      // 1. Direct reports to board
+      const isDirectReport = (orgStructure.board?.directReports || []).some(
+        dr => (dr.name || '').toLowerCase().trim() === n
+      );
+      if (isDirectReport) {
+        return `${orgStructure.board?.leader || 'Manoj P M'} (${orgStructure.board?.designation || 'Managing Director'})`;
+      }
+
+      // 2. Operational heads report to Board Director
+      const isOpHead = (orgStructure.operationalHeads || []).some(
+        oh => (oh.name || '').toLowerCase().trim() === n
+      );
+      if (isOpHead) {
+        return `${orgStructure.board?.leader || 'Manoj P M'} (${orgStructure.board?.designation || 'Managing Director'})`;
+      }
+
+      // 3. Division heads report to Board Director
+      if (orgStructure.divisions) {
+        for (const divKey of Object.keys(orgStructure.divisions)) {
+          const div = orgStructure.divisions[divKey];
+          if ((div.head || '').toLowerCase().trim() === n) {
+            return `${orgStructure.board?.leader || 'Manoj P M'} (${orgStructure.board?.designation || 'Managing Director'})`;
+          }
+
+          // Check branches
+          if (Array.isArray(div.branches)) {
+            for (const branch of div.branches) {
+              const branchLead = branch.lead || '';
+              // If user is a branch lead, they report to the Division Head
+              if (branchLead.toLowerCase().trim() === n) {
+                return `${div.head} (${div.title || 'Division Head'})`;
+              }
+
+              // If user is inside branch team, drivers, operators, or productionTeam, they report to branch lead
+              const isMember = (branch.team || []).some(m => (m.name || '').toLowerCase().trim() === n) ||
+                               (branch.drivers || []).some(d => (d.name || '').toLowerCase().trim() === n) ||
+                               (branch.operators || []).some(o => (o.name || '').toLowerCase().trim() === n) ||
+                               (branch.productionTeam || []).some(p => (p.name || '').toLowerCase().trim() === n);
+
+              if (isMember) {
+                return branchLead 
+                  ? `${branchLead} (${branch.title || 'Lead'})` 
+                  : `${div.head} (${div.title || 'Division Head'})`;
+              }
+            }
+          }
+        }
+      }
+    } catch (e) {
+      console.warn('Error resolving dynamic reporting manager from structure:', e.message);
+    }
+  }
+
+  // Fallback defaults
   if (n.includes('anish kumar') || n.includes('manu mahesh') || n.includes('arjun') || n.includes('anusree')) {
     return 'Manoj P M (Managing Director)';
   }
@@ -80,8 +142,14 @@ function getReportingManagerForUser(user) {
   if (n.includes('shahana') || n.includes('akhil p kumar')) {
     return 'Shinod N T (Signage Project Head)';
   }
-  if (n.includes('anandhu sunil') || n.includes('sukanto') || n.includes('bimal') || n.includes('rajani kanta') || n.includes('raji kannan') || n.includes('rekha') || n.includes('niji')) {
-    return 'Sunil / Sukanto Nishad (Production Supervisor)';
+  if (n.includes('anandhu sunil')) {
+    return 'Sukanto Mishal (CNC Operator)';
+  }
+  if (n.includes('sukanto')) {
+    return 'Shinod N T (Signage Project Head)';
+  }
+  if (n.includes('bimal') || n.includes('rajani kanta') || n.includes('raji kannan') || n.includes('rekha') || n.includes('niji')) {
+    return 'Sukanto Mishal (CNC Operator / Lead)';
   }
   if (n.includes('ratheesh p r') || n.includes('arun p madhu')) {
     return 'Shinod N T (Signage Project Head)';
@@ -99,78 +167,129 @@ function getReportingManagerForUser(user) {
 router.get('/:userId', (req, res) => {
   const { userId } = req.params;
 
-  db.get('SELECT * FROM users WHERE id = ?', [userId], (userErr, user) => {
+  const isNum = !isNaN(userId) && String(userId).trim() !== '';
+  const query = isNum 
+    ? 'SELECT * FROM users WHERE id = ?' 
+    : 'SELECT * FROM users WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) OR id = ?';
+  const params = isNum ? [userId] : [userId, userId];
+
+  db.get(query, params, (userErr, user) => {
     if (userErr) return res.status(500).json({ error: userErr.message });
-    if (!user) return res.status(404).json({ error: 'Employee not found' });
+    if (!user) {
+      // Graceful fallback for custom/new staff names
+      const displayName = decodeURIComponent(String(userId).replace(/^staff_/, '').replace(/_/g, ' '));
+      return res.json({
+        user: { id: userId, name: displayName, role: 'employee', department: 'Operations' },
+        profile: {
+          employee_code: 'EMP-EXT',
+          work_location: 'Inter Ext Pvt. Ltd. Office, Thodupuzha',
+          designation: 'Staff Member',
+          department: 'Operations',
+          joining_date: '',
+          reporting_manager: 'Manoj P M'
+        },
+        driver: null,
+        promotions: [],
+        documents: []
+      });
+    }
 
-    // Determine official alphabetical sequence index (1 to 76)
-    db.all('SELECT id FROM users ORDER BY name COLLATE NOCASE ASC', [], (allErr, allUsers) => {
-      const alphaIndex = (allUsers || []).findIndex(u => Number(u.id) === Number(userId));
-      const alphaId = alphaIndex !== -1 ? alphaIndex + 1 : user.id;
-      const defaultEmpCode = `EMP-${String(alphaId).padStart(3, '0')}`;
+    // Fetch org structure to dynamically resolve real-time supervisor
+    db.get("SELECT data FROM company_org_structure WHERE structure_key = 'primary_hierarchy'", [], (orgErr, orgRow) => {
+      let orgStructure = null;
+      if (orgRow && orgRow.data) {
+        try { orgStructure = JSON.parse(orgRow.data); } catch (e) {}
+      }
 
-      // Fetch Profile
-      db.get('SELECT * FROM employee_profiles WHERE user_id = ?', [userId], (profErr, profile) => {
-        if (profErr) return res.status(500).json({ error: profErr.message });
+      // Determine official alphabetical sequence index (1 to 76)
+      db.all('SELECT id FROM users ORDER BY name COLLATE NOCASE ASC', [], (allErr, allUsers) => {
+        const alphaIndex = (allUsers || []).findIndex(u => Number(u.id) === Number(userId));
+        const alphaId = alphaIndex !== -1 ? alphaIndex + 1 : user.id;
+        const defaultEmpCode = `EMP-${String(alphaId).padStart(3, '0')}`;
 
-        // Fetch Driver info if mapped
-        db.get('SELECT * FROM sourcing_drivers WHERE user_id = ? OR name = ?', [userId, user.name], (drvErr, driver) => {
-          // Construct intelligent default profile if none exists yet
-          const defaultProfile = profile ? {
-            ...profile,
-            employee_code: profile.employee_code || defaultEmpCode,
-            reporting_manager: (profile.reporting_manager && profile.reporting_manager !== 'Ajeesh Vijayan / Manoj P M')
-              ? profile.reporting_manager 
-              : getReportingManagerForUser(user)
-          } : {
-            user_id: user.id,
-            employee_code: defaultEmpCode,
-            joining_date: user.created_at ? user.created_at.split(' ')[0] : '2024-01-15',
-            dob: '',
-            gender: 'Male',
-            blood_group: driver?.blood_group || 'O+',
-            marital_status: 'Single',
-            fathers_name: '',
-            current_address: 'Ernakulam, Kerala',
-            permanent_address: 'Ernakulam, Kerala',
-            city: 'Kochi / Aluva',
-            district: 'Ernakulam',
-            state: 'Kerala',
-            pincode: '683101',
-            primary_phone: user.phone || driver?.phone || '',
-            alternate_phone: '',
-            emergency_contact_name: driver?.emergency_contact_relation ? `${driver.emergency_contact_relation} Contact` : '',
-            emergency_contact_relation: driver?.emergency_contact_relation || 'Family',
-            emergency_contact_phone: driver?.emergency_contact || '',
-            emergency_contact_address: '',
-            designation: user.specialization || user.role || 'Staff',
-            department: user.department || 'Operations',
-            employment_type: 'Full-time Permanent',
-            work_shift: 'Day Shift (9:00 AM - 6:00 PM)',
-            work_location: 'Aluva Main Facility',
-            reporting_manager: getReportingManagerForUser(user),
-          salary_ctc: '',
-          bank_name: '',
-          bank_account_no: '',
-          bank_ifsc: '',
-          bank_branch: '',
-          aadhaar_no: '',
-          pan_no: '',
-          license_no: driver?.license_no || '',
-          license_expiry: driver?.license_expiry || '',
-          passport_no: '',
-          uan_pf_no: '',
-          esi_no: '',
-          highest_qualification: 'Diploma / Degree',
-          experience_summary: `${driver?.experience_years ? driver.experience_years + ' years in industry' : 'Experienced industry professional'}`,
-          skills: user.role === 'designer' ? 'CorelDRAW, Photoshop, Illustrator, Signage 2D/3D' : (driver ? 'Heavy / Commercial Driving, Vehicle Maintenance, Route Logistics' : 'Fabrication, Welding, Machine Operations'),
-          notes: driver?.notes || ''
-        };
+        // Fetch Profile
+        db.get('SELECT * FROM employee_profiles WHERE user_id = ?', [userId], (profErr, profile) => {
+          if (profErr) return res.status(500).json({ error: profErr.message });
+
+          // Fetch Driver info if mapped
+          db.get('SELECT * FROM sourcing_drivers WHERE user_id = ? OR name = ?', [userId, user.name], (drvErr, driver) => {
+            const dynamicManager = getReportingManagerForUser(user, orgStructure);
+
+            // Construct profile: do NOT invent mock personal, address, family, or statutory info
+            const defaultProfile = profile ? {
+              ...profile,
+              employee_code: profile.employee_code || defaultEmpCode,
+              reporting_manager: (profile.reporting_manager && profile.reporting_manager !== 'Ajeesh Vijayan / Manoj P M')
+                ? profile.reporting_manager 
+                : dynamicManager
+            } : {
+              user_id: user.id,
+              employee_code: defaultEmpCode,
+              joining_date: user.created_at ? user.created_at.split(' ')[0] : '',
+              dob: '',
+              gender: '',
+              blood_group: '',
+              marital_status: '',
+              fathers_name: '',
+              current_address: '',
+              permanent_address: '',
+              city: '',
+              district: '',
+              state: '',
+              pincode: '',
+              primary_phone: user.phone || driver?.phone || '',
+              alternate_phone: '',
+              emergency_contact_name: '',
+              emergency_contact_relation: '',
+              emergency_contact_phone: driver?.emergency_contact || '',
+              emergency_contact_address: '',
+              designation: user.specialization || user.role || '',
+              department: user.department || '',
+              employment_type: 'Full-time Permanent',
+              work_shift: 'Day Shift (9:00 AM - 6:00 PM)',
+              work_location: 'Inter Ext Pvt. Ltd. Office, Thodupuzha',
+              reporting_manager: dynamicManager,
+              salary_ctc: '',
+              bank_name: '',
+              bank_account_no: '',
+              bank_ifsc: '',
+              bank_branch: '',
+              aadhaar_no: '',
+              pan_no: '',
+              license_no: driver?.license_no || '',
+              license_expiry: driver?.license_expiry || '',
+              passport_no: '',
+              uan_pf_no: '',
+              esi_no: '',
+              highest_qualification: '',
+              experience_summary: '',
+              skills: '',
+              notes: ''
+            };
 
         // Fetch Promotions
         db.all('SELECT * FROM employee_promotions WHERE user_id = ? ORDER BY effective_date DESC, id DESC', [userId], (promoErr, promotions) => {
           // Fetch Documents & Uploads
           db.all('SELECT * FROM employee_documents WHERE user_id = ? ORDER BY created_at DESC, id DESC', [userId], (docErr, documents) => {
+            const docList = documents || [];
+
+            // If profile fields are empty, auto-sync from uploaded statutory documents
+            const aadhaarDoc = docList.find(d => (d.doc_type || '').toLowerCase() === 'aadhaar' || (d.title || '').toLowerCase().includes('aadhaar'));
+            if ((!defaultProfile.aadhaar_no || !defaultProfile.aadhaar_no.trim()) && aadhaarDoc) {
+              const cleanDigits = (aadhaarDoc.title || '').replace(/\D/g, '');
+              defaultProfile.aadhaar_no = cleanDigits.length >= 10 ? aadhaarDoc.title.trim() : 'Document Uploaded';
+            }
+
+            const panDoc = docList.find(d => (d.doc_type || '').toLowerCase() === 'pan' || (d.title || '').toLowerCase().includes('pan'));
+            if ((!defaultProfile.pan_no || !defaultProfile.pan_no.trim()) && panDoc) {
+              defaultProfile.pan_no = (panDoc.title || '').trim().toUpperCase();
+            }
+
+            const licenseDoc = docList.find(d => (d.doc_type || '').toLowerCase() === 'driving_license' || (d.doc_type || '').toLowerCase() === 'license' || (d.title || '').toLowerCase().includes('license'));
+            if ((!defaultProfile.license_no || !defaultProfile.license_no.trim()) && licenseDoc) {
+              defaultProfile.license_no = (licenseDoc.title || '').trim();
+            }
+
             // Fetch Work Report Metrics
             db.all('SELECT status, hours_spent FROM employee_work_reports WHERE user_id = ?', [userId], (repErr, reports) => {
               const repList = reports || [];
@@ -182,7 +301,7 @@ router.get('/:userId', (req, res) => {
                 user,
                 profile: defaultProfile,
                 promotions: promotions || [],
-                documents: documents || [],
+                documents: docList,
                 stats: {
                   totalAllocations,
                   reportsCompleted,
@@ -195,6 +314,7 @@ router.get('/:userId', (req, res) => {
       });
     });
   });
+});
 });
 });
 
@@ -363,6 +483,31 @@ router.post('/:userId/documents', upload.single('file'), (req, res) => {
   db.run(query, params, function(err) {
     if (err) return res.status(500).json({ error: err.message });
     const insertedId = this.lastID;
+
+    // Auto-update corresponding statutory identifier on employee_profiles if applicable
+    const docLower = (doc_type || '').toLowerCase();
+    const cleanTitle = (title || '').trim();
+    if (docLower === 'aadhaar' || docLower === 'aadhaar_card') {
+      const cleanDigits = cleanTitle.replace(/\D/g, '');
+      const val = cleanDigits.length >= 10 ? cleanTitle : 'Uploaded (Verified Document)';
+      db.run(`
+        INSERT INTO employee_profiles (user_id, aadhaar_no)
+        VALUES (?, ?)
+        ON CONFLICT(user_id) DO UPDATE SET aadhaar_no = excluded.aadhaar_no
+      `, [userId, val]);
+    } else if (docLower === 'pan' || docLower === 'pan_card') {
+      db.run(`
+        INSERT INTO employee_profiles (user_id, pan_no)
+        VALUES (?, ?)
+        ON CONFLICT(user_id) DO UPDATE SET pan_no = excluded.pan_no
+      `, [userId, cleanTitle.toUpperCase()]);
+    } else if (docLower === 'license' || docLower === 'driving_license') {
+      db.run(`
+        INSERT INTO employee_profiles (user_id, license_no)
+        VALUES (?, ?)
+        ON CONFLICT(user_id) DO UPDATE SET license_no = excluded.license_no
+      `, [userId, cleanTitle]);
+    }
 
     db.get('SELECT * FROM employee_documents WHERE id = ?', [insertedId], (getErr, row) => {
       res.status(201).json({
