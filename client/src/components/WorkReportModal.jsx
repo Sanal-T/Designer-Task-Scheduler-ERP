@@ -1,10 +1,95 @@
 import React, { useState, useEffect } from 'react';
 import { 
   X, ClipboardList, CheckCircle2, Clock, AlertTriangle, Send, 
-  User, Briefcase, Calendar, ShieldCheck, FileText, Layers, Wrench, Check
+  User, Users, Briefcase, Calendar, ShieldCheck, FileText, Layers, Wrench, Check
 } from 'lucide-react';
 import AnimatedModal from './AnimatedModal';
 import SearchableAccountSelect from './SearchableAccountSelect';
+
+const DEFAULT_SIGNAGE_RECIPIENTS = [
+  { id: 33, name: 'Shinod N T', role: 'Signage Project Head', badge: 'Project Head' },
+  { id: 10, name: 'Shahana Jabbar', role: 'Senior Signage Designer', badge: 'Senior Designer' },
+  { id: 8, name: 'Akhil P Kumar', role: 'Senior Signage Designer', badge: 'Senior Designer' },
+  { id: 16, name: 'Sreelakshmi R', role: 'Front Office Manager 1', badge: 'Front Office' },
+  { id: 17, name: 'Neethu Vijayan', role: 'Front Office Manager 2', badge: 'Front Office' }
+];
+
+const DEFAULT_INTERIOR_RECIPIENTS = [
+  { id: 13, name: 'George Thomas', role: 'Senior Interior & Exterior Designer', badge: 'Direct Senior' },
+  { id: 16, name: 'Sreelakshmi R', role: 'Front Office Manager 1', badge: 'Front Office' },
+  { id: 17, name: 'Neethu Vijayan', role: 'Front Office Manager 2', badge: 'Front Office' }
+];
+
+const DEFAULT_GEORGE_THOMAS_RECIPIENTS = [
+  { id: 21, name: 'Pratheesh K S', role: 'Interior & Exterior Project Head', badge: 'Project Head' },
+  { id: 16, name: 'Sreelakshmi R', role: 'Front Office Manager 1', badge: 'Front Office' },
+  { id: 17, name: 'Neethu Vijayan', role: 'Front Office Manager 2', badge: 'Front Office' }
+];
+
+const DEFAULT_AJEESH_RECIPIENTS = [
+  { id: 21, name: 'Pratheesh K S', role: 'Interior & Exterior Project Head', badge: 'Project Head' },
+  { id: 33, name: 'Shinod N T', role: 'Signage Project Head', badge: 'Project Head' },
+  { id: 25, name: 'Anish Kumar', role: 'General Manager', badge: 'General Manager' },
+  { id: 16, name: 'Sreelakshmi R', role: 'Front Office Manager 1', badge: 'Front Office' },
+  { id: 17, name: 'Neethu Vijayan', role: 'Front Office Manager 2', badge: 'Front Office' }
+];
+
+const DEFAULT_FLEET_SREEJA_RECIPIENTS = [
+  { id: 34, name: 'Ajeesh Vijayan', role: 'Purchase & Fleet Manager', badge: 'Direct Senior' },
+  { id: 16, name: 'Sreelakshmi R', role: 'Front Office Manager 1', badge: 'Front Office' },
+  { id: 17, name: 'Neethu Vijayan', role: 'Front Office Manager 2', badge: 'Front Office' }
+];
+
+const DEFAULT_FABRICATION_WELDING_RECIPIENTS = [
+  { id: 85, name: 'Sunil Aliyar', role: 'Welder / Production Lead', badge: 'Direct Reporting' },
+  { id: 81, name: 'Vijesh A V', role: 'Site Supervisor', badge: 'Direct Reporting' },
+  { id: 16, name: 'Sreelakshmi R', role: 'Front Office Manager 1', badge: 'Front Office' },
+  { id: 17, name: 'Neethu Vijayan', role: 'Front Office Manager 2', badge: 'Front Office' }
+];
+
+const DEFAULT_SIGN_TECHNICIAN_RECIPIENTS = [
+  { id: 75, name: 'Sukanto Mishal', role: 'CNC Operator', badge: 'Direct Reporting' },
+  { id: 33, name: 'Shinod N T', role: 'Signage Project Head', badge: 'Project Head' },
+  { id: 16, name: 'Sreelakshmi R', role: 'Front Office Manager 1', badge: 'Front Office' },
+  { id: 17, name: 'Neethu Vijayan', role: 'Front Office Manager 2', badge: 'Front Office' }
+];
+
+const DEFAULT_SUBORDINATE_SIGN_TECHNICIAN_RECIPIENTS = [
+  { id: 51, name: 'Joshy Vasu', role: 'Sign Technician', badge: 'Lead Technician' },
+  { id: 44, name: 'Devadas E K', role: 'Sign Technician', badge: 'Lead Technician' },
+  { id: 83, name: 'Akash Rana', role: 'Sign Technician', badge: 'Lead Technician' },
+  { id: 65, name: 'Ratheesh K S', role: 'Sign Technician', badge: 'Lead Technician' },
+  { id: 75, name: 'Sukanto Mishal', role: 'CNC Operator', badge: 'Direct Reporting' },
+  { id: 33, name: 'Shinod N T', role: 'Signage Project Head', badge: 'Project Head' },
+  { id: 16, name: 'Sreelakshmi R', role: 'Front Office Manager 1', badge: 'Front Office' },
+  { id: 17, name: 'Neethu Vijayan', role: 'Front Office Manager 2', badge: 'Front Office' }
+];
+
+const DEFAULT_SIGNAGE_WELDER_RECIPIENTS = [
+  { id: 33, name: 'Shinod N T', role: 'Signage Project Head', badge: 'Direct Reporting' },
+  { id: 16, name: 'Sreelakshmi R', role: 'Front Office Manager 1', badge: 'Front Office' },
+  { id: 17, name: 'Neethu Vijayan', role: 'Front Office Manager 2', badge: 'Front Office' }
+];
+
+const DEFAULT_ANANDHU_SUNIL_RECIPIENTS = [
+  { id: 75, name: 'Sukanto Mishal', role: 'CNC Operator', badge: 'Direct Reporting' },
+  { id: 16, name: 'Sreelakshmi R', role: 'Front Office Manager 1', badge: 'Front Office' },
+  { id: 17, name: 'Neethu Vijayan', role: 'Front Office Manager 2', badge: 'Front Office' }
+];
+
+const DEFAULT_SUKANTO_RECIPIENTS = [
+  { id: 33, name: 'Shinod N T', role: 'Signage Project Head', badge: 'Project Head' },
+  { id: 16, name: 'Sreelakshmi R', role: 'Front Office Manager 1', badge: 'Front Office' },
+  { id: 17, name: 'Neethu Vijayan', role: 'Front Office Manager 2', badge: 'Front Office' }
+];
+
+export const SIGN_TECHNICIAN_ALLOCATION_ASSIGNEES = [
+  { id: 54, name: 'Nav Raj Rana', role: 'employee', specialization: 'Sign Technician', department: 'Signage Production' },
+  { id: 57, name: 'Pappu kumar Rana', role: 'employee', specialization: 'Sign Technician', department: 'Signage Production' },
+  { id: 60, name: 'Rahul R Nair', role: 'employee', specialization: 'Sign Technician', department: 'Signage Production' },
+  { id: 61, name: 'Raj Kumar Rana', role: 'employee', specialization: 'Sign Technician', department: 'Signage Production' },
+  { id: 64, name: 'Raju Rana', role: 'employee', specialization: 'Sign Technician', department: 'Signage Production' }
+];
 
 export default function WorkReportModal({
   isOpen,
@@ -19,11 +104,78 @@ export default function WorkReportModal({
 }) {
   if (!isOpen) return null;
 
+  // Managing Director (Apex Authority) never submits work reports to subordinates
+  const isDirector = currentUser?.role === 'director' || 
+    Number(currentUser?.id) === 19 || 
+    ['manoj p m', 'manoj', 'manoj pm'].includes((currentUser?.name || '').trim().toLowerCase());
+  if (mode === 'submit_report' && isDirector) return null;
+
   const isLight = theme === 'light';
+
+  const currentUserId = Number(currentUser?.id);
+  const currentUserName = (currentUser?.name || '').toLowerCase();
+
+  const canAllocateSignTasks = [51, 44, 83, 65].includes(currentUserId) ||
+    ['joshy vasu', 'devadas', 'akash rana', 'ratheesh k s'].some(n => currentUserName.includes(n));
+
+  const safeAllEmployees = (Array.isArray(allEmployees) && allEmployees.length > 0)
+    ? allEmployees
+    : canAllocateSignTasks
+      ? SIGN_TECHNICIAN_ALLOCATION_ASSIGNEES
+      : [];
+  const isInteriorDesigner = [12, 14, 15].includes(currentUserId) ||
+    currentUserName.includes('deepthy') ||
+    currentUserName.includes('gokul') ||
+    currentUserName.includes('sineesh');
+  const isGeorgeThomas = currentUserId === 13 || currentUserName.includes('george');
+  const isAjeesh = currentUserId === 34 || currentUserName.includes('ajeesh');
+  const isSignTechnician = [44, 48, 51, 54, 56, 57, 60, 61, 62, 64, 65, 67, 68, 83].includes(currentUserId) ||
+    (currentUser?.specialization || '').toLowerCase().includes('sign technician') ||
+    currentUserName.includes('akash rana') ||
+    currentUserName === 'akash';
+  const isSubordinateSignTech = [54, 57, 60, 61, 64].includes(currentUserId) ||
+    ['nav raj', 'pappu', 'rahul r nair', 'raj kumar', 'raju rana'].some(n => currentUserName.includes(n));
+  const isFleetOrSreeja = [41, 59, 63, 77, 88].includes(currentUserId) ||
+    currentUserName.includes('sreeja') ||
+    currentUserName.includes('ashik') ||
+    currentUserName.includes('mahin') ||
+    currentUserName.includes('rahul das') ||
+    currentUserName.includes('stephin');
+  const isRatheeshOrArun = [40, 66].includes(currentUserId) ||
+    currentUserName.includes('ratheesh p r') ||
+    currentUserName.includes('arun p madhu');
+  const isAnandhuSunil = currentUserId === 39 || currentUserName.includes('anandhu sunil');
+  const isSukanto = currentUserId === 75 || currentUserName.includes('sukanto');
+  const isWelderOrFabrication = (currentUserId === 35 ||
+    (currentUser?.specialization || '').toLowerCase().includes('welder') ||
+    (currentUser?.department || '').toLowerCase().includes('fabrication') ||
+    (currentUser?.department || '').toLowerCase().includes('welding')) && !isSignTechnician && !isRatheeshOrArun && !isAnandhuSunil && !isSukanto;
+
+  const defaultEligibleRecipients = isSukanto
+    ? DEFAULT_SUKANTO_RECIPIENTS
+    : isAnandhuSunil
+      ? DEFAULT_ANANDHU_SUNIL_RECIPIENTS
+      : isRatheeshOrArun
+        ? DEFAULT_SIGNAGE_WELDER_RECIPIENTS
+      : isSubordinateSignTech
+        ? DEFAULT_SUBORDINATE_SIGN_TECHNICIAN_RECIPIENTS.filter(r => Number(r.id) !== currentUserId)
+        : isSignTechnician
+          ? DEFAULT_SIGN_TECHNICIAN_RECIPIENTS
+          : isAjeesh
+            ? DEFAULT_AJEESH_RECIPIENTS
+            : isFleetOrSreeja
+              ? DEFAULT_FLEET_SREEJA_RECIPIENTS
+              : isWelderOrFabrication
+                ? DEFAULT_FABRICATION_WELDING_RECIPIENTS
+                : isInteriorDesigner
+                  ? DEFAULT_INTERIOR_RECIPIENTS
+                  : isGeorgeThomas
+                    ? DEFAULT_GEORGE_THOMAS_RECIPIENTS
+                    : DEFAULT_SIGNAGE_RECIPIENTS;
 
   // Allocation State
   const [selectedUserId, setSelectedUserId] = useState(
-    targetEmployee?.id || reportItem?.user_id || ''
+    targetEmployee?.id || reportItem?.user_id || (canAllocateSignTasks ? 54 : '')
   );
   const [title, setTitle] = useState(reportItem?.title || '');
   const [description, setDescription] = useState(reportItem?.description || '');
@@ -43,10 +195,66 @@ export default function WorkReportModal({
   const [reportStatus, setReportStatus] = useState(reportItem?.report_status || 'completed_full');
   const [progressPercent, setProgressPercent] = useState(reportItem?.progress_percent || 100);
 
+  const [selectedRecipientIds, setSelectedRecipientIds] = useState(() => {
+    if (reportItem?.selected_recipients) {
+      try {
+        const parsed = typeof reportItem.selected_recipients === 'string'
+          ? JSON.parse(reportItem.selected_recipients)
+          : reportItem.selected_recipients;
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed.map(r => r.id);
+        }
+      } catch (e) {}
+    }
+    if (isSukanto) {
+      // Sukanto Mishal direct reports strictly to Shinod N T (33). Front Office managers (16, 17) are present but unchecked by default.
+      return [33];
+    }
+    if (isAnandhuSunil) {
+      // Anandhu Sunil direct reports to Sukanto Mishal (75). Front Office managers (16, 17) are present but unchecked by default.
+      return [75];
+    }
+    if (isRatheeshOrArun) {
+      // Ratheesh P R and Arun P Madhu direct report to Shinod N T (33). Front Office managers (16, 17) are present but unchecked by default.
+      return [33];
+    }
+    if (isSubordinateSignTech) {
+      // Subordinate Sign Technicians report to Joshy Vasu (51), Devadas E K (44), Akash Rana (83), Ratheesh K S (65), Sukanto Mishal (75), Shinod N T (33). Front Office managers (16, 17) are present but unchecked by default.
+      return [51, 44, 83, 65, 75, 33];
+    }
+    if (isSignTechnician) {
+      // Sign Technicians direct reports: Sukanto Mishal (75), Shinod N T (33). Front Office managers (16, 17) are present but unchecked by default.
+      return [75, 33];
+    }
+    if (isAjeesh) {
+      // Ajeesh direct reports: Pratheesh K S (21), Shinod N T (33), Anish Kumar (25)
+      return [21, 33, 25];
+    }
+    if (isWelderOrFabrication) {
+      // Ajith Ravi & Welders direct report to Sunil Aliyar (85) and Vijesh A V (81)
+      return [85, 81];
+    }
+    if (isFleetOrSreeja) {
+      // Sreeja and Drivers direct report to Ajeesh Vijayan (34)
+      return [34];
+    }
+    if (isInteriorDesigner) {
+      // Direct report to George Thomas (id 13)
+      return [13];
+    }
+    if (isGeorgeThomas) {
+      // George Thomas reports to Pratheesh K S (id 21)
+      return [21];
+    }
+    return defaultEligibleRecipients
+      .filter(r => Number(r.id) !== Number(currentUser?.id) && Number(r.id) !== 16 && Number(r.id) !== 17)
+      .map(r => r.id);
+  });
+
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  const selectedEmployeeObj = allEmployees.find(e => String(e.id) === String(selectedUserId)) || targetEmployee;
+  const selectedEmployeeObj = safeAllEmployees.find(e => String(e.id) === String(selectedUserId)) || targetEmployee;
 
   const handleAllocateSubmit = async (e) => {
     e.preventDefault();
@@ -103,6 +311,13 @@ export default function WorkReportModal({
       return;
     }
 
+    if (selectedRecipientIds.length === 0) {
+      setError('Please select at least one recipient to receive this report.');
+      return;
+    }
+
+    const chosenRecipients = defaultEligibleRecipients.filter(r => selectedRecipientIds.includes(r.id));
+
     try {
       setSubmitting(true);
       setError('');
@@ -119,7 +334,8 @@ export default function WorkReportModal({
             materials_used: materialsUsed.trim(),
             obstacles_remarks: obstaclesRemarks.trim(),
             report_status: reportStatus,
-            progress_percent: Number(progressPercent) || 100
+            progress_percent: 100,
+            selected_recipients: chosenRecipients
           })
         });
 
@@ -132,21 +348,31 @@ export default function WorkReportModal({
         if (onSuccess) onSuccess(updated);
       } else {
         // Direct self-submitted daily report without pre-existing allocation
+        const allocatedById = isInteriorDesigner ? 13 : currentUser?.id;
+        const allocatedByName = isInteriorDesigner ? 'George Thomas' : (currentUser?.name || 'Self');
+        const currentReviewerId = isInteriorDesigner ? 13 : currentUser?.id;
+        const currentReviewerName = isInteriorDesigner ? 'George Thomas' : (currentUser?.name || 'Self');
+        const stage = isInteriorDesigner ? 'submitted_to_senior_designer' : 'reported';
+
         const res = await fetch('/api/work-reports', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             user_id: currentUser?.id,
-            allocated_by_id: currentUser?.id,
-            allocated_by_name: currentUser?.name || 'Self',
+            allocated_by_id: allocatedById,
+            allocated_by_name: allocatedByName,
             title: title.trim() || 'Daily Work Report',
             description: description.trim(),
-            department: currentUser?.department || '',
+            department: currentUser?.department || (isInteriorDesigner ? 'Interior & Exterior' : ''),
             category,
             priority: 'medium',
             target_date: targetDate,
             shift,
-            status: 'reported'
+            status: 'reported',
+            current_reviewer_id: currentReviewerId,
+            current_reviewer_name: currentReviewerName,
+            current_reporting_stage: stage,
+            selected_recipients: chosenRecipients
           })
         });
 
@@ -168,7 +394,8 @@ export default function WorkReportModal({
             materials_used: materialsUsed.trim(),
             obstacles_remarks: obstaclesRemarks.trim(),
             report_status: reportStatus,
-            progress_percent: Number(progressPercent) || 100
+            progress_percent: 100,
+            selected_recipients: chosenRecipients
           })
         });
 
@@ -229,7 +456,7 @@ export default function WorkReportModal({
                   Select Employee / Staff Profile <span className="text-amber-500">*</span>
                 </label>
                 <SearchableAccountSelect
-                  accounts={allEmployees}
+                  accounts={safeAllEmployees}
                   value={selectedEmployeeObj?.name || ''}
                   onChange={(name, acc) => {
                     setSelectedUserId(acc ? acc.id : '');
@@ -442,7 +669,7 @@ export default function WorkReportModal({
               </div>
 
               {/* Hours Spent & Completion Status */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                     Hours Spent
@@ -461,21 +688,6 @@ export default function WorkReportModal({
                     />
                     <Clock className="w-3.5 h-3.5 absolute right-2.5 top-2.5 text-slate-400" />
                   </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Progress: {progressPercent}%
-                  </label>
-                  <input
-                    type="range"
-                    min="10"
-                    max="100"
-                    step="5"
-                    value={progressPercent}
-                    onChange={(e) => setProgressPercent(e.target.value)}
-                    className="w-full mt-2 accent-amber-500 cursor-pointer"
-                  />
                 </div>
 
                 <div>
@@ -527,6 +739,87 @@ export default function WorkReportModal({
                       isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-slate-900 border-slate-700 text-white'
                     }`}
                   />
+                </div>
+              </div>
+
+              {/* Direct Recipients Checklist */}
+              <div className={`p-4 rounded-2xl border space-y-3 ${
+                isLight ? 'bg-slate-50/90 border-slate-200 shadow-xs' : 'bg-slate-900/80 border-slate-800'
+              }`}>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center space-x-2">
+                    <Users className="w-4 h-4 text-amber-500" />
+                    <span className="text-xs font-extrabold text-slate-900 dark:text-white uppercase tracking-wider">
+                      Direct Recipients ({selectedRecipientIds.length} Selected)
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const eligible = defaultEligibleRecipients
+                        .filter(r => Number(r.id) !== Number(currentUser?.id))
+                        .map(r => r.id);
+                      if (selectedRecipientIds.length === eligible.length) {
+                        setSelectedRecipientIds([]);
+                      } else {
+                        setSelectedRecipientIds(eligible);
+                      }
+                    }}
+                    className="text-[11px] font-bold text-amber-600 dark:text-amber-400 hover:underline cursor-pointer select-none"
+                  >
+                    {selectedRecipientIds.length === defaultEligibleRecipients.filter(r => Number(r.id) !== Number(currentUser?.id)).length ? 'Deselect All' : 'Select All'}
+                  </button>
+                </div>
+
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Select to whom this daily work report should reach:
+                </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                  {defaultEligibleRecipients
+                    .filter(r => Number(r.id) !== Number(currentUser?.id))
+                    .map(r => {
+                      const isSelected = selectedRecipientIds.includes(r.id);
+                      return (
+                        <div
+                          key={r.id}
+                          onClick={() => {
+                            setSelectedRecipientIds(prev => 
+                              prev.includes(r.id) ? prev.filter(id => id !== r.id) : [...prev, r.id]
+                            );
+                          }}
+                          className={`flex items-center justify-between p-2.5 rounded-xl border transition-all cursor-pointer select-none ${
+                            isSelected
+                              ? isLight
+                                ? 'bg-amber-500/10 border-amber-500/40 text-slate-900 shadow-xs ring-1 ring-amber-500/20'
+                                : 'bg-amber-500/15 border-amber-500/50 text-white shadow-xs'
+                              : isLight
+                                ? 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
+                                : 'bg-[#161b22] border-[#30363d] text-slate-400 hover:border-slate-700'
+                          }`}
+                        >
+                          <div className="flex items-center space-x-2.5 min-w-0">
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              onChange={() => {}} // toggled by card onClick
+                              className="w-4 h-4 rounded text-amber-500 accent-amber-500 cursor-pointer pointer-events-none"
+                            />
+                            <div className="min-w-0">
+                              <div className="text-xs font-black truncate">{r.name}</div>
+                              <div className="text-[10px] text-slate-400 truncate">{r.role}</div>
+                            </div>
+                          </div>
+                          <span className={`text-[10px] font-black px-2 py-0.5 rounded-full shrink-0 ${
+                            isSelected
+                              ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-400'
+                          }`}>
+                            {r.badge}
+                          </span>
+                        </div>
+                      );
+                    })}
                 </div>
               </div>
 
@@ -607,14 +900,10 @@ export default function WorkReportModal({
                       <p className="text-xs text-slate-700 dark:text-slate-300 mt-0.5 whitespace-pre-wrap">{reportItem.report_details}</p>
                     </div>
                   )}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-emerald-500/20 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-emerald-500/20 text-xs">
                     <div>
                       <span className="text-[10px] text-slate-400">Hours:</span>
                       <p className="font-extrabold">{reportItem.hours_spent || 0} hrs</p>
-                    </div>
-                    <div>
-                      <span className="text-[10px] text-slate-400">Progress:</span>
-                      <p className="font-extrabold">{reportItem.progress_percent || 100}%</p>
                     </div>
                     <div>
                       <span className="text-[10px] text-slate-400">Status:</span>
@@ -630,6 +919,27 @@ export default function WorkReportModal({
                       <strong>Remarks / Obstacles:</strong> {reportItem.obstacles_remarks}
                     </div>
                   )}
+
+                  {reportItem.selected_recipients && (() => {
+                    try {
+                      const list = typeof reportItem.selected_recipients === 'string'
+                        ? JSON.parse(reportItem.selected_recipients)
+                        : reportItem.selected_recipients;
+                      if (Array.isArray(list) && list.length > 0) {
+                        return (
+                          <div className="mt-2.5 pt-2.5 border-t border-emerald-500/20 flex flex-wrap items-center gap-1.5 text-xs">
+                            <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Direct Recipients:</span>
+                            {list.map((rec, i) => (
+                              <span key={i} className="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/25 font-bold text-[10px]">
+                                {rec.name}
+                              </span>
+                            ))}
+                          </div>
+                        );
+                      }
+                    } catch (e) {}
+                    return null;
+                  })()}
                 </div>
               ) : (
                 <div className="p-4 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 text-center text-xs text-slate-400">
