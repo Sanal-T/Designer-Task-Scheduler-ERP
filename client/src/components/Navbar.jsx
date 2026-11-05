@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Sparkles, Power, Moon, Sun, LogOut, ShieldCheck, ShieldAlert, User, Users, Code, Settings, Edit3, KeyRound, RotateCcw, RotateCw, Building2, ChevronDown, Mail, UserCheck, History, Search, Keyboard, Briefcase, Receipt, Bell, BellOff, Truck, ShoppingBag, ClipboardList, CalendarDays, FileText } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import Logo from './Logo';
-import { isAccountsUser, isSourcingUser, isAjeeshUser } from '../App';
+import { isAccountsUser, isSourcingUser, isAjeeshUser, isSreejaUser, isSajithaUser } from '../App';
 import ShinyText from './ios/ShinyText';
 
 function getUserInitials(name) {
@@ -69,6 +69,8 @@ export default function Navbar({
   const handleBrandClick = () => {
     if (!currentUser) {
       goToRouteOrRefresh('/login');
+    } else if (isSreejaUser(currentUser)) {
+      goToRouteOrRefresh('/accounts/purchases');
     } else if (isAccountsUser(currentUser)) {
       goToRouteOrRefresh('/accounts/daily-tasks');
     } else if (isSourcingUser(currentUser)) {
@@ -182,8 +184,8 @@ export default function Navbar({
             </div>
           </div>
 
-          {/* Quick ERP Switcher Pill for Cross-Department Management & Reporting (Hidden for Welders & Employees who have dedicated in-page tabs) */}
-          {currentUser && currentUser.role !== 'employee' && (
+          {/* Quick ERP Switcher Pill for Cross-Department Management & Reporting (Hidden for Welders, Employees, Sreeja, and Sajitha Manoj who has dedicated office view) */}
+          {currentUser && currentUser.role !== 'employee' && !isSreejaUser(currentUser) && !isSajithaUser(currentUser) && (
             <div className={`flex items-center p-0.5 sm:p-1 rounded-2xl shrink min-w-0 overflow-x-auto no-scrollbar transition-all ${
               isLight 
                 ? 'bg-slate-200/60 border border-slate-300/60 shadow-inner' 
@@ -309,7 +311,7 @@ export default function Navbar({
               )}
 
               {/* Company Schedule & Monthly Calendar Tab */}
-              {(isPrivileged || currentUser?.role === 'designer') && (
+              {(isPrivileged || currentUser?.role === 'designer') && !isSreejaUser(currentUser) && (
                 <button
                   type="button"
                   onClick={() => goToRouteOrRefresh('/schedule')}
@@ -331,7 +333,7 @@ export default function Navbar({
               )}
 
               {/* Users & Staff Directory Tab (Moved to Last) */}
-              {(isDirector || isDeveloper || isManagementOrManager) && !isAjeeshUser(currentUser) && (
+              {(isDirector || isDeveloper || isManagementOrManager) && !isAjeeshUser(currentUser) && !isSreejaUser(currentUser) && (
                 <button
                   type="button"
                   onClick={() => goToRouteOrRefresh('/users')}

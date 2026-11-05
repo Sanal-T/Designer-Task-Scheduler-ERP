@@ -136,15 +136,15 @@ function resolveReportingChain(user) {
     };
   }
 
-  // 2. Office Manager (Sajitha Manoj) & Housekeeping -> General Manager (Anish Kumar) -> Manoj P M
-  if (name.includes('binu') || name.includes('sunil c m') || spec.includes('house keeping')) {
+  // 2. Housekeeping: Sunil C M & Binu Ajith -> Direct: Anish Kumar (General Manager) -> Forwarding: Manoj P M (Managing Director)
+  if (name.includes('sunil c m') || name.includes('binu') || (name.includes('sunil') && spec.includes('house keeping')) || spec.includes('house keeping') || [79, 43].includes(Number(user.id))) {
     return {
-      supervisor: { name: 'Sajitha Manoj', title: 'Office Manager', id: 32 },
-      head: { name: 'Sajitha Manoj', title: 'Office Manager', id: 32 },
+      supervisor: { name: 'Anish Kumar', title: 'General Manager', id: 25 },
+      head: { name: 'Anish Kumar', title: 'General Manager', id: 25 },
       executive: { name: 'Anish Kumar', title: 'General Manager', id: 25 },
       director: { name: 'Manoj P M', title: 'Managing Director', id: 19 },
       department: 'Facility & Maintenance',
-      chain: [`${user.name} (Housekeeping)`, 'Sajitha Manoj (Office Manager)', 'Anish Kumar (General Manager)', 'Manoj P M (Managing Director)']
+      chain: [`${user.name} (House Keeping)`, 'Anish Kumar (General Manager)', 'Manoj P M (Managing Director)']
     };
   }
   if (name.includes('sajitha')) {
@@ -176,7 +176,12 @@ function resolveReportingChain(user) {
       executive: { name: 'Anish Kumar', title: 'General Manager', id: 25 },
       director: { name: 'Manoj P M', title: 'Managing Director', id: 19 },
       department: 'Purchase & Sourcing',
-      chain: ['Sreeja (Assistant Purchase Manager)', 'Ajeesh Vijayan (Purchase & Fleet Manager)', 'Anish Kumar (General Manager)', 'Manoj P M (Managing Director)']
+      chain: [
+        'Sreeja (Assistant Purchase Manager)',
+        'Direct: Ajeesh Vijayan (Purchase Manager)',
+        'Forwarding: Pratheesh K S (Project Head - Interior & Exterior) / Shinod N T (Project Head - Signage) / Anish Kumar (General Manager)',
+        'Forwarding: Manoj P M (Managing Director)'
+      ]
     };
   }
   if (name.includes('ajeesh')) {
@@ -238,15 +243,27 @@ function resolveReportingChain(user) {
     };
   }
 
-  // Exterior Supervisors (Remanan, Vijesh, Sunil Aliyar) -> Pratheesh K S -> Anish Kumar -> Manoj P M
-  if (name.includes('remanan') || name.includes('vijesh') || name.includes('sunil aliyar')) {
+  // Sunil Aliyar & Vijesh A V -> Remanan N N -> Pratheesh K S -> Anish Kumar -> Manoj P M
+  if (name.includes('vijesh') || name.includes('sunil aliyar')) {
+    return {
+      supervisor: { name: 'Remanan N N', title: 'Fabrication Manager', id: 71 },
+      head: { name: 'Pratheesh K S', title: 'Interior & Exterior Head', id: 21 },
+      executive: { name: 'Anish Kumar', title: 'General Manager', id: 25 },
+      director: { name: 'Manoj P M', title: 'Managing Director', id: 19 },
+      department: 'Fabrication & Welding',
+      chain: [`${user.name} (Production Lead / Site Supervisor)`, 'Remanan N N (Fabrication Manager)', 'Pratheesh K S (Interior & Exterior Head)', 'Anish Kumar (General Manager)', 'Manoj P M (Managing Director)']
+    };
+  }
+
+  // Remanan N N -> Pratheesh K S -> Anish Kumar -> Manoj P M
+  if (name.includes('remanan')) {
     return {
       supervisor: { name: 'Pratheesh K S', title: 'Interior & Exterior Head', id: 21 },
       head: { name: 'Pratheesh K S', title: 'Interior & Exterior Head', id: 21 },
       executive: { name: 'Anish Kumar', title: 'General Manager', id: 25 },
       director: { name: 'Manoj P M', title: 'Managing Director', id: 19 },
-      department: 'Interior & Exterior',
-      chain: [`${user.name} (Exterior Supervisor)`, 'Pratheesh K S (Interior & Exterior Head)', 'Anish Kumar (General Manager)', 'Manoj P M (Managing Director)']
+      department: 'Fabrication & Welding',
+      chain: ['Remanan N N (Fabrication Manager)', 'Pratheesh K S (Interior & Exterior Head)', 'Anish Kumar (General Manager)', 'Manoj P M (Managing Director)']
     };
   }
 
@@ -316,15 +333,15 @@ function resolveReportingChain(user) {
     };
   }
 
-  // Anandhu Sunil -> Sukanto Mishal -> Shinod N T -> Anish Kumar -> Manoj P M
-  if (name.includes('anandhu sunil')) {
+  // Anandhu Sunil & Amith -> Sukanto Mishal -> Shinod N T -> Anish Kumar -> Manoj P M
+  if (name.includes('anandhu sunil') || name.includes('amith')) {
     return {
       supervisor: { name: 'Sukanto Mishal', title: 'CNC Operator', id: 75 },
       head: { name: 'Shinod N T', title: 'Signage Project Head', id: 33 },
       executive: { name: 'Anish Kumar', title: 'General Manager', id: 25 },
       director: { name: 'Manoj P M', title: 'Managing Director', id: 19 },
-      department: 'CNC & Machine Operations',
-      chain: [`${user.name} (CNC Operator)`, 'Sukanto Mishal (CNC Operator)', 'Shinod N T (Signage Project Head)', 'Anish Kumar (General Manager)', 'Manoj P M (Managing Director)']
+      department: 'Signage Production',
+      chain: [`${user.name} (Sign Technician)`, 'Sukanto Mishal (CNC Operator)', 'Shinod N T (Signage Project Head)', 'Anish Kumar (General Manager)', 'Manoj P M (Managing Director)']
     };
   }
 

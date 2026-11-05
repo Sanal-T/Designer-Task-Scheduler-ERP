@@ -148,6 +148,9 @@ export function getEmployeeReportingManager(employeeNameOrUser) {
   if (name.includes('manu mahesh')) {
     return { reportingManager: 'Manoj P M (Managing Director)', department: 'Sales & Marketing' };
   }
+  if (name.includes('james')) {
+    return { reportingManager: 'Manu Mahesh (Sales & Marketing Manager) ➔ Manoj P M (Managing Director)', department: 'Sales & Marketing' };
+  }
   if (name.includes('arjun')) {
     return { reportingManager: 'Manoj P M (Managing Director)', department: 'Engineering & Technology' };
   }
@@ -165,9 +168,12 @@ export function getEmployeeReportingManager(employeeNameOrUser) {
     return { reportingManager: 'Anish Kumar (General Manager) ➔ Manoj P M (Managing Director)', department: 'Accounts & Finance' };
   }
 
-  // Housekeeping & Office Manager -> General Manager (Anish Kumar)
-  if (name.includes('binu') || name.includes('sunil c m')) {
-    return { reportingManager: 'Sajitha Manoj (Office Manager) ➔ Anish Kumar (General Manager)', department: 'Facility & Maintenance' };
+  // Housekeeping: Sunil C M & Binu Ajith -> Direct: Anish Kumar (General Manager) ➔ Forwarding: Manoj P M (Managing Director)
+  if (name.includes('sunil c m') || name.includes('binu') || (name.includes('sunil') && spec.includes('house keeping')) || spec.includes('house keeping') || [79, 43].includes(Number(user.id))) {
+    return {
+      reportingManager: 'Direct Reporting: Anish Kumar (General Manager) ➔ Forwarding: Manoj P M (Managing Director)',
+      department: 'Facility & Maintenance'
+    };
   }
   if (name.includes('sajitha')) {
     return { reportingManager: 'Anish Kumar (General Manager) ➔ Manoj P M (Managing Director)', department: 'Office Administration' };
@@ -178,7 +184,10 @@ export function getEmployeeReportingManager(employeeNameOrUser) {
     return { reportingManager: 'Ajeesh Vijayan (Purchase & Fleet Manager) ➔ General Manager (Anish Kumar)', department: 'Fleet & Logistics' };
   }
   if (name.includes('sreeja')) {
-    return { reportingManager: 'Ajeesh Vijayan (Purchase & Fleet Manager) ➔ General Manager (Anish Kumar)', department: 'Purchase & Sourcing' };
+    return { 
+      reportingManager: 'Direct Reporting: Ajeesh Vijayan (Purchase Manager) ➔ Forwarding: Pratheesh K S (Project Head - Interior & Exterior) / Shinod N T (Project Head - Signage) / Anish Kumar (General Manager) ➔ Manoj P M (Managing Director)', 
+      department: 'Purchase & Sourcing' 
+    };
   }
   if (name.includes('ajeesh')) {
     return { 
@@ -197,10 +206,13 @@ export function getEmployeeReportingManager(employeeNameOrUser) {
     return { reportingManager: 'Anish Kumar (General Manager) ➔ Manoj P M (Managing Director)', department: 'Interior & Exterior' };
   }
   if (name.includes('siju thomas') || name.includes('prasanth')) {
-    return { reportingManager: 'Pratheesh K S (Interior & Exterior Head) ➔ Anish Kumar (General Manager)', department: 'Interior & Exterior' };
+    return { reportingManager: 'Pratheesh K S (Project Head - Interior & Exterior) ➔ Anish Kumar (General Manager) ➔ Manoj P M (Managing Director)', department: 'Interior & Exterior' };
   }
-  if (name.includes('remanan') || name.includes('vijesh') || name.includes('sunil aliyar')) {
-    return { reportingManager: 'Pratheesh K S (Interior & Exterior Head) ➔ Anish Kumar (General Manager)', department: 'Interior & Exterior' };
+  if (name.includes('vijesh') || name.includes('sunil aliyar')) {
+    return { reportingManager: 'Remanan N N (Fabrication Manager) ➔ Pratheesh K S (Project Head) ➔ Anish Kumar (General Manager) ➔ Manoj P M (Managing Director)', department: 'Fabrication & Welding' };
+  }
+  if (name.includes('remanan')) {
+    return { reportingManager: 'Pratheesh K S (Project Head - Interior & Exterior) ➔ Anish Kumar (General Manager) ➔ Manoj P M (Managing Director)', department: 'Fabrication & Welding' };
   }
   // Interior & Exterior Designers (Deepthy K C, Gokul K, Sineesh Sasi)
   // Direct Reporting: George Thomas -> Pratheesh K S -> Anish Kumar -> Manoj P M
@@ -246,8 +258,8 @@ export function getEmployeeReportingManager(employeeNameOrUser) {
   if (name.includes('shahana') || name.includes('akhil') || name.includes('abhishek') || name.includes('niranjan') || name.includes('sona') || name.includes('ajith reghunath')) {
     return { reportingManager: 'Shinod N T (Signage Project Head) ➔ Anish Kumar (General Manager)', department: 'Signage' };
   }
-  if (name.includes('anandhu sunil')) {
-    return { reportingManager: 'Sukanto Mishal (CNC Operator) ➔ Shinod N T (Signage Project Head)', department: 'CNC & Machine Operations' };
+  if (name.includes('anandhu sunil') || name.includes('amith')) {
+    return { reportingManager: 'Sukanto Mishal (CNC Operator) ➔ Shinod N T (Signage Project Head)', department: 'Signage Production' };
   }
   if (name.includes('sukanto') || name.includes('bimal') || name.includes('rajani') || name.includes('raji') || name.includes('rekha') || name.includes('niji')) {
     return { reportingManager: 'Shinod N T (Signage Project Head) ➔ Anish Kumar (General Manager)', department: 'Signage Production' };

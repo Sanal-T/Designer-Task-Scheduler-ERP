@@ -1,10 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { 
   Code, Terminal, Database, Users, ShieldCheck, Activity, Cpu, 
   Trash2, RefreshCw, Edit3, Plus, Key, Server, CheckCircle2, Mail, Send, AlertCircle, Eye, EyeOff, Lock, Clock, Coffee, FileText, History,
   ShieldAlert, Globe, Laptop, Download, Copy, Check, AlertTriangle, Monitor, Search, Network,
-  Calendar, ChevronDown, ChevronRight, LogOut, Building2
+  Calendar, ChevronDown, ChevronRight, LogOut, Building2, X
 } from 'lucide-react';
 import AnimatedModal from './AnimatedModal';
 import ConfirmModal from './ConfirmModal';
@@ -18,7 +18,11 @@ export default function DeveloperPortal({
   managers = [],
   director = null,
   developer = null,
+  accountsStaff = [],
+  employees = [],
+  allEmployees = [],
   tasks = [],
+  onRefreshUsers = null,
   onOpenEditDesignerModal,
   onOpenEditManagerModal,
   onOpenAddDesignerModal,
@@ -173,15 +177,78 @@ export default function DeveloperPortal({
     fetchPcNetworkSettings();
   }, []);
 
-  const allUsers = [
-    ...(director ? [director] : []),
-    ...(developer ? [developer] : []),
-    ...managers,
-    ...designers
-  ];
-  const filteredUsers = filterRole === 'all' 
-    ? allUsers 
-    : allUsers.filter(u => u.role === filterRole);
+  const [fetchedUsers, setFetchedUsers] = useState([]);
+  const [userSearchQuery, setUserSearchQuery] = useState('');
+
+  const fetchAllUsers = async () => {
+    try {
+      const res = await fetch('/api/users');
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data)) {
+          setFetchedUsers(data);
+        }
+      }
+    } catch (err) {
+      console.error('Failed to load users in developer portal:', err);
+    }
+  };
+
+  useEffect(() => {
+    fetchAllUsers();
+  }, []);
+
+  const allUsers = useMemo(() => {
+    const sortByName = (arr) => [...arr].sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }));
+    if (allEmployees && allEmployees.length > 0) return sortByName(allEmployees);
+    if (fetchedUsers.length > 0) return sortByName(fetchedUsers);
+    return sortByName([
+      ...(director ? [director] : []),
+      ...(developer ? [developer] : []),
+      ...managers,
+      ...accountsStaff,
+      ...designers,
+      ...employees
+    ]);
+  }, [allEmployees, fetchedUsers, director, developer, managers, accountsStaff, designers, employees]);
+
+  const roleCounts = useMemo(() => {
+    const counts = {
+      all: allUsers.length,
+      employee: 0,
+      designer: 0,
+      manager: 0,
+      management: 0,
+      accounts: 0,
+      director: 0,
+      developer: 0
+    };
+    allUsers.forEach(u => {
+      const r = u.role || 'employee';
+      if (counts[r] !== undefined) counts[r]++;
+      else counts.employee++;
+    });
+    return counts;
+  }, [allUsers]);
+
+  const filteredUsers = useMemo(() => {
+    let list = allUsers;
+    if (filterRole !== 'all') {
+      list = list.filter(u => u.role === filterRole);
+    }
+    const q = userSearchQuery.trim().toLowerCase();
+    if (q) {
+      list = list.filter(u => 
+        (u.name || '').toLowerCase().includes(q) ||
+        (u.specialization || '').toLowerCase().includes(q) ||
+        (u.department || '').toLowerCase().includes(q) ||
+        (u.email || '').toLowerCase().includes(q) ||
+        (u.role || '').toLowerCase().includes(q) ||
+        String(u.id).includes(q)
+      );
+    }
+    return list;
+  }, [allUsers, filterRole, userSearchQuery]);
 
   useEffect(() => {
     const timer = setInterval(() => setTick(t => t + 1), 1000);
@@ -636,98 +703,149 @@ export default function DeveloperPortal({
           </button>
         </div>
 
-        <div class="flex items-center space-x-2 shrink-0">
+        <div class="flex flex-wrap items-center gap-2.5 shrink-0">
 
           {activeTab === 'directory' && (
-            <div class="flex items-center space-x-2">
-              <span class={`text-xs font-heading font-bold ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>Role Filter:</span>
-              <select
-                value={filterRole}
-                onChange={(e) => setFilterRole(e.target.value)}
-                class={`border rounded-xl px-3 py-1.5 text-xs font-semibold focus:outline-none ${
-                  isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3]'
-                }`}
-              >
-                <option value="all">All Accounts ({allUsers.length})</option>
-                <option value="director">Managing Director</option>
-                <option value="manager">Front Office Managers</option>
-                <option value="management">Management & Operations</option>
-                <option value="designer">Designers</option>
-                <option value="developer">Developer Admin</option>
-              </select>
-            </div>
+            <>
+              {/* Search Bar for all 75+ Employees & Staff */}
+              <div class="relative">
+                <Search class="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                <input
+                  type="text"
+                  value={userSearchQuery}
+                  onChange={(e) => setUserSearchQuery(e.target.value)}
+                  placeholder="Search staff, role, dept..."
+                  class={`pl-8 pr-7 py-1.5 text-xs font-semibold rounded-xl border focus:outline-none transition w-44 sm:w-56 ${
+                    isLight 
+                      ? 'bg-slate-50 border-slate-300 text-slate-900 focus:bg-white focus:border-amber-500' 
+                      : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-amber-500'
+                  }`}
+                />
+                {userSearchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setUserSearchQuery('')}
+                    class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
+                  >
+                    <X class="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <div class="flex items-center space-x-2">
+                <span class={`text-xs font-heading font-bold ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>Role Filter:</span>
+                <select
+                  value={filterRole}
+                  onChange={(e) => setFilterRole(e.target.value)}
+                  class={`border rounded-xl px-3 py-1.5 text-xs font-semibold focus:outline-none cursor-pointer ${
+                    isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3]'
+                  }`}
+                >
+                  <option value="all">All Accounts ({roleCounts.all})</option>
+                  <option value="employee">Employees & Technicians ({roleCounts.employee})</option>
+                  <option value="designer">Designers ({roleCounts.designer})</option>
+                  <option value="management">Management & Operations ({roleCounts.management})</option>
+                  <option value="manager">Front Office Managers ({roleCounts.manager})</option>
+                  <option value="accounts">Accounts & Finance ({roleCounts.accounts})</option>
+                  <option value="director">Managing Director ({roleCounts.director})</option>
+                  <option value="developer">Developer Admin ({roleCounts.developer})</option>
+                </select>
+              </div>
+            </>
           )}
         </div>
       </div>
 
       {/* 1. DIRECTORY TAB */}
       {activeTab === 'directory' && (
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {filteredUsers.map((u) => (
-            <div
-              key={u.id}
-              class={`p-5 rounded-[24px] border transition-all ios-card-interactive flex flex-col justify-between ${
-                isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
-              }`}
-            >
-              <div class="space-y-3">
-                <div class="flex items-center justify-between">
-                  <div class={`h-11 w-11 rounded-2xl flex items-center justify-center font-bold text-sm border shadow-sm ${
-                    u.role === 'director'
-                      ? 'bg-amber-500 text-slate-950 border-amber-400 font-extrabold'
-                      : u.role === 'manager' || u.role === 'management' 
-                      ? 'bg-orange-500 text-white border-orange-400 font-extrabold' 
-                      : u.role === 'developer'
-                      ? 'bg-amber-600 text-white border-amber-500 font-extrabold'
-                      : 'bg-emerald-600/20 text-emerald-400 border-emerald-500/30'
-                  }`}>
-                    {u.role === 'director' ? <Building2 class="w-5 h-5" /> : u.role === 'manager' || u.role === 'management' ? <ShieldCheck class="w-5 h-5" /> : u.role === 'developer' ? <Code class="w-5 h-5" /> : u.name.charAt(0)}
+        filteredUsers.length === 0 ? (
+          <div class={`p-12 text-center rounded-3xl border border-dashed ${isLight ? 'border-slate-300 bg-slate-50/50' : 'border-[#30363d] bg-[#161b22]/50'}`}>
+            <Users class="w-10 h-10 mx-auto text-slate-400 mb-2 opacity-50" />
+            <p class="text-sm font-bold text-slate-600 dark:text-slate-300">No staff members found matching "{userSearchQuery}"</p>
+            <p class="text-xs text-slate-400 mt-1">Try clearing your search query or selecting "All Accounts".</p>
+          </div>
+        ) : (
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            {filteredUsers.map((u) => (
+              <div
+                key={u.id}
+                class={`p-5 rounded-[24px] border transition-all ios-card-interactive flex flex-col justify-between ${
+                  isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+                }`}
+              >
+                <div class="space-y-3">
+                  <div class="flex items-center justify-between">
+                    <div class={`h-11 w-11 rounded-2xl flex items-center justify-center font-bold text-sm border shadow-sm ${
+                      u.role === 'director'
+                        ? 'bg-amber-500 text-slate-950 border-amber-400 font-extrabold'
+                        : u.role === 'manager' || u.role === 'management' 
+                        ? 'bg-orange-500 text-white border-orange-400 font-extrabold' 
+                        : u.role === 'developer'
+                        ? 'bg-amber-600 text-white border-amber-500 font-extrabold'
+                        : u.role === 'accounts'
+                        ? 'bg-rose-500 text-white border-rose-400 font-extrabold'
+                        : u.role === 'designer'
+                        ? 'bg-purple-600 text-white border-purple-500 font-extrabold'
+                        : 'bg-emerald-600/20 text-emerald-400 border-emerald-500/30'
+                    }`}>
+                      {u.role === 'director' ? <Building2 class="w-5 h-5" /> : u.role === 'manager' || u.role === 'management' ? <ShieldCheck class="w-5 h-5" /> : u.role === 'developer' ? <Code class="w-5 h-5" /> : (u.name || 'U').charAt(0).toUpperCase()}
+                    </div>
+                    <span class={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider ${
+                      u.role === 'director'
+                        ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30'
+                        : u.role === 'manager' || u.role === 'management'
+                        ? 'bg-orange-500/10 text-orange-700 dark:text-orange-300 border border-orange-500/30'
+                        : u.role === 'developer'
+                        ? 'bg-amber-600/10 text-amber-700 dark:text-amber-300 border border-amber-600/30'
+                        : u.role === 'accounts'
+                        ? 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/30'
+                        : u.role === 'designer'
+                        ? 'bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/30'
+                        : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                    }`}>
+                      {u.role}
+                    </span>
                   </div>
-                  <span class={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider ${
-                    u.role === 'director'
-                      ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30'
-                      : u.role === 'manager' || u.role === 'management'
-                      ? 'bg-orange-500/10 text-orange-700 dark:text-orange-300 border border-orange-500/30'
-                      : u.role === 'developer'
-                      ? 'bg-amber-600/10 text-amber-700 dark:text-amber-300 border border-amber-600/30'
-                      : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
-                  }`}>
-                    {u.role}
-                  </span>
+
+                  <div>
+                    <h4 class={`font-extrabold text-base flex items-center justify-between gap-2 ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
+                      <span class="truncate">{u.name}</span>
+                      <span class="text-[10px] font-mono text-slate-400 shrink-0 font-normal">#{u.id}</span>
+                    </h4>
+                    <p class="text-xs text-slate-500 dark:text-[#8b949e] font-semibold mt-0.5">
+                      {u.specialization || (u.role === 'designer' ? 'Graphic Designer' : 'Staff Member')}
+                    </p>
+                    {u.department && (
+                      <p class="text-[11px] text-amber-600 dark:text-amber-400 font-medium mt-0.5">
+                        {u.department}
+                      </p>
+                    )}
+                    {u.email && (
+                      <p class="text-[11px] text-slate-400 mt-1 font-medium truncate">{u.email}</p>
+                    )}
+                  </div>
                 </div>
 
-                <div>
-                  <h4 class={`font-extrabold text-base ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
-                    {u.name}
-                  </h4>
-                  <p class="text-xs text-slate-500 dark:text-[#8b949e] font-semibold mt-0.5">
-                    {u.specialization || 'Staff Member'}
-                  </p>
-                  {u.email && (
-                    <p class="text-[11px] text-slate-400 mt-1 font-medium">{u.email}</p>
-                  )}
+                <div class="mt-4 pt-3 border-t border-slate-200 dark:border-[#30363d] flex items-center justify-between text-xs">
+                  <span class="font-mono text-slate-400 text-[11px]">Pass: {u.password || '••••••••'}</span>
+                  <button
+                    onClick={() => {
+                      if (u.role === 'manager' || u.role === 'management' || u.role === 'director') {
+                        onOpenEditManagerModal(u);
+                      } else {
+                        onOpenEditDesignerModal(u);
+                      }
+                    }}
+                    class="ios-btn-spring px-3 py-1.5 btn-premium-primary text-white rounded-xl font-bold flex items-center space-x-1.5 shadow-sm transition cursor-pointer"
+                  >
+                    <Edit3 class="w-3.5 h-3.5" />
+                    <span>Edit Profile</span>
+                  </button>
                 </div>
               </div>
-
-              <div class="mt-4 pt-3 border-t border-slate-200 dark:border-[#30363d] flex items-center justify-between text-xs">
-                <span class="font-mono text-slate-400 text-[11px]">Pass: {u.password || '••••••••'}</span>
-                <button
-                  onClick={() => {
-                    if (u.role === 'manager' || u.role === 'management' || u.role === 'director') {
-                      onOpenEditManagerModal(u);
-                    } else {
-                      onOpenEditDesignerModal(u);
-                    }
-                  }}
-                  class="ios-btn-spring px-3 py-1.5 btn-premium-primary text-white rounded-xl font-bold flex items-center space-x-1.5 shadow-sm transition cursor-pointer"
-                >
-                  <Edit3 class="w-3.5 h-3.5" />
-                  <span>Edit Profile</span>
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )
       )}
 
       {/* SECURITY IP & LOGIN AUDIT TAB */}

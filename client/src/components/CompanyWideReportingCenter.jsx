@@ -214,6 +214,10 @@ export default function CompanyWideReportingCenter({
       return Boolean(
         r.current_reporting_stage === 'forwarded_to_gm' ||
         r.current_reporting_stage === 'forwarded_to_md' ||
+        r.current_reviewer_name === 'Anish Kumar' ||
+        Number(r.reporting_flow?.supervisor?.id) === 25 ||
+        Number(r.user_id) === 79 ||
+        Number(r.user_id) === 43 ||
         r.reporting_flow?.last_forwarded_by
       );
     });
@@ -244,7 +248,7 @@ export default function CompanyWideReportingCenter({
       }
       if (isSignageHead) {
         // Shinod N T subordinates: signage designers, CNC operators, welders, sign technicians
-        return empName.includes('shahana') || empName.includes('akhil') || empName.includes('abhishek') || empName.includes('niranjan') || empName.includes('sona') || empName.includes('ajith reghunath') || empName.includes('sukanto') || empName.includes('anandhu sunil') || empName.includes('bimal') || empName.includes('rajani') || empName.includes('raji') || empName.includes('rekha') || empName.includes('niji') || empName.includes('ratheesh') || empName.includes('arun') || empName.includes('joshy') || empName.includes('devadas') || empName.includes('akash') || (r.department || '').toLowerCase().includes('signage') || (r.department || '').toLowerCase().includes('cnc');
+        return empName.includes('shahana') || empName.includes('akhil') || empName.includes('abhishek') || empName.includes('niranjan') || empName.includes('sona') || empName.includes('ajith reghunath') || empName.includes('sukanto') || empName.includes('anandhu sunil') || empName.includes('amith') || empName.includes('bimal') || empName.includes('rajani') || empName.includes('raji') || empName.includes('rekha') || empName.includes('niji') || empName.includes('ratheesh') || empName.includes('arun') || empName.includes('joshy') || empName.includes('devadas') || empName.includes('akash') || (r.department || '').toLowerCase().includes('signage') || (r.department || '').toLowerCase().includes('cnc');
       }
       if (isInteriorHead) {
         // Pratheesh K S subordinates: Siju Thomas, Prasanth, Remanan, Vijesh, Sunil Aliyar, George Thomas, Gokul, Sineesh, Deepthy, Shyam Murali
@@ -255,8 +259,8 @@ export default function CompanyWideReportingCenter({
         return empName.includes('bindhu') || empName.includes('sino') || (r.department || '').toLowerCase().includes('account');
       }
       if (isOfficeHead) {
-        // Sajitha Manoj subordinates: Binu Ajith, Sunil C M
-        return empName.includes('binu') || empName.includes('sunil c m') || (r.department || '').toLowerCase().includes('facility') || (r.department || '').toLowerCase().includes('house');
+        // Sunil C M & Binu Ajith directly report to GM Anish Kumar
+        return (r.department || '').toLowerCase().includes('office') || ((r.department || '').toLowerCase().includes('facility') && !empName.includes('sunil c m') && !empName.includes('binu'));
       }
 
       return false;

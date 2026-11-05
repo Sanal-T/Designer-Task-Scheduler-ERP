@@ -227,7 +227,7 @@ router.post('/login', (req, res) => {
     return res.status(400).json({ error: 'Please select an account and enter your password.' });
   }
 
-  db.get("SELECT id, name, role, specialization, email, phone, password, status FROM users WHERE name = ?", [name], (err, row) => {
+  db.get("SELECT id, name, role, specialization, department, email, phone, password, status FROM users WHERE name = ?", [name], (err, row) => {
     if (err) {
       return res.status(500).json({ error: err.message });
     }
@@ -289,6 +289,7 @@ router.post('/login', (req, res) => {
       name: row.name,
       role: row.role,
       specialization: row.specialization,
+      department: row.department,
       email: row.email,
       phone: row.phone,
       status: row.status,

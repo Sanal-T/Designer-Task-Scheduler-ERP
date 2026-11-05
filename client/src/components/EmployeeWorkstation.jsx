@@ -29,6 +29,36 @@ export default function EmployeeWorkstation({
   const canAllocateSignTasks = [51, 44, 83, 65].includes(Number(currentUser?.id)) ||
     ['joshy vasu', 'devadas', 'akash rana', 'ratheesh k s'].some(n => (currentUser?.name || '').toLowerCase().includes(n));
 
+  // Sunil Aliyar (85), Vijesh A V (81) can allocate tasks to fabrication and welding team members
+  const isWelderLead = [85, 81].includes(Number(currentUser?.id)) ||
+    ['sunil aliyar', 'vijesh'].some(n => (currentUser?.name || '').toLowerCase().includes(n));
+
+  // Remanan N N (71) can allocate tasks to Sunil Aliyar, Vijesh A V, and fabrication & welding team members
+  const isRemanan = Number(currentUser?.id) === 71 || (currentUser?.name || '').toLowerCase().includes('remanan');
+
+  // House Keeping: Sunil C M (79) & Binu Ajith (43)
+  const isSunilCM = Boolean(
+    currentUser && (
+      Number(currentUser.id) === 79 ||
+      currentUser.email === 'sunilcm@company.com' ||
+      (currentUser.name && currentUser.name.trim().toLowerCase() === 'sunil c m') ||
+      ((currentUser.name || '').toLowerCase().includes('sunil') && (currentUser.specialization || '').toLowerCase().includes('house keeping'))
+    )
+  );
+
+  const isBinuAjith = Boolean(
+    currentUser && (
+      Number(currentUser.id) === 43 ||
+      currentUser.email === 'binuajith@company.com' ||
+      (currentUser.name && currentUser.name.trim().toLowerCase() === 'binu ajith') ||
+      ((currentUser.name || '').toLowerCase().includes('binu') && (currentUser.specialization || '').toLowerCase().includes('house keeping'))
+    )
+  );
+
+  const isHouseKeeping = isSunilCM || isBinuAjith || (currentUser?.specialization || '').toLowerCase().includes('house keeping');
+
+  const canAllocateTasks = canAllocateSignTasks || isWelderLead || isRemanan;
+
   const [reports, setReports] = useState([]);
   const [tasks, setTasks] = useState([]);
   const [completedTasks, setCompletedTasks] = useState([]);
@@ -61,7 +91,7 @@ export default function EmployeeWorkstation({
         isSupervisorOrLead 
           ? fetch(`/api/work-reports?userId=${currentUser.id}&includeReceived=true`).then(r => r.ok ? r.json() : []).catch(() => [])
           : Promise.resolve([]),
-        canAllocateSignTasks
+        canAllocateTasks
           ? fetch(`/api/work-reports?allocatedById=${currentUser.id}`).then(r => r.ok ? r.json() : []).catch(() => [])
           : Promise.resolve([])
       ]);
@@ -69,7 +99,7 @@ export default function EmployeeWorkstation({
       setReports(Array.isArray(resReports) ? resReports : []);
 
       let allocatedList = [];
-      if (canAllocateSignTasks) {
+      if (canAllocateTasks) {
         const fromTasks = Array.isArray(resTasks)
           ? resTasks.filter(t => 
               (Number(t.assigned_by_id) === Number(currentUser.id) || Number(t.delegated_by_id) === Number(currentUser.id)) && 
@@ -294,7 +324,7 @@ export default function EmployeeWorkstation({
                     {currentUser?.specialization || 'Employee'}
                   </span>
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                    Active &bull; {currentUser?.department || 'Fabrication & Welding'}
+                    Active &bull; {currentUser?.department || (isHouseKeeping ? 'Facility & Maintenance' : (currentUser?.specialization || 'Active'))}
                   </span>
                 </div>
                 <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 mt-1 font-medium line-clamp-1">
@@ -311,15 +341,36 @@ export default function EmployeeWorkstation({
               >
                 <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
               </button>
-              {canAllocateSignTasks && (
+              {canAllocateTasks ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onOpenTaskModal ? onOpenTaskModal() : null}
+                    className="px-3.5 sm:px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-md shadow-amber-500/20 transition flex items-center justify-center space-x-1.5 active:scale-95 cursor-pointer shrink-0"
+                    title={isRemanan ? "Assign task to Sunil Aliyar, Vijesh A V, and fabrication team members" : isWelderLead ? "Assign task to fabrication and welding team members" : "Assign task to subordinate Sign Technicians"}
+                  >
+                    <Plus className="w-4 h-4 stroke-[3]" />
+                    <span>Assign Task</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenTaskModal ? onOpenTaskModal(currentUser?.id, null, 'self') : null}
+                    className="px-3.5 sm:px-4 py-2.5 rounded-xl border border-amber-400/60 bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 font-black text-xs shadow-md shadow-amber-500/10 transition flex items-center justify-center space-x-1.5 active:scale-95 cursor-pointer shrink-0"
+                    title="Add a self-task for yourself"
+                  >
+                    <User className="w-4 h-4 stroke-[2.5]" />
+                    <span>Add Self Task</span>
+                  </button>
+                </>
+              ) : (
                 <button
                   type="button"
-                  onClick={() => onOpenTaskModal ? onOpenTaskModal() : null}
-                  className="px-3.5 sm:px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-md shadow-amber-500/20 transition flex items-center justify-center space-x-1.5 active:scale-95 cursor-pointer shrink-0"
-                  title="Assign task to subordinate Sign Technicians"
+                  onClick={() => onOpenTaskModal ? onOpenTaskModal(currentUser?.id, null, 'self') : null}
+                  className="px-3.5 sm:px-4 py-2.5 rounded-xl border border-amber-400/60 bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 font-black text-xs shadow-md shadow-amber-500/10 transition flex items-center justify-center space-x-1.5 active:scale-95 cursor-pointer shrink-0"
+                  title="Add a self-task for yourself"
                 >
-                  <Plus className="w-4 h-4 stroke-[3]" />
-                  <span>Assign Task</span>
+                  <User className="w-4 h-4 stroke-[2.5]" />
+                  <span>Add Self Task</span>
                 </button>
               )}
               <button
@@ -457,7 +508,7 @@ export default function EmployeeWorkstation({
               <span>Company Schedule &amp; Calendar</span>
             </button>
 
-            {canAllocateSignTasks && (
+            {canAllocateTasks && (
               <button
                 type="button"
                 onClick={() => setActiveTab('allocated_to_team')}
@@ -670,6 +721,37 @@ export default function EmployeeWorkstation({
                 <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
                   There are currently no pending tasks or allocations assigned to you.
                 </p>
+                {(!canAllocateTasks || isHouseKeeping) ? (
+                  <div className="pt-4 flex justify-center">
+                    <button
+                      type="button"
+                      onClick={() => onOpenTaskModal ? onOpenTaskModal(currentUser?.id, null, 'self') : null}
+                      className="px-4 py-2 rounded-xl text-xs font-black bg-amber-500 hover:bg-amber-400 text-slate-950 transition flex items-center space-x-1.5 cursor-pointer shadow-sm active:scale-95"
+                    >
+                      <User className="w-4 h-4 stroke-[2.5]" />
+                      <span>Add Self Task</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="pt-4 flex justify-center space-x-2">
+                    <button
+                      type="button"
+                      onClick={() => onOpenTaskModal ? onOpenTaskModal() : null}
+                      className="px-4 py-2 rounded-xl text-xs font-black bg-amber-500 hover:bg-amber-400 text-slate-950 transition flex items-center space-x-1.5 cursor-pointer shadow-sm active:scale-95"
+                    >
+                      <Plus className="w-4 h-4 stroke-[3]" />
+                      <span>Assign Task</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onOpenTaskModal ? onOpenTaskModal(currentUser?.id, null, 'self') : null}
+                      className="px-4 py-2 rounded-xl text-xs font-black border border-amber-400/60 bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 transition flex items-center space-x-1.5 cursor-pointer shadow-sm active:scale-95"
+                    >
+                      <User className="w-4 h-4 stroke-[2.5]" />
+                      <span>Add Self Task</span>
+                    </button>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1191,16 +1273,20 @@ export default function EmployeeWorkstation({
           </div>
         )}
 
-        {/* TAB 5: TASKS ALLOCATED TO TECHNICIANS (Joshy Vasu, Devadas E K, Akash Rana, Ratheesh K S) */}
-        {activeTab === 'allocated_to_team' && canAllocateSignTasks && (
+        {/* TAB 5: TASKS ALLOCATED TO TEAM (Sign Technicians Lead or Welder Leads) */}
+        {activeTab === 'allocated_to_team' && canAllocateTasks && (
           <div className="space-y-4">
             <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <span className="font-black text-amber-700 dark:text-amber-300 uppercase tracking-wider block">
-                  Tasks Allocated to Technicians
+                  {isRemanan ? 'Tasks Allocated to Supervisors & Fabrication Team' : isWelderLead ? 'Tasks Allocated to Welders & Fabrication Team' : 'Tasks Allocated to Technicians'}
                 </span>
                 <span className="text-slate-500 dark:text-slate-400">
-                  Track tasks you assigned to Nav Raj Rana, Pappu Kumar Rana, Rahul R Nair, Raj Kumar Rana, and Raju Rana.
+                  {isRemanan
+                    ? 'Track tasks you assigned to Sunil Aliyar, Vijesh A V, and fabrication & welding team members.'
+                    : isWelderLead
+                    ? 'Track tasks you assigned to fabrication and welding team members.'
+                    : 'Track tasks you assigned to Nav Raj Rana, Pappu Kumar Rana, Rahul R Nair, Raj Kumar Rana, and Raju Rana.'}
                 </span>
               </div>
               <div className="flex items-center space-x-2">
@@ -1229,7 +1315,11 @@ export default function EmployeeWorkstation({
                   No Tasks Allocated Yet
                 </h3>
                 <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
-                  Click the button below to assign fabrication and signage tasks directly to Nav Raj Rana, Pappu Kumar Rana, Rahul R Nair, Raj Kumar Rana, or Raju Rana.
+                  {isRemanan
+                    ? 'Click the button below to assign tasks directly to Sunil Aliyar, Vijesh A V, or your fabrication and welding team members.'
+                    : isWelderLead
+                    ? 'Click the button below to assign tasks directly to your fabrication and welding team members.'
+                    : 'Click the button below to assign fabrication and signage tasks directly to Nav Raj Rana, Pappu Kumar Rana, Rahul R Nair, Raj Kumar Rana, or Raju Rana.'}
                 </p>
                 <button
                   type="button"

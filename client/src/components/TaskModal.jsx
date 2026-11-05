@@ -43,7 +43,9 @@ export default function TaskModal({
   onMinimize, 
   onSubmit, 
   theme, 
-  isManagementOnly = false 
+  isManagementOnly = false,
+  mode = null,
+  initialMode = null
 }) {
   const isLight = theme === 'light';
   const isEditing = Boolean(editingTask);
@@ -195,12 +197,66 @@ export default function TaskModal({
   const baseTargetDate = initialDate || todayStr;
   const getDefaultDeadlineTime = (d = baseTargetDate) => `${d}T18:00`;
 
+  const isSunilCM = Boolean(
+    currentUser && (
+      Number(currentUser.id) === 79 ||
+      currentUser.email === 'sunilcm@company.com' ||
+      (currentUser.name && currentUser.name.trim().toLowerCase() === 'sunil c m') ||
+      ((currentUser.name || '').toLowerCase().includes('sunil') && (currentUser.specialization || '').toLowerCase().includes('house keeping'))
+    )
+  );
+
+  const isBinuAjith = Boolean(
+    currentUser && (
+      Number(currentUser.id) === 43 ||
+      currentUser.email === 'binuajith@company.com' ||
+      (currentUser.name && currentUser.name.trim().toLowerCase() === 'binu ajith') ||
+      ((currentUser.name || '').toLowerCase().includes('binu') && (currentUser.specialization || '').toLowerCase().includes('house keeping'))
+    )
+  );
+
+  const isHouseKeeping = isSunilCM || isBinuAjith || (currentUser?.specialization || '').toLowerCase().includes('house keeping');
+
+  // Sign Technician Leads: Joshy Vasu (51), Devadas E K (44), Akash Rana (83), Ratheesh K S (65)
+  const isSignTechnicianLead = Boolean(
+    currentUser && (
+      [51, 44, 83, 65].includes(Number(currentUser.id)) ||
+      ['joshy vasu', 'devadas', 'akash rana', 'ratheesh k s'].some(n => (currentUser.name || '').trim().toLowerCase().includes(n))
+    )
+  );
+
+  // Welder & Fabrication Leads: Sunil Aliyar (85), Vijesh A V (81)
+  const isWelderLead = Boolean(
+    currentUser && (
+      [85, 81].includes(Number(currentUser.id)) ||
+      ['sunil aliyar', 'vijesh'].some(n => (currentUser.name || '').trim().toLowerCase().includes(n))
+    )
+  );
+
+  // Fabrication Manager: Remanan N N (71)
+  const isRemanan = Boolean(
+    currentUser && (
+      Number(currentUser.id) === 71 ||
+      (currentUser.name || '').trim().toLowerCase().includes('remanan')
+    )
+  );
+
+  const isLeadEmployee = Boolean(isRemanan || isWelderLead || isSignTechnicianLead);
+  const isEmployeeSelfOnly = Boolean(
+    currentUser?.role === 'employee' && !isLeadEmployee && !isHouseKeeping
+  );
+
+  const effectiveSelfOnly = Boolean(isHouseKeeping || isEmployeeSelfOnly);
+
   const [taskMode, setTaskMode] = useState(() => {
+    if (effectiveSelfOnly) return 'self';
     if (editingTask && currentUser && Number(editingTask.user_id) === Number(currentUser.id)) return 'self';
     if (!editingTask && initialDesignerId && currentUser && Number(initialDesignerId) === Number(currentUser.id)) return 'self';
+    if (mode === 'self' || initialMode === 'self') return 'self';
     return 'assign';
   });
   const [userId, setUserId] = useState(() => {
+    if (effectiveSelfOnly && currentUser) return String(currentUser.id);
     if (editingTask?.user_id) return String(editingTask.user_id);
     if (initialDesignerId) return String(initialDesignerId);
     return '';
@@ -264,21 +320,32 @@ export default function TaskModal({
     )
   );
 
-  // Sign Technician Leads: Joshy Vasu (51), Devadas E K (44), Akash Rana (83), Ratheesh K S (65)
-  const isSignTechnicianLead = Boolean(
-    currentUser && (
-      [51, 44, 83, 65].includes(Number(currentUser.id)) ||
-      ['joshy vasu', 'devadas', 'akash rana', 'ratheesh k s'].some(n => (currentUser.name || '').trim().toLowerCase().includes(n))
-    )
-  );
-
+  // Sign Technician Subordinates (Nav Raj, Pappu, Rahul, Raj Kumar, Raju, plus lead themselves)
   const signTechniciansSubordinates = useMemo(() => {
-    // Specifically: Nav Raj Rana (54), Pappu Kumar Rana (57), Rahul R Nair (60), Raj Kumar Rana (61), Raju Rana (64)
     const targetIds = [54, 57, 60, 61, 64];
+    if (currentUser?.id) targetIds.push(Number(currentUser.id));
     const pool = (allStaffList && allStaffList.length > 0) ? allStaffList : [];
     const filtered = pool.filter(u => targetIds.includes(Number(u.id)));
     return filtered.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
-  }, [allStaffList]);
+  }, [allStaffList, currentUser]);
+
+  // Welder Subordinates (20 fabrication and welding team members, plus lead themselves)
+  const welderSubordinates = useMemo(() => {
+    const targetIds = [35, 37, 36, 42, 38, 46, 45, 70, 47, 52, 49, 53, 69, 72, 84, 80, 74, 76, 78, 82];
+    if (currentUser?.id) targetIds.push(Number(currentUser.id));
+    const pool = (allStaffList && allStaffList.length > 0) ? allStaffList : (categorizedAssignees.welding || []);
+    const filtered = pool.filter(u => targetIds.includes(Number(u.id)));
+    return filtered.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+  }, [allStaffList, categorizedAssignees.welding, currentUser]);
+
+  // Remanan Subordinates (Sunil Aliyar, Vijesh A V, 20 welders, plus Remanan himself)
+  const remananSubordinates = useMemo(() => {
+    const targetIds = [85, 81, 35, 37, 36, 42, 38, 46, 45, 70, 47, 52, 49, 53, 69, 72, 84, 80, 74, 76, 78, 82];
+    if (currentUser?.id) targetIds.push(Number(currentUser.id));
+    const pool = (allStaffList && allStaffList.length > 0) ? allStaffList : [];
+    const filtered = pool.filter(u => targetIds.includes(Number(u.id)));
+    return filtered.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+  }, [allStaffList, currentUser]);
 
   const isSeniorDesignerUser = Boolean(
     isGeorgeThomas || isShahana || isAkhil ||
@@ -317,6 +384,12 @@ export default function TaskModal({
     if (isSignTechnicianLead) {
       return signTechniciansSubordinates;
     }
+    if (isRemanan) {
+      return remananSubordinates;
+    }
+    if (isWelderLead) {
+      return welderSubordinates;
+    }
     if (isManagementOnly) {
       return managementStaff;
     }
@@ -336,7 +409,7 @@ export default function TaskModal({
       ...categorizedAssignees.otherDesigners,
       ...categorizedAssignees.generalStaff,
     ];
-  }, [isAjeesh, ajeeshFleetTeam, isAkhil, akhilSignageTeam, isSignTechnicianLead, signTechniciansSubordinates, isManagementOnly, isOnlyInterior, managementStaff, categorizedAssignees]);
+  }, [isAjeesh, ajeeshFleetTeam, isAkhil, akhilSignageTeam, isSignTechnicianLead, signTechniciansSubordinates, isRemanan, remananSubordinates, isWelderLead, welderSubordinates, isManagementOnly, isOnlyInterior, managementStaff, categorizedAssignees]);
 
   const filteredAssigneesFlat = useMemo(() => {
     let list = allAssigneesFlat;
@@ -346,6 +419,10 @@ export default function TaskModal({
       list = akhilSignageTeam;
     } else if (isSignTechnicianLead) {
       list = signTechniciansSubordinates;
+    } else if (isRemanan) {
+      list = remananSubordinates;
+    } else if (isWelderLead) {
+      list = welderSubordinates;
     } else {
       if (assigneeCategoryTab === 'management') list = categorizedAssignees.management;
       else if (assigneeCategoryTab === 'signage') list = categorizedAssignees.signage;
@@ -365,7 +442,7 @@ export default function TaskModal({
       const role = (u.role || '').toLowerCase();
       return name.includes(q) || spec.includes(q) || dept.includes(q) || role.includes(q);
     });
-  }, [allAssigneesFlat, assigneeCategoryTab, assigneeSearchQuery, categorizedAssignees, isAjeesh, ajeeshFleetTeam, isAkhil, akhilSignageTeam, isSignTechnicianLead, signTechniciansSubordinates]);
+  }, [allAssigneesFlat, assigneeCategoryTab, assigneeSearchQuery, categorizedAssignees, isAjeesh, ajeeshFleetTeam, isAkhil, akhilSignageTeam, isSignTechnicianLead, signTechniciansSubordinates, isRemanan, remananSubordinates, isWelderLead, welderSubordinates]);
 
   const filteredCategorizedAssignees = useMemo(() => {
     const q = assigneeSearchQuery.trim().toLowerCase();
@@ -419,7 +496,14 @@ export default function TaskModal({
       setOverrideMinutes(Math.floor(((editingTask.total_active_seconds || 0) % 3600) / 60));
       setReopenReason(editingTask._reopenReason || 'Client requested edits / continuation');
     } else {
-      setUserId(initialDesignerId ? String(initialDesignerId) : '');
+      const isSelf = Boolean(effectiveSelfOnly || mode === 'self' || initialMode === 'self' || (initialDesignerId && currentUser && Number(initialDesignerId) === Number(currentUser.id)));
+      if (isSelf) {
+        setTaskMode('self');
+        setUserId(currentUser ? String(currentUser.id) : (initialDesignerId ? String(initialDesignerId) : ''));
+      } else {
+        setTaskMode('assign');
+        setUserId(initialDesignerId ? String(initialDesignerId) : '');
+      }
       setTitle('');
       setDescription('');
       setPriority('medium');
@@ -432,7 +516,7 @@ export default function TaskModal({
       setReopenReason('Client requested edits / continuation');
     }
     setError('');
-  }, [editingTask, initialDesignerId, initialDate]);
+  }, [editingTask, initialDesignerId, initialDate, effectiveSelfOnly, mode, initialMode, currentUser]);
 
   const getDispatchSubtitle = () => {
     if (isAjeesh) {
@@ -444,6 +528,16 @@ export default function TaskModal({
       if (isReopening) return `Reopen task for subordinate Sign Technician`;
       if (isEditing) return `Edit task allocation for subordinate Sign Technician`;
       return `Sign Technician Task Allocation (${currentUser?.name || 'Lead'})`;
+    }
+    if (isRemanan) {
+      if (isReopening) return `Reopen task for fabrication & welding team or supervisor`;
+      if (isEditing) return `Edit task allocation for fabrication & welding team or supervisor`;
+      return `Fabrication Management Task Allocation (Remanan N N)`;
+    }
+    if (isWelderLead) {
+      if (isReopening) return `Reopen task for fabrication & welding team member`;
+      if (isEditing) return `Edit task allocation for fabrication & welding team member`;
+      return `Fabrication & Welding Task Allocation (${currentUser?.name || 'Lead'})`;
     }
     if (isManagementOnly) {
       if (isReopening) return `Reactivate Directive #${editingTask?.id} for executive execution`;
@@ -477,6 +571,12 @@ export default function TaskModal({
       setError(taskMode === 'self' ? 'Could not identify current user' : 'Please select an assignee / team member');
       return;
     }
+    if (effectiveSelfOnly) {
+      if (Number(targetUserId) !== Number(currentUser?.id)) {
+        setError('You can only add tasks for yourself.');
+        return;
+      }
+    }
     if (isAkhil) {
       const allowedAkhilIds = [6, 7, 8, 9, 10, 11];
       if (!allowedAkhilIds.includes(Number(targetUserId))) {
@@ -495,6 +595,20 @@ export default function TaskModal({
       const allowedTechIds = [54, 57, 60, 61, 64, Number(currentUser?.id)];
       if (!allowedTechIds.includes(Number(targetUserId))) {
         setError('You can only allocate tasks to subordinate Sign Technicians (Nav Raj Rana, Pappu Kumar Rana, Rahul R Nair, Raj Kumar Rana, Raju Rana).');
+        return;
+      }
+    }
+    if (isRemanan) {
+      const allowedRemananIds = [85, 81, 35, 37, 36, 42, 38, 46, 45, 70, 47, 52, 49, 53, 69, 72, 84, 80, 74, 76, 78, 82, Number(currentUser?.id)];
+      if (!allowedRemananIds.includes(Number(targetUserId))) {
+        setError('You can only allocate tasks to Sunil Aliyar, Vijesh A V, or fabrication and welding team members.');
+        return;
+      }
+    }
+    if (isWelderLead) {
+      const allowedWelderIds = [35, 37, 36, 42, 38, 46, 45, 70, 47, 52, 49, 53, 69, 72, 84, 80, 74, 76, 78, 82, Number(currentUser?.id)];
+      if (!allowedWelderIds.includes(Number(targetUserId))) {
+        setError('You can only allocate tasks to fabrication and welding team members.');
         return;
       }
     }
@@ -569,18 +683,18 @@ export default function TaskModal({
                   ? (isManagementOnly ? 'Reopen Management Directive' : 'Reopen Task (Continuation)') 
                   : isEditing 
                     ? (isManagementOnly ? 'Edit Management Directive' : 'Edit Task Details') 
-                    : (taskMode === 'self'
+                    : (taskMode === 'self' || effectiveSelfOnly
                         ? 'Add Self Task'
                         : (isManagementOnly ? 'Assign Management Directive' : 'Assign Task'))}
               </h3>
               <p class={`text-xs font-medium ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>
-                {taskMode === 'self' && !isEditing ? `Personal Task for ${currentUser?.name || 'Self'}` : getDispatchSubtitle()}
+                {taskMode === 'self' || effectiveSelfOnly ? `Personal Task for ${currentUser?.name || 'Self'}` : getDispatchSubtitle()}
               </p>
             </div>
           </div>
 
-          {/* Mode Switcher: Self Task vs Assign to Others */}
-          {!isEditing && !isReopening && (
+          {/* Mode Switcher: Self Task vs Assign to Others (Hidden if effectiveSelfOnly) */}
+          {!isEditing && !isReopening && !effectiveSelfOnly && (
             <div className="grid grid-cols-2 p-1 rounded-xl bg-slate-100 dark:bg-[#21262d] border border-slate-200 dark:border-[#30363d] text-xs font-bold gap-1 mb-4">
               <button
                 type="button"
@@ -627,7 +741,7 @@ export default function TaskModal({
           <form onSubmit={handleSubmit} class="space-y-4">
             
             {/* Select Assignee */}
-            {taskMode === 'self' && !isEditing ? (
+            {(taskMode === 'self' || effectiveSelfOnly) && !isEditing ? (
               <div className={`p-3 rounded-xl border flex items-center justify-between ${
                 isLight ? 'bg-amber-50/70 border-amber-200 text-amber-950' : 'bg-amber-950/20 border-amber-500/30 text-amber-200'
               }`}>
@@ -705,7 +819,7 @@ export default function TaskModal({
                 >
                   <div className="flex items-center space-x-2 text-xs font-semibold">
                     <Search className="w-4 h-4 text-amber-500 shrink-0" />
-                    <span>Search & select team member ({allAssigneesFlat.length > 0 ? `${allAssigneesFlat.length} ${isAjeesh ? 'Purchase & Fleet Staff' : isAkhil ? 'Signage Designers' : isSignTechnicianLead ? 'Sign Technicians' : 'employees'}` : (isAjeesh ? 'Sreeja & 4 Drivers' : isAkhil ? '6 Signage Designers' : isSignTechnicianLead ? '5 Sign Technicians' : '75+ employees')})...</span>
+                    <span>Search & select team member ({allAssigneesFlat.length > 0 ? `${allAssigneesFlat.length} ${isAjeesh ? 'Purchase & Fleet Staff' : isAkhil ? 'Signage Designers' : isSignTechnicianLead ? 'Sign Technicians' : isRemanan ? 'Supervisors & Welders' : isWelderLead ? 'Welders & Fabrication Team' : 'employees'}` : (isAjeesh ? 'Sreeja & 4 Drivers' : isAkhil ? '6 Signage Designers' : isSignTechnicianLead ? '5 Sign Technicians' : isRemanan ? '22 Team Members' : isWelderLead ? '20 Welders & Fabrication' : '75+ employees')})...</span>
                   </div>
                   <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${isAssigneeDropdownOpen ? 'rotate-180' : ''}`} />
                 </div>
@@ -727,7 +841,7 @@ export default function TaskModal({
                         type="text"
                         value={assigneeSearchQuery}
                         onChange={(e) => setAssigneeSearchQuery(e.target.value)}
-                        placeholder={isAjeesh ? "Search Sreeja or fleet drivers (Ashik, Mahin, Rahul, Stephin)..." : isAkhil ? "Search signage designers (Ajith, Sona, Niranjan, Shahana, Abhishek, Akhil)..." : isSignTechnicianLead ? "Search subordinate sign technicians (Nav Raj, Pappu, Rahul, Raj Kumar, Raju)..." : "Type name, role or department (e.g. Arjun, Welder, Driver)..."}
+                        placeholder={isAjeesh ? "Search Sreeja or fleet drivers (Ashik, Mahin, Rahul, Stephin)..." : isAkhil ? "Search signage designers (Ajith, Sona, Niranjan, Shahana, Abhishek, Akhil)..." : isSignTechnicianLead ? "Search subordinate sign technicians (Nav Raj, Pappu, Rahul, Raj Kumar, Raju)..." : isRemanan ? "Search Sunil Aliyar, Vijesh A V, or welders (Ajith, Akhil, Anandhu...)..." : isWelderLead ? "Search welders & fabrication team (Ajith, Akhil, Anandhu, Aneesh, Anil, Arun, Faiyaj...)..." : "Type name, role or department (e.g. Arjun, Welder, Driver)..."}
                         className={`w-full pl-9 pr-8 py-2 text-xs font-semibold rounded-xl border focus:outline-none transition ${
                           isLight
                             ? 'bg-slate-50 border-slate-200 text-slate-900 focus:border-amber-500 focus:bg-white'
@@ -746,7 +860,7 @@ export default function TaskModal({
                     </div>
 
                     {/* Quick Department Filter Tabs */}
-                    {!isManagementOnly && !isOnlyInterior && !isAkhil && !isAjeesh && !isSignTechnicianLead && (
+                    {!isManagementOnly && !isOnlyInterior && !isAkhil && !isAjeesh && !isSignTechnicianLead && !isRemanan && !isWelderLead && (
                       <div className="flex items-center space-x-1 overflow-x-auto pt-2 scrollbar-none text-[10px] font-bold">
                         {[
                           { id: 'all', label: `All (${allAssigneesFlat.length})` },
@@ -1231,7 +1345,7 @@ export default function TaskModal({
                 }`}
               >
                 {isReopening ? <RotateCcw className="w-4 h-4" /> : isEditing ? <Edit3 className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-                <span>{isReopening ? 'Reopen & Save Changes' : isEditing ? 'Save Changes' : (taskMode === 'self' ? 'Add Self Task' : (isManagementOnly ? 'Assign Management Directive' : 'Assign Task'))}</span>
+                <span>{isReopening ? 'Reopen & Save Changes' : isEditing ? 'Save Changes' : (taskMode === 'self' || effectiveSelfOnly ? 'Add Self Task' : (isManagementOnly ? 'Assign Management Directive' : 'Assign Task'))}</span>
               </button>
             </div>
 

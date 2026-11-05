@@ -51,7 +51,7 @@ function buildRoleCondition(role, alias = 'u') {
     return `${alias}.role IN ('director', 'management', 'manager', 'developer')`;
   }
   if (r === 'accounts' || r === 'accountant') {
-    return `${alias}.role IN ('accounts', 'accountant')`;
+    return `(${alias}.role IN ('accounts', 'accountant') OR ${alias}.department LIKE '%Account%' OR ${alias}.department LIKE '%Finance%' OR ${alias}.department LIKE '%Office Admin%' OR ${alias}.specialization LIKE '%Account%' OR ${alias}.specialization LIKE '%Office Manager%' OR ${alias}.specialization LIKE '%Finance%' OR ${alias}.id IN (29, 30, 31, 32, 88))`;
   }
   if (r === 'employee' || r === 'operations' || r === 'workshop' || r === 'fleet') {
     return `(${alias}.role = 'employee' OR ${alias}.role NOT IN ('designer', 'director', 'management', 'manager', 'developer', 'accounts', 'accountant'))`;
@@ -69,22 +69,31 @@ router.get('/', (req, res) => {
   let taskWhere = ['1=1'];
   let taskParams = [];
 
+  let accountsTaskWhere = ['1=1'];
+  let accountsTaskParams = [];
+
   if (date) {
     scheduleWhere.push('cs.schedule_date = ?');
     scheduleParams.push(date);
     taskWhere.push('t.task_date = ?');
     taskParams.push(date);
+    accountsTaskWhere.push('adt.task_date = ?');
+    accountsTaskParams.push(date);
   } else if (month) {
     // month is 'YYYY-MM'
     scheduleWhere.push('cs.schedule_date LIKE ?');
     scheduleParams.push(`${month}%`);
     taskWhere.push('t.task_date LIKE ?');
     taskParams.push(`${month}%`);
+    accountsTaskWhere.push('adt.task_date LIKE ?');
+    accountsTaskParams.push(`${month}%`);
   } else if (start_date && end_date) {
     scheduleWhere.push('cs.schedule_date BETWEEN ? AND ?');
     scheduleParams.push(start_date, end_date);
     taskWhere.push('t.task_date BETWEEN ? AND ?');
     taskParams.push(start_date, end_date);
+    accountsTaskWhere.push('adt.task_date BETWEEN ? AND ?');
+    accountsTaskParams.push(start_date, end_date);
   }
 
   if (user_id && user_id !== 'all') {
@@ -92,6 +101,8 @@ router.get('/', (req, res) => {
     scheduleParams.push(user_id);
     taskWhere.push('t.user_id = ?');
     taskParams.push(user_id);
+    accountsTaskWhere.push('adt.user_id = ?');
+    accountsTaskParams.push(user_id);
   }
 
   if (role && role !== 'all') {
@@ -99,6 +110,7 @@ router.get('/', (req, res) => {
     if (roleClause) {
       scheduleWhere.push(roleClause);
       taskWhere.push(roleClause);
+      accountsTaskWhere.push(roleClause);
     }
   }
 
@@ -108,6 +120,8 @@ router.get('/', (req, res) => {
     scheduleParams.push(sTerm, sTerm, sTerm);
     taskWhere.push('(t.title LIKE ? OR t.description LIKE ? OR u.name LIKE ?)');
     taskParams.push(sTerm, sTerm, sTerm);
+    accountsTaskWhere.push('(adt.title LIKE ? OR adt.description LIKE ? OR u.name LIKE ?)');
+    accountsTaskParams.push(sTerm, sTerm, sTerm);
   }
 
   // Fetch from company_schedules
@@ -188,37 +202,90 @@ router.get('/', (req, res) => {
     WHERE ${taskWhere.join(' AND ')}
   `;
 
+  // Exclude accounts tasks already represented in tasks or company_schedules
+  accountsTaskWhere.push(`NOT EXISTS (
+    SELECT 1 FROM tasks t 
+    WHERE t.user_id = adt.user_id 
+      AND t.task_date = adt.task_date 
+      AND LOWER(TRIM(t.title)) = LOWER(TRIM(adt.title))
+  )`);
+  accountsTaskWhere.push(`NOT EXISTS (
+    SELECT 1 FROM company_schedules cs 
+    WHERE cs.user_id = adt.user_id 
+      AND cs.schedule_date = adt.task_date 
+      AND LOWER(TRIM(cs.title)) = LOWER(TRIM(adt.title))
+  )`);
+
+  const accountsTaskSql = `
+    SELECT 
+      (2000000 + adt.id) AS id,
+      'accounts_task' AS source,
+      NULL AS schedule_id,
+      adt.id AS task_id,
+      adt.user_id,
+      u.name AS user_name,
+      u.role AS user_role,
+      u.specialization AS user_specialization,
+      u.department AS user_department,
+      adt.task_date AS schedule_date,
+      NULL AS start_time,
+      CASE 
+        WHEN adt.deadline_at IS NOT NULL THEN substr(adt.deadline_at, 12, 5)
+        ELSE NULL 
+      END AS end_time,
+      adt.title,
+      adt.description,
+      'task' AS schedule_type,
+      adt.priority,
+      adt.status,
+      NULL AS location,
+      CASE WHEN adt.is_midday = 1 THEN 'Mid-Day Push' ELSE COALESCE(adt.category, 'Accounts Task') END AS shift_name,
+      adt.notes,
+      adt.assigned_by_id AS created_by_id,
+      creator.name AS created_by_name,
+      adt.created_at,
+      adt.updated_at
+    FROM accounts_daily_tasks adt
+    JOIN users u ON adt.user_id = u.id
+    LEFT JOIN users creator ON adt.assigned_by_id = creator.id
+    WHERE ${accountsTaskWhere.join(' AND ')}
+  `;
+
   db.all(scheduleSql, scheduleParams, (err1, schedules) => {
     if (err1) return res.status(500).json({ error: err1.message });
 
     db.all(taskSql, taskParams, (err2, tasks) => {
       if (err2) return res.status(500).json({ error: err2.message });
 
-      const allItems = [...(schedules || []), ...(tasks || [])];
-      allItems.sort((a, b) => {
-        if (a.schedule_date !== b.schedule_date) {
-          return a.schedule_date.localeCompare(b.schedule_date);
-        }
-        if (a.start_time && b.start_time) {
-          return a.start_time.localeCompare(b.start_time);
-        }
-        if (a.priority === 'urgent' && b.priority !== 'urgent') return -1;
-        if (b.priority === 'urgent' && a.priority !== 'urgent') return 1;
-        return 0;
-      });
+      db.all(accountsTaskSql, accountsTaskParams, (err3, accountsTasks) => {
+        if (err3) return res.status(500).json({ error: err3.message });
 
-      // Count per date summary
-      const dateCounts = {};
-      allItems.forEach(item => {
-        if (item.schedule_date) {
-          dateCounts[item.schedule_date] = (dateCounts[item.schedule_date] || 0) + 1;
-        }
-      });
+        const allItems = [...(schedules || []), ...(tasks || []), ...(accountsTasks || [])];
+        allItems.sort((a, b) => {
+          if (a.schedule_date !== b.schedule_date) {
+            return a.schedule_date.localeCompare(b.schedule_date);
+          }
+          if (a.start_time && b.start_time) {
+            return a.start_time.localeCompare(b.start_time);
+          }
+          if (a.priority === 'urgent' && b.priority !== 'urgent') return -1;
+          if (b.priority === 'urgent' && a.priority !== 'urgent') return 1;
+          return 0;
+        });
 
-      res.json({
-        items: allItems,
-        total: allItems.length,
-        date_counts: dateCounts
+        // Count per date summary
+        const dateCounts = {};
+        allItems.forEach(item => {
+          if (item.schedule_date) {
+            dateCounts[item.schedule_date] = (dateCounts[item.schedule_date] || 0) + 1;
+          }
+        });
+
+        res.json({
+          items: allItems,
+          total: allItems.length,
+          date_counts: dateCounts
+        });
       });
     });
   });
@@ -308,11 +375,46 @@ router.get('/daily', (req, res) => {
     `;
     let taskSqlParams = [targetDate];
 
+    let accountsTaskSql = `
+      SELECT 
+        adt.id,
+        adt.user_id,
+        adt.title,
+        adt.description,
+        adt.priority,
+        adt.status,
+        adt.task_date AS schedule_date,
+        adt.deadline_at,
+        adt.timer_status,
+        adt.total_active_seconds,
+        'accounts_task' AS source,
+        'task' AS schedule_type,
+        creator.name AS created_by_name
+      FROM accounts_daily_tasks adt
+      LEFT JOIN users creator ON adt.assigned_by_id = creator.id
+      WHERE adt.task_date = ?
+        AND NOT EXISTS (
+          SELECT 1 FROM tasks t 
+          WHERE t.user_id = adt.user_id 
+            AND t.task_date = adt.task_date 
+            AND LOWER(TRIM(t.title)) = LOWER(TRIM(adt.title))
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM company_schedules cs 
+          WHERE cs.user_id = adt.user_id 
+            AND cs.schedule_date = adt.task_date 
+            AND LOWER(TRIM(cs.title)) = LOWER(TRIM(adt.title))
+        )
+    `;
+    let accountsTaskSqlParams = [targetDate];
+
     if (user_id && user_id !== 'all') {
       scheduleSql += ' AND cs.user_id = ?';
       scheduleSqlParams.push(Number(user_id));
       taskSql += ' AND t.user_id = ?';
       taskSqlParams.push(Number(user_id));
+      accountsTaskSql += ' AND adt.user_id = ?';
+      accountsTaskSqlParams.push(Number(user_id));
     }
 
     db.all(scheduleSql, scheduleSqlParams, (errSchedules, schedules) => {
@@ -321,53 +423,68 @@ router.get('/daily', (req, res) => {
       db.all(taskSql, taskSqlParams, (errTasks, tasks) => {
         if (errTasks) return res.status(500).json({ error: errTasks.message });
 
-        const userScheduleMap = {};
-        (users || []).forEach(u => {
-          userScheduleMap[u.id] = {
-            user: u,
-            schedules: [],
-            tasks: [],
-            total_items: 0,
-            has_urgent: false,
-            is_active_working: false
-          };
-        });
+        db.all(accountsTaskSql, accountsTaskSqlParams, (errAccounts, accountsTasks) => {
+          if (errAccounts) return res.status(500).json({ error: errAccounts.message });
 
-        (schedules || []).forEach(s => {
-          if (userScheduleMap[s.user_id]) {
-            userScheduleMap[s.user_id].schedules.push(s);
-            userScheduleMap[s.user_id].total_items++;
-            if (s.priority === 'urgent') userScheduleMap[s.user_id].has_urgent = true;
-          }
-        });
+          const userScheduleMap = {};
+          (users || []).forEach(u => {
+            userScheduleMap[u.id] = {
+              user: u,
+              schedules: [],
+              tasks: [],
+              total_items: 0,
+              has_urgent: false,
+              is_active_working: false
+            };
+          });
 
-        (tasks || []).forEach(t => {
-          if (userScheduleMap[t.user_id]) {
-            userScheduleMap[t.user_id].tasks.push(t);
-            userScheduleMap[t.user_id].total_items++;
-            if (t.priority === 'urgent') userScheduleMap[t.user_id].has_urgent = true;
-            if (t.timer_status === 'running') userScheduleMap[t.user_id].is_active_working = true;
-          }
-        });
+          (schedules || []).forEach(s => {
+            if (userScheduleMap[s.user_id]) {
+              userScheduleMap[s.user_id].schedules.push(s);
+              userScheduleMap[s.user_id].total_items++;
+              if (s.priority === 'urgent') userScheduleMap[s.user_id].has_urgent = true;
+            }
+          });
 
-        const staffRoster = Object.values(userScheduleMap);
-        const scheduledStaffCount = staffRoster.filter(s => s.total_items > 0).length;
-        const totalItemsCount = (schedules || []).length + (tasks || []).length;
-        const completedCount = (tasks || []).filter(t => t.status === 'completed').length + 
-                               (schedules || []).filter(s => s.status === 'completed').length;
-        const urgentCount = (tasks || []).filter(t => t.priority === 'urgent' && t.status !== 'completed').length + 
-                            (schedules || []).filter(s => s.priority === 'urgent' && s.status !== 'completed').length;
+          (tasks || []).forEach(t => {
+            if (userScheduleMap[t.user_id]) {
+              userScheduleMap[t.user_id].tasks.push(t);
+              userScheduleMap[t.user_id].total_items++;
+              if (t.priority === 'urgent') userScheduleMap[t.user_id].has_urgent = true;
+              if (t.timer_status === 'running') userScheduleMap[t.user_id].is_active_working = true;
+            }
+          });
 
-        res.json({
-          date: targetDate,
-          summary: {
-            total_staff: (users || []).length,
-            scheduled_staff: scheduledStaffCount,
-            total_items: totalItemsCount,
-            completed_items: completedCount,
-            urgent_items: urgentCount
-          },
-          staff: staffRoster
+          (accountsTasks || []).forEach(at => {
+            if (userScheduleMap[at.user_id]) {
+              userScheduleMap[at.user_id].tasks.push(at);
+              userScheduleMap[at.user_id].total_items++;
+              if (at.priority === 'urgent') userScheduleMap[at.user_id].has_urgent = true;
+              if (at.timer_status === 'running') userScheduleMap[at.user_id].is_active_working = true;
+            }
+          });
+
+          const staffRoster = Object.values(userScheduleMap);
+          const scheduledStaffCount = staffRoster.filter(s => s.total_items > 0).length;
+          const totalItemsCount = (schedules || []).length + (tasks || []).length + (accountsTasks || []).length;
+          const completedCount = (tasks || []).filter(t => t.status === 'completed').length + 
+                                 (accountsTasks || []).filter(at => at.status === 'completed').length +
+                                 (schedules || []).filter(s => s.status === 'completed').length;
+          const urgentCount = (tasks || []).filter(t => t.priority === 'urgent' && t.status !== 'completed').length + 
+                              (accountsTasks || []).filter(at => at.priority === 'urgent' && at.status !== 'completed').length +
+                              (schedules || []).filter(s => s.priority === 'urgent' && s.status !== 'completed').length;
+
+          res.json({
+            date: targetDate,
+            summary: {
+              total_staff: (users || []).length,
+              scheduled_staff: scheduledStaffCount,
+              total_items: totalItemsCount,
+              completed_items: completedCount,
+              urgent_items: urgentCount
+            },
+            staff: staffRoster
+          });
         });
       });
     });

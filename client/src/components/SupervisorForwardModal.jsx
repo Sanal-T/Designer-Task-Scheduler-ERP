@@ -31,10 +31,13 @@ export default function SupervisorForwardModal({
   const isSignTechLead = [51, 44, 83, 65].includes(userId) ||
     ['joshy vasu', 'devadas', 'akash rana', 'ratheesh k s'].some(n => userName.includes(n));
   const isAjeeshReport = report?.user_id === 34 || (report?.employee_name || '').toLowerCase().includes('ajeesh');
+  const isSreejaReport = report?.user_id === 88 || (report?.employee_name || '').toLowerCase().includes('sreeja');
   const isRatheeshOrArunReport = report?.user_id === 40 || report?.user_id === 66 ||
     ['ratheesh p r', 'arun p madhu'].some(n => (report?.employee_name || '').toLowerCase().includes(n));
   const isAnandhuSunilReport = report?.user_id === 39 ||
     ['anandhu sunil'].some(n => (report?.employee_name || '').toLowerCase().includes(n));
+  const isManuMahesh = userId === 27 || userName.includes('manu mahesh');
+  const isJamesTMReport = report?.user_id === 50 || (report?.employee_name || '').toLowerCase().includes('james');
 
   // Hierarchy forwarding route (Adjacent Top Tier Only):
   // 1. Sunil Aliyar & Vijesh A V -> Remanan N N (Fabrication Manager)
@@ -45,6 +48,7 @@ export default function SupervisorForwardModal({
   // 6. Lead Sign Technicians (Joshy, Devadas, Akash, Ratheesh) -> Sukanto Mishal (CNC Operator) OR Shinod N T (Signage Project Head)
   // 7. Project Heads (Shinod N T / Pratheesh K S) -> Anish Kumar (General Manager) strictly (adjacent top tier)
   // 8. Anish Kumar (General Manager) -> Manoj P M (Managing Director) strictly (adjacent top tier)
+  // 9. Manu Mahesh (Sales & Marketing Manager) -> Manoj P M (Managing Director) strictly (adjacent top tier)
   const defaultTarget = isWelderLead
     ? 'fabrication_manager'
     : isRemanan
@@ -57,7 +61,7 @@ export default function SupervisorForwardModal({
             ? 'gm'
             : isAjeesh
               ? 'head'
-              : (isGM || isAjeeshReport ? 'md' : 'md');
+              : (isGM || isManuMahesh || isAjeeshReport || isJamesTMReport ? 'md' : 'md');
   const [targetReviewer, setTargetReviewer] = useState(defaultTarget);
   const [forwardNotes, setForwardNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -387,7 +391,7 @@ export default function SupervisorForwardModal({
               )}
 
               {/* General Manager option for Project Heads (Pratheesh, Shinod) */}
-              {!isAjeesh && !isGeorgeThomas && !isWelderLead && !isRemanan && !isSukanto && !isSignTechLead && !isGM && (
+              {!isAjeesh && !isGeorgeThomas && !isWelderLead && !isRemanan && !isSukanto && !isSignTechLead && !isGM && !isManuMahesh && (
                 <button
                   type="button"
                   onClick={() => setTargetReviewer('gm')}
@@ -403,8 +407,8 @@ export default function SupervisorForwardModal({
                 </button>
               )}
 
-              {/* Managing Director option: Strictly for GM (Anish Kumar) or for Project Heads reviewing an Ajeesh report as per frozen spec */}
-              {!isAjeesh && !isGeorgeThomas && !isWelderLead && !isRemanan && !isSukanto && !isSignTechLead && (isGM || (isAjeeshReport && (isPratheesh || isShinod))) && (
+              {/* Managing Director option: Strictly for GM (Anish Kumar), Manu Mahesh (Sales & Marketing Manager), or for Project Heads reviewing an Ajeesh/Sreeja report as per frozen spec */}
+              {!isAjeesh && !isGeorgeThomas && !isWelderLead && !isRemanan && !isSukanto && !isSignTechLead && (isGM || isManuMahesh || ((isAjeeshReport || isSreejaReport) && (isPratheesh || isShinod))) && (
                 <button
                   type="button"
                   onClick={() => setTargetReviewer('md')}

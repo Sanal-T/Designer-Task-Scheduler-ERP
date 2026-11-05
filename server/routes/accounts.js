@@ -1934,8 +1934,16 @@ router.post('/daily-tasks', (req, res) => {
 
   const currentDate = task_date || new Date().toISOString().split('T')[0];
 
-  db.get('SELECT name FROM users WHERE id = ?', [user_id], (uErr, uRow) => {
-    const finalAssignedName = assigned_to_name || (uRow ? uRow.name : 'Accounts Staff');
+  // Strict rule: Sreeja (id: 88) can only add tasks for herself
+  let effectiveUserId = user_id;
+  let effectiveIsSelfTask = is_self_task ? 1 : 0;
+  if (Number(assigned_by_id) === 88 || (assigned_by_name && String(assigned_by_name).trim().toLowerCase() === 'sreeja')) {
+    effectiveUserId = 88;
+    effectiveIsSelfTask = 1;
+  }
+
+  db.get('SELECT name FROM users WHERE id = ?', [effectiveUserId], (uErr, uRow) => {
+    const finalAssignedName = (Number(effectiveUserId) === 88 && uRow) ? uRow.name : (assigned_to_name || (uRow ? uRow.name : 'Accounts Staff'));
 
     const sql = `
       INSERT INTO accounts_daily_tasks (
@@ -1946,7 +1954,7 @@ router.post('/daily-tasks', (req, res) => {
     `;
 
     const params = [
-      user_id, finalAssignedName, assigned_by_id || null, assigned_by_name || '', is_self_task ? 1 : 0,
+      effectiveUserId, finalAssignedName, assigned_by_id || null, assigned_by_name || '', effectiveIsSelfTask,
       title.trim(), description, category,
       currentDate, priority, status, deadline_at || null, is_midday ? 1 : 0, notes
     ];
@@ -1962,6 +1970,27 @@ router.post('/daily-tasks', (req, res) => {
           io.emit('accounts_task_created', row);
           io.emit('accounts_erp_refresh', { type: 'task_created', task: row });
         }
+
+        // Cross-system sync: If assigned to manager, management, employee, or by Sajitha Manoj,
+        // sync to tasks table so it appears in assignee's workstation, manager dashboard, and company schedule
+        db.get('SELECT * FROM users WHERE id = ?', [effectiveUserId], (uErr2, targetUser) => {
+          if (targetUser && (targetUser.role !== 'accounts' || Number(assigned_by_id) === 32 || String(assigned_by_name).toLowerCase().includes('sajitha'))) {
+            db.run(
+              `INSERT INTO tasks (user_id, assigned_by_id, title, description, priority, task_date, deadline_at, is_midday, status, timer_status, total_active_seconds)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              [effectiveUserId, assigned_by_id || null, title.trim(), description || '', priority, currentDate, deadline_at || null, is_midday ? 1 : 0, status || 'pending', 'idle', 0],
+              function (syncErr) {
+                if (!syncErr && this.lastID && io) {
+                  db.get('SELECT t.*, u.name as user_name FROM tasks t JOIN users u ON t.user_id = u.id WHERE t.id = ?', [this.lastID], (ftErr, ftRow) => {
+                    if (!ftErr && ftRow) {
+                      io.emit('task_created', ftRow);
+                    }
+                  });
+                }
+              }
+            );
+          }
+        });
 
         res.status(201).json(row);
       });
@@ -2025,6 +2054,29 @@ router.put('/daily-tasks/:id', (req, res) => {
       if (io) {
         io.emit('accounts_task_updated', row);
         io.emit('accounts_erp_refresh', { type: 'task_updated', task: row });
+      }
+
+      // Sync status / details to tasks table if present
+      if (row) {
+        db.run(
+          `UPDATE tasks SET 
+             status = COALESCE(?, status),
+             completed_at = COALESCE(?, completed_at),
+             timer_status = COALESCE(?, timer_status),
+             total_active_seconds = COALESCE(?, total_active_seconds),
+             updated_at = CURRENT_TIMESTAMP
+           WHERE user_id = ? AND task_date = ? AND LOWER(TRIM(title)) = LOWER(TRIM(?))`,
+          [row.status, row.completed_at, row.timer_status, row.total_active_seconds, row.user_id, row.task_date, row.title],
+          () => {
+            if (io) {
+              db.get('SELECT * FROM tasks WHERE user_id = ? AND task_date = ? AND LOWER(TRIM(title)) = LOWER(TRIM(?))', [row.user_id, row.task_date, row.title], (gtErr, gtRow) => {
+                if (!gtErr && gtRow) {
+                  io.emit('task_updated', gtRow);
+                }
+              });
+            }
+          }
+        );
       }
 
       res.json(row);
@@ -2285,6 +2337,8 @@ router.post('/quotations/:id/convert-to-work-confirmed', (req, res) => {
 const https = require('https');
 const http = require('http');
 const whatsappService = require('../services/whatsappService');
+const accountsReminderService = require('../services/accountsReminderService');
+const localWhatsAppService = require('../services/localWhatsAppService');
 
 /**
  * Robust RFC 5545 iCal (.ics) Event Parser for Google Calendar & Apple Calendar
@@ -2650,18 +2704,41 @@ router.get('/calendar-settings', (req, res) => {
 
 // 6. UPDATE CALENDAR SETTINGS
 router.post('/calendar-settings', (req, res) => {
-  const { google_calendar_url, developer_whatsapp, auto_remind_whatsapp } = req.body;
+  const {
+    google_calendar_url,
+    developer_whatsapp,
+    auto_remind_whatsapp,
+    whatsapp_api_key,
+    whatsapp_gateway_url,
+    whatsapp_provider,
+    auto_remind_time,
+    reminder_days_before
+  } = req.body;
 
   const query = `
     UPDATE accounts_calendar_settings SET
       google_calendar_url = COALESCE(?, google_calendar_url),
       developer_whatsapp = COALESCE(?, developer_whatsapp),
       auto_remind_whatsapp = COALESCE(?, auto_remind_whatsapp),
+      whatsapp_api_key = COALESCE(?, whatsapp_api_key),
+      whatsapp_gateway_url = COALESCE(?, whatsapp_gateway_url),
+      whatsapp_provider = COALESCE(?, whatsapp_provider),
+      auto_remind_time = COALESCE(?, auto_remind_time),
+      reminder_days_before = COALESCE(?, reminder_days_before),
       updated_at = CURRENT_TIMESTAMP
     WHERE id = 1
   `;
 
-  db.run(query, [google_calendar_url, developer_whatsapp, auto_remind_whatsapp !== undefined ? (auto_remind_whatsapp ? 1 : 0) : null], function (err) {
+  db.run(query, [
+    google_calendar_url,
+    developer_whatsapp,
+    auto_remind_whatsapp !== undefined ? (auto_remind_whatsapp ? 1 : 0) : null,
+    whatsapp_api_key !== undefined ? whatsapp_api_key : null,
+    whatsapp_gateway_url !== undefined ? whatsapp_gateway_url : null,
+    whatsapp_provider !== undefined ? whatsapp_provider : null,
+    auto_remind_time !== undefined ? auto_remind_time : null,
+    reminder_days_before !== undefined ? Number(reminder_days_before) : null
+  ], function (err) {
     if (err) return res.status(500).json({ error: err.message });
 
     db.get('SELECT * FROM accounts_calendar_settings WHERE id = 1', [], (gErr, row) => {
@@ -2787,17 +2864,25 @@ router.post('/calendar-events/:id/send-whatsapp', (req, res) => {
     if (err) return res.status(500).json({ error: err.message });
     if (!event) return res.status(404).json({ error: 'Event not found' });
 
-    let targetPhone = phone;
-    if (!targetPhone) {
-      const settings = await new Promise(r => db.get('SELECT * FROM accounts_calendar_settings WHERE id = 1', (e, row) => r(row)));
-      targetPhone = settings?.developer_whatsapp || process.env.DEVELOPER_PHONE || '919876543210';
-    }
+    const settings = await new Promise(r => db.get('SELECT * FROM accounts_calendar_settings WHERE id = 1', (e, row) => r(row)));
+    let targetPhone = phone || settings?.developer_whatsapp || process.env.DEVELOPER_PHONE || '919876543210';
 
     const recName = recipient_name || 'Accounts Team';
     const message = whatsappService.formatAccountsEventWhatsAppMessage(event, recName);
     const { cleanPhone, apiUrl, shortUrl } = whatsappService.generateWhatsAppUrl(targetPhone, message);
 
-    const autoResult = await whatsappService.sendAutomatedWhatsApp(cleanPhone, message);
+    // Automated delivery using settings (CallMeBot / Webhook Gateway)
+    const autoResult = await whatsappService.sendAutomatedWhatsApp(cleanPhone, message, settings || {});
+
+    const deliveryStatus = autoResult.automated ? 'delivered' : (autoResult.error ? 'failed' : 'logged');
+    const responseText = autoResult.response || autoResult.error || autoResult.reason || '';
+
+    // Log to audit table
+    db.run(
+      `INSERT INTO accounts_calendar_reminders_log (event_id, phone, recipient_name, reminder_type, message, status, gateway_response)
+       VALUES (?, ?, ?, 'manual_trigger', ?, ?, ?)`,
+      [id, cleanPhone, recName, message, deliveryStatus, responseText]
+    );
 
     db.run('UPDATE accounts_calendar_events SET whatsapp_sent_at = CURRENT_TIMESTAMP WHERE id = ?', [id]);
 
@@ -2808,8 +2893,8 @@ router.post('/calendar-events/:id/send-whatsapp', (req, res) => {
 
     res.json({
       message: autoResult.automated 
-        ? 'WhatsApp notification delivered via automated gateway'
-        : 'WhatsApp reminder link generated (ready to send)',
+        ? 'WhatsApp notification delivered automatically via gateway'
+        : (autoResult.error || 'WhatsApp reminder logged (Gateway ready)'),
       cleanPhone,
       whatsapp_url: apiUrl,
       whatsapp_short_url: shortUrl,
@@ -2822,37 +2907,84 @@ router.post('/calendar-events/:id/send-whatsapp', (req, res) => {
 // 9. TEST WHATSAPP NOTIFICATION
 router.post('/calendar/test-whatsapp', async (req, res) => {
   const { phone } = req.body;
-  let targetPhone = phone;
-  if (!targetPhone) {
-    const settings = await new Promise(r => db.get('SELECT * FROM accounts_calendar_settings WHERE id = 1', (e, row) => r(row)));
-    targetPhone = settings?.developer_whatsapp || process.env.DEVELOPER_PHONE || '919876543210';
-  }
+  const settings = await new Promise(r => db.get('SELECT * FROM accounts_calendar_settings WHERE id = 1', (e, row) => r(row)));
+  let targetPhone = phone || settings?.developer_whatsapp || process.env.DEVELOPER_PHONE || '919876543210';
 
   const dummyEvent = {
-    title: 'Accounts Compliance & Fine Alert Test',
+    title: 'Accounts Statutory Compliance Alert',
     event_category: 'statutory_tax',
     event_date: new Date().toISOString().split('T')[0],
-    due_time: '17:00',
-    amount: 50000,
-    fine_risk: 'Late filing fees & interest under Sec 50 applicable if overdue.',
+    due_time: '18:00',
+    amount: 36000,
+    fine_risk: 'Penal interest @ 1.5% per month under Section 201(1A) applicable if delayed.',
     is_critical: 1,
     status: 'pending'
   };
 
-  const message = whatsappService.formatAccountsEventWhatsAppMessage(dummyEvent, req.body.recipient_name || 'Accounts Team');
+  const message = whatsappService.formatAccountsEventWhatsAppMessage(dummyEvent, req.body.recipient_name || 'Accounts Team', { type: 'due_today', dateStr: dummyEvent.event_date });
   const { cleanPhone, apiUrl, shortUrl } = whatsappService.generateWhatsAppUrl(targetPhone, message);
-  const autoResult = await whatsappService.sendAutomatedWhatsApp(cleanPhone, message);
+  const autoResult = await whatsappService.sendAutomatedWhatsApp(cleanPhone, message, settings || {});
+
+  const deliveryStatus = autoResult.automated ? 'delivered' : (autoResult.error ? 'failed' : 'logged');
+  const responseText = autoResult.response || autoResult.error || autoResult.reason || '';
+
+  // Log test dispatch
+  db.run(
+    `INSERT INTO accounts_calendar_reminders_log (event_id, phone, recipient_name, reminder_type, message, status, gateway_response)
+     VALUES (?, ?, ?, 'test_alert', ?, ?, ?)`,
+    [null, cleanPhone, 'Accounts Team', message, deliveryStatus, responseText]
+  );
 
   res.json({
     message: autoResult.automated 
-      ? 'Test WhatsApp alert delivered successfully' 
-      : 'Test WhatsApp alert link ready (Click below to test in WhatsApp)',
+      ? 'Automated WhatsApp reminder sent directly by the system!' 
+      : (autoResult.error ? `Automated sending error: ${autoResult.error}` : 'WhatsApp test alert ready'),
     cleanPhone,
     whatsapp_url: apiUrl,
     whatsapp_short_url: shortUrl,
     whatsapp_message: message,
     automated: autoResult
   });
+});
+
+// 10. MANUAL BATCH TRIGGER FOR AUTOMATED REMINDERS
+router.post('/calendar/trigger-auto-reminders', async (req, res) => {
+  try {
+    const io = req.app.get('io');
+    const result = await accountsReminderService.runAutomatedAccountsReminders(io);
+    res.json({
+      message: `Automated reminder batch check completed. Reminders sent: ${result.sentCount || 0}`,
+      result
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 11. GET RECENT AUTOMATED REMINDER AUDIT LOGS
+router.get('/calendar/reminders-log', (req, res) => {
+  db.all('SELECT * FROM accounts_calendar_reminders_log ORDER BY id DESC LIMIT 50', (err, rows) => {
+    if (err) return res.status(500).json({ error: err.message });
+    res.json(rows || []);
+  });
+});
+
+// 12. LOCAL WHATSAPP GATEWAY (BAILEYS MULTI-DEVICE PAIRING)
+router.get('/calendar/whatsapp/gateway-status', (req, res) => {
+  const status = localWhatsAppService.getLocalWhatsAppStatus();
+  res.json(status);
+});
+
+router.post('/calendar/whatsapp/gateway-link', async (req, res) => {
+  const io = req.app.get('io');
+  localWhatsAppService.startLocalWhatsApp(io);
+  const status = localWhatsAppService.getLocalWhatsAppStatus();
+  res.json({ message: 'Initializing WhatsApp pairing...', ...status });
+});
+
+router.post('/calendar/whatsapp/gateway-unlink', async (req, res) => {
+  const result = await localWhatsAppService.unlinkLocalWhatsApp();
+  res.json(result);
 });
 
 module.exports = router;

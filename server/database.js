@@ -493,10 +493,45 @@ db.serialize(() => {
       google_calendar_url TEXT DEFAULT '',
       developer_whatsapp TEXT DEFAULT '',
       auto_remind_whatsapp INTEGER DEFAULT 1,
+      whatsapp_api_key TEXT DEFAULT '',
+      whatsapp_gateway_url TEXT DEFAULT '',
+      whatsapp_provider TEXT DEFAULT 'callmebot',
+      auto_remind_time TEXT DEFAULT '09:00',
+      reminder_days_before INTEGER DEFAULT 3,
+      last_auto_reminder_run DATETIME,
       last_synced_at DATETIME,
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
   `);
+
+  // Ensure any newly added columns exist in existing SQLite databases
+  const settingsCols = [
+    { name: 'whatsapp_api_key', type: "TEXT DEFAULT ''" },
+    { name: 'whatsapp_gateway_url', type: "TEXT DEFAULT ''" },
+    { name: 'whatsapp_provider', type: "TEXT DEFAULT 'callmebot'" },
+    { name: 'auto_remind_time', type: "TEXT DEFAULT '09:00'" },
+    { name: 'reminder_days_before', type: "INTEGER DEFAULT 3" },
+    { name: 'last_auto_reminder_run', type: "DATETIME" }
+  ];
+  settingsCols.forEach(col => {
+    db.run(`ALTER TABLE accounts_calendar_settings ADD COLUMN ${col.name} ${col.type}`, () => {});
+  });
+
+  // Automated WhatsApp Reminders Audit Log Table
+  db.run(`
+    CREATE TABLE IF NOT EXISTS accounts_calendar_reminders_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      event_id INTEGER,
+      phone TEXT,
+      recipient_name TEXT,
+      reminder_type TEXT,
+      message TEXT,
+      status TEXT,
+      gateway_response TEXT,
+      sent_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
   db.run(`
     INSERT OR IGNORE INTO accounts_calendar_settings (id, google_calendar_url, developer_whatsapp, auto_remind_whatsapp)
     VALUES (1, '', '', 1)

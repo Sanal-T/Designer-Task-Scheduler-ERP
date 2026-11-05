@@ -52,6 +52,26 @@ function getReportingManagerForUser(user, orgStructure = null) {
     return 'Shinod N T (Signage Project Head)';
   }
 
+  // James TM reports strictly to Manu Mahesh (Sales & Marketing Manager)
+  if (n.includes('james')) {
+    return 'Manu Mahesh (Sales & Marketing Manager)';
+  }
+
+  // Prasanth E M & Siju Thomas report strictly to Pratheesh K S (Project Head - Interior & Exterior)
+  if (n.includes('prasanth') || n.includes('siju thomas') || n.includes('siju')) {
+    return 'Pratheesh K S (Project Head - Interior & Exterior)';
+  }
+
+  // Sunil Aliyar & Vijesh A V report strictly to Remanan N N (Fabrication Manager)
+  if (n.includes('sunil aliyar') || n.includes('vijesh')) {
+    return 'Remanan N N (Fabrication Manager)';
+  }
+
+  // Remanan N N reports strictly to Pratheesh K S (Project Head - Interior & Exterior)
+  if (n.includes('remanan')) {
+    return 'Pratheesh K S (Project Head - Interior & Exterior)';
+  }
+
   // If a dynamic orgStructure is supplied, find user's supervisor dynamically!
   if (orgStructure) {
     try {
@@ -116,7 +136,7 @@ function getReportingManagerForUser(user, orgStructure = null) {
     return 'Manoj P M (Managing Director)';
   }
   if (n.includes('binu') || n.includes('sunil c m')) {
-    return 'Sajitha Manoj (Office Manager)';
+    return 'Anish Kumar (General Manager) ➔ Manoj P M (Managing Director)';
   }
   if (n.includes('gokul') || n.includes('sineesh')) {
     return 'George Thomas (Interior & Exterior Design Head)';
@@ -124,8 +144,11 @@ function getReportingManagerForUser(user, orgStructure = null) {
   if (n.includes('deepthy')) {
     return 'George Thomas (Design Head) / Shyam Murali (Estimator)';
   }
-  if (n.includes('george thomas') || n.includes('shyam murali') || n.includes('siju thomas') || n.includes('prasanth') || n.includes('remanan') || n.includes('vijesh') || n.includes('sunil aliyar')) {
+  if (n.includes('george thomas') || n.includes('shyam murali') || n.includes('siju thomas') || n.includes('prasanth') || n.includes('remanan')) {
     return 'Pratheesh K S (Project Head - Interior & Exterior)';
+  }
+  if (n.includes('sunil aliyar') || n.includes('vijesh')) {
+    return 'Remanan N N (Fabrication Manager)';
   }
   if (n.includes('bindhu') || n.includes('sino')) {
     return 'Rebeesh K S (Accounts & Finance Manager)';
@@ -142,7 +165,7 @@ function getReportingManagerForUser(user, orgStructure = null) {
   if (n.includes('shahana') || n.includes('akhil p kumar')) {
     return 'Shinod N T (Signage Project Head)';
   }
-  if (n.includes('anandhu sunil')) {
+  if (n.includes('anandhu sunil') || n.includes('amith')) {
     return 'Sukanto Mishal (CNC Operator)';
   }
   if (n.includes('sukanto')) {
@@ -153,6 +176,9 @@ function getReportingManagerForUser(user, orgStructure = null) {
   }
   if (n.includes('ratheesh p r') || n.includes('arun p madhu')) {
     return 'Shinod N T (Signage Project Head)';
+  }
+  if (n.includes('james')) {
+    return 'Manu Mahesh (Sales & Marketing Manager)';
   }
   if (n.includes('joshy') || n.includes('devadas') || n.includes('ratheesh k s') || n.includes('akash') || n.includes('rana')) {
     return 'Joshy / Shinod N T (Signage Project Head)';

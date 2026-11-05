@@ -107,11 +107,26 @@ export const isAccountsUser = (user) => {
   return false;
 };
 
+export const isSreejaUser = (user) => {
+  if (!user) return false;
+  const id = Number(user.id);
+  const name = (user.name || '').toLowerCase();
+  return id === 88 || name.includes('sreeja');
+};
+
+export const isSajithaUser = (user) => {
+  if (!user) return false;
+  const id = Number(user.id);
+  const name = (user.name || '').toLowerCase();
+  return id === 32 || name.includes('sajitha');
+};
+
 export const isSourcingUser = (user) => {
   if (!user) return false;
+  const id = Number(user.id);
   const spec = (user.specialization || '').toLowerCase();
   const name = (user.name || '').toLowerCase();
-  return spec.includes('sourcing') || name.includes('ajeesh');
+  return id === 88 || name.includes('sreeja') || spec.includes('sourcing') || spec.includes('purchase') || name.includes('ajeesh');
 };
 
 export const isAjeeshUser = (user) => {
@@ -124,6 +139,7 @@ export const isAjeeshUser = (user) => {
 export const getDashboardPathForUser = (user) => {
   if (!user) return '/login';
   const role = (user.role || '').toLowerCase();
+  if (isSreejaUser(user)) return '/accounts/purchases';
   if (isAccountsUser(user)) return '/accounts/daily-tasks';
   if (isSourcingUser(user)) return '/sourcing/allocations';
   if (role === 'director') return '/director';
@@ -906,10 +922,11 @@ export default function App() {
             id: match.id, 
             name: match.name, 
             role: match.role,
+            department: match.department || currentUser.department,
             specialization: match.specialization || currentUser.specialization,
             email: match.email || (match.role === 'director' ? 'md@company.com' : currentUser.email) 
           };
-          if (updated.email !== currentUser.email || updated.name !== currentUser.name || Number(updated.id) !== Number(currentUser.id) || updated.role !== currentUser.role || updated.specialization !== currentUser.specialization) {
+          if (updated.email !== currentUser.email || updated.name !== currentUser.name || Number(updated.id) !== Number(currentUser.id) || updated.role !== currentUser.role || updated.specialization !== currentUser.specialization || updated.department !== currentUser.department) {
             setCurrentUser(updated);
             persistUserSession(updated);
           }
@@ -1935,7 +1952,7 @@ export default function App() {
             element={
               !currentUser ? (
                 <Navigate to="/login" replace />
-              ) : (currentUser.role === 'director' || currentUser.role === 'manager' || currentUser.role === 'management' || currentUser.role === 'developer') ? (
+              ) : (currentUser.role === 'director' || currentUser.role === 'manager' || currentUser.role === 'management' || currentUser.role === 'developer') && !isAjeeshUser(currentUser) && !isSreejaUser(currentUser) ? (
                 <UsersPage
                   currentUser={currentUser}
                   designers={designers}
@@ -2059,12 +2076,14 @@ export default function App() {
             element={
               !currentUser ? (
                 <Navigate to="/login" replace />
-              ) : (
+              ) : !isSreejaUser(currentUser) ? (
                 <SchedulePage
                   currentUser={currentUser}
                   theme={theme}
                   onOpenTaskModal={handleOpenTaskModal}
                 />
+              ) : (
+                <Navigate to={getDashboardPathForUser(currentUser)} replace />
               )
             }
           />
@@ -2082,7 +2101,11 @@ export default function App() {
                   managers={managers}
                   director={director}
                   developer={developer}
+                  accountsStaff={accountsStaff}
+                  employees={employees}
+                  allEmployees={allEmployees}
                   tasks={tasks}
+                  onRefreshUsers={fetchUsers}
                   onOpenEditDesignerModal={(designer) => setEditDesigner(designer)}
                   onOpenEditManagerModal={(manager) => setEditManager(manager)}
                   onOpenAddDesignerModal={() => handleOpenAddDesignerModal('designer')}
@@ -2108,7 +2131,7 @@ export default function App() {
             element={
               !currentUser ? (
                 <Navigate to="/login" replace />
-              ) : (currentUser.role === 'director' || currentUser.role === 'developer' || currentUser.role === 'management' || currentUser.role === 'manager') && !isSourcingUser(currentUser) ? (
+              ) : (currentUser.role === 'director' || currentUser.role === 'developer' || currentUser.role === 'management' || currentUser.role === 'manager') && !isSourcingUser(currentUser) && !isSreejaUser(currentUser) ? (
                 <ManagementDashboard
                   currentUser={currentUser}
                   designers={designers}
@@ -2144,7 +2167,7 @@ export default function App() {
             element={
               !currentUser ? (
                 <Navigate to="/login" replace />
-              ) : (currentUser.role === 'director' || currentUser.role === 'developer' || currentUser.role === 'management' || currentUser.role === 'manager' || isSourcingUser(currentUser)) ? (
+              ) : (currentUser.role === 'director' || currentUser.role === 'developer' || currentUser.role === 'management' || currentUser.role === 'manager' || isSourcingUser(currentUser)) && !isSreejaUser(currentUser) ? (
                 <MaterialSourcingDashboard
                   currentUser={currentUser}
                   theme={theme}
@@ -2220,6 +2243,8 @@ export default function App() {
           editingTask={editingTask}
           currentUser={currentUser}
           isManagementOnly={taskModalMode === 'management' || location.pathname.startsWith('/management')}
+          mode={taskModalMode}
+          initialMode={taskModalMode}
           onClose={() => {
             setIsTaskModalOpen(false);
             setTaskModalDesignerId(null);

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { io } from 'socket.io-client';
 import { recordSystemEdit } from '../utils/undoRedoHub';
 import {
   Calendar as CalendarIcon,
@@ -33,7 +34,8 @@ import {
   Upload,
   Info,
   Layers,
-  ArrowRight
+  ArrowRight,
+  QrCode
 } from 'lucide-react';
 
 import MonthYearQuickPicker from './MonthYearQuickPicker';
@@ -97,9 +99,15 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
   });
   const [settings, setSettings] = useState({
     google_calendar_url: '',
-    developer_whatsapp: '919876543210',
+    developer_whatsapp: '917510893422',
     auto_remind_whatsapp: 1,
-    last_synced_at: null
+    last_synced_at: null,
+    whatsapp_api_key: '',
+    whatsapp_gateway_url: '',
+    whatsapp_provider: 'callmebot',
+    auto_remind_time: '09:00',
+    reminder_days_before: 3,
+    last_auto_reminder_run: null
   });
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
@@ -107,41 +115,81 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
   const [justSaved, setJustSaved] = useState(false);
   const lastSavedSettingsRef = useRef({
     google_calendar_url: '',
-    developer_whatsapp: '919876543210',
-    auto_remind_whatsapp: 1
+    developer_whatsapp: '917510893422',
+    auto_remind_whatsapp: 1,
+    whatsapp_api_key: '',
+    whatsapp_gateway_url: '',
+    whatsapp_provider: 'callmebot',
+    auto_remind_time: '09:00',
+    reminder_days_before: 3
   });
 
+  // Local Date Formatter helper (avoiding UTC timezone shift)
+  const getLocalDateString = (d = new Date()) => {
+    const dateObj = typeof d === 'string' ? new Date(d) : d;
+    if (!dateObj || isNaN(dateObj.getTime())) return '';
+    const y = dateObj.getFullYear();
+    const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+    const day = String(dateObj.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+
   // Calendar View State
-  const [currentDate, setCurrentDate] = useState(new Date(2026, 9, 29)); // Default to Oct 2026
-  const [selectedDateStr, setSelectedDateStr] = useState(new Date(2026, 9, 29).toISOString().split('T')[0]);
+  const [currentDate, setCurrentDate] = useState(() => new Date());
+  const [selectedDateStr, setSelectedDateStr] = useState(() => {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  });
   const [viewMode, setViewMode] = useState('month'); // 'month', 'agenda', 'google_embed'
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeRadarFilter, setActiveRadarFilter] = useState(null); // 'critical' | 'pending' | 'payable' | 'completed' | null
 
+  // Native Local WhatsApp Gateway State
+  const [gatewayStatus, setGatewayStatus] = useState({ connected: false, user: null, qr: null, isConnecting: false });
+  const [qrLoading, setQrLoading] = useState(false);
+
   // Modals
   const mouseDownTargetRef = useRef(null);
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingEvent, setEditingEvent] = useState(null);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [showAutoSetupModal, setShowAutoSetupModal] = useState(false);
+  const [showLogsModal, setShowLogsModal] = useState(false);
+  const [reminderLogs, setReminderLogs] = useState([]);
   const [showWhatsAppModal, setShowWhatsAppModal] = useState(false);
   const [activeWhatsAppData, setActiveWhatsAppData] = useState(null);
   const [settlingEvent, setSettlingEvent] = useState(null);
-  const [settleForm, setSettleForm] = useState({
+  const [settleForm, setSettleForm] = useState(() => ({
     paid_ref: 'ONLINE-TRANSFER',
     payment_mode: 'Bank Transfer / NEFT / RTGS',
-    settled_date: new Date().toISOString().split('T')[0],
+    settled_date: (() => {
+      const d = new Date();
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    })(),
     notes: ''
-  });
+  }));
   const [copiedWhatsApp, setCopiedWhatsApp] = useState(false);
 
   // Form State
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState(() => ({
     title: '',
     description: '',
     event_category: 'statutory_tax',
-    event_date: new Date().toISOString().split('T')[0],
+    event_date: (() => {
+      const d = new Date();
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    })(),
     due_time: '17:00',
     amount: '',
     fine_risk: 'Late fee ₹50/day + 18% p.a. interest under Section 50 of CGST Act',
@@ -150,7 +198,7 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
     recurrence: 'monthly',
     reminder_days: 3,
     notify_whatsapp: true
-  });
+  }));
 
   // Fetch Events & Settings
   const fetchData = async () => {
@@ -172,9 +220,15 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
         if (sData.settings) {
           const loaded = {
             google_calendar_url: sData.settings.google_calendar_url || '',
-            developer_whatsapp: sData.settings.developer_whatsapp || '919876543210',
+            developer_whatsapp: sData.settings.developer_whatsapp || '917510893422',
             auto_remind_whatsapp: sData.settings.auto_remind_whatsapp ?? 1,
-            last_synced_at: sData.settings.last_synced_at
+            last_synced_at: sData.settings.last_synced_at,
+            whatsapp_api_key: sData.settings.whatsapp_api_key || '',
+            whatsapp_gateway_url: sData.settings.whatsapp_gateway_url || '',
+            whatsapp_provider: sData.settings.whatsapp_provider || 'callmebot',
+            auto_remind_time: sData.settings.auto_remind_time || '09:00',
+            reminder_days_before: sData.settings.reminder_days_before ?? 3,
+            last_auto_reminder_run: sData.settings.last_auto_reminder_run
           };
           setSettings(loaded);
           lastSavedSettingsRef.current = { ...loaded };
@@ -187,8 +241,62 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
     }
   };
 
+  const fetchGatewayStatus = async () => {
+    try {
+      const res = await fetch('/api/accounts/calendar/whatsapp/gateway-status');
+      if (res.ok) {
+        const data = await res.json();
+        setGatewayStatus(data);
+      }
+    } catch (e) {}
+  };
+
+  const handleLinkGateway = async () => {
+    try {
+      setQrLoading(true);
+      setShowAutoSetupModal(true);
+      const res = await fetch('/api/accounts/calendar/whatsapp/gateway-link', { method: 'POST' });
+      if (res.ok) {
+        const data = await res.json();
+        setGatewayStatus(data);
+      }
+    } catch (err) {
+      console.error('Link gateway error:', err);
+    } finally {
+      setQrLoading(false);
+    }
+  };
+
+  const handleUnlinkGateway = async () => {
+    try {
+      const res = await fetch('/api/accounts/calendar/whatsapp/gateway-unlink', { method: 'POST' });
+      if (res.ok) {
+        fetchGatewayStatus();
+        if (window.showGlobalToast) window.showGlobalToast('WhatsApp device unlinked successfully');
+      }
+    } catch (err) {
+      console.error('Unlink gateway error:', err);
+    }
+  };
+
   useEffect(() => {
     fetchData();
+    fetchGatewayStatus();
+
+    const socket = io();
+    socket.on('whatsapp_gateway_status', (data) => {
+      setGatewayStatus((prev) => ({ ...prev, ...data }));
+      if (data.connected && window.showGlobalToast) {
+        window.showGlobalToast(`✅ WhatsApp Gateway Connected as +${data.user?.phone || 'Linked'}`);
+      }
+    });
+    socket.on('whatsapp_gateway_qr', (data) => {
+      setGatewayStatus((prev) => ({ ...prev, qr: data.qr }));
+    });
+
+    return () => {
+      socket.disconnect();
+    };
   }, []);
 
   // Save Settings / Google Calendar URL
@@ -288,11 +396,47 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
     }
   };
 
+  // Trigger Automated Batch Check for Upcoming Events
+  const handleTriggerAutoReminders = async () => {
+    try {
+      setSyncing(true);
+      const res = await fetch('/api/accounts/calendar/trigger-auto-reminders', { method: 'POST' });
+      const data = await res.json();
+      if (res.ok) {
+        const msg = data.message || `Automated check complete! Sent: ${data.sentCount || 0}`;
+        setSyncMessage({ type: 'success', text: msg });
+        if (window.showGlobalToast) window.showGlobalToast(msg);
+        fetchData();
+      } else {
+        setSyncMessage({ type: 'error', text: data.error || 'Failed to run auto-reminders' });
+      }
+    } catch (err) {
+      setSyncMessage({ type: 'error', text: 'Auto-reminder error: ' + err.message });
+    } finally {
+      setSyncing(false);
+      setTimeout(() => setSyncMessage(null), 6000);
+    }
+  };
+
+  // Fetch Automated Reminder Audit Logs
+  const handleFetchReminderLogs = async () => {
+    try {
+      const res = await fetch('/api/accounts/calendar/reminders-log');
+      if (res.ok) {
+        const logs = await res.json();
+        setReminderLogs(logs || []);
+        setShowLogsModal(true);
+      }
+    } catch (err) {
+      console.error('Error fetching reminder logs:', err);
+    }
+  };
+
   // Send Test WhatsApp to Developer
   const handleTestWhatsApp = async () => {
     try {
       setSyncing(true);
-      // Auto-save any pending changes to phone before dispatching test
+      // Auto-save any pending changes to settings before dispatching test
       await fetch('/api/accounts/calendar-settings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -306,7 +450,15 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
       const data = await res.json();
       if (res.ok) {
         setActiveWhatsAppData(data);
-        setShowWhatsAppModal(true);
+        if (data.automated?.automated) {
+          const successMsg = `✅ Automated WhatsApp reminder sent directly by the system to +${data.cleanPhone}!`;
+          setSyncMessage({ type: 'success', text: successMsg });
+          if (window.showGlobalToast) window.showGlobalToast(successMsg);
+          fetchData();
+        } else {
+          // Open setup modal so user can enter CallMeBot key or Webhook for 100% automated delivery
+          setShowAutoSetupModal(true);
+        }
       } else {
         if (window.showGlobalToast) window.showGlobalToast(data.error || 'Failed to trigger test WhatsApp');
       }
@@ -334,8 +486,13 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
           ...data,
           eventTitle: event.title
         });
-        setShowWhatsAppModal(true);
-        fetchData();
+        if (data.automated?.automated) {
+          const successMsg = `✅ Automated WhatsApp reminder for "${event.title}" sent directly to +${data.cleanPhone}!`;
+          if (window.showGlobalToast) window.showGlobalToast(successMsg);
+          fetchData();
+        } else {
+          setShowAutoSetupModal(true);
+        }
       } else {
         if (window.showGlobalToast) window.showGlobalToast(data.error || 'Could not send WhatsApp reminder');
       }
@@ -351,7 +508,7 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
       setSettleForm({
         paid_ref: 'ONLINE-TRANSFER',
         payment_mode: 'Bank Transfer / NEFT / RTGS',
-        settled_date: new Date().toISOString().split('T')[0],
+        settled_date: getLocalDateString(),
         notes: ''
       });
       return;
@@ -1149,10 +1306,67 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
               onClick={handleTestWhatsApp}
               disabled={syncing}
               className="px-3 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs transition-all flex items-center gap-1 cursor-pointer shrink-0"
-              title="Send a sample WhatsApp compliance reminder to the developer phone"
+              title="Test WhatsApp dispatch directly to the provided phone number"
             >
               <Share2 className="w-3.5 h-3.5" />
               <span>Test WhatsApp</span>
+            </button>
+
+            {/* Automated Dispatch Status / Quick Setup Pill */}
+            {gatewayStatus.connected ? (
+              <button
+                type="button"
+                onClick={() => setShowAutoSetupModal(true)}
+                className="px-2.5 py-2 rounded-xl text-xs font-bold bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/25 transition-all flex items-center gap-1.5 cursor-pointer shrink-0"
+                title={`Local WhatsApp Gateway Connected as +${gatewayStatus.user?.phone || 'Linked'}. Click to manage.`}
+              >
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                <span>Gateway: +{gatewayStatus.user?.phone || 'Linked'}</span>
+              </button>
+            ) : (settings.whatsapp_api_key || settings.whatsapp_gateway_url) ? (
+              <button
+                type="button"
+                onClick={() => setShowAutoSetupModal(true)}
+                className="px-2.5 py-2 rounded-xl text-xs font-bold bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/25 transition-all flex items-center gap-1.5 cursor-pointer shrink-0"
+                title="Automated API dispatch is ACTIVE. Click to configure."
+              >
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                <span>Auto-Send: Active</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleLinkGateway}
+                className="px-2.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs transition-all flex items-center gap-1.5 cursor-pointer shrink-0 animate-pulse"
+                title="Link your WhatsApp directly via QR code for 100% automated reminders without any third-party bot"
+              >
+                <QrCode className="w-3.5 h-3.5" />
+                <span>Link WhatsApp (QR Code)</span>
+              </button>
+            )}
+
+            {/* Run Auto-Reminders Batch Now */}
+            <button
+              type="button"
+              onClick={handleTriggerAutoReminders}
+              disabled={syncing}
+              className="px-2.5 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white shadow-xs transition-all flex items-center gap-1 cursor-pointer shrink-0"
+              title="Scan pending compliance events now and trigger automatic WhatsApp delivery"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
+              <span>Run Auto-Remind</span>
+            </button>
+
+            {/* View Reminder Logs */}
+            <button
+              type="button"
+              onClick={handleFetchReminderLogs}
+              className={`p-2 rounded-xl text-xs border transition-all flex items-center justify-center cursor-pointer shrink-0 ${
+                isLight ? 'bg-slate-100 border-slate-300 text-slate-600 hover:bg-slate-200' : 'bg-white/5 border-white/10 text-slate-400 hover:bg-white/10'
+              }`}
+              title="View Automated Reminder Delivery Audit Trail"
+            >
+              <Clock className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
@@ -1196,7 +1410,7 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
               onClick={() => {
                 const newD = new Date(year - 1, month, 1);
                 setCurrentDate(newD);
-                setSelectedDateStr(newD.toISOString().split('T')[0]);
+                setSelectedDateStr(getLocalDateString(newD));
               }}
               className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-200 dark:hover:bg-white/10 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition cursor-pointer shrink-0"
               title="Previous Year (-1 Year)"
@@ -1210,7 +1424,7 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
               onClick={() => {
                 const newD = new Date(year, month - 1, 1);
                 setCurrentDate(newD);
-                setSelectedDateStr(newD.toISOString().split('T')[0]);
+                setSelectedDateStr(getLocalDateString(newD));
               }}
               className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-200 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300 transition cursor-pointer shrink-0"
               title="Previous Month (-1 Month)"
@@ -1223,7 +1437,7 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
               currentDate={currentDate}
               onChange={(newDate) => {
                 setCurrentDate(newDate);
-                setSelectedDateStr(newDate.toISOString().split('T')[0]);
+                setSelectedDateStr(getLocalDateString(newDate));
               }}
               isLight={isLight}
             />
@@ -1234,7 +1448,7 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
               onClick={() => {
                 const newD = new Date(year, month + 1, 1);
                 setCurrentDate(newD);
-                setSelectedDateStr(newD.toISOString().split('T')[0]);
+                setSelectedDateStr(getLocalDateString(newD));
               }}
               className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-200 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300 transition cursor-pointer shrink-0"
               title="Next Month (+1 Month)"
@@ -1248,7 +1462,7 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
               onClick={() => {
                 const newD = new Date(year + 1, month, 1);
                 setCurrentDate(newD);
-                setSelectedDateStr(newD.toISOString().split('T')[0]);
+                setSelectedDateStr(getLocalDateString(newD));
               }}
               className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-200 dark:hover:bg-white/10 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition cursor-pointer shrink-0"
               title="Next Year (+1 Year)"
@@ -1260,9 +1474,9 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
           <button
             type="button"
             onClick={() => {
-              const now = new Date(2026, 9, 29);
+              const now = new Date();
               setCurrentDate(now);
-              setSelectedDateStr(now.toISOString().split('T')[0]);
+              setSelectedDateStr(getLocalDateString(now));
             }}
             className="px-3 py-1.5 rounded-xl text-xs font-bold border border-amber-500/30 text-amber-600 dark:text-amber-400 bg-amber-500/10 hover:bg-amber-500/20 transition cursor-pointer shrink-0"
           >
@@ -1349,7 +1563,7 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
                 title: '',
                 description: '',
                 event_category: 'statutory_tax',
-                event_date: selectedDateStr || new Date().toISOString().split('T')[0],
+                event_date: selectedDateStr || getLocalDateString(),
                 due_time: '17:00',
                 amount: '',
                 fine_risk: 'Late fee ₹50/day + 18% p.a. interest under Section 50 of CGST Act',
@@ -1419,7 +1633,7 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
               {calendarDays.map((cell, idx) => {
                 const dayEvents = eventsByDate[cell.dateStr] || [];
                 const isSelected = cell.dateStr === selectedDateStr;
-                const isToday = cell.dateStr === '2026-10-29'; // system current date
+                const isToday = cell.dateStr === getLocalDateString();
                 const hasCritical = dayEvents.some(e => e.is_critical === 1 && e.status === 'pending');
                 const hasPending = dayEvents.some(e => e.status === 'pending');
                 const hasRadarMatch = activeRadarFilter && dayEvents.some(e => {
@@ -2011,17 +2225,9 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
                 </label>
                 <input
                   type="text"
-                  placeholder="e.g. 919876543210 (Indian numbers with or without 91)"
+                  placeholder="e.g. 917510893422 (Indian numbers with or without 91)"
                   value={settings.developer_whatsapp}
                   onChange={(e) => setSettings({ ...settings, developer_whatsapp: e.target.value })}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      handleSaveSettings();
-                      setShowSettingsModal(false);
-                      handleSyncCalendar();
-                    }
-                  }}
                   className={`w-full px-3 py-2 rounded-xl border font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500/50 ${
                     isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-black/30 border-white/10 text-white'
                   }`}
@@ -2029,6 +2235,111 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
                 <p className="text-[10px] text-slate-400 mt-1">
                   System sends compliance alerts &amp; bill reminders directly to this WhatsApp number.
                 </p>
+              </div>
+
+              {/* Automated WhatsApp Configuration */}
+              <div className="p-3.5 rounded-xl border border-emerald-500/25 bg-emerald-500/5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5">
+                    <Sparkles className="w-4 h-4 text-emerald-500" />
+                    <span className="font-black text-xs text-slate-800 dark:text-slate-200 uppercase tracking-wider">
+                      Automated System-Direct Delivery
+                    </span>
+                  </div>
+                  <span className={`text-[10px] px-2 py-0.5 rounded-md font-bold uppercase ${
+                    (settings.whatsapp_api_key || settings.whatsapp_gateway_url)
+                      ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
+                      : 'bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/30'
+                  }`}>
+                    {(settings.whatsapp_api_key || settings.whatsapp_gateway_url) ? 'Active' : 'Setup Required'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      Gateway Provider
+                    </label>
+                    <select
+                      value={settings.whatsapp_provider || 'callmebot'}
+                      onChange={(e) => setSettings({ ...settings, whatsapp_provider: e.target.value })}
+                      className={`w-full px-2.5 py-1.5 rounded-xl border text-xs focus:outline-none ${
+                        isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-[#1c2128] border-white/10 text-white'
+                      }`}
+                    >
+                      <option value="callmebot">CallMeBot (Free &amp; Fast)</option>
+                      <option value="webhook">Custom Webhook / Gateway</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      Reminder Lead Days
+                    </label>
+                    <select
+                      value={settings.reminder_days_before ?? 3}
+                      onChange={(e) => setSettings({ ...settings, reminder_days_before: Number(e.target.value) })}
+                      className={`w-full px-2.5 py-1.5 rounded-xl border text-xs focus:outline-none ${
+                        isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-[#1c2128] border-white/10 text-white'
+                      }`}
+                    >
+                      <option value="1">1 Day Before</option>
+                      <option value="2">2 Days Before</option>
+                      <option value="3">3 Days Before (Default)</option>
+                      <option value="5">5 Days Before</option>
+                      <option value="7">7 Days Before</option>
+                    </select>
+                  </div>
+                </div>
+
+                {settings.whatsapp_provider === 'callmebot' ? (
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      CallMeBot API Key
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. 1234567"
+                      value={settings.whatsapp_api_key}
+                      onChange={(e) => setSettings({ ...settings, whatsapp_api_key: e.target.value })}
+                      className={`w-full px-3 py-1.5 rounded-xl border font-mono text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/50 ${
+                        isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-black/30 border-white/10 text-white'
+                      }`}
+                    />
+                    <p className="text-[10px] text-slate-400 mt-1">
+                      Send <code className="text-emerald-500 font-mono">I allow callmebot to send me messages</code> to <strong className="text-slate-700 dark:text-slate-200">+34 644 44 48 48</strong> on WhatsApp to obtain this free key.
+                    </p>
+                  </div>
+                ) : (
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      Webhook / Gateway URL
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="https://api.ultramsg.com/... or custom webhook endpoint"
+                      value={settings.whatsapp_gateway_url}
+                      onChange={(e) => setSettings({ ...settings, whatsapp_gateway_url: e.target.value })}
+                      className={`w-full px-3 py-1.5 rounded-xl border font-mono text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/50 ${
+                        isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-black/30 border-white/10 text-white'
+                      }`}
+                    />
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between pt-1">
+                  <label className="flex items-center gap-2 cursor-pointer text-xs">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(settings.auto_remind_whatsapp)}
+                      onChange={(e) => setSettings({ ...settings, auto_remind_whatsapp: e.target.checked ? 1 : 0 })}
+                      className="rounded accent-emerald-500"
+                    />
+                    <span className="font-semibold text-slate-700 dark:text-slate-300">
+                      Enable automated daily background reminders
+                    </span>
+                  </label>
+                </div>
               </div>
 
               <div className="pt-2 flex items-center justify-between border-t border-slate-200 dark:border-white/10">
@@ -2063,6 +2374,354 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
                   </button>
                 </div>
               </div>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* ========================================================================= */}
+      {/* AUTOMATED WHATSAPP SYSTEM SETUP MODAL                                     */}
+      {/* ========================================================================= */}
+      {showAutoSetupModal && typeof document !== 'undefined' && createPortal(
+        <div 
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs animate-fadeIn"
+          onMouseDown={(e) => { mouseDownTargetRef.current = e.target; }}
+          onClick={(e) => {
+            if (mouseDownTargetRef.current === e.currentTarget) {
+              setShowAutoSetupModal(false);
+            }
+          }}
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full max-w-lg rounded-3xl border p-6 shadow-2xl relative overflow-hidden transition-all ${
+              isLight ? 'bg-white border-slate-200 text-slate-900 shadow-slate-300/50' : 'bg-[#161b22] border-white/15 text-white shadow-black/80'
+            }`}
+          >
+            {/* Ambient background glow */}
+            <div className="absolute -top-16 -right-16 w-44 h-44 rounded-full blur-2xl pointer-events-none bg-emerald-500/15" />
+            <div className="absolute -bottom-16 -left-16 w-44 h-44 rounded-full blur-2xl pointer-events-none bg-blue-500/10" />
+
+            <div className="relative z-10 flex items-center justify-between pb-4 border-b border-slate-200 dark:border-white/10 mb-4">
+              <div className="flex items-center gap-3">
+                <span className="p-2.5 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-md shadow-emerald-500/25">
+                  <Sparkles className="w-5 h-5 stroke-[2.5]" />
+                </span>
+                <div>
+                  <h4 className="text-base font-black tracking-tight text-slate-900 dark:text-white">
+                    Automated WhatsApp Dispatch
+                  </h4>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    System sends proper compliance reminders automatically to +{settings.developer_whatsapp}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAutoSetupModal(false)}
+                className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-white/10 text-slate-400 hover:text-slate-600 dark:hover:text-white transition cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="relative z-10 space-y-4 text-xs">
+              {/* PRIMARY OPTION: LOCAL WHATSAPP GATEWAY (1-CLICK QR PAIRING) */}
+              {gatewayStatus.connected ? (
+                <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <span className="w-3 h-3 rounded-full bg-emerald-500 animate-pulse" />
+                      <span className="font-black text-sm text-emerald-600 dark:text-emerald-400">
+                        WhatsApp Gateway Connected
+                      </span>
+                    </div>
+                    <span className="text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30">
+                      +{gatewayStatus.user?.phone || settings.developer_whatsapp}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-300">
+                    Your phone is directly linked to the ERP server. All statutory compliance deadlines, accounts bills, and task notifications are delivered <strong>100% automatically directly from this device</strong> with zero human interaction required.
+                  </p>
+                  <div className="flex items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={handleTestWhatsApp}
+                      disabled={syncing}
+                      className="px-3.5 py-2 rounded-xl text-xs font-black bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs transition cursor-pointer flex items-center gap-1.5"
+                    >
+                      <Share2 className="w-3.5 h-3.5" />
+                      <span>Send Test Reminder</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleUnlinkGateway}
+                      className="px-3.5 py-2 rounded-xl text-xs font-bold border border-rose-500/30 text-rose-500 hover:bg-rose-500/10 transition cursor-pointer"
+                    >
+                      Unlink Device
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 space-y-3 text-center">
+                  <div className="flex items-center justify-center gap-2 text-emerald-600 dark:text-emerald-400 font-black text-xs uppercase tracking-wider">
+                    <QrCode className="w-4 h-4" />
+                    <span>Link Phone with QR Code (Recommended)</span>
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
+                    Open WhatsApp on your phone &gt; Settings &gt; <strong>Linked Devices</strong> &gt; <strong>Link a Device</strong> and point your camera at the QR code below:
+                  </p>
+
+                  <div className="flex justify-center p-3 bg-white rounded-2xl shadow-inner max-w-[220px] mx-auto border border-slate-200">
+                    {gatewayStatus.qr ? (
+                      <img
+                        src={gatewayStatus.qr}
+                        alt="WhatsApp Gateway QR Code"
+                        className="w-44 h-44 object-contain rounded-lg"
+                      />
+                    ) : (
+                      <div className="w-44 h-44 flex flex-col items-center justify-center gap-2 text-slate-400">
+                        <RefreshCw className="w-6 h-6 animate-spin text-emerald-500" />
+                        <span className="text-[11px] font-bold">Generating QR Code...</span>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-center gap-2 text-[11px] text-slate-400">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
+                    <span>Waiting for scan... auto-links instantly once scanned</span>
+                  </div>
+
+                  <div>
+                    <button
+                      type="button"
+                      onClick={handleLinkGateway}
+                      disabled={qrLoading}
+                      className="px-3 py-1.5 rounded-xl text-[11px] font-bold border border-slate-300 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-white/5 transition cursor-pointer inline-flex items-center gap-1.5"
+                    >
+                      <RefreshCw className={`w-3 h-3 ${qrLoading ? 'animate-spin' : ''}`} />
+                      <span>Refresh QR Code</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Form Controls for Reminder Rules */}
+              <div className="space-y-3 pt-1">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      Lead Notice (Days Before)
+                    </label>
+                    <select
+                      value={settings.reminder_days_before ?? 3}
+                      onChange={(e) => setSettings({ ...settings, reminder_days_before: Number(e.target.value) })}
+                      className={`w-full px-3 py-2 rounded-xl border text-xs focus:outline-none ${
+                        isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#1c2128] border-white/10 text-white'
+                      }`}
+                    >
+                      <option value="1">1 Day Before</option>
+                      <option value="2">2 Days Before</option>
+                      <option value="3">3 Days Before (Default)</option>
+                      <option value="5">5 Days Before</option>
+                      <option value="7">7 Days Before</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      Auto-Remind Daily Run
+                    </label>
+                    <input
+                      type="time"
+                      value={settings.auto_remind_time || '09:00'}
+                      onChange={(e) => setSettings({ ...settings, auto_remind_time: e.target.value })}
+                      className={`w-full px-3 py-2 rounded-xl border text-xs font-mono focus:outline-none ${
+                        isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#1c2128] border-white/10 text-white'
+                      }`}
+                    />
+                  </div>
+                </div>
+
+                {/* Secondary Option: External Bot or Custom Webhook */}
+                <details className="group">
+                  <summary className="text-[11px] font-bold text-slate-500 dark:text-slate-400 cursor-pointer hover:text-slate-700 dark:hover:text-slate-200 transition">
+                    ▶ Alternative: Third-Party Bot Key / Enterprise Gateway (CallMeBot / UltraMsg)
+                  </summary>
+                  <div className="mt-2 pt-2 border-t border-slate-200 dark:border-white/5 space-y-2">
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                        CallMeBot API Key
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Optional CallMeBot API Key"
+                        value={settings.whatsapp_api_key}
+                        onChange={(e) => setSettings({ ...settings, whatsapp_api_key: e.target.value })}
+                        className={`w-full px-3 py-1.5 rounded-xl border font-mono text-[11px] focus:outline-none ${
+                          isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-black/30 border-white/10 text-white'
+                        }`}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                        Webhook / Gateway POST URL
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="https://api.ultramsg.com/... or custom webhook endpoint"
+                        value={settings.whatsapp_gateway_url}
+                        onChange={(e) => setSettings({ ...settings, whatsapp_gateway_url: e.target.value })}
+                        className={`w-full px-3 py-1.5 rounded-xl border font-mono text-[11px] focus:outline-none ${
+                          isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-black/30 border-white/10 text-white'
+                        }`}
+                      />
+                    </div>
+                  </div>
+                </details>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="pt-3 flex items-center justify-between border-t border-slate-200 dark:border-white/10">
+                <button
+                  type="button"
+                  onClick={() => setShowAutoSetupModal(false)}
+                  className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-white/10 font-bold hover:bg-slate-100 dark:hover:bg-white/5 transition cursor-pointer text-xs"
+                >
+                  Close
+                </button>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await handleSaveSettings();
+                      handleTestWhatsApp();
+                    }}
+                    disabled={syncing}
+                    className="px-4 py-2.5 rounded-xl font-black bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-lg shadow-emerald-500/25 transition cursor-pointer flex items-center gap-2 text-xs active:scale-98"
+                  >
+                    <Sparkles className="w-4 h-4 stroke-[2.5]" />
+                    <span>Save &amp; Test Automated Dispatch</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Manual Backup Fallback Link */}
+              {activeWhatsAppData?.whatsapp_url && (
+                <div className="text-center pt-1 border-t border-slate-200/50 dark:border-white/5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowAutoSetupModal(false);
+                      setShowWhatsAppModal(true);
+                    }}
+                    className="text-[11px] text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 underline cursor-pointer"
+                  >
+                    Or open manual WhatsApp link as temporary fallback
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* ========================================================================= */}
+      {/* AUTOMATED REMINDER AUDIT LOGS MODAL                                       */}
+      {/* ========================================================================= */}
+      {showLogsModal && typeof document !== 'undefined' && createPortal(
+        <div 
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs animate-fadeIn"
+          onMouseDown={(e) => { mouseDownTargetRef.current = e.target; }}
+          onClick={(e) => {
+            if (mouseDownTargetRef.current === e.currentTarget) {
+              setShowLogsModal(false);
+            }
+          }}
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full max-w-2xl rounded-3xl border p-6 shadow-2xl relative overflow-hidden transition-all max-h-[85vh] flex flex-col ${
+              isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#161b22] border-white/15 text-white'
+            }`}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-white/10 mb-3">
+              <div className="flex items-center gap-2.5">
+                <span className="p-2 rounded-xl bg-blue-500/10 text-blue-500 border border-blue-500/20">
+                  <Clock className="w-4 h-4" />
+                </span>
+                <div>
+                  <h4 className="text-sm font-black uppercase tracking-wider">
+                    Automated Reminder Dispatch Logs
+                  </h4>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Audit trail of all WhatsApp compliance alerts sent to +{settings.developer_whatsapp}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowLogsModal(false)}
+                className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-white/10 text-slate-400 transition"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto space-y-2 pr-1 text-xs">
+              {reminderLogs.length === 0 ? (
+                <div className="p-8 text-center text-slate-400">
+                  No automated reminder logs recorded yet.
+                </div>
+              ) : (
+                reminderLogs.map((log) => (
+                  <div
+                    key={log.id}
+                    className="p-3 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${
+                          log.status === 'delivered'
+                            ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
+                            : log.status === 'failed'
+                            ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/20'
+                            : 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/20'
+                        }`}>
+                          {log.status}
+                        </span>
+                        <span className="font-bold text-slate-900 dark:text-white">
+                          {log.reminder_type?.toUpperCase().replace('_', ' ')}
+                        </span>
+                      </div>
+                      <span className="text-[10px] text-slate-400 font-mono">
+                        {log.sent_at}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-600 dark:text-slate-300 font-mono line-clamp-2">
+                      {log.message}
+                    </div>
+                    {log.gateway_response && (
+                      <div className="text-[10px] text-slate-400 font-mono bg-black/20 p-1.5 rounded">
+                        Gateway Response: {log.gateway_response}
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="pt-3 border-t border-slate-200 dark:border-white/10 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setShowLogsModal(false)}
+                className="px-4 py-2 rounded-xl border border-slate-300 dark:border-white/10 font-bold hover:bg-slate-100 dark:hover:bg-white/5 transition text-xs cursor-pointer"
+              >
+                Close
+              </button>
             </div>
           </div>
         </div>,
@@ -2157,6 +2816,17 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
                   ) : (
                     <span>Copy Message Text</span>
                   )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowWhatsAppModal(false);
+                    setShowAutoSetupModal(true);
+                  }}
+                  className="w-full py-2 rounded-xl font-bold bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-400 hover:bg-amber-500/25 transition flex items-center justify-center gap-1.5 cursor-pointer text-xs"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                  <span>Configure 100% Automated System Dispatch</span>
                 </button>
               </div>
             </div>

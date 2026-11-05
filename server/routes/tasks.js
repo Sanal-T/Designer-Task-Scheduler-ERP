@@ -332,6 +332,30 @@ router.post('/', (req, res) => {
     }
   }
 
+  // Fabrication Manager: Remanan N N (71)
+  if (assignerId === 71) {
+    const allowedRemananAssignees = [85, 81, 35, 37, 36, 42, 38, 46, 45, 70, 47, 52, 49, 53, 69, 72, 84, 80, 74, 76, 78, 82, 71];
+    if (!allowedRemananAssignees.includes(Number(user_id))) {
+      return res.status(403).json({ error: 'Remanan N N can only assign tasks to Sunil Aliyar, Vijesh A V, or fabrication and welding team members.' });
+    }
+  }
+
+  // Welder & Fabrication Leads: Sunil Aliyar (85), Vijesh A V (81)
+  const welderLeadIds = [85, 81];
+  if (welderLeadIds.includes(assignerId)) {
+    const allowedWelderAssignees = [35, 37, 36, 42, 38, 46, 45, 70, 47, 52, 49, 53, 69, 72, 84, 80, 74, 76, 78, 82, assignerId];
+    if (!allowedWelderAssignees.includes(Number(user_id))) {
+      return res.status(403).json({ error: 'Welder and fabrication leads can only assign tasks to fabrication and welding team members.' });
+    }
+  }
+
+  // House Keeping: Sunil C M (79) & Binu Ajith (43) - can add tasks for themselves only
+  if (assignerId === 79 || assignerId === 43) {
+    if (Number(user_id) !== assignerId) {
+      return res.status(403).json({ error: 'House Keeping staff can only add tasks for themselves.' });
+    }
+  }
+
   let query, params;
   if (id) {
     query = `
@@ -361,6 +385,8 @@ router.post('/', (req, res) => {
         if (targetUser && (
           targetUser.role === 'accounts' ||
           targetUser.role === 'accountant' ||
+          Number(targetUser.id) === 88 ||
+          (targetUser.name || '').toLowerCase().includes('sreeja') ||
           (targetUser.department || '').toLowerCase().includes('account') ||
           (targetUser.specialization || '').toLowerCase().includes('account') ||
           (targetUser.department || '').toLowerCase().includes('finance') ||

@@ -62,11 +62,13 @@ const TYPE_CONFIG = {
 const DAYS_OF_WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 import MonthYearQuickPicker from './MonthYearQuickPicker';
+import { isSajithaUser } from '../App';
 
 export default function CompanyScheduleCalendar({
   currentUser,
   theme = 'dark',
   initialPersonId = 'all',
+  initialDepartment = 'all',
   hideHeader = false,
   onAssignTask
 }) {
@@ -82,7 +84,7 @@ export default function CompanyScheduleCalendar({
 
   // Role-based visibility: designers only see their individual schedule
   const userRole = (currentUser?.role || '').toLowerCase();
-  const isManagementOrDirector = ['director', 'manager', 'management', 'developer', 'admin'].includes(userRole);
+  const isManagementOrDirector = ['director', 'manager', 'management', 'developer', 'admin', 'accounts'].includes(userRole) || isSajithaUser(currentUser);
   const isIndividualOnly = Boolean(currentUser && !isManagementOrDirector);
 
   const isSenior = (user) => {
@@ -103,8 +105,14 @@ export default function CompanyScheduleCalendar({
     }
     return initialPersonId || 'all';
   });
-  const [selectedDepartment, setSelectedDepartment] = useState('all');
+  const [selectedDepartment, setSelectedDepartment] = useState(() => initialDepartment || 'all');
   const [searchTerm, setSearchTerm] = useState('');
+
+  useEffect(() => {
+    if (initialDepartment && initialDepartment !== 'all') {
+      setSelectedDepartment(initialDepartment);
+    }
+  }, [initialDepartment]);
 
   // Lock to individual designer whenever currentUser is present
   useEffect(() => {
@@ -316,7 +324,10 @@ export default function CompanyScheduleCalendar({
   const handleToday = () => {
     const now = new Date();
     setCurrentDate(now);
-    const todayStr = now.toISOString().split('T')[0];
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    const todayStr = `${y}-${m}-${d}`;
     setSelectedDay(todayStr);
   };
 
@@ -803,7 +814,7 @@ export default function CompanyScheduleCalendar({
       }
       if (selectedDepartment === 'designer') return r === 'designer';
       if (selectedDepartment === 'management') return ['management', 'manager', 'director', 'developer'].includes(r);
-      if (selectedDepartment === 'accounts') return ['accounts', 'accountant'].includes(r);
+      if (selectedDepartment === 'accounts') return ['accounts', 'accountant'].includes(r) || dept.includes('account') || dept.includes('finance') || dept.includes('office') || spec.includes('office') || spec.includes('account');
       if (selectedDepartment === 'operations') return !['designer', 'management', 'manager', 'director', 'developer', 'accounts', 'accountant'].includes(r);
       return true;
     });
@@ -834,7 +845,7 @@ export default function CompanyScheduleCalendar({
           return false;
         } else if (selectedDepartment === 'management' && !['management', 'manager', 'director', 'developer'].includes(r)) {
           return false;
-        } else if (selectedDepartment === 'accounts' && !['accounts', 'accountant'].includes(r)) {
+        } else if (selectedDepartment === 'accounts' && !['accounts', 'accountant'].includes(r) && !dept.includes('account') && !dept.includes('finance') && !dept.includes('office') && !spec.includes('office') && !spec.includes('account')) {
           return false;
         } else if (selectedDepartment === 'operations' && ['designer', 'management', 'manager', 'director', 'developer', 'accounts', 'accountant'].includes(r)) {
           return false;
@@ -851,7 +862,13 @@ export default function CompanyScheduleCalendar({
     });
   }, [dailyRoster, selectedPersonId, selectedDepartment, searchTerm, isIndividualOnly, isAjeesh, ajeeshStaffIds, currentUser?.id]);
 
-  const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
+  const todayStr = useMemo(() => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }, []);
 
   return (
     <div className="space-y-4 animate-fade-slide">

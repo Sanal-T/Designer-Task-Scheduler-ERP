@@ -16,6 +16,8 @@ const employeeProfilesRouter = require('./routes/employeeProfiles');
 const schedulesRouter = require('./routes/schedules');
 const orgStructureRouter = require('./routes/orgStructure');
 const { initAutoPauseScheduler } = require('./services/autoPauseService');
+const { initAccountsReminderScheduler } = require('./services/accountsReminderService');
+const localWhatsAppService = require('./services/localWhatsAppService');
 
 const app = express();
 const server = http.createServer(app);
@@ -126,4 +128,8 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log(`🚀 Designer Task Scheduler Server running on http://localhost:${PORT}`);
   // Start daily 8:00 PM IST auto-pause scheduler & startup catch-up checker
   initAutoPauseScheduler(io);
+  // Start automated Accounts Calendar WhatsApp reminder background service
+  initAccountsReminderScheduler(io);
+  // Start native local WhatsApp gateway (Baileys multi-device pairing)
+  localWhatsAppService.startLocalWhatsApp(io);
 });

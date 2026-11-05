@@ -39,6 +39,7 @@ router.get('/', (req, res) => {
     const isWelderLead = (isSunilAliyar || isVijesh);
     const isSukanto = (numId === 75);
     const isSignTechLead = [51, 44, 83, 65].includes(numId);
+    const isManuMahesh = (numId === 27);
 
     if (includeReceived === 'true') {
       if (isAjeesh) {
@@ -251,6 +252,7 @@ router.get('/', (req, res) => {
           OR r.selected_recipients LIKE ? 
           OR r.selected_recipients LIKE ? 
           OR r.selected_recipients LIKE ?
+          OR r.user_id IN (85, 81)
           OR r.department LIKE '%fabrication%'
           OR r.department LIKE '%welding%'
         )`;
@@ -272,7 +274,7 @@ router.get('/', (req, res) => {
           OR r.selected_recipients LIKE ? 
           OR r.selected_recipients LIKE ? 
           OR r.selected_recipients LIKE ?
-          OR r.user_id IN (44, 48, 51, 54, 56, 57, 60, 61, 62, 64, 65, 67, 68, 83, 39)
+          OR r.user_id IN (44, 48, 51, 54, 56, 57, 60, 61, 62, 64, 65, 67, 68, 83, 39, 91)
           OR r.department LIKE '%signage%'
           OR r.department LIKE '%cnc%'
         )`;
@@ -315,6 +317,29 @@ router.get('/', (req, res) => {
           `%"id":"${userId}"%`,
           userId,
           userId
+        );
+      } else if (isManuMahesh) {
+        // Manu Mahesh (id 27) is Sales & Marketing Manager.
+        // Receives all reports submitted by James TM (id 50) and Sales & Marketing team,
+        // plus his own personal reports, reports allocated by him, or where he is reviewer / recipient.
+        query += ` AND (
+          r.user_id = ? 
+          OR r.allocated_by_id = ? 
+          OR r.current_reviewer_id = ?
+          OR r.selected_recipients LIKE ? 
+          OR r.selected_recipients LIKE ? 
+          OR r.selected_recipients LIKE ?
+          OR r.user_id = 50
+          OR r.department LIKE '%sales%'
+          OR r.department LIKE '%marketing%'
+        )`;
+        params.push(
+          userId, 
+          userId, 
+          userId,
+          `%"id":${userId}%`, 
+          `%"id": ${userId}%`, 
+          `%"id":"${userId}"%`
         );
       } else {
         query += ` AND (

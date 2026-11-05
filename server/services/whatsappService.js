@@ -6,6 +6,7 @@
 
 const https = require('https');
 const http = require('http');
+const localWhatsAppService = require('./localWhatsAppService');
 
 /**
  * Sanitizes phone numbers for WhatsApp API (defaults to Indian +91 if 10 digits)
@@ -76,65 +77,134 @@ function generateWhatsAppUrl(phone, message) {
 }
 
 /**
- * Attempts automated delivery if an external WhatsApp gateway/webhook is configured
+ * Attempts automated delivery if an external WhatsApp gateway/webhook is configured.
+ * Supports CallMeBot (instant free automated API), Meta Cloud API, UltraMsg, GreenAPI, and custom Webhooks.
  */
-async function sendAutomatedWhatsApp(cleanPhone, message) {
-  const apiUrl = process.env.WHATSAPP_API_URL;
-  const token = process.env.WHATSAPP_ACCESS_TOKEN || process.env.WHATSAPP_TOKEN;
-
-  if (!apiUrl || !cleanPhone) {
-    return { automated: false, reason: 'No external automated WhatsApp gateway configured' };
+async function sendAutomatedWhatsApp(cleanPhone, message, options = {}) {
+  const targetPhone = cleanPhoneNumber(cleanPhone);
+  if (!targetPhone) {
+    return { automated: false, reason: 'No valid phone number provided' };
   }
 
-  try {
-    const urlObj = new URL(apiUrl);
-    const postData = JSON.stringify({
-      phone: cleanPhone,
-      to: cleanPhone,
-      message,
-      text: message
-    });
+  // 1. PRIORITY 1: NATIVE LOCAL WHATSAPP GATEWAY (Baileys Linked Device)
+  // If the server's local WhatsApp device is connected via QR, deliver directly
+  const localStatus = localWhatsAppService.getLocalWhatsAppStatus();
+  if (localStatus.connected) {
+    const localResult = await localWhatsAppService.sendLocalWhatsAppMessage(targetPhone, message);
+    if (localResult.automated) {
+      return localResult;
+    }
+    // If local send failed, fall through to other options
+    console.warn('[WhatsAppService] Local WhatsApp dispatch failed, attempting secondary fallbacks:', localResult.error);
+  }
 
-    const options = {
-      hostname: urlObj.hostname,
-      port: urlObj.port || (urlObj.protocol === 'https:' ? 443 : 80),
-      path: urlObj.pathname + urlObj.search,
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Content-Length': Buffer.byteLength(postData),
-        ...(token ? { 'Authorization': `Bearer ${token}` } : {})
-      },
-      timeout: 5000
-    };
+  // Options can override or fall back to process.env
+  const provider = (options.provider || options.whatsapp_provider || 'auto').toLowerCase();
+  const apiKey = (options.apiKey || options.whatsapp_api_key || process.env.WHATSAPP_API_KEY || '').trim();
+  const customGatewayUrl = (options.gatewayUrl || options.whatsapp_gateway_url || process.env.WHATSAPP_API_URL || '').trim();
 
-    const client = urlObj.protocol === 'https:' ? https : http;
+  // 1. CALLMEBOT DISPATCH (Free automated WhatsApp notification to personal/developer phone)
+  if ((provider === 'callmebot' || (apiKey && !customGatewayUrl)) && apiKey) {
+    try {
+      const encodedMsg = encodeURIComponent(message);
+      const callmebotUrl = `https://api.callmebot.com/whatsapp.php?phone=${targetPhone}&text=${encodedMsg}&apikey=${encodeURIComponent(apiKey)}`;
 
-    return new Promise((resolve) => {
-      const req = client.request(options, (res) => {
-        let responseBody = '';
-        res.on('data', chunk => responseBody += chunk);
-        res.on('end', () => {
-          if (res.statusCode >= 200 && res.statusCode < 300) {
-            resolve({ automated: true, status: 'delivered', response: responseBody });
-          } else {
-            resolve({ automated: false, status: 'error', statusCode: res.statusCode, response: responseBody });
-          }
+      return await new Promise((resolve) => {
+        const req = https.get(callmebotUrl, { timeout: 12000 }, (res) => {
+          let body = '';
+          res.on('data', chunk => body += chunk);
+          res.on('end', () => {
+            const isInvalidKey = body.toLowerCase().includes('apikey is invalid');
+            if (res.statusCode >= 200 && res.statusCode < 300 && !isInvalidKey) {
+              resolve({
+                automated: true,
+                status: 'delivered',
+                provider: 'callmebot',
+                phone: targetPhone,
+                response: body
+              });
+            } else {
+              resolve({
+                automated: false,
+                status: 'error',
+                provider: 'callmebot',
+                statusCode: res.statusCode,
+                error: isInvalidKey 
+                  ? 'CallMeBot APIKey is invalid. Message CallMeBot (+34 644 44 48 48) on WhatsApp to obtain your key.' 
+                  : (body || `HTTP status ${res.statusCode}`)
+              });
+            }
+          });
+        });
+        req.on('error', (e) => resolve({ automated: false, error: e.message, provider: 'callmebot' }));
+        req.on('timeout', () => {
+          req.destroy();
+          resolve({ automated: false, error: 'CallMeBot request timeout', provider: 'callmebot' });
         });
       });
+    } catch (cmErr) {
+      return { automated: false, error: cmErr.message, provider: 'callmebot' };
+    }
+  }
 
-      req.on('error', (e) => resolve({ automated: false, error: e.message }));
-      req.on('timeout', () => {
-        req.destroy();
-        resolve({ automated: false, error: 'Request timeout' });
+  // 2. CUSTOM WEBHOOK / GATEWAY DISPATCH (UltraMsg / GreenAPI / Meta Cloud / Custom API)
+  if (customGatewayUrl) {
+    try {
+      const urlObj = new URL(customGatewayUrl);
+      const postData = JSON.stringify({
+        phone: targetPhone,
+        to: targetPhone,
+        message,
+        text: message
       });
 
-      req.write(postData);
-      req.end();
-    });
-  } catch (err) {
-    return { automated: false, error: err.message };
+      const reqOptions = {
+        hostname: urlObj.hostname,
+        port: urlObj.port || (urlObj.protocol === 'https:' ? 443 : 80),
+        path: urlObj.pathname + urlObj.search,
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(postData),
+          ...(apiKey ? { 'Authorization': `Bearer ${apiKey}` } : {})
+        },
+        timeout: 10000
+      };
+
+      const client = urlObj.protocol === 'https:' ? https : http;
+
+      return await new Promise((resolve) => {
+        const req = client.request(reqOptions, (res) => {
+          let responseBody = '';
+          res.on('data', chunk => responseBody += chunk);
+          res.on('end', () => {
+            if (res.statusCode >= 200 && res.statusCode < 300) {
+              resolve({ automated: true, status: 'delivered', provider: 'webhook', phone: targetPhone, response: responseBody });
+            } else {
+              resolve({ automated: false, status: 'error', provider: 'webhook', statusCode: res.statusCode, response: responseBody });
+            }
+          });
+        });
+
+        req.on('error', (e) => resolve({ automated: false, error: e.message, provider: 'webhook' }));
+        req.on('timeout', () => {
+          req.destroy();
+          resolve({ automated: false, error: 'Request timeout', provider: 'webhook' });
+        });
+
+        req.write(postData);
+        req.end();
+      });
+    } catch (err) {
+      return { automated: false, error: err.message, provider: 'webhook' };
+    }
   }
+
+  return {
+    automated: false,
+    reason: 'No automated WhatsApp gateway configured. Configure your CallMeBot API Key or Webhook Gateway URL in Accounts Calendar Settings to enable direct automated dispatch.',
+    phone: targetPhone
+  };
 }
 
 /**
@@ -255,7 +325,7 @@ async function dispatchTripNotification({ trip, db, io, req }) {
 /**
  * Formats a high-priority WhatsApp notification for Accounts & Compliance events
  */
-function formatAccountsEventWhatsAppMessage(event, recipientName = 'Developer') {
+function formatAccountsEventWhatsAppMessage(event, recipientName = 'Developer', milestone = null) {
   const title = event.title || 'Accounts Deadline / Event';
   const category = (event.event_category || 'Statutory / Bill').toUpperCase().replace('_', ' ');
   const date = event.event_date || 'Upcoming';
@@ -264,9 +334,28 @@ function formatAccountsEventWhatsAppMessage(event, recipientName = 'Developer') 
   const fineRisk = event.fine_risk || (event.is_critical ? 'Late filing fees & compliance penalties applicable' : null);
   const status = (event.status || 'pending').toUpperCase();
 
-  let msg = `📅 *ACCOUNTS & COMPLIANCE ALERT*\n\n`;
+  let headerIcon = '📅';
+  let headerTitle = 'ACCOUNTS & COMPLIANCE REMINDER';
+
+  if (milestone) {
+    if (milestone.type === 'overdue') {
+      headerIcon = '🚨';
+      headerTitle = `OVERDUE COMPLIANCE ALERT (${milestone.daysOverdue} DAY${milestone.daysOverdue > 1 ? 'S' : ''} OVERDUE)`;
+    } else if (milestone.type === 'due_today') {
+      headerIcon = '🚨';
+      headerTitle = 'URGENT: DEADLINE DUE TODAY';
+    } else if (milestone.type === 'due_tomorrow') {
+      headerIcon = '⏳';
+      headerTitle = 'URGENT: DEADLINE DUE TOMORROW';
+    } else if (milestone.type === 'upcoming') {
+      headerIcon = '🕒';
+      headerTitle = `UPCOMING DEADLINE (${milestone.daysLeft} DAYS REMAINING)`;
+    }
+  }
+
+  let msg = `${headerIcon} *${headerTitle}*\n\n`;
   msg += `Hello *${recipientName}*,\n`;
-  msg += `The following Accounts Department event requires prompt attention:\n\n`;
+  msg += `This is an automated reminder from the Accounts Department:\n\n`;
   msg += `📌 *Event / Task:* ${title}\n`;
   msg += `🏷️ *Category:* ${category}\n`;
   msg += `📅 *Due Date:* ${date}\n`;
@@ -278,8 +367,8 @@ function formatAccountsEventWhatsAppMessage(event, recipientName = 'Developer') 
     msg += `🚨 *Fines / Penalty Risk:* ${fineRisk}\n`;
   }
   msg += `📊 *Status:* ${status}\n\n`;
-  msg += `_Please review in the Accounts Calendar to ensure timely filing and avoid compliance fines._\n`;
-  msg += `_INTER EXT WORKFLOW ERP • Accounts Department_`;
+  msg += `_Action Required: Please complete filing/payment in Accounts Calendar to avoid statutory fines & interest._\n\n`;
+  msg += `🏢 *INTER EXT WORKFLOW ERP • Accounts Department*`;
 
   return msg;
 }

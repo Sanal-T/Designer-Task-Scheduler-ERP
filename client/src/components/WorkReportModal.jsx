@@ -35,7 +35,7 @@ const DEFAULT_AJEESH_RECIPIENTS = [
 ];
 
 const DEFAULT_FLEET_SREEJA_RECIPIENTS = [
-  { id: 34, name: 'Ajeesh Vijayan', role: 'Purchase & Fleet Manager', badge: 'Direct Senior' },
+  { id: 34, name: 'Ajeesh Vijayan', role: 'Purchase & Fleet Manager', badge: 'Direct Reporting' },
   { id: 16, name: 'Sreelakshmi R', role: 'Front Office Manager 1', badge: 'Front Office' },
   { id: 17, name: 'Neethu Vijayan', role: 'Front Office Manager 2', badge: 'Front Office' }
 ];
@@ -43,6 +43,12 @@ const DEFAULT_FLEET_SREEJA_RECIPIENTS = [
 const DEFAULT_FABRICATION_WELDING_RECIPIENTS = [
   { id: 85, name: 'Sunil Aliyar', role: 'Welder / Production Lead', badge: 'Direct Reporting' },
   { id: 81, name: 'Vijesh A V', role: 'Site Supervisor', badge: 'Direct Reporting' },
+  { id: 16, name: 'Sreelakshmi R', role: 'Front Office Manager 1', badge: 'Front Office' },
+  { id: 17, name: 'Neethu Vijayan', role: 'Front Office Manager 2', badge: 'Front Office' }
+];
+
+const DEFAULT_WELDER_LEAD_RECIPIENTS = [
+  { id: 71, name: 'Remanan N N', role: 'Fabrication Manager', badge: 'Direct Reporting' },
   { id: 16, name: 'Sreelakshmi R', role: 'Front Office Manager 1', badge: 'Front Office' },
   { id: 17, name: 'Neethu Vijayan', role: 'Front Office Manager 2', badge: 'Front Office' }
 ];
@@ -83,12 +89,63 @@ const DEFAULT_SUKANTO_RECIPIENTS = [
   { id: 17, name: 'Neethu Vijayan', role: 'Front Office Manager 2', badge: 'Front Office' }
 ];
 
+const DEFAULT_JAMES_TM_RECIPIENTS = [
+  { id: 27, name: 'Manu Mahesh', role: 'Sales & Marketing Manager', badge: 'Direct Reporting' },
+  { id: 16, name: 'Sreelakshmi R', role: 'Front Office Manager 1', badge: 'Front Office' },
+  { id: 17, name: 'Neethu Vijayan', role: 'Front Office Manager 2', badge: 'Front Office' }
+];
+
+const DEFAULT_PRASANTH_RECIPIENTS = [
+  { id: 21, name: 'Pratheesh K S', role: 'Interior & Exterior Project Head', badge: 'Project Head' },
+  { id: 16, name: 'Sreelakshmi R', role: 'Front Office Manager 1', badge: 'Front Office' },
+  { id: 17, name: 'Neethu Vijayan', role: 'Front Office Manager 2', badge: 'Front Office' }
+];
+
+const DEFAULT_SIJU_THOMAS_RECIPIENTS = DEFAULT_PRASANTH_RECIPIENTS;
+const DEFAULT_REMANAN_RECIPIENTS = DEFAULT_PRASANTH_RECIPIENTS;
+
+const DEFAULT_HOUSEKEEPING_RECIPIENTS = [
+  { id: 25, name: 'Anish Kumar', role: 'General Manager', badge: 'Direct Reporting' },
+  { id: 16, name: 'Sreelakshmi R', role: 'Front Office Manager 1', badge: 'Front Office' },
+  { id: 17, name: 'Neethu Vijayan', role: 'Front Office Manager 2', badge: 'Front Office' }
+];
+const DEFAULT_SUNIL_CM_RECIPIENTS = DEFAULT_HOUSEKEEPING_RECIPIENTS;
+
 export const SIGN_TECHNICIAN_ALLOCATION_ASSIGNEES = [
   { id: 54, name: 'Nav Raj Rana', role: 'employee', specialization: 'Sign Technician', department: 'Signage Production' },
   { id: 57, name: 'Pappu kumar Rana', role: 'employee', specialization: 'Sign Technician', department: 'Signage Production' },
   { id: 60, name: 'Rahul R Nair', role: 'employee', specialization: 'Sign Technician', department: 'Signage Production' },
   { id: 61, name: 'Raj Kumar Rana', role: 'employee', specialization: 'Sign Technician', department: 'Signage Production' },
   { id: 64, name: 'Raju Rana', role: 'employee', specialization: 'Sign Technician', department: 'Signage Production' }
+];
+
+export const FABRICATION_WELDING_ALLOCATION_ASSIGNEES = [
+  { id: 35, name: 'Ajith Ravi', role: 'employee', specialization: 'Welder', department: 'Fabrication & Welding' },
+  { id: 37, name: 'Akhil AK', role: 'employee', specialization: 'Welder', department: 'Fabrication & Welding' },
+  { id: 36, name: 'Anandhu Raj', role: 'employee', specialization: 'Welder', department: 'Fabrication & Welding' },
+  { id: 42, name: 'Aneesh Ahammed', role: 'employee', specialization: 'Welder', department: 'Fabrication & Welding' },
+  { id: 38, name: 'Anil Rana', role: 'employee', specialization: 'Welder', department: 'Fabrication & Welding' },
+  { id: 46, name: 'Arun George', role: 'employee', specialization: 'Welder', department: 'Fabrication & Welding' },
+  { id: 45, name: 'Faiyaj Ansari', role: 'employee', specialization: 'Welder', department: 'Fabrication & Welding' },
+  { id: 70, name: 'Fardeen', role: 'employee', specialization: 'Welder', department: 'Fabrication & Welding' },
+  { id: 47, name: 'Ginesh', role: 'employee', specialization: 'Welder', department: 'Fabrication & Welding' },
+  { id: 52, name: 'Gopal (soma)', role: 'employee', specialization: 'Welder', department: 'Fabrication & Welding' },
+  { id: 49, name: 'Gopal barikdar', role: 'employee', specialization: 'Welder', department: 'Fabrication & Welding' },
+  { id: 53, name: 'Mohammed Gulfam', role: 'employee', specialization: 'Welder', department: 'Fabrication & Welding' },
+  { id: 69, name: 'Sabu (Joseph Antony)', role: 'employee', specialization: 'Welder', department: 'Fabrication & Welding' },
+  { id: 72, name: 'Saif Ali', role: 'employee', specialization: 'Welder', department: 'Fabrication & Welding' },
+  { id: 84, name: 'Sandeep C', role: 'employee', specialization: 'Welder', department: 'Fabrication & Welding' },
+  { id: 80, name: 'Sreekuttan', role: 'employee', specialization: 'Welder', department: 'Fabrication & Welding' },
+  { id: 74, name: 'Sreeraj V S', role: 'employee', specialization: 'Welder', department: 'Fabrication & Welding' },
+  { id: 76, name: 'Sumesh B', role: 'employee', specialization: 'Welder', department: 'Fabrication & Welding' },
+  { id: 78, name: 'Sunil Rana', role: 'employee', specialization: 'Welder', department: 'Fabrication & Welding' },
+  { id: 82, name: 'Tufail Alam Danish', role: 'employee', specialization: 'Welder', department: 'Fabrication & Welding' }
+];
+
+export const FABRICATION_MANAGER_ALLOCATION_ASSIGNEES = [
+  { id: 85, name: 'Sunil Aliyar', role: 'employee', specialization: 'Site Supervisor', department: 'Fabrication & Welding' },
+  { id: 81, name: 'Vijesh A V', role: 'employee', specialization: 'Site Supervisor', department: 'Site Operations' },
+  ...FABRICATION_WELDING_ALLOCATION_ASSIGNEES
 ];
 
 export default function WorkReportModal({
@@ -118,11 +175,32 @@ export default function WorkReportModal({
   const canAllocateSignTasks = [51, 44, 83, 65].includes(currentUserId) ||
     ['joshy vasu', 'devadas', 'akash rana', 'ratheesh k s'].some(n => currentUserName.includes(n));
 
+  const isSunilAliyar = currentUserId === 85 || currentUserName.includes('sunil aliyar');
+  const isVijesh = currentUserId === 81 || currentUserName.includes('vijesh');
+  const isWelderLead = isSunilAliyar || isVijesh;
+  const isRemanan = currentUserId === 71 || currentUserName.includes('remanan');
+
   const safeAllEmployees = (Array.isArray(allEmployees) && allEmployees.length > 0)
-    ? allEmployees
-    : canAllocateSignTasks
-      ? SIGN_TECHNICIAN_ALLOCATION_ASSIGNEES
-      : [];
+    ? (isRemanan
+        ? (allEmployees.filter(u => [85, 81, 35, 37, 36, 42, 38, 46, 45, 70, 47, 52, 49, 53, 69, 72, 84, 80, 74, 76, 78, 82].includes(Number(u.id))).length > 0
+            ? allEmployees.filter(u => [85, 81, 35, 37, 36, 42, 38, 46, 45, 70, 47, 52, 49, 53, 69, 72, 84, 80, 74, 76, 78, 82].includes(Number(u.id)))
+            : FABRICATION_MANAGER_ALLOCATION_ASSIGNEES)
+        : isWelderLead
+        ? (allEmployees.filter(u => [35, 37, 36, 42, 38, 46, 45, 70, 47, 52, 49, 53, 69, 72, 84, 80, 74, 76, 78, 82].includes(Number(u.id))).length > 0
+            ? allEmployees.filter(u => [35, 37, 36, 42, 38, 46, 45, 70, 47, 52, 49, 53, 69, 72, 84, 80, 74, 76, 78, 82].includes(Number(u.id)))
+            : FABRICATION_WELDING_ALLOCATION_ASSIGNEES)
+        : canAllocateSignTasks
+          ? (allEmployees.filter(u => [54, 57, 60, 61, 64].includes(Number(u.id))).length > 0
+              ? allEmployees.filter(u => [54, 57, 60, 61, 64].includes(Number(u.id)))
+              : SIGN_TECHNICIAN_ALLOCATION_ASSIGNEES)
+          : allEmployees)
+    : isRemanan
+      ? FABRICATION_MANAGER_ALLOCATION_ASSIGNEES
+      : isWelderLead
+      ? FABRICATION_WELDING_ALLOCATION_ASSIGNEES
+      : canAllocateSignTasks
+        ? SIGN_TECHNICIAN_ALLOCATION_ASSIGNEES
+        : [];
   const isInteriorDesigner = [12, 14, 15].includes(currentUserId) ||
     currentUserName.includes('deepthy') ||
     currentUserName.includes('gokul') ||
@@ -145,17 +223,37 @@ export default function WorkReportModal({
     currentUserName.includes('ratheesh p r') ||
     currentUserName.includes('arun p madhu');
   const isAnandhuSunil = currentUserId === 39 || currentUserName.includes('anandhu sunil');
+  const isAmith = currentUserId === 91 || currentUserName.includes('amith');
   const isSukanto = currentUserId === 75 || currentUserName.includes('sukanto');
+  const isJamesTM = currentUserId === 50 || currentUserName.includes('james');
+  const isPrasanth = currentUserId === 58 || currentUserName.includes('prasanth');
+  const isSijuThomas = currentUserId === 73 || currentUserName.includes('siju thomas') || currentUserName.includes('siju');
+  const isBinuAjith = currentUserId === 43 || currentUserName.includes('binu');
+  const isSunilCM = currentUserId === 79 ||
+    currentUserName.includes('sunil c m') ||
+    ((currentUser?.name || '').toLowerCase().includes('sunil') && (currentUser?.specialization || '').toLowerCase().includes('house keeping'));
+  const isHouseKeeping = isSunilCM || isBinuAjith || (currentUser?.specialization || '').toLowerCase().includes('house keeping');
+
   const isWelderOrFabrication = (currentUserId === 35 ||
     (currentUser?.specialization || '').toLowerCase().includes('welder') ||
     (currentUser?.department || '').toLowerCase().includes('fabrication') ||
-    (currentUser?.department || '').toLowerCase().includes('welding')) && !isSignTechnician && !isRatheeshOrArun && !isAnandhuSunil && !isSukanto;
+    (currentUser?.department || '').toLowerCase().includes('welding')) && !isSignTechnician && !isRatheeshOrArun && !isAnandhuSunil && !isAmith && !isSukanto && !isJamesTM && !isPrasanth && !isSijuThomas && !isRemanan && !isWelderLead && !isHouseKeeping;
 
-  const defaultEligibleRecipients = isSukanto
-    ? DEFAULT_SUKANTO_RECIPIENTS
-    : isAnandhuSunil
-      ? DEFAULT_ANANDHU_SUNIL_RECIPIENTS
-      : isRatheeshOrArun
+  const defaultEligibleRecipients = isHouseKeeping
+    ? DEFAULT_HOUSEKEEPING_RECIPIENTS
+    : isWelderLead
+    ? DEFAULT_WELDER_LEAD_RECIPIENTS
+    : isRemanan
+      ? DEFAULT_REMANAN_RECIPIENTS
+    : (isPrasanth || isSijuThomas)
+      ? DEFAULT_SIJU_THOMAS_RECIPIENTS
+    : isJamesTM
+      ? DEFAULT_JAMES_TM_RECIPIENTS
+      : isSukanto
+        ? DEFAULT_SUKANTO_RECIPIENTS
+      : (isAnandhuSunil || isAmith)
+        ? DEFAULT_ANANDHU_SUNIL_RECIPIENTS
+        : isRatheeshOrArun
         ? DEFAULT_SIGNAGE_WELDER_RECIPIENTS
       : isSubordinateSignTech
         ? DEFAULT_SUBORDINATE_SIGN_TECHNICIAN_RECIPIENTS.filter(r => Number(r.id) !== currentUserId)
@@ -175,7 +273,7 @@ export default function WorkReportModal({
 
   // Allocation State
   const [selectedUserId, setSelectedUserId] = useState(
-    targetEmployee?.id || reportItem?.user_id || (canAllocateSignTasks ? 54 : '')
+    targetEmployee?.id || reportItem?.user_id || (isRemanan ? 85 : isWelderLead ? 35 : canAllocateSignTasks ? 54 : '')
   );
   const [title, setTitle] = useState(reportItem?.title || '');
   const [description, setDescription] = useState(reportItem?.description || '');
@@ -206,12 +304,28 @@ export default function WorkReportModal({
         }
       } catch (e) {}
     }
+    if (isHouseKeeping) {
+      // Sunil C M & Binu Ajith direct report strictly to Anish Kumar (25). Front Office managers (16, 17) are present but unchecked by default.
+      return [25];
+    }
+    if (isWelderLead) {
+      // Sunil Aliyar & Vijesh A V direct report strictly to Remanan N N (71). Front Office managers (16, 17) are present but unchecked by default.
+      return [71];
+    }
+    if (isRemanan || isPrasanth || isSijuThomas) {
+      // Remanan N N, Prasanth E M and Siju Thomas direct report strictly to Pratheesh K S (21). Front Office managers (16, 17) are present but unchecked by default.
+      return [21];
+    }
+    if (isJamesTM) {
+      // James TM direct reports strictly to Manu Mahesh (27). Front Office managers (16, 17) are present but unchecked by default.
+      return [27];
+    }
     if (isSukanto) {
       // Sukanto Mishal direct reports strictly to Shinod N T (33). Front Office managers (16, 17) are present but unchecked by default.
       return [33];
     }
-    if (isAnandhuSunil) {
-      // Anandhu Sunil direct reports to Sukanto Mishal (75). Front Office managers (16, 17) are present but unchecked by default.
+    if (isAnandhuSunil || isAmith) {
+      // Anandhu Sunil & Amith direct report to Sukanto Mishal (75). Front Office managers (16, 17) are present but unchecked by default.
       return [75];
     }
     if (isRatheeshOrArun) {
