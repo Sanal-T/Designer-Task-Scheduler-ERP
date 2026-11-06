@@ -40,6 +40,10 @@ const DEFAULT_FLEET_SREEJA_RECIPIENTS = [
   { id: 17, name: 'Neethu Vijayan', role: 'Front Office Manager 2', badge: 'Front Office' }
 ];
 
+const DEFAULT_SINO_VK_RECIPIENTS = [
+  { id: 30, name: 'Rebeesh K S', role: 'Accounts & Finance Manager', badge: 'Direct Reporting' }
+];
+
 const DEFAULT_FABRICATION_WELDING_RECIPIENTS = [
   { id: 85, name: 'Sunil Aliyar', role: 'Welder / Production Lead', badge: 'Direct Reporting' },
   { id: 81, name: 'Vijesh A V', role: 'Site Supervisor', badge: 'Direct Reporting' },
@@ -233,13 +237,16 @@ export default function WorkReportModal({
     currentUserName.includes('sunil c m') ||
     ((currentUser?.name || '').toLowerCase().includes('sunil') && (currentUser?.specialization || '').toLowerCase().includes('house keeping'));
   const isHouseKeeping = isSunilCM || isBinuAjith || (currentUser?.specialization || '').toLowerCase().includes('house keeping');
+  const isSino = currentUserId === 29 || currentUserName.includes('sino');
 
   const isWelderOrFabrication = (currentUserId === 35 ||
     (currentUser?.specialization || '').toLowerCase().includes('welder') ||
     (currentUser?.department || '').toLowerCase().includes('fabrication') ||
     (currentUser?.department || '').toLowerCase().includes('welding')) && !isSignTechnician && !isRatheeshOrArun && !isAnandhuSunil && !isAmith && !isSukanto && !isJamesTM && !isPrasanth && !isSijuThomas && !isRemanan && !isWelderLead && !isHouseKeeping;
 
-  const defaultEligibleRecipients = isHouseKeeping
+  const defaultEligibleRecipients = isSino
+    ? DEFAULT_SINO_VK_RECIPIENTS
+    : isHouseKeeping
     ? DEFAULT_HOUSEKEEPING_RECIPIENTS
     : isWelderLead
     ? DEFAULT_WELDER_LEAD_RECIPIENTS
@@ -303,6 +310,10 @@ export default function WorkReportModal({
           return parsed.map(r => r.id);
         }
       } catch (e) {}
+    }
+    if (isSino) {
+      // Direct report of Sino V K is to Rebeesh K S (30), which is then forwarded to Anish Kumar (25) and Manoj P M (19)
+      return [30];
     }
     if (isHouseKeeping) {
       // Sunil C M & Binu Ajith direct report strictly to Anish Kumar (25). Front Office managers (16, 17) are present but unchecked by default.
@@ -462,10 +473,10 @@ export default function WorkReportModal({
         if (onSuccess) onSuccess(updated);
       } else {
         // Direct self-submitted daily report without pre-existing allocation
-        const allocatedById = isInteriorDesigner ? 13 : currentUser?.id;
-        const allocatedByName = isInteriorDesigner ? 'George Thomas' : (currentUser?.name || 'Self');
-        const currentReviewerId = isInteriorDesigner ? 13 : currentUser?.id;
-        const currentReviewerName = isInteriorDesigner ? 'George Thomas' : (currentUser?.name || 'Self');
+        const allocatedById = isInteriorDesigner ? 13 : (isSino ? 30 : currentUser?.id);
+        const allocatedByName = isInteriorDesigner ? 'George Thomas' : (isSino ? 'Rebeesh K S' : (currentUser?.name || 'Self'));
+        const currentReviewerId = isInteriorDesigner ? 13 : (isSino ? 30 : currentUser?.id);
+        const currentReviewerName = isInteriorDesigner ? 'George Thomas' : (isSino ? 'Rebeesh K S' : (currentUser?.name || 'Self'));
         const stage = isInteriorDesigner ? 'submitted_to_senior_designer' : 'reported';
 
         const res = await fetch('/api/work-reports', {
@@ -740,7 +751,7 @@ export default function WorkReportModal({
                     type="text"
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
-                    placeholder="e.g. Daily Fabrication & Site Installation Report"
+                    placeholder={isSino ? "e.g. Daily Accounts & Ledger Reconciliation" : "e.g. Daily Fabrication & Site Installation Report"}
                     className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-semibold ${
                       isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-slate-900 border-slate-700 text-white'
                     }`}
@@ -757,7 +768,7 @@ export default function WorkReportModal({
                   type="text"
                   value={reportSummary}
                   onChange={(e) => setReportSummary(e.target.value)}
-                  placeholder="e.g. Completed frame structure welding, primed and prepared for paint"
+                  placeholder={isSino ? "e.g. Completed bank reconciliation, entered daily vouchers, and verified vendor invoices" : "e.g. Completed frame structure welding, primed and prepared for paint"}
                   className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-semibold ${
                     isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-slate-900 border-slate-700 text-white'
                   }`}
@@ -774,7 +785,7 @@ export default function WorkReportModal({
                   rows={4}
                   value={reportDetails}
                   onChange={(e) => setReportDetails(e.target.value)}
-                  placeholder="Detail the work carried out today, quantities fabricated, components assembled, test fit results, etc..."
+                  placeholder={isSino ? "Detail the day's accounting work, invoices processed, bank accounts reconciled, voucher entries, vendor dues verified, etc..." : "Detail the work carried out today, quantities fabricated, components assembled, test fit results, etc..."}
                   className={`w-full px-3.5 py-2.5 rounded-xl border text-xs ${
                     isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-slate-900 border-slate-700 text-white'
                   }`}
@@ -825,20 +836,37 @@ export default function WorkReportModal({
 
               {/* Materials Used & Obstacles */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Materials / Consumables Used
-                  </label>
-                  <input
-                    type="text"
-                    value={materialsUsed}
-                    onChange={(e) => setMaterialsUsed(e.target.value)}
-                    placeholder="e.g. 2 boxes welding rods, 4 MS pipes 25mm"
-                    className={`w-full px-3 py-2 rounded-xl border text-xs ${
-                      isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-slate-900 border-slate-700 text-white'
-                    }`}
-                  />
-                </div>
+                {isSino ? (
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      Vouchers / References (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={materialsUsed}
+                      onChange={(e) => setMaterialsUsed(e.target.value)}
+                      placeholder="e.g. Bank Statement Ref, Vouchers #104-120"
+                      className={`w-full px-3 py-2 rounded-xl border text-xs ${
+                        isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-slate-900 border-slate-700 text-white'
+                      }`}
+                    />
+                  </div>
+                ) : (
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      Materials / Consumables Used
+                    </label>
+                    <input
+                      type="text"
+                      value={materialsUsed}
+                      onChange={(e) => setMaterialsUsed(e.target.value)}
+                      placeholder="e.g. 2 boxes welding rods, 4 MS pipes 25mm"
+                      className={`w-full px-3 py-2 rounded-xl border text-xs ${
+                        isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-slate-900 border-slate-700 text-white'
+                      }`}
+                    />
+                  </div>
+                )}
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
@@ -848,7 +876,7 @@ export default function WorkReportModal({
                     type="text"
                     value={obstaclesRemarks}
                     onChange={(e) => setObstaclesRemarks(e.target.value)}
-                    placeholder="e.g. Power fluctuation in afternoon, material received late"
+                    placeholder={isSino ? "e.g. Awaiting bank statement clarification, vendor GST mismatch" : "e.g. Power fluctuation in afternoon, material received late"}
                     className={`w-full px-3 py-2 rounded-xl border text-xs ${
                       isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-slate-900 border-slate-700 text-white'
                     }`}
@@ -856,38 +884,72 @@ export default function WorkReportModal({
                 </div>
               </div>
 
-              {/* Direct Recipients Checklist */}
-              <div className={`p-4 rounded-2xl border space-y-3 ${
-                isLight ? 'bg-slate-50/90 border-slate-200 shadow-xs' : 'bg-slate-900/80 border-slate-800'
-              }`}>
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-2">
-                    <Users className="w-4 h-4 text-amber-500" />
-                    <span className="text-xs font-extrabold text-slate-900 dark:text-white uppercase tracking-wider">
-                      Direct Recipients ({selectedRecipientIds.length} Selected)
+              {/* Direct Recipients Checklist / Forwarding Chain */}
+              {isSino ? (
+                <div className={`p-4 rounded-2xl border space-y-3 ${
+                  isLight ? 'bg-indigo-50/70 border-indigo-200 shadow-xs' : 'bg-indigo-950/20 border-indigo-800/40'
+                }`}>
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center space-x-2">
+                      <Users className="w-4 h-4 text-indigo-500" />
+                      <span className="text-xs font-black text-indigo-950 dark:text-indigo-200 uppercase tracking-wider">
+                        Direct Reporting Recipient
+                      </span>
+                    </div>
+                    <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
+                      Direct Supervisor
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const eligible = defaultEligibleRecipients
-                        .filter(r => Number(r.id) !== Number(currentUser?.id))
-                        .map(r => r.id);
-                      if (selectedRecipientIds.length === eligible.length) {
-                        setSelectedRecipientIds([]);
-                      } else {
-                        setSelectedRecipientIds(eligible);
-                      }
-                    }}
-                    className="text-[11px] font-bold text-amber-600 dark:text-amber-400 hover:underline cursor-pointer select-none"
-                  >
-                    {selectedRecipientIds.length === defaultEligibleRecipients.filter(r => Number(r.id) !== Number(currentUser?.id)).length ? 'Deselect All' : 'Select All'}
-                  </button>
-                </div>
 
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Select to whom this daily work report should reach:
-                </p>
+                  <div className={`p-3 rounded-xl border flex items-center justify-between ${
+                    isLight ? 'bg-white border-indigo-200 shadow-2xs' : 'bg-[#161b22] border-indigo-500/30'
+                  }`}>
+                    <div className="flex items-center space-x-2.5">
+                      <div className="w-8 h-8 rounded-full bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 font-black text-xs flex items-center justify-center">
+                        RS
+                      </div>
+                      <div>
+                        <div className="text-xs font-black text-slate-900 dark:text-white">Rebeesh K S</div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Finance Manager (Accounts &amp; Finance)</div>
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-bold px-2 py-1 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
+                      ✓ Direct Reviewer
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <div className={`p-4 rounded-2xl border space-y-3 ${
+                  isLight ? 'bg-slate-50/90 border-slate-200 shadow-xs' : 'bg-slate-900/80 border-slate-800'
+                }`}>
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center space-x-2">
+                      <Users className="w-4 h-4 text-amber-500" />
+                      <span className="text-xs font-extrabold text-slate-900 dark:text-white uppercase tracking-wider">
+                        Direct Recipients ({selectedRecipientIds.length} Selected)
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const eligible = defaultEligibleRecipients
+                          .filter(r => Number(r.id) !== Number(currentUser?.id))
+                          .map(r => r.id);
+                        if (selectedRecipientIds.length === eligible.length) {
+                          setSelectedRecipientIds([]);
+                        } else {
+                          setSelectedRecipientIds(eligible);
+                        }
+                      }}
+                      className="text-[11px] font-bold text-amber-600 dark:text-amber-400 hover:underline cursor-pointer select-none"
+                    >
+                      {selectedRecipientIds.length === defaultEligibleRecipients.filter(r => Number(r.id) !== Number(currentUser?.id)).length ? 'Deselect All' : 'Select All'}
+                    </button>
+                  </div>
+
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Select to whom this daily work report should reach:
+                  </p>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                   {defaultEligibleRecipients
@@ -936,8 +998,9 @@ export default function WorkReportModal({
                     })}
                 </div>
               </div>
+            )}
 
-              {/* Action Buttons */}
+            {/* Action Buttons */}
               <div className="flex items-center justify-end space-x-2 pt-3 border-t border-slate-200 dark:border-slate-800">
                 <button
                   type="button"
