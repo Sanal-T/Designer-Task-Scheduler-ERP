@@ -126,10 +126,12 @@ export const COMPANY_ORGANIZATION = {
 export function getEmployeeReportingManager(employeeNameOrUser) {
   if (!employeeNameOrUser) return { reportingManager: 'None (Apex Authority / Managing Director)', department: 'Executive Board', isApexHead: true };
   
+  const user = typeof employeeNameOrUser === 'object' && employeeNameOrUser !== null ? employeeNameOrUser : {};
   const name = typeof employeeNameOrUser === 'string' 
     ? employeeNameOrUser.toLowerCase().trim() 
-    : (employeeNameOrUser.name || '').toLowerCase().trim();
-  const role = typeof employeeNameOrUser === 'object' ? (employeeNameOrUser.role || '').toLowerCase() : '';
+    : (user.name || '').toLowerCase().trim();
+  const role = (user.role || '').toLowerCase().trim();
+  const spec = (user.specialization || '').toLowerCase().trim();
 
   // Managing Director is the Apex Head — DOES NOT report to anyone (Sajitha Manoj is Office Manager)
   if (!name.includes('sajitha') && (name.includes('manoj p m') || name === 'manoj' || name === 'manoj pm' || role === 'director')) {
