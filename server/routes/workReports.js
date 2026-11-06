@@ -40,6 +40,7 @@ router.get('/', (req, res) => {
     const isSukanto = (numId === 75);
     const isSignTechLead = [51, 44, 83, 65].includes(numId);
     const isManuMahesh = (numId === 27);
+    const isRebeesh = (numId === 30);
 
     if (includeReceived === 'true') {
       if (isAjeesh) {
@@ -332,6 +333,29 @@ router.get('/', (req, res) => {
           OR r.user_id = 50
           OR r.department LIKE '%sales%'
           OR r.department LIKE '%marketing%'
+        )`;
+        params.push(
+          userId, 
+          userId, 
+          userId,
+          `%"id":${userId}%`, 
+          `%"id": ${userId}%`, 
+          `%"id":"${userId}"%`
+        );
+      } else if (isRebeesh) {
+        // Rebeesh K S (id 30) is Accounts & Finance Manager.
+        // Receives all reports submitted by Sino V K (id 29) and Accounts staff,
+        // plus reports where he is reviewer, allocated by him, or selected as direct recipient.
+        query += ` AND (
+          r.user_id = ? 
+          OR r.allocated_by_id = ? 
+          OR r.current_reviewer_id = ?
+          OR r.selected_recipients LIKE ? 
+          OR r.selected_recipients LIKE ? 
+          OR r.selected_recipients LIKE ?
+          OR r.user_id IN (29, 31)
+          OR r.department LIKE '%account%'
+          OR r.department LIKE '%finance%'
         )`;
         params.push(
           userId, 
