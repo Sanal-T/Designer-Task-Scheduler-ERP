@@ -37,6 +37,7 @@ export default function SupervisorForwardModal({
   const isAnandhuSunilReport = report?.user_id === 39 ||
     ['anandhu sunil'].some(n => (report?.employee_name || '').toLowerCase().includes(n));
   const isManuMahesh = userId === 27 || userName.includes('manu mahesh');
+  const isRebeesh = userId === 30 || userName.includes('rebeesh');
   const isJamesTMReport = report?.user_id === 50 || (report?.employee_name || '').toLowerCase().includes('james');
 
   // Hierarchy forwarding route (Adjacent Top Tier Only):
@@ -47,9 +48,12 @@ export default function SupervisorForwardModal({
   // 5. Sukanto Mishal (CNC Operator / Lead) -> Shinod N T (Signage Project Head) strictly (adjacent top tier)
   // 6. Lead Sign Technicians (Joshy, Devadas, Akash, Ratheesh) -> Sukanto Mishal (CNC Operator) OR Shinod N T (Signage Project Head)
   // 7. Project Heads (Shinod N T / Pratheesh K S) -> Anish Kumar (General Manager) strictly (adjacent top tier)
-  // 8. Anish Kumar (General Manager) -> Manoj P M (Managing Director) strictly (adjacent top tier)
-  // 9. Manu Mahesh (Sales & Marketing Manager) -> Manoj P M (Managing Director) strictly (adjacent top tier)
-  const defaultTarget = isWelderLead
+  // 8. Rebeesh K S (Finance Manager) -> Anish Kumar (General Manager) strictly (adjacent top tier)
+  // 9. Anish Kumar (General Manager) -> Manoj P M (Managing Director) strictly (adjacent top tier)
+  // 10. Manu Mahesh (Sales & Marketing Manager) -> Manoj P M (Managing Director) strictly (adjacent top tier)
+  const defaultTarget = isRebeesh
+    ? 'gm'
+    : isWelderLead
     ? 'fabrication_manager'
     : isRemanan
       ? 'head'
@@ -408,7 +412,7 @@ export default function SupervisorForwardModal({
               )}
 
               {/* Managing Director option: Strictly for GM (Anish Kumar), Manu Mahesh (Sales & Marketing Manager), or for Project Heads reviewing an Ajeesh/Sreeja report as per frozen spec */}
-              {!isAjeesh && !isGeorgeThomas && !isWelderLead && !isRemanan && !isSukanto && !isSignTechLead && (isGM || isManuMahesh || ((isAjeeshReport || isSreejaReport) && (isPratheesh || isShinod))) && (
+              {!isAjeesh && !isRebeesh && !isGeorgeThomas && !isWelderLead && !isRemanan && !isSukanto && !isSignTechLead && (isGM || isManuMahesh || ((isAjeeshReport || isSreejaReport) && (isPratheesh || isShinod))) && (
                 <button
                   type="button"
                   onClick={() => setTargetReviewer('md')}
