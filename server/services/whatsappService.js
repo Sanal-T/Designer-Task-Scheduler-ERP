@@ -25,6 +25,34 @@ function cleanPhoneNumber(rawPhone) {
 }
 
 /**
+ * Sanitizes multiple phone numbers for WhatsApp API.
+ * Accepts comma/semicolon/newline/slash separated strings, or arrays of strings.
+ * Returns an array of unique clean phone numbers (e.g. ['919848893422', '917510893422']).
+ */
+function cleanPhoneNumbers(rawInput) {
+  if (!rawInput) return [];
+  const items = Array.isArray(rawInput) ? rawInput : String(rawInput).split(/[,;\n/|]+/);
+  const result = [];
+  const seen = new Set();
+  for (const item of items) {
+    const trimmed = item.trim();
+    if (!trimmed) continue;
+    const digits = trimmed.replace(/\D/g, '');
+    let clean = '';
+    if (digits.length === 10) clean = `91${digits}`;
+    else if (digits.length === 11 && digits.startsWith('0')) clean = `91${digits.slice(1)}`;
+    else if (digits.length >= 11 && digits.startsWith('91')) clean = digits;
+    else if (digits.length >= 10) clean = digits;
+
+    if (clean && !seen.has(clean)) {
+      seen.add(clean);
+      result.push(clean);
+    }
+  }
+  return result;
+}
+
+/**
  * Formats a professional, structured WhatsApp dispatch template
  */
 function formatTripWhatsAppMessage(trip) {
@@ -376,6 +404,7 @@ function formatAccountsEventWhatsAppMessage(event, recipientName = 'Developer', 
 module.exports = {
   formatAccountsEventWhatsAppMessage,
   cleanPhoneNumber,
+  cleanPhoneNumbers,
   formatTripWhatsAppMessage,
   generateWhatsAppUrl,
   sendAutomatedWhatsApp,
