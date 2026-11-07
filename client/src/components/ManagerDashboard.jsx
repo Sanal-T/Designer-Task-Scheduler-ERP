@@ -4,7 +4,7 @@ import {
   Users, Plus, Calendar, CheckCircle2, Clock, AlertTriangle, 
   Trash2, UserPlus, Flame, Search, Layers, TrendingUp,
   LayoutGrid, Kanban, ShieldCheck, Edit3, Settings, Mail, Coffee, Play, Pause, Square, History, FileText, Download, Share2, Eye, Palette, Ruler, XCircle, Briefcase, FileSpreadsheet, ChevronDown, ChevronUp, Bell,
-  ChevronLeft, ChevronRight, Zap, RotateCcw
+  ChevronLeft, ChevronRight, Zap, RotateCcw, Wrench
 } from 'lucide-react';
 import AnimatedModal from './AnimatedModal';
 import TaskDetailsModal from './TaskDetailsModal';
@@ -12,6 +12,7 @@ import DesignersRosterView from './DesignersRosterView';
 import StaffTimeAnalytics from './StaffTimeAnalytics';
 import WorkTransferDetailsModal from './WorkTransferDetailsModal';
 import DesignTimeTrackerDailyReportModal from './DesignTimeTrackerDailyReportModal';
+import ComplaintsRegister from './ComplaintsRegister';
 import { getTaskDeadlineInfo, getEffectiveDeadline, getPersonDeduplicatedActiveSeconds, getUserAssociatedTasks, isBreakTask, isBreakActivity } from '../utils/timeUtils';
 import { isSeniorDesigner } from './DesignerPopup';
 
@@ -1484,6 +1485,21 @@ export default function ManagerDashboard({
             </button>
           )}
 
+          {/* Complaints Register Tab */}
+          {!isShyamMurali && (
+            <button
+              onClick={() => setViewMode('complaints')}
+              className={`shrink-0 flex items-center space-x-1.5 px-3.5 sm:px-4 py-2 rounded-xl text-xs font-heading font-bold transition-all cursor-pointer ios-btn-spring select-none ${
+                viewMode === 'complaints'
+                  ? 'ios-tab-active'
+                  : 'ios-tab-inactive'
+              }`}
+            >
+              <Wrench className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+              <span>Complaints Register</span>
+            </button>
+          )}
+
         </div>
 
         <div class="flex items-center space-x-2">
@@ -2682,6 +2698,19 @@ export default function ManagerDashboard({
             </div>
           </div>
         </div>
+      )}
+
+      {/* 6. COMPLAINTS REGISTER VIEW */}
+      {viewMode === 'complaints' && (
+        <ComplaintsRegister
+          currentUser={currentUser}
+          theme={theme}
+          onOpenTaskModal={onOpenTaskModal}
+          onUndo={onUndo}
+          onRedo={onRedo}
+          canUndo={canUndo}
+          canRedo={canRedo}
+        />
       )}
 
       {/* Task Session Log History Modal */}
