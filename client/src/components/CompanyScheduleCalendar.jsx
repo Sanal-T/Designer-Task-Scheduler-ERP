@@ -62,7 +62,7 @@ const TYPE_CONFIG = {
 const DAYS_OF_WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 import MonthYearQuickPicker from './MonthYearQuickPicker';
-import { isSajithaUser } from '../App';
+import { isSajithaUser, isSinoUser } from '../App';
 
 export default function CompanyScheduleCalendar({
   currentUser,
@@ -95,6 +95,7 @@ export default function CompanyScheduleCalendar({
   };
 
   const canAssignTask = Boolean(isManagementOrDirector || (currentUser?.role === 'designer' && isSenior(currentUser)));
+  const isSino = isSinoUser(currentUser);
   const isAjeesh = Boolean(currentUser && (Number(currentUser.id) === 34 || (currentUser.name || '').trim().toLowerCase().includes('ajeesh')));
   const ajeeshStaffIds = useMemo(() => [34, 88, 41, 59, 63, 77], []);
 
@@ -451,6 +452,9 @@ export default function CompanyScheduleCalendar({
       onAssignTask(item.user_id, item);
       return;
     }
+    window.dispatchEvent(new CustomEvent('open-task-modal', {
+      detail: { userId: item?.user_id, task: item }
+    }));
   };
 
   // Drag & Drop Handlers
@@ -719,13 +723,17 @@ export default function CompanyScheduleCalendar({
 
   // Open Standard Assign Task Modal for a specific day and/or user
   const handleAssignTask = (dateStr = null, userId = null) => {
-    const targetUserId = isIndividualOnly && currentUser?.id
+    const targetUserId = (isIndividualOnly || isSino) && currentUser?.id
       ? currentUser.id
       : (userId || (selectedPersonId !== 'all' ? selectedPersonId : null));
     const targetDate = dateStr || selectedDay;
 
     if (onAssignTask) {
       onAssignTask(targetUserId, null, null, targetDate);
+    } else {
+      window.dispatchEvent(new CustomEvent('open-task-modal', {
+        detail: { userId: targetUserId, date: targetDate }
+      }));
     }
   };
 
@@ -956,16 +964,16 @@ export default function CompanyScheduleCalendar({
               </button>
             </div>
 
-            {/* Standard '+ Assign Task' Button */}
+            {/* Standard '+ Assign Task' / '+ Add Self Task' Button */}
             {canAssignTask && (
               <button
                 type="button"
                 onClick={() => handleAssignTask(selectedDay)}
                 className="px-4 py-2 rounded-2xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white text-xs font-black flex items-center space-x-1.5 shadow-sm shadow-amber-500/25 cursor-pointer active:scale-95 transition"
-                title="Assign Task"
+                title={isSino ? "Add Self Task" : "Assign Task"}
               >
                 <Plus className="w-4 h-4 stroke-[2.5]" />
-                <span>Assign Task</span>
+                <span>{isSino ? 'Add Self Task' : 'Assign Task'}</span>
               </button>
             )}
 
@@ -1353,10 +1361,10 @@ export default function CompanyScheduleCalendar({
                     type="button"
                     onClick={() => handleAssignTask(selectedDay)}
                     className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white text-xs font-black flex items-center space-x-1 cursor-pointer shadow-xs transition active:scale-95"
-                    title="Assign Task for this day"
+                    title={isSino ? "Add Self Task for this day" : "Assign Task for this day"}
                   >
                     <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-                    <span>Assign Task</span>
+                    <span>{isSino ? 'Add Self Task' : 'Assign Task'}</span>
                   </button>
                 )}
               </div>
@@ -1373,7 +1381,7 @@ export default function CompanyScheduleCalendar({
                         onClick={() => handleAssignTask(selectedDay)}
                         className="px-3.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-400 text-xs font-black cursor-pointer border border-amber-500/30"
                       >
-                        Assign Task
+                        {isSino ? 'Add Self Task' : 'Assign Task'}
                       </button>
                     )}
                   </div>
@@ -1586,12 +1594,12 @@ export default function CompanyScheduleCalendar({
                     }`}>
                       {total_items} item{total_items !== 1 ? 's' : ''}
                     </span>
-                    {canAssignTask && (
+                    {canAssignTask && (!isSino || Number(user.id) === Number(currentUser?.id)) && (
                       <button
                         type="button"
                         onClick={() => handleAssignTask(selectedDay, user.id)}
                         className="p-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 cursor-pointer transition shadow-2xs"
-                        title={`Assign task for ${user.name}`}
+                        title={isSino ? "Add self task" : `Assign task for ${user.name}`}
                       >
                         <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
                       </button>
@@ -1604,13 +1612,13 @@ export default function CompanyScheduleCalendar({
                   {total_items === 0 ? (
                     <div className="h-full flex flex-col items-center justify-center text-center text-xs text-slate-500 dark:text-slate-400 font-semibold py-4">
                       <span>No tasks or entries for this day</span>
-                      {canAssignTask && (
+                      {canAssignTask && (!isSino || Number(user.id) === Number(currentUser?.id)) && (
                         <button
                           type="button"
                           onClick={() => handleAssignTask(selectedDay, user.id)}
                           className="text-[11px] text-amber-600 dark:text-amber-400 hover:underline font-bold mt-1 cursor-pointer"
                         >
-                          + Assign task
+                          {isSino ? '+ Add self task' : '+ Assign task'}
                         </button>
                       )}
                     </div>
