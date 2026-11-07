@@ -1062,6 +1062,7 @@ export default function EmployeeWorkstation({
             <CompanyScheduleCalendar
               currentUser={currentUser}
               theme={theme}
+              onAssignTask={onOpenTaskModal}
             />
           </div>
         )}
