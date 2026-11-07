@@ -37,8 +37,8 @@ async function runAutomatedAccountsReminders(io = null) {
       return { success: false, reason: 'Automated WhatsApp reminders disabled or phone missing' };
     }
 
-    const cleanPhone = whatsappService.cleanPhoneNumber(settings.developer_whatsapp);
-    if (!cleanPhone) return { success: false, reason: 'Invalid phone number' };
+    const cleanPhones = whatsappService.cleanPhoneNumbers(settings.developer_whatsapp);
+    if (!cleanPhones.length) return { success: false, reason: 'No valid phone numbers found' };
 
     const todayStr = getISTDateString(new Date());
     const reminderDaysWindow = Number(settings.reminder_days_before) || 3;
@@ -79,59 +79,66 @@ async function runAutomatedAccountsReminders(io = null) {
       // If not within active reminder threshold, skip
       if (!milestone) continue;
 
-      // 3. Check if already dispatched today for this event and milestone
-      const alreadySent = await new Promise((resolve) => {
-        db.get(
-          `SELECT id FROM accounts_calendar_reminders_log 
-           WHERE event_id = ? AND reminder_type = ? AND DATE(sent_at, 'localtime') = DATE('now', 'localtime')`,
-          [ev.id, milestone.type],
-          (err, row) => resolve(Boolean(row))
-        );
-      });
-
-      if (alreadySent) continue;
-
       // 4. Format structured reminder message
       const message = whatsappService.formatAccountsEventWhatsAppMessage(ev, 'Accounts Manager', milestone);
+      let eventDispatched = false;
 
-      // 5. Deliver automated message directly to the provided phone number
-      const deliveryResult = await whatsappService.sendAutomatedWhatsApp(cleanPhone, message, settings);
+      // 5. Deliver automated message to all configured phone numbers
+      for (const phone of cleanPhones) {
+        // Check if already dispatched today to this phone for this event and milestone
+        const alreadySent = await new Promise((resolve) => {
+          db.get(
+            `SELECT id FROM accounts_calendar_reminders_log 
+             WHERE event_id = ? AND reminder_type = ? AND phone = ? AND DATE(sent_at, 'localtime') = DATE('now', 'localtime')`,
+            [ev.id, milestone.type, phone],
+            (err, row) => resolve(Boolean(row))
+          );
+        });
 
-      const status = deliveryResult.automated ? 'delivered' : (deliveryResult.error ? 'failed' : 'logged');
-      const responseText = deliveryResult.response || deliveryResult.error || deliveryResult.reason || '';
+        if (alreadySent) continue;
 
-      // 6. Record audit log
-      await new Promise((resolve) => {
-        db.run(
-          `INSERT INTO accounts_calendar_reminders_log (
-            event_id, phone, recipient_name, reminder_type, message, status, gateway_response
-          ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-          [ev.id, cleanPhone, 'Accounts Manager', milestone.type, message, status, responseText],
-          () => resolve()
-        );
-      });
+        const deliveryResult = await whatsappService.sendAutomatedWhatsApp(phone, message, settings);
 
-      // 7. Update event timestamp
-      db.run('UPDATE accounts_calendar_events SET whatsapp_sent_at = CURRENT_TIMESTAMP WHERE id = ?', [ev.id]);
+        const status = deliveryResult.automated ? 'delivered' : (deliveryResult.error ? 'failed' : 'logged');
+        const responseText = deliveryResult.response || deliveryResult.error || deliveryResult.reason || '';
 
-      sentCount++;
-      dispatchedList.push({
-        eventId: ev.id,
-        title: ev.title,
-        milestone: milestone.type,
-        status,
-        automated: deliveryResult.automated
-      });
+        // 6. Record audit log for this recipient
+        await new Promise((resolve) => {
+          db.run(
+            `INSERT INTO accounts_calendar_reminders_log (
+              event_id, phone, recipient_name, reminder_type, message, status, gateway_response
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            [ev.id, phone, 'Accounts Manager', milestone.type, message, status, responseText],
+            () => resolve()
+          );
+        });
 
-      // 8. Real-time WebSocket announcement
-      if (io) {
-        io.emit('accounts_reminder_sent', {
-          event: ev,
+        sentCount++;
+        eventDispatched = true;
+        dispatchedList.push({
+          eventId: ev.id,
+          title: ev.title,
+          phone,
           milestone: milestone.type,
-          phone: cleanPhone,
           status,
           automated: deliveryResult.automated
         });
+
+        // 8. Real-time WebSocket announcement per recipient
+        if (io) {
+          io.emit('accounts_reminder_sent', {
+            event: ev,
+            milestone: milestone.type,
+            phone,
+            status,
+            automated: deliveryResult.automated
+          });
+        }
+      }
+
+      // 7. Update event timestamp if dispatched
+      if (eventDispatched) {
+        db.run('UPDATE accounts_calendar_events SET whatsapp_sent_at = CURRENT_TIMESTAMP WHERE id = ?', [ev.id]);
       }
     }
 
@@ -150,11 +157,13 @@ async function runAutomatedAccountsReminders(io = null) {
   }
 }
 
+const calendarSyncService = require('./calendarSyncService');
+
 /**
  * Initializes the background scheduler
  */
 function initAccountsReminderScheduler(io = null) {
-  console.log('⏰ [AccountsReminderService] Initializing automated Accounts Calendar reminder scheduler...');
+  console.log('⏰ [AccountsReminderService] Initializing automated Accounts Calendar reminder & Google Calendar sync scheduler...');
 
   // Catch-up check 15 seconds after server start
   setTimeout(() => {
@@ -163,12 +172,22 @@ function initAccountsReminderScheduler(io = null) {
     }).catch(e => {
       console.warn('⏰ [AccountsReminderService] Startup check warning:', e.message);
     });
+
+    // Also run Google Calendar automated sync on startup
+    calendarSyncService.runBackgroundCalendarSync(io).catch(e => {
+      console.warn('📅 [AccountsReminderService] Google Calendar startup sync warning:', e.message);
+    });
   }, 15000);
 
   // Check every 15 minutes in the background
   setInterval(() => {
     runAutomatedAccountsReminders(io).catch(e => {
       console.warn('⏰ [AccountsReminderService] Interval check warning:', e.message);
+    });
+
+    // Also sync Google Calendar periodically every 15 minutes
+    calendarSyncService.runBackgroundCalendarSync(io).catch(e => {
+      console.warn('📅 [AccountsReminderService] Google Calendar interval sync warning:', e.message);
     });
   }, 15 * 60 * 1000);
 }
