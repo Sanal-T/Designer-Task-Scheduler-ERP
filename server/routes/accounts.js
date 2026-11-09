@@ -1934,16 +1934,19 @@ router.post('/daily-tasks', (req, res) => {
 
   const currentDate = task_date || new Date().toISOString().split('T')[0];
 
-  // Strict rule: Sreeja (id: 88) can only add tasks for herself
+  // Strict rule: Sreeja (id: 88) and Sino V K (id: 29) can only add tasks for themselves
   let effectiveUserId = user_id;
   let effectiveIsSelfTask = is_self_task ? 1 : 0;
   if (Number(assigned_by_id) === 88 || (assigned_by_name && String(assigned_by_name).trim().toLowerCase() === 'sreeja')) {
     effectiveUserId = 88;
     effectiveIsSelfTask = 1;
+  } else if (Number(assigned_by_id) === 29 || (assigned_by_name && String(assigned_by_name).trim().toLowerCase().includes('sino'))) {
+    effectiveUserId = 29;
+    effectiveIsSelfTask = 1;
   }
 
   db.get('SELECT name FROM users WHERE id = ?', [effectiveUserId], (uErr, uRow) => {
-    const finalAssignedName = (Number(effectiveUserId) === 88 && uRow) ? uRow.name : (assigned_to_name || (uRow ? uRow.name : 'Accounts Staff'));
+    const finalAssignedName = ([88, 29].includes(Number(effectiveUserId)) && uRow) ? uRow.name : (assigned_to_name || (uRow ? uRow.name : 'Accounts Staff'));
 
     const sql = `
       INSERT INTO accounts_daily_tasks (
@@ -2339,6 +2342,7 @@ const http = require('http');
 const whatsappService = require('../services/whatsappService');
 const accountsReminderService = require('../services/accountsReminderService');
 const localWhatsAppService = require('../services/localWhatsAppService');
+const calendarSyncService = require('../services/calendarSyncService');
 
 /**
  * Robust RFC 5545 iCal (.ics) Event Parser for Google Calendar & Apple Calendar
@@ -2574,13 +2578,17 @@ router.post('/calendar-events', async (req, res) => {
       if (notify_whatsapp) {
         try {
           const settings = await new Promise(r => db.get('SELECT * FROM accounts_calendar_settings WHERE id = 1', (e, row) => r(row)));
-          const devPhone = settings?.developer_whatsapp || process.env.DEVELOPER_PHONE || '';
-          if (devPhone) {
+          const rawPhones = settings?.developer_whatsapp || process.env.DEVELOPER_PHONE || '';
+          const targetPhones = whatsappService.cleanPhoneNumbers(rawPhones);
+          if (targetPhones.length) {
             const msg = whatsappService.formatAccountsEventWhatsAppMessage(event, 'Developer');
-            const { cleanPhone, apiUrl, shortUrl } = whatsappService.generateWhatsAppUrl(devPhone, msg);
-            const autoRes = await whatsappService.sendAutomatedWhatsApp(cleanPhone, msg);
+            const dispatches = [];
+            for (const p of targetPhones) {
+              const autoRes = await whatsappService.sendAutomatedWhatsApp(p, msg, settings || {});
+              dispatches.push({ phone: p, automated: autoRes });
+            }
             db.run('UPDATE accounts_calendar_events SET whatsapp_sent_at = CURRENT_TIMESTAMP WHERE id = ?', [newId]);
-            whatsappInfo = { cleanPhone, apiUrl, shortUrl, automated: autoRes };
+            whatsappInfo = { phones: targetPhones, dispatches };
           }
         } catch (wErr) {
           console.warn('Could not dispatch initial WhatsApp:', wErr.message);
@@ -2704,7 +2712,7 @@ router.get('/calendar-settings', (req, res) => {
 
 // 6. UPDATE CALENDAR SETTINGS
 router.post('/calendar-settings', (req, res) => {
-  const {
+  let {
     google_calendar_url,
     developer_whatsapp,
     auto_remind_whatsapp,
@@ -2714,6 +2722,12 @@ router.post('/calendar-settings', (req, res) => {
     auto_remind_time,
     reminder_days_before
   } = req.body;
+
+  if (Array.isArray(developer_whatsapp)) {
+    developer_whatsapp = developer_whatsapp.map(s => String(s).trim()).filter(Boolean).join(', ');
+  } else if (typeof developer_whatsapp === 'string') {
+    developer_whatsapp = developer_whatsapp.trim();
+  }
 
   const query = `
     UPDATE accounts_calendar_settings SET
@@ -2754,161 +2768,141 @@ router.post('/calendar-settings', (req, res) => {
 // 7. SYNC FROM GOOGLE CALENDAR / IMPORT ICAL FEED
 router.post('/calendar-sync', async (req, res) => {
   const { calendar_url, ics_content } = req.body;
-  let rawFeed = ics_content || '';
   const targetUrl = calendar_url ? calendar_url.trim() : '';
+  const io = req.app.get('io');
 
   try {
-    if (!rawFeed && targetUrl) {
-      // If it's a direct Google Calendar embed or web URL, save it
-      if (targetUrl.includes('google.com/calendar/embed') || targetUrl.includes('group.calendar.google.com')) {
-        db.run('UPDATE accounts_calendar_settings SET google_calendar_url = ?, last_synced_at = CURRENT_TIMESTAMP WHERE id = 1', [targetUrl]);
-        // If not an ics link, save and return
-        if (!targetUrl.includes('.ics')) {
-          const io = req.app.get('io');
-          if (io) io.emit('accounts_calendar_updated', { action: 'settings_updated', google_calendar_url: targetUrl });
-          return res.json({
-            message: 'Google Calendar link linked successfully (Embed & Live Feed active)',
-            synced_url: targetUrl,
-            events_imported: 0
-          });
-        }
-      }
-
-      // Fetch the remote .ics file
-      rawFeed = await fetchRemoteUrl(targetUrl);
-    }
-
-    if (!rawFeed || !rawFeed.includes('BEGIN:VCALENDAR')) {
-      // Even if raw feed is not iCal, keep the link saved
-      if (targetUrl) {
-        db.run('UPDATE accounts_calendar_settings SET google_calendar_url = ?, last_synced_at = CURRENT_TIMESTAMP WHERE id = 1', [targetUrl]);
+    if (ics_content) {
+      const parsedEvents = calendarSyncService.parseICalContent(ics_content);
+      const inserted = await calendarSyncService.syncEventsIntoDatabase(parsedEvents, 'iCal File Import');
+      if (io) {
+        io.emit('accounts_calendar_updated', { action: 'synced', imported_count: inserted });
       }
       return res.json({
-        message: 'Google Calendar URL saved. Provide an .ics public/secret link to auto-parse individual events.',
-        synced_url: targetUrl,
-        events_imported: 0
+        success: true,
+        message: `Successfully imported ${inserted} events (${parsedEvents.length} total in feed)`,
+        events_imported: inserted,
+        total_in_feed: parsedEvents.length
       });
     }
-
-    const parsedEvents = parseICalContent(rawFeed);
-    if (!parsedEvents || parsedEvents.length === 0) {
-      return res.json({
-        message: 'Calendar parsed but found 0 events.',
-        events_imported: 0
-      });
-    }
-
-    // Upsert parsed events into accounts_calendar_events
-    let inserted = 0;
-    const stmt = db.prepare(`
-      INSERT INTO accounts_calendar_events (
-        title, description, event_category, event_date, due_time, amount,
-        fine_risk, is_critical, status, google_event_id, created_by_name
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, 'Google Calendar Sync')
-    `);
-
-    for (const ev of parsedEvents) {
-      // Check if event already exists by google_event_id or title+date
-      const exists = await new Promise((r) => {
-        if (ev.google_event_id) {
-          db.get('SELECT id FROM accounts_calendar_events WHERE google_event_id = ?', [ev.google_event_id], (e, row) => r(row));
-        } else {
-          db.get('SELECT id FROM accounts_calendar_events WHERE title = ? AND event_date = ?', [ev.title, ev.event_date], (e, row) => r(row));
-        }
-      });
-
-      if (!exists) {
-        stmt.run(
-          ev.title,
-          ev.description || '',
-          ev.event_category || 'general_task',
-          ev.event_date,
-          ev.due_time || '17:00',
-          ev.amount || 0,
-          ev.fine_risk || '',
-          ev.is_critical || 0,
-          ev.google_event_id || ''
-        );
-        inserted++;
-      }
-    }
-    stmt.finalize();
 
     if (targetUrl) {
-      db.run('UPDATE accounts_calendar_settings SET google_calendar_url = ?, last_synced_at = CURRENT_TIMESTAMP WHERE id = 1', [targetUrl]);
+      const result = await calendarSyncService.fetchAndSyncCalendar(targetUrl, io);
+      return res.json(result);
     }
 
-    const io = req.app.get('io');
-    if (io) {
-      io.emit('accounts_calendar_updated', { action: 'synced', imported_count: inserted });
-    }
-
-    res.json({
-      message: `Successfully synced ${inserted} events from Google Calendar (${parsedEvents.length} total in feed)`,
-      events_imported: inserted,
-      total_in_feed: parsedEvents.length,
-      synced_url: targetUrl
-    });
+    // If neither was provided, try syncing the currently saved URL
+    const bgResult = await calendarSyncService.runBackgroundCalendarSync(io);
+    return res.json(bgResult);
   } catch (err) {
     console.error('Calendar sync error:', err);
     res.status(500).json({ error: 'Failed to sync calendar feed: ' + err.message });
   }
 });
 
+// 8. DIRECT .ICS FILE UPLOAD ROUTE
+router.post('/calendar-upload-ics', async (req, res) => {
+  const { ics_text } = req.body;
+  const io = req.app.get('io');
+
+  try {
+    if (!ics_text || typeof ics_text !== 'string') {
+      return res.status(400).json({ error: 'No .ics content provided in upload' });
+    }
+
+    const parsedEvents = calendarSyncService.parseICalContent(ics_text);
+    const inserted = await calendarSyncService.syncEventsIntoDatabase(parsedEvents, 'Manual .ics Upload');
+
+    if (io) {
+      io.emit('accounts_calendar_updated', { action: 'synced', imported_count: inserted });
+    }
+
+    return res.json({
+      success: true,
+      message: `Successfully imported ${inserted} new events (${parsedEvents.length} total in uploaded .ics file)`,
+      events_imported: inserted,
+      total_in_feed: parsedEvents.length
+    });
+  } catch (err) {
+    console.error('Calendar upload error:', err);
+    res.status(500).json({ error: 'Failed to parse and import .ics: ' + err.message });
+  }
+});
+
 // 8. SEND WHATSAPP REMINDER FOR SPECIFIC EVENT
 router.post('/calendar-events/:id/send-whatsapp', (req, res) => {
   const { id } = req.params;
-  const { phone, recipient_name } = req.body;
+  const { phone, phones, recipient_name } = req.body;
 
   db.get('SELECT * FROM accounts_calendar_events WHERE id = ?', [id], async (err, event) => {
     if (err) return res.status(500).json({ error: err.message });
     if (!event) return res.status(404).json({ error: 'Event not found' });
 
     const settings = await new Promise(r => db.get('SELECT * FROM accounts_calendar_settings WHERE id = 1', (e, row) => r(row)));
-    let targetPhone = phone || settings?.developer_whatsapp || process.env.DEVELOPER_PHONE || '919876543210';
+    const rawPhones = phones || phone || settings?.developer_whatsapp || process.env.DEVELOPER_PHONE || '919876543210';
+    const targetPhones = whatsappService.cleanPhoneNumbers(rawPhones);
+
+    if (!targetPhones.length) {
+      return res.status(400).json({ error: 'No valid phone numbers found for reminder' });
+    }
 
     const recName = recipient_name || 'Accounts Team';
     const message = whatsappService.formatAccountsEventWhatsAppMessage(event, recName);
-    const { cleanPhone, apiUrl, shortUrl } = whatsappService.generateWhatsAppUrl(targetPhone, message);
+    
+    const results = [];
+    for (const p of targetPhones) {
+      const autoResult = await whatsappService.sendAutomatedWhatsApp(p, message, settings || {});
+      const deliveryStatus = autoResult.automated ? 'delivered' : (autoResult.error ? 'failed' : 'logged');
+      const responseText = autoResult.response || autoResult.error || autoResult.reason || '';
 
-    // Automated delivery using settings (CallMeBot / Webhook Gateway)
-    const autoResult = await whatsappService.sendAutomatedWhatsApp(cleanPhone, message, settings || {});
+      db.run(
+        `INSERT INTO accounts_calendar_reminders_log (event_id, phone, recipient_name, reminder_type, message, status, gateway_response)
+         VALUES (?, ?, ?, 'manual_trigger', ?, ?, ?)`,
+        [id, p, recName, message, deliveryStatus, responseText]
+      );
 
-    const deliveryStatus = autoResult.automated ? 'delivered' : (autoResult.error ? 'failed' : 'logged');
-    const responseText = autoResult.response || autoResult.error || autoResult.reason || '';
-
-    // Log to audit table
-    db.run(
-      `INSERT INTO accounts_calendar_reminders_log (event_id, phone, recipient_name, reminder_type, message, status, gateway_response)
-       VALUES (?, ?, ?, 'manual_trigger', ?, ?, ?)`,
-      [id, cleanPhone, recName, message, deliveryStatus, responseText]
-    );
+      results.push({
+        phone: p,
+        status: deliveryStatus,
+        automated: autoResult
+      });
+    }
 
     db.run('UPDATE accounts_calendar_events SET whatsapp_sent_at = CURRENT_TIMESTAMP WHERE id = ?', [id]);
 
     const io = req.app.get('io');
     if (io) {
-      io.emit('accounts_calendar_updated', { action: 'whatsapp_sent', id });
+      io.emit('accounts_calendar_updated', { action: 'whatsapp_sent', id, phones: targetPhones });
     }
 
+    const anyDelivered = results.some(r => r.automated?.automated);
+    const primaryPhone = targetPhones[0];
+    const { apiUrl, shortUrl } = whatsappService.generateWhatsAppUrl(primaryPhone, message);
+
     res.json({
-      message: autoResult.automated 
-        ? 'WhatsApp notification delivered automatically via gateway'
-        : (autoResult.error || 'WhatsApp reminder logged (Gateway ready)'),
-      cleanPhone,
+      message: anyDelivered 
+        ? `WhatsApp notification delivered automatically to ${results.filter(r => r.automated?.automated).length} of ${targetPhones.length} recipient(s)`
+        : `WhatsApp reminder logged for ${targetPhones.length} recipient(s)`,
+      targetPhones,
+      cleanPhone: primaryPhone,
       whatsapp_url: apiUrl,
       whatsapp_short_url: shortUrl,
       whatsapp_message: message,
-      automated: autoResult
+      results
     });
   });
 });
 
 // 9. TEST WHATSAPP NOTIFICATION
 router.post('/calendar/test-whatsapp', async (req, res) => {
-  const { phone } = req.body;
+  const { phone, phones } = req.body;
   const settings = await new Promise(r => db.get('SELECT * FROM accounts_calendar_settings WHERE id = 1', (e, row) => r(row)));
-  let targetPhone = phone || settings?.developer_whatsapp || process.env.DEVELOPER_PHONE || '919876543210';
+  const rawPhones = phones || phone || settings?.developer_whatsapp || process.env.DEVELOPER_PHONE || '919876543210';
+  const targetPhones = whatsappService.cleanPhoneNumbers(rawPhones);
+
+  if (!targetPhones.length) {
+    return res.status(400).json({ error: 'No valid phone numbers found for test alert' });
+  }
 
   const dummyEvent = {
     title: 'Accounts Statutory Compliance Alert',
@@ -2921,29 +2915,48 @@ router.post('/calendar/test-whatsapp', async (req, res) => {
     status: 'pending'
   };
 
-  const message = whatsappService.formatAccountsEventWhatsAppMessage(dummyEvent, req.body.recipient_name || 'Accounts Team', { type: 'due_today', dateStr: dummyEvent.event_date });
-  const { cleanPhone, apiUrl, shortUrl } = whatsappService.generateWhatsAppUrl(targetPhone, message);
-  const autoResult = await whatsappService.sendAutomatedWhatsApp(cleanPhone, message, settings || {});
-
-  const deliveryStatus = autoResult.automated ? 'delivered' : (autoResult.error ? 'failed' : 'logged');
-  const responseText = autoResult.response || autoResult.error || autoResult.reason || '';
-
-  // Log test dispatch
-  db.run(
-    `INSERT INTO accounts_calendar_reminders_log (event_id, phone, recipient_name, reminder_type, message, status, gateway_response)
-     VALUES (?, ?, ?, 'test_alert', ?, ?, ?)`,
-    [null, cleanPhone, 'Accounts Team', message, deliveryStatus, responseText]
+  const message = whatsappService.formatAccountsEventWhatsAppMessage(
+    dummyEvent,
+    req.body.recipient_name || 'Accounts Team',
+    { type: 'due_today', dateStr: dummyEvent.event_date }
   );
 
+  const results = [];
+  for (const p of targetPhones) {
+    const autoResult = await whatsappService.sendAutomatedWhatsApp(p, message, settings || {});
+    const deliveryStatus = autoResult.automated ? 'delivered' : (autoResult.error ? 'failed' : 'logged');
+    const responseText = autoResult.response || autoResult.error || autoResult.reason || '';
+
+    // Log test dispatch
+    db.run(
+      `INSERT INTO accounts_calendar_reminders_log (event_id, phone, recipient_name, reminder_type, message, status, gateway_response)
+       VALUES (?, ?, ?, 'test_alert', ?, ?, ?)`,
+      [null, p, 'Accounts Team', message, deliveryStatus, responseText]
+    );
+
+    results.push({
+      phone: p,
+      status: deliveryStatus,
+      automated: autoResult
+    });
+  }
+
+  const deliveredCount = results.filter(r => r.automated?.automated).length;
+  const anyDelivered = deliveredCount > 0;
+  const primaryPhone = targetPhones[0];
+  const { apiUrl, shortUrl } = whatsappService.generateWhatsAppUrl(primaryPhone, message);
+
   res.json({
-    message: autoResult.automated 
-      ? 'Automated WhatsApp reminder sent directly by the system!' 
-      : (autoResult.error ? `Automated sending error: ${autoResult.error}` : 'WhatsApp test alert ready'),
-    cleanPhone,
+    message: anyDelivered 
+      ? `Automated WhatsApp test reminder sent to ${deliveredCount} of ${targetPhones.length} number(s)!` 
+      : `WhatsApp test alert ready for ${targetPhones.length} number(s)`,
+    targetPhones,
+    cleanPhone: primaryPhone,
     whatsapp_url: apiUrl,
     whatsapp_short_url: shortUrl,
     whatsapp_message: message,
-    automated: autoResult
+    automated: results[0]?.automated,
+    results
   });
 });
 
