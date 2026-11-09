@@ -73,8 +73,9 @@ import {
 } from 'lucide-react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { createPortal } from 'react-dom';
-import { isSourcingUser, isSreejaUser, isSajithaUser } from '../App';
+import { isSourcingUser, isSreejaUser, isSajithaUser, isRebeeshUser, isSinoUser } from '../App';
 import WorkReportModal from './WorkReportModal';
+import SupervisorForwardModal from './SupervisorForwardModal';
 import { formatIndianTime, formatDeadlineTime, formatIndianReportDate, formatDurationExact, parseUtcDate } from '../utils/timeUtils';
 import { exportAoaToExcel } from '../utils/excelExport';
 import ConfirmModal from './ConfirmModal';
@@ -96,6 +97,7 @@ export default function AccountsDashboard({
   managers = [],
   accountsStaff = [],
   director = null,
+  onOpenTaskModal,
   onOpenAddDesignerModal,
   onOpenEditDesignerModal,
   onOpenEditManagerModal,
@@ -207,12 +209,15 @@ export default function AccountsDashboard({
   const [workFilter, setWorkFilter] = useState('all');
   const [workSearch, setWorkSearch] = useState('');
   const [commChannel, setCommChannel] = useState('accounts_team'); // 'accounts_team' | 'management' | 'front_office'
-  const [taskUserFilter, setTaskUserFilter] = useState(() => isSreejaUser(currentUser) ? String(currentUser?.id) : 'all');
+  const [taskUserFilter, setTaskUserFilter] = useState(() => (isSreejaUser(currentUser) || isSinoUser(currentUser)) ? String(currentUser?.id) : 'all');
   const [taskDateFilter, setTaskDateFilter] = useState(() => new Date().toISOString().split('T')[0]);
   const [quotationFilter, setQuotationFilter] = useState('all');
   const [quotationSearch, setQuotationSearch] = useState('');
   const [isWorkReportModalOpen, setIsWorkReportModalOpen] = useState(false);
   const [myWorkReports, setMyWorkReports] = useState([]);
+  const [forwardModal, setForwardModal] = useState({ isOpen: false, report: null });
+  const [approvingReportId, setApprovingReportId] = useState(null);
+  const [supervisorReplyText, setSupervisorReplyText] = useState({});
 
   // Modal States
   const [isPurchaseModalOpen, setIsPurchaseModalOpen] = useState(false);
@@ -522,7 +527,7 @@ export default function AccountsDashboard({
       : (allCompanyUsers || []).filter(checkIsAccountsUser);
 
     if (isSajithaUser(currentUser)) {
-      // Sajitha Manoj can allocate tasks to Front Office Managers, Shinod N T, Pratheesh K S, Shyam Murali, and Accounts staff
+      // Sajitha Manoj can allocate tasks to Front Office Managers, Shinod N T, Pratheesh K S, Shyam Murali, Ajeesh Vijayan (Purchase Manager), Binu Ajith (Housekeeping), Sunil C M, and Accounts staff
       const pool = [
         ...(allCompanyUsers || []),
         ...(managers || []),
@@ -530,9 +535,12 @@ export default function AccountsDashboard({
         { id: 17, name: 'Neethu Vijayan', specialization: 'Front Office Manager 2', role: 'manager' },
         { id: 33, name: 'Shinod N T', specialization: 'Project Head - Signage', role: 'management' },
         { id: 21, name: 'Pratheesh K S', specialization: 'Project Head - Interior & Exterior', role: 'management' },
-        { id: 28, name: 'Shyam Murali', specialization: 'Estimator & Costing', role: 'management' }
+        { id: 28, name: 'Shyam Murali', specialization: 'Estimator & Costing', role: 'management' },
+        { id: 34, name: 'Ajeesh Vijayan', specialization: 'Purchase Manager', role: 'management', department: 'Purchase & Sourcing' },
+        { id: 43, name: 'Binu Ajith', specialization: 'Housekeeping', role: 'employee', department: 'Facility & Maintenance' },
+        { id: 79, name: 'Sunil C M', specialization: 'Housekeeping', role: 'employee', department: 'Facility & Maintenance' }
       ];
-      const targetIds = [16, 17, 33, 21, 28];
+      const targetIds = [16, 17, 33, 21, 28, 34, 43, 79];
       const additionalAssignees = pool.filter(u => {
         const id = Number(u.id);
         const name = (u.name || '').toLowerCase();
@@ -542,7 +550,53 @@ export default function AccountsDashboard({
         if (name.includes('shinod')) return true;
         if (name.includes('pratheesh')) return true;
         if (name.includes('shyam murali') || spec.includes('estimator')) return true;
+        if (name.includes('ajeesh') || (spec.includes('purchase') && spec.includes('manager'))) return true;
+        if (name.includes('binu') || name.includes('sunil c m') || spec.includes('housekeeping') || spec.includes('house keeping')) return true;
         return false;
+      }).map(u => {
+        const id = Number(u.id);
+        if (id === 34) {
+          return { ...u, specialization: 'Purchase Manager' };
+        }
+        if (id === 43) {
+          return { ...u, specialization: 'Housekeeping' };
+        }
+        if (id === 79) {
+          return { ...u, specialization: 'Housekeeping' };
+        }
+        return u;
+      });
+
+      const userMap = new Map();
+      list.forEach(u => userMap.set(Number(u.id), u));
+      additionalAssignees.forEach(u => userMap.set(Number(u.id), u));
+      list = Array.from(userMap.values());
+    }
+
+    if (isRebeeshUser(currentUser)) {
+      // Rebeesh K S (Finance Manager) can allocate tasks to Ajeesh Vijayan (Purchase Manager), Front Office Managers, and Accounts staff
+      const pool = [
+        ...(allCompanyUsers || []),
+        ...(managers || []),
+        { id: 16, name: 'Sreelakshmi R', specialization: 'Front Office Manager 1', role: 'manager' },
+        { id: 17, name: 'Neethu Vijayan', specialization: 'Front Office Manager 2', role: 'manager' },
+        { id: 34, name: 'Ajeesh Vijayan', specialization: 'Purchase Manager', role: 'management', department: 'Purchase & Sourcing' }
+      ];
+      const targetIds = [16, 17, 34];
+      const additionalAssignees = pool.filter(u => {
+        const id = Number(u.id);
+        const name = (u.name || '').toLowerCase();
+        const spec = (u.specialization || '').toLowerCase();
+        if (targetIds.includes(id)) return true;
+        if (spec.includes('front office')) return true;
+        if (name.includes('ajeesh') || (spec.includes('purchase') && spec.includes('manager'))) return true;
+        return false;
+      }).map(u => {
+        const id = Number(u.id);
+        if (id === 34) {
+          return { ...u, specialization: 'Purchase Manager' };
+        }
+        return u;
       });
 
       const userMap = new Map();
@@ -695,7 +749,7 @@ export default function AccountsDashboard({
         ? `/api/accounts/channels?user_id=${currentUser.id}`
         : '/api/accounts/channels';
       const reportsUrl = currentUser?.id
-        ? `/api/work-reports?userId=${currentUser.id}`
+        ? `/api/work-reports?userId=${currentUser.id}&includeReceived=true`
         : null;
       const [resPurchases, resPurchaseOrders, resWork, resTasks, resComms, resQuotes, resChannels, resUsers, resGeneralTasks, resWorkReports] = await Promise.all([
         fetch('/api/accounts/purchases').then(r => r.json()),
@@ -2646,22 +2700,50 @@ export default function AccountsDashboard({
     setIsTaskModalOpen(true);
   };
 
-  const handleOpenAssignTaskModal = () => {
-    if (isSreejaUser(currentUser)) {
+  const handleApproveReport = async (reportId) => {
+    try {
+      setApprovingReportId(reportId);
+      const reply = supervisorReplyText[reportId] || 'Verified and approved by Finance Manager.';
+      const res = await fetch(`/api/work-reports/${reportId}/supervisor-review`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          supervisor_id: currentUser?.id,
+          supervisor_name: currentUser?.name || 'Rebeesh K S',
+          supervisor_role: currentUser?.specialization || 'Finance Manager',
+          supervisor_reply: reply,
+          review_decision: 'approved'
+        })
+      });
+      if (res.ok) {
+        await fetchData();
+      }
+    } catch (err) {
+      console.error('Error approving report:', err);
+    } finally {
+      setApprovingReportId(null);
+    }
+  };
+
+  const handleOpenAssignTaskModal = (targetUserId = null, editingTask = null, unused = null, targetDate = null) => {
+    if (isSreejaUser(currentUser) || isSinoUser(currentUser)) {
       handleOpenSelfTaskModal();
       return;
     }
-    const today = getTodayDateStr();
+    const today = (typeof targetDate === 'string' && targetDate.trim()) ? targetDate.trim() : getTodayDateStr();
     setTaskAssignmentMode('assign');
-    const defaultUser = (accountsUsers || []).find(u => Number(u.id) !== Number(currentUser?.id)) || accountsUsers[0] || currentUser;
+    const matchedUser = targetUserId
+      ? ((accountsUsers || []).find(u => Number(u.id) === Number(targetUserId)) || (allCompanyUsers || []).find(u => Number(u.id) === Number(targetUserId)))
+      : null;
+    const defaultUser = matchedUser || (accountsUsers || []).find(u => Number(u.id) !== Number(currentUser?.id)) || accountsUsers[0] || currentUser;
     setTaskForm({
       user_id: defaultUser ? defaultUser.id : '',
       assigned_to_name: defaultUser ? defaultUser.name : '',
-      title: '',
-      description: '',
-      category: 'Purchase & Vendor Payment',
+      title: editingTask ? (editingTask.title || '') : '',
+      description: editingTask ? (editingTask.description || '') : '',
+      category: editingTask ? (editingTask.category || 'General Accounts') : 'General Accounts',
       task_date: today,
-      priority: 'medium',
+      priority: editingTask ? (editingTask.priority || 'medium') : 'medium',
       deadline_at: `${today}T18:00`,
       is_midday: false,
       notes: ''
@@ -2697,7 +2779,7 @@ export default function AccountsDashboard({
     }
 
     try {
-      const isSelf = isSreejaUser(currentUser) || taskAssignmentMode === 'self' || Number(taskForm.user_id) === Number(currentUser?.id);
+      const isSelf = isSreejaUser(currentUser) || isSinoUser(currentUser) || taskAssignmentMode === 'self' || Number(taskForm.user_id) === Number(currentUser?.id);
       const targetUserId = isSelf ? (currentUser?.id || taskForm.user_id) : (taskForm.user_id || currentUser?.id);
       const targetUser = isSelf 
         ? currentUser 
@@ -3465,7 +3547,7 @@ export default function AccountsDashboard({
   }, [activeTab, filteredCommunications, commMode, commChannel, selectedContact, currentUser]);
 
   const filteredTasks = dailyTasks.filter(t => {
-    if (isSreejaUser(currentUser)) {
+    if (isSreejaUser(currentUser) || isSinoUser(currentUser)) {
       const matchDate = !taskDateFilter || t.task_date === taskDateFilter;
       return Number(t.user_id) === Number(currentUser.id) && matchDate;
     }
@@ -3495,7 +3577,7 @@ export default function AccountsDashboard({
   const todayStr = new Date().toISOString().split('T')[0];
   const todayTasks = dailyTasks.filter(t => {
     const isToday = t.task_date === todayStr;
-    if (isSreejaUser(currentUser)) {
+    if (isSreejaUser(currentUser) || isSinoUser(currentUser)) {
       return isToday && Number(t.user_id) === Number(currentUser.id);
     }
     return isToday;
@@ -3577,20 +3659,20 @@ export default function AccountsDashboard({
               <span>Add Self Task</span>
             </button>
 
-            {/* Give Work Report for Sreeja */}
-            {isSreejaUser(currentUser) && (
+            {/* Give Work Report for Sreeja and Sino V K */}
+            {(isSreejaUser(currentUser) || isSinoUser(currentUser)) && (
               <button
                 type="button"
                 onClick={() => setIsWorkReportModalOpen(true)}
                 className="px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white font-extrabold text-xs shadow-md shadow-emerald-500/20 transition flex items-center justify-center space-x-1.5 active:scale-95 cursor-pointer ios-btn-spring"
-                title="Submit daily work report to Ajeesh Vijayan (Purchase Manager)"
+                title={isSinoUser(currentUser) ? "Submit daily work report to Rebeesh K S (Finance Manager)" : "Submit daily work report to Ajeesh Vijayan (Purchase Manager)"}
               >
                 <CheckCircle2 className="w-3.5 h-3.5 stroke-[2.5]" />
                 <span>Give Work Report</span>
               </button>
             )}
 
-            {!isSreejaUser(currentUser) && (
+            {!isSreejaUser(currentUser) && !isSinoUser(currentUser) && (
               <button
                 type="button"
                 onClick={handleOpenAssignTaskModal}
@@ -3837,8 +3919,8 @@ export default function AccountsDashboard({
           </span>
         </button>
 
-        {/* TAB: WORK REPORTS (For Sreeja) */}
-        {isSreejaUser(currentUser) && (
+        {/* TAB: WORK REPORTS (For Sreeja, Sino V K, and Rebeesh K S) */}
+        {(isSreejaUser(currentUser) || isSinoUser(currentUser) || isRebeeshUser(currentUser)) && (
           <button
             type="button"
             onClick={() => handleTabChange('work_reports')}
@@ -3851,7 +3933,7 @@ export default function AccountsDashboard({
             }`}
           >
             <FileText className="w-3.5 h-3.5 shrink-0 text-emerald-500" />
-            <span>Work Reports</span>
+            <span>{isRebeeshUser(currentUser) ? 'Staff Work Reports' : 'Work Reports'}</span>
             <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono shrink-0 transition-all font-bold ${
               activeTab === 'work_reports'
                 ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30'
@@ -4027,7 +4109,8 @@ export default function AccountsDashboard({
           <CompanyScheduleCalendar
             currentUser={currentUser}
             theme={theme}
-            initialDepartment={isSajithaUser(currentUser) ? 'accounts' : 'all'}
+            initialDepartment={(isSajithaUser(currentUser) || isRebeeshUser(currentUser)) ? 'accounts' : 'all'}
+            onAssignTask={handleOpenAssignTaskModal}
           />
         </div>
       )}
@@ -4981,8 +5064,8 @@ export default function AccountsDashboard({
                 {!taskDateFilter ? 'All Dates Active' : 'Show All Dates'}
               </button>
 
-              {/* Accounts Staff Assignee Filter (Hidden for Sreeja) */}
-              {!isSreejaUser(currentUser) && (
+              {/* Accounts Staff Assignee Filter (Hidden for Sreeja and Sino V K) */}
+              {!isSreejaUser(currentUser) && !isSinoUser(currentUser) && (
                 <div className="flex items-center space-x-2">
                   <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Assigned To:</span>
                   <select
@@ -5032,11 +5115,13 @@ export default function AccountsDashboard({
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                     {isSreejaUser(currentUser)
                       ? `There are no daily purchase tasks scheduled for ${taskDateFilter || 'the selected date'}. Click below to add a self-task.`
+                      : isSinoUser(currentUser)
+                      ? `There are no daily accounts tasks scheduled for ${taskDateFilter || 'the selected date'}. Click below to add a self-task.`
                       : `There are no accounts tasks scheduled for ${taskDateFilter || 'the selected filter'}.`}
                   </p>
                 </div>
                 <div className="flex items-center justify-center gap-2.5 pt-2">
-                  {isSreejaUser(currentUser) ? (
+                  {(isSreejaUser(currentUser) || isSinoUser(currentUser)) ? (
                     <button
                       type="button"
                       onClick={handleOpenSelfTaskModal}
@@ -5242,7 +5327,9 @@ export default function AccountsDashboard({
                 No Work Reports Submitted Yet
               </h3>
               <p className="text-xs text-slate-400 mt-1 max-w-md mx-auto">
-                Record your daily purchase deliverables, supplier coordination, and procurement updates to submit directly to Ajeesh Vijayan.
+                {isSinoUser(currentUser)
+                  ? 'Record your daily accounting reconciliation, vouchers, ledger, and banking updates to submit directly to Rebeesh K S.'
+                  : 'Record your daily purchase deliverables, supplier coordination, and procurement updates to submit directly to Ajeesh Vijayan.'}
               </p>
               <button
                 type="button"
@@ -5280,11 +5367,21 @@ export default function AccountsDashboard({
                         </span>
                       </div>
                       <div className="text-[11px] text-slate-400 mt-0.5">
-                        Date: {report.target_date || report.task_date || report.created_at?.split('T')[0]} &bull; Hours Logged: <strong className="text-slate-700 dark:text-slate-300 font-mono">{report.hours_spent || 8} hrs</strong>
+                        Staff: <strong className="text-slate-800 dark:text-slate-200">{report.employee_name || 'Staff Member'}</strong> &bull; Date: {report.target_date || report.task_date || report.created_at?.split('T')[0]} &bull; Hours Logged: <strong className="text-slate-700 dark:text-slate-300 font-mono">{report.hours_spent || 8} hrs</strong>
                       </div>
                     </div>
                     <div className="text-xs text-slate-500 font-medium">
-                      Recipient: <span className="font-bold text-indigo-600 dark:text-indigo-400">Ajeesh Vijayan</span>
+                      {isRebeeshUser(currentUser) ? (
+                        <span className="text-[11px] font-extrabold px-2.5 py-1 rounded-lg bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20">
+                          Direct Reviewer: You (Finance Manager)
+                        </span>
+                      ) : (
+                        <>
+                          Recipient: <span className="font-bold text-indigo-600 dark:text-indigo-400">
+                            {isSinoUser(currentUser) ? 'Rebeesh K S (Finance Manager)' : 'Ajeesh Vijayan'}
+                          </span>
+                        </>
+                      )}
                     </div>
                   </div>
 
@@ -5301,8 +5398,45 @@ export default function AccountsDashboard({
                     )}
                     {report.supervisor_reply && (
                       <div className="p-3 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-800 dark:text-indigo-200 text-xs">
-                        <strong className="block font-bold">Feedback / Remarks from Ajeesh Vijayan:</strong>
+                        <strong className="block font-bold">Feedback / Remarks from {isSinoUser(currentUser) ? 'Rebeesh K S' : 'Ajeesh Vijayan'}:</strong>
                         <span className="text-[11px] mt-0.5 block">{report.supervisor_reply}</span>
+                      </div>
+                    )}
+
+                    {/* Supervisor Actions for Rebeesh K S */}
+                    {isRebeeshUser(currentUser) && (
+                      <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-center space-x-2">
+                          <button
+                            type="button"
+                            onClick={() => setForwardModal({ isOpen: true, report })}
+                            className="px-3 py-1.5 rounded-xl border border-indigo-300 dark:border-indigo-700 bg-indigo-50/80 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 font-bold text-xs hover:bg-indigo-100 transition flex items-center space-x-1.5 cursor-pointer"
+                            title="Forward to General Manager (Anish Kumar)"
+                          >
+                            <ArrowRight className="w-3.5 h-3.5" />
+                            <span>Forward to General Manager (Anish Kumar)</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleApproveReport(report.id)}
+                            disabled={approvingReportId === report.id || report.reviewed_at}
+                            className={`px-3 py-1.5 rounded-xl font-bold text-xs transition flex items-center space-x-1.5 cursor-pointer ${
+                              report.reviewed_at
+                                ? 'bg-emerald-500/15 text-emerald-600 border border-emerald-500/25 cursor-default'
+                                : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs'
+                            }`}
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            <span>{approvingReportId === report.id ? 'Approving...' : report.reviewed_at ? 'Approved' : 'Approve Report'}</span>
+                          </button>
+                        </div>
+
+                        {report.current_reporting_stage && (
+                          <span className="text-[11px] font-mono text-slate-400">
+                            Stage: {report.current_reporting_stage.replace(/_/g, ' ')}
+                          </span>
+                        )}
                       </div>
                     )}
                   </div>
@@ -7393,15 +7527,15 @@ export default function AccountsDashboard({
             <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-[#30363d]">
               <h3 className="font-heading font-black text-base flex items-center gap-2">
                 <ListTodo className="w-5 h-5 text-amber-500" />
-                <span>{isSreejaUser(currentUser) || taskAssignmentMode === 'self' ? 'Add Self Task' : (isSajithaUser(currentUser) ? 'Assign Task / Staff Allocation' : 'Assign Accounts Department Task')}</span>
+                <span>{isSreejaUser(currentUser) || isSinoUser(currentUser) || taskAssignmentMode === 'self' ? 'Add Self Task' : ((isSajithaUser(currentUser) || isRebeeshUser(currentUser)) ? 'Assign Task / Staff Allocation' : 'Assign Accounts Department Task')}</span>
               </h3>
               <button type="button" onClick={() => setIsTaskModalOpen(false)} className="text-slate-400 hover:text-slate-600 dark:hover:text-white p-1">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            {/* Mode Switcher: Self Task vs Assign to Others (Strictly hidden for Sreeja) */}
-            {!isSreejaUser(currentUser) && (
+            {/* Mode Switcher: Self Task vs Assign to Others (Strictly hidden for Sreeja and Sino V K) */}
+            {!isSreejaUser(currentUser) && !isSinoUser(currentUser) && (
               <div className="grid grid-cols-2 p-1 rounded-xl bg-slate-100 dark:bg-[#21262d] border border-slate-200 dark:border-[#30363d] text-xs font-bold gap-1">
                 <button
                   type="button"
@@ -7447,7 +7581,7 @@ export default function AccountsDashboard({
             )}
 
             <form onSubmit={handleCreateTask} className="space-y-3.5 text-xs font-bold">
-              {isSreejaUser(currentUser) || taskAssignmentMode === 'self' ? (
+              {isSreejaUser(currentUser) || isSinoUser(currentUser) || taskAssignmentMode === 'self' ? (
                 /* Self Task Info Card */
                 <div className={`p-3 rounded-xl border flex items-center justify-between ${
                   isLight ? 'bg-amber-50/70 border-amber-200 text-amber-950' : 'bg-amber-950/20 border-amber-500/30 text-amber-200'
@@ -7489,7 +7623,7 @@ export default function AccountsDashboard({
                         isLight ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-amber-500' : 'bg-[#21262d] border-[#30363d] text-white focus:border-amber-500'
                       }`}
                     >
-                      <option value="" disabled>-- {isSajithaUser(currentUser) ? 'Select Staff Member or Manager' : 'Select Accounts Staff Member'} --</option>
+                      <option value="" disabled>-- {(isSajithaUser(currentUser) || isRebeeshUser(currentUser)) ? 'Select Staff Member or Manager' : 'Select Accounts Staff Member'} --</option>
                       {accountsUsers.map((acc) => (
                         <option key={acc.id} value={acc.id}>
                           {acc.name} ({acc.specialization || acc.role || 'Staff'})
@@ -11198,7 +11332,7 @@ export default function AccountsDashboard({
           </div>
         </div>
       )}
-      {/* Sreeja Work Report Modal */}
+      {/* Work Report Modal */}
       {isWorkReportModalOpen && (
         <WorkReportModal
           isOpen={isWorkReportModalOpen}
@@ -11209,6 +11343,21 @@ export default function AccountsDashboard({
           onSuccess={() => {
             setIsWorkReportModalOpen(false);
             fetchData();
+          }}
+          theme={theme}
+        />
+      )}
+
+      {/* Supervisor Forward Modal for Rebeesh K S */}
+      {forwardModal.isOpen && forwardModal.report && (
+        <SupervisorForwardModal
+          isOpen={forwardModal.isOpen}
+          report={forwardModal.report}
+          currentUser={currentUser}
+          onClose={() => setForwardModal({ isOpen: false, report: null })}
+          onSuccess={() => {
+            fetchData();
+            setForwardModal({ isOpen: false, report: null });
           }}
           theme={theme}
         />

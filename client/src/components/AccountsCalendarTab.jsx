@@ -29,16 +29,20 @@ import {
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
+  ChevronDown,
   ShieldAlert,
   DollarSign,
   Upload,
   Info,
   Layers,
   ArrowRight,
-  QrCode
+  QrCode,
+  Users,
+  UserPlus
 } from 'lucide-react';
 
 import MonthYearQuickPicker from './MonthYearQuickPicker';
+import { COUNTRY_CODES, detectCountryFromPhone, formatInternationalPhone } from '../utils/countryCodes';
 
 const CATEGORY_CONFIG = {
   statutory_tax: {
@@ -113,6 +117,8 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
   const [syncing, setSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState(null);
   const [justSaved, setJustSaved] = useState(false);
+  const [showGCalHelp, setShowGCalHelp] = useState(false);
+  const fileInputRef = useRef(null);
   const lastSavedSettingsRef = useRef({
     google_calendar_url: '',
     developer_whatsapp: '917510893422',
@@ -177,6 +183,102 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
     notes: ''
   }));
   const [copiedWhatsApp, setCopiedWhatsApp] = useState(false);
+  const [showPhoneNumbersModal, setShowPhoneNumbersModal] = useState(false);
+  const [newPhoneInput, setNewPhoneInput] = useState('');
+  const [selectedCountry, setSelectedCountry] = useState(COUNTRY_CODES[0]); // Default India 🇮🇳 (+91)
+  const [showCountryDropdown, setShowCountryDropdown] = useState(false);
+  const [countrySearchQuery, setCountrySearchQuery] = useState('');
+
+  // Filter country list by search
+  const filteredCountries = useMemo(() => {
+    if (!countrySearchQuery.trim()) return COUNTRY_CODES;
+    const q = countrySearchQuery.toLowerCase().trim();
+    return COUNTRY_CODES.filter(
+      c => c.name.toLowerCase().includes(q) || 
+           c.dial_code.includes(q) || 
+           c.code.toLowerCase().includes(q)
+    );
+  }, [countrySearchQuery]);
+
+  // Parse multi-phone list helper with automatic 10-digit Indian number normalization
+  const parsePhoneNumbersList = (raw) => {
+    if (!raw) return [];
+    const arr = Array.isArray(raw) ? raw : String(raw).split(/[,;\n/]+/);
+    const seen = new Set();
+    const result = [];
+    for (const item of arr) {
+      const trimmed = String(item).trim();
+      const digits = trimmed.replace(/\D/g, '');
+      if (!digits) continue;
+      // If 10 digits without country code, automatically normalize with Indian code 91
+      const clean = digits.length === 10 ? `91${digits}` : digits;
+      if (!seen.has(clean)) {
+        seen.add(clean);
+        result.push(clean);
+      }
+    }
+    return result;
+  };
+
+  const handleAddPhoneNumber = (rawInput, country = selectedCountry) => {
+    if (!rawInput || !rawInput.trim()) return;
+    const items = String(rawInput).split(/[,;\n/]+/).map(s => s.trim()).filter(Boolean);
+    const currentList = parsePhoneNumbersList(settings.developer_whatsapp);
+    const dialDigits = (country?.dial_code || '+91').replace(/\D/g, '');
+
+    const normalizedToAdd = [];
+    for (const item of items) {
+      const digits = item.replace(/\D/g, '');
+      if (!digits) continue;
+
+      let fullNumber = '';
+      // If user typed with country code already (e.g. 919848893422 or 971501234567)
+      if (digits.startsWith(dialDigits) && digits.length > dialDigits.length + 6) {
+        fullNumber = digits;
+      } else if (digits.startsWith('0')) {
+        fullNumber = `${dialDigits}${digits.slice(1)}`;
+      } else if (digits.length >= 11 && digits.startsWith('91')) {
+        fullNumber = digits;
+      } else {
+        fullNumber = `${dialDigits}${digits}`;
+      }
+
+      if (fullNumber && !currentList.includes(fullNumber) && !normalizedToAdd.includes(fullNumber)) {
+        normalizedToAdd.push(fullNumber);
+      }
+    }
+
+    if (normalizedToAdd.length === 0) {
+      if (window.showGlobalToast) window.showGlobalToast('Number(s) already in recipient list or invalid');
+      return;
+    }
+
+    const updatedList = [...currentList, ...normalizedToAdd];
+    const updatedSettings = {
+      ...settings,
+      developer_whatsapp: updatedList.join(', ')
+    };
+    setSettings(updatedSettings);
+    handleSaveSettings(updatedSettings);
+    if (window.showGlobalToast) {
+      window.showGlobalToast(`Added ${normalizedToAdd.map(p => formatInternationalPhone(p)).join(', ')} to WhatsApp recipients`);
+    }
+  };
+
+  const handleRemovePhoneNumber = (phoneToRemove) => {
+    const currentList = parsePhoneNumbersList(settings.developer_whatsapp);
+    const cleanToRemove = String(phoneToRemove).replace(/\D/g, '');
+    const updatedList = currentList.filter(p => p !== cleanToRemove && p !== phoneToRemove);
+    const updatedSettings = {
+      ...settings,
+      developer_whatsapp: updatedList.join(', ')
+    };
+    setSettings(updatedSettings);
+    handleSaveSettings(updatedSettings);
+    if (window.showGlobalToast) {
+      window.showGlobalToast(`Removed ${formatInternationalPhone(phoneToRemove)} from WhatsApp recipients`);
+    }
+  };
 
   // Form State
   const [formData, setFormData] = useState(() => ({
@@ -380,18 +482,56 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
 
       const data = await res.json();
       if (res.ok) {
+        const msg = data.message || (data.events_imported > 0
+          ? `Sync complete! ${data.events_imported} new events imported.`
+          : `Calendar is up to date! (All ${data.total_in_feed || 0} events synchronized)`);
         setSyncMessage({
           type: 'success',
-          text: data.message || `Sync complete! ${data.events_imported || 0} events imported.`
+          text: msg
         });
+        if (window.showGlobalToast) window.showGlobalToast(msg);
         fetchData();
       } else {
-        setSyncMessage({ type: 'error', text: data.error || 'Failed to sync calendar' });
+        const errMsg = data.error || 'Failed to sync calendar';
+        setSyncMessage({ type: 'error', text: errMsg });
+        if (window.showGlobalToast) window.showGlobalToast(errMsg);
       }
     } catch (err) {
       setSyncMessage({ type: 'error', text: 'Sync error: ' + err.message });
     } finally {
       setSyncing(false);
+      setTimeout(() => setSyncMessage(null), 6000);
+    }
+  };
+
+  // Direct .ics File Upload
+  const handleFileUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      setSyncing(true);
+      setSyncMessage({ type: 'info', text: `Importing events from ${file.name}...` });
+      const text = await file.text();
+      const res = await fetch('/api/accounts/calendar-upload-ics', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ics_text: text })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setSyncMessage({
+          type: 'success',
+          text: data.message || `Imported ${data.events_imported || 0} events from "${file.name}"!`
+        });
+        fetchData();
+      } else {
+        setSyncMessage({ type: 'error', text: data.error || 'Failed to import .ics file' });
+      }
+    } catch (err) {
+      setSyncMessage({ type: 'error', text: 'Upload error: ' + err.message });
+    } finally {
+      setSyncing(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
       setTimeout(() => setSyncMessage(null), 6000);
     }
   };
@@ -432,8 +572,8 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
     }
   };
 
-  // Send Test WhatsApp to Developer
-  const handleTestWhatsApp = async () => {
+  // Send Test WhatsApp to configured numbers
+  const handleTestWhatsApp = async (overridePhone = null) => {
     try {
       setSyncing(true);
       // Auto-save any pending changes to settings before dispatching test
@@ -442,22 +582,33 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(settings)
       });
+      const targetPhonesList = overridePhone 
+        ? [overridePhone] 
+        : parsePhoneNumbersList(settings.developer_whatsapp);
+
       const res = await fetch('/api/accounts/calendar/test-whatsapp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: settings.developer_whatsapp })
+        body: JSON.stringify({ 
+          phones: targetPhonesList,
+          phone: overridePhone || settings.developer_whatsapp 
+        })
       });
       const data = await res.json();
       if (res.ok) {
         setActiveWhatsAppData(data);
-        if (data.automated?.automated) {
-          const successMsg = `✅ Automated WhatsApp reminder sent directly by the system to +${data.cleanPhone}!`;
+        const phonesCount = data.targetPhones?.length || targetPhonesList.length || 1;
+        const deliveredCount = data.results?.filter(r => r.automated?.automated)?.length 
+          || (data.automated?.automated ? 1 : 0);
+
+        if (deliveredCount > 0) {
+          const successMsg = `✅ Automated WhatsApp test reminder delivered to ${deliveredCount} of ${phonesCount} number(s)!`;
           setSyncMessage({ type: 'success', text: successMsg });
           if (window.showGlobalToast) window.showGlobalToast(successMsg);
           fetchData();
         } else {
-          // Open setup modal so user can enter CallMeBot key or Webhook for 100% automated delivery
-          setShowAutoSetupModal(true);
+          // Open dispatch modal so user can view status, gateway QR code, or manual send
+          setShowWhatsAppModal(true);
         }
       } else {
         if (window.showGlobalToast) window.showGlobalToast(data.error || 'Failed to trigger test WhatsApp');
@@ -470,14 +621,19 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
   };
 
   // Dispatch WhatsApp Reminder for specific event
-  const handleSendEventWhatsApp = async (event) => {
+  const handleSendEventWhatsApp = async (event, overridePhone = null) => {
     try {
+      const targetPhonesList = overridePhone 
+        ? [overridePhone] 
+        : parsePhoneNumbersList(settings.developer_whatsapp);
+
       const res = await fetch(`/api/accounts/calendar-events/${event.id}/send-whatsapp`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          phone: settings.developer_whatsapp,
-          recipient_name: 'Developer'
+          phones: targetPhonesList,
+          phone: overridePhone || settings.developer_whatsapp,
+          recipient_name: 'Accounts Manager'
         })
       });
       const data = await res.json();
@@ -486,12 +642,16 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
           ...data,
           eventTitle: event.title
         });
-        if (data.automated?.automated) {
-          const successMsg = `✅ Automated WhatsApp reminder for "${event.title}" sent directly to +${data.cleanPhone}!`;
+        const phonesCount = data.targetPhones?.length || targetPhonesList.length || 1;
+        const deliveredCount = data.results?.filter(r => r.automated?.automated)?.length 
+          || (data.automated?.automated ? 1 : 0);
+
+        if (deliveredCount > 0) {
+          const successMsg = `✅ Automated WhatsApp reminder for "${event.title}" sent to ${deliveredCount} of ${phonesCount} number(s)!`;
           if (window.showGlobalToast) window.showGlobalToast(successMsg);
           fetchData();
         } else {
-          setShowAutoSetupModal(true);
+          setShowWhatsAppModal(true);
         }
       } else {
         if (window.showGlobalToast) window.showGlobalToast(data.error || 'Could not send WhatsApp reminder');
@@ -1188,15 +1348,55 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
             </p>
           </div>
 
-          <div className="flex items-center gap-2 w-full lg:w-auto shrink-0">
+          <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto shrink-0">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".ics,text/calendar"
+              className="hidden"
+              onChange={handleFileUpload}
+            />
+
             <button
               type="button"
               onClick={handleSyncCalendar}
               disabled={syncing}
-              className="px-4 py-2 rounded-xl text-xs font-black bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-md transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="px-3.5 py-2 rounded-xl text-xs font-black bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-md transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+              title="Sync events from Google Calendar link now"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
               <span>{syncing ? 'Syncing...' : 'Sync Calendar Now'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={syncing}
+              className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all flex items-center gap-1.5 cursor-pointer ${
+                isLight 
+                  ? 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200' 
+                  : 'bg-white/5 border-white/10 text-slate-200 hover:bg-white/10'
+              }`}
+              title="Import .ics calendar export file directly"
+            >
+              <Upload className="w-3.5 h-3.5 text-amber-500" />
+              <span>Import .ics</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowGCalHelp(prev => !prev)}
+              className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all flex items-center gap-1.5 cursor-pointer ${
+                showGCalHelp
+                  ? 'bg-amber-500/20 border-amber-500/40 text-amber-400'
+                  : isLight 
+                    ? 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200' 
+                    : 'bg-white/5 border-white/10 text-slate-200 hover:bg-white/10'
+              }`}
+              title="View instructions to get automatic sync link from Google Calendar"
+            >
+              <Info className="w-3.5 h-3.5 text-amber-500" />
+              <span>Auto-Sync Guide</span>
             </button>
 
             <button
@@ -1213,6 +1413,34 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
             </button>
           </div>
         </div>
+
+        {/* Expandable Google Calendar Auto-Sync Guide */}
+        {showGCalHelp && (
+          <div className={`mt-3 p-3.5 rounded-xl border animate-fadeIn text-xs ${
+            isLight ? 'bg-amber-50/70 border-amber-200 text-slate-800' : 'bg-amber-500/10 border-amber-500/20 text-slate-200'
+          }`}>
+            <div className="flex items-center justify-between mb-2">
+              <span className="font-extrabold uppercase tracking-wider text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5" />
+                How to set up Automatic Google Calendar Sync (30 seconds):
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowGCalHelp(false)}
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-white p-0.5"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <ol className="list-decimal list-inside space-y-1 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
+              <li>Open <strong>calendar.google.com</strong> in your browser (logged into Manoj PM account).</li>
+              <li>On the left sidebar under <strong>&quot;My calendars&quot;</strong>, hover over <strong>Manoj PM</strong> and click the 3 vertical dots <strong>⋮</strong> &rarr; <strong>&quot;Settings and sharing&quot;</strong>.</li>
+              <li>Scroll down to the <strong>&quot;Integrate calendar&quot;</strong> section.</li>
+              <li>Copy the <strong>&quot;Secret address in iCal format&quot;</strong> (looks like <code>https://calendar.google.com/calendar/ical/.../private-.../basic.ics</code>).</li>
+              <li>Paste that link into the input below and click <strong>Save ↵</strong>. The ERP will <strong>automatically sync every 15 minutes</strong> in the background!</li>
+            </ol>
+          </div>
+        )}
 
         {/* Direct Quick Input Field for Calendar URL */}
         <div className="mt-3.5 pt-3.5 border-t border-slate-200/80 dark:border-white/5 flex flex-col md:flex-row items-center gap-2.5">
@@ -1258,14 +1486,14 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
             </div>
           </div>
 
-          <div className="flex items-center gap-2 w-full md:w-auto shrink-0">
-            <div className="relative w-full md:w-56">
+          <div className="flex items-center gap-2 w-full md:w-auto shrink-0 flex-wrap">
+            <div className="relative w-full md:w-60">
               <span className="absolute left-3 top-1/2 -translate-y-1/2 text-emerald-500">
                 <Phone className="w-3.5 h-3.5" />
               </span>
               <input
                 type="text"
-                placeholder="Developer WhatsApp"
+                placeholder="WhatsApp Numbers (comma separated)"
                 value={settings.developer_whatsapp}
                 onChange={(e) => setSettings({ ...settings, developer_whatsapp: e.target.value })}
                 onBlur={() => handleSaveSettings()}
@@ -1281,6 +1509,7 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
                     ? 'bg-slate-50 border-slate-300 text-slate-900 placeholder:text-slate-400' 
                     : 'bg-black/30 border-white/10 text-white placeholder:text-slate-500'
                 }`}
+                title="Add multiple phone numbers separated by commas, or click the numbers button to manage them"
               />
               <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
                 {justSaved ? (
@@ -1292,7 +1521,7 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
                   <button
                     type="button"
                     onClick={() => handleSaveSettings()}
-                    title="Save WhatsApp number (or press Enter ↵)"
+                    title="Save WhatsApp numbers (or press Enter ↵)"
                     className="px-2 py-0.5 rounded-md text-[10px] font-bold text-slate-400 hover:text-emerald-500 hover:bg-emerald-500/10 border border-transparent hover:border-emerald-500/20 transition cursor-pointer"
                   >
                     Save ↵
@@ -1301,12 +1530,27 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
               </div>
             </div>
 
+            {/* Manage / Add Multiple Phone Numbers Button */}
             <button
               type="button"
-              onClick={handleTestWhatsApp}
+              onClick={() => setShowPhoneNumbersModal(true)}
+              className="px-2.5 py-2 rounded-xl text-xs font-bold bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/25 transition-all flex items-center gap-1.5 cursor-pointer shrink-0"
+              title="Click to view, add, test, or remove reminder phone numbers"
+            >
+              <Users className="w-3.5 h-3.5" />
+              <span>
+                {parsePhoneNumbersList(settings.developer_whatsapp).length > 0 
+                  ? `${parsePhoneNumbersList(settings.developer_whatsapp).length} Phone Number${parsePhoneNumbersList(settings.developer_whatsapp).length === 1 ? '' : 's'}`
+                  : '+ Add Numbers'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleTestWhatsApp()}
               disabled={syncing}
               className="px-3 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs transition-all flex items-center gap-1 cursor-pointer shrink-0"
-              title="Test WhatsApp dispatch directly to the provided phone number"
+              title="Test WhatsApp dispatch to all configured phone numbers"
             >
               <Share2 className="w-3.5 h-3.5" />
               <span>Test WhatsApp</span>
@@ -2116,10 +2360,10 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
                   <Phone className="w-4 h-4 text-emerald-500" />
                   <div>
                     <span className="font-bold text-slate-900 dark:text-white block">
-                      Send WhatsApp Notification to Developer
+                      Send WhatsApp Notification to Configured Recipients
                     </span>
                     <span className="text-[10px] text-slate-500 dark:text-slate-400">
-                      Alert to: {settings.developer_whatsapp || 'Developer Phone'}
+                      Alert to: {parsePhoneNumbersList(settings.developer_whatsapp).join(', ') || 'No numbers configured'}
                     </span>
                   </div>
                 </div>
@@ -2220,20 +2464,57 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
               </div>
 
               <div>
-                <label className="block font-bold mb-1 text-slate-700 dark:text-slate-300">
-                  Developer WhatsApp Phone *
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. 917510893422 (Indian numbers with or without 91)"
-                  value={settings.developer_whatsapp}
-                  onChange={(e) => setSettings({ ...settings, developer_whatsapp: e.target.value })}
-                  className={`w-full px-3 py-2 rounded-xl border font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500/50 ${
-                    isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-black/30 border-white/10 text-white'
-                  }`}
-                />
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                    <Phone className="w-3.5 h-3.5 text-emerald-500" />
+                    <span>WhatsApp Reminder Recipients (Multiple Numbers Supported) *</span>
+                  </label>
+                  <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
+                    {parsePhoneNumbersList(settings.developer_whatsapp).length} Number{parsePhoneNumbersList(settings.developer_whatsapp).length === 1 ? '' : 's'}
+                  </span>
+                </div>
+
+                {/* Active Phone Numbers Tags */}
+                {parsePhoneNumbersList(settings.developer_whatsapp).length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 mb-2 p-2 rounded-xl bg-black/10 dark:bg-black/30 border border-slate-200 dark:border-white/10">
+                    {parsePhoneNumbersList(settings.developer_whatsapp).map((ph, idx) => {
+                      const cMeta = detectCountryFromPhone(ph);
+                      const formatted = formatInternationalPhone(ph);
+                      return (
+                        <span
+                          key={idx}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-mono font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 shadow-xs"
+                        >
+                          <span>{cMeta?.flag || '📱'}</span>
+                          <span>{formatted}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleRemovePhoneNumber(ph)}
+                            title={`Remove ${formatted}`}
+                            className="hover:text-rose-500 hover:bg-rose-500/10 p-0.5 rounded transition cursor-pointer"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Direct Comma-Separated Input */}
+                <div className="relative">
+                  <input
+                    type="text"
+                    placeholder="Enter phone numbers (e.g. 9848893422, 917510893422)"
+                    value={settings.developer_whatsapp}
+                    onChange={(e) => setSettings({ ...settings, developer_whatsapp: e.target.value })}
+                    className={`w-full px-3 py-2 rounded-xl border font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500/50 ${
+                      isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-black/30 border-white/10 text-white'
+                    }`}
+                  />
+                </div>
                 <p className="text-[10px] text-slate-400 mt-1">
-                  System sends compliance alerts &amp; bill reminders directly to this WhatsApp number.
+                  💡 You can enter multiple numbers separated by commas. Every compliance alert, payment due-date, and statutory reminder will be sent to all active numbers.
                 </p>
               </div>
 
@@ -2413,7 +2694,7 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
                     Automated WhatsApp Dispatch
                   </h4>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    System sends proper compliance reminders automatically to +{settings.developer_whatsapp}
+                    System sends proper compliance reminders automatically to {parsePhoneNumbersList(settings.developer_whatsapp).map(p => `+${p}`).join(', ') || 'configured numbers'}
                   </p>
                 </div>
               </div>
@@ -2630,6 +2911,281 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
       )}
 
       {/* ========================================================================= */}
+      {/* 4.5. MANAGE WHATSAPP REMINDER PHONE NUMBERS MODAL                         */}
+      {/* ========================================================================= */}
+      {showPhoneNumbersModal && typeof document !== 'undefined' && createPortal(
+        <div 
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-fadeIn"
+          onMouseDown={(e) => { mouseDownTargetRef.current = e.target; }}
+          onClick={(e) => {
+            if (mouseDownTargetRef.current === e.currentTarget) {
+              setShowPhoneNumbersModal(false);
+            }
+          }}
+        >
+          <div 
+            onClick={() => {
+              if (showCountryDropdown) setShowCountryDropdown(false);
+            }}
+            className={`w-full max-w-lg rounded-2xl border p-5 shadow-2xl relative ${
+              isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#161b22] border-white/15 text-white'
+            }`}
+          >
+            {/* Header */}
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-white/10 mb-4">
+              <div className="flex items-center gap-2.5">
+                <span className="p-2.5 rounded-xl bg-emerald-500/15 text-emerald-500 border border-emerald-500/30">
+                  <Users className="w-5 h-5" />
+                </span>
+                <div>
+                  <h4 className="text-sm font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                    WhatsApp Reminder Recipients
+                  </h4>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Manage all phone numbers receiving compliance &amp; bill alerts
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPhoneNumbersModal(false)}
+                className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-white/10 text-slate-400 hover:text-slate-600 dark:hover:text-white transition cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-4 text-xs">
+              {/* Add New Phone Number Box with Country Switcher */}
+              <div className="p-3.5 rounded-xl bg-emerald-500/5 border border-emerald-500/20 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <label className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5 text-xs">
+                    <UserPlus className="w-4 h-4 text-emerald-500" />
+                    <span>Add Phone Number</span>
+                  </label>
+                  <span className="text-[10px] text-slate-400">
+                    Worldwide international format supported
+                  </span>
+                </div>
+
+                <div className="flex gap-2">
+                  <div className="relative flex-1 flex rounded-xl border border-slate-300 dark:border-white/10 bg-white dark:bg-black/30 focus-within:ring-2 focus-within:ring-emerald-500/50">
+                    {/* Country Code Switcher Trigger */}
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => setShowCountryDropdown(!showCountryDropdown)}
+                        className="h-full px-2.5 py-2 flex items-center gap-1.5 border-r border-slate-200 dark:border-white/10 text-xs font-bold bg-slate-50 dark:bg-white/5 hover:bg-slate-100 dark:hover:bg-white/10 transition cursor-pointer rounded-l-xl select-none"
+                        title="Click to switch country dial code"
+                      >
+                        <span className="text-base leading-none">{selectedCountry.flag}</span>
+                        <span className="font-mono text-slate-900 dark:text-white font-bold">{selectedCountry.dial_code}</span>
+                        <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                      </button>
+
+                      {/* Searchable Country Picker Dropdown */}
+                      {showCountryDropdown && (
+                        <div 
+                          className="absolute left-0 top-full mt-1.5 w-72 max-h-72 bg-white dark:bg-[#1c2128] border border-slate-200 dark:border-white/15 rounded-xl shadow-2xl z-[10001] flex flex-col overflow-hidden animate-fadeIn"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {/* Search filter input */}
+                          <div className="p-2 border-b border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-black/20">
+                            <div className="relative">
+                              <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                              <input
+                                type="text"
+                                placeholder="Search country or dial code..."
+                                value={countrySearchQuery}
+                                onChange={(e) => setCountrySearchQuery(e.target.value)}
+                                autoFocus
+                                className="w-full pl-8 pr-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-black/40 text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                              />
+                            </div>
+                          </div>
+
+                          {/* List of Countries */}
+                          <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-white/5">
+                            {filteredCountries.length === 0 ? (
+                              <div className="p-4 text-center text-slate-400 text-xs">
+                                No countries found matching "{countrySearchQuery}"
+                              </div>
+                            ) : (
+                              filteredCountries.map((c) => (
+                                <button
+                                  key={`${c.code}-${c.dial_code}`}
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedCountry(c);
+                                    setShowCountryDropdown(false);
+                                    setCountrySearchQuery('');
+                                  }}
+                                  className={`w-full px-3 py-2 flex items-center justify-between text-left text-xs transition cursor-pointer ${
+                                    selectedCountry.code === c.code && selectedCountry.dial_code === c.dial_code
+                                      ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-bold'
+                                      : 'hover:bg-slate-100 dark:hover:bg-white/5 text-slate-800 dark:text-slate-200'
+                                  }`}
+                                >
+                                  <div className="flex items-center gap-2 truncate">
+                                    <span className="text-base">{c.flag}</span>
+                                    <span className="truncate">{c.name}</span>
+                                  </div>
+                                  <span className="font-mono font-bold text-[11px] text-slate-500 dark:text-slate-400 ml-2 shrink-0">
+                                    {c.dial_code}
+                                  </span>
+                                </button>
+                              ))
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Phone Number Input */}
+                    <input
+                      type="text"
+                      placeholder={`Enter mobile number (e.g. 9848893422)`}
+                      value={newPhoneInput}
+                      onChange={(e) => setNewPhoneInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddPhoneNumber(newPhoneInput);
+                          setNewPhoneInput('');
+                        }
+                      }}
+                      className="w-full px-3 py-2 text-xs font-mono bg-transparent border-0 focus:outline-none text-slate-900 dark:text-white placeholder:text-slate-400"
+                    />
+                  </div>
+
+                  {/* Add Button */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleAddPhoneNumber(newPhoneInput);
+                      setNewPhoneInput('');
+                    }}
+                    disabled={!newPhoneInput.trim()}
+                    className="px-4 py-2 rounded-xl font-bold bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white shadow-xs transition flex items-center gap-1 cursor-pointer shrink-0 text-xs"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add</span>
+                  </button>
+                </div>
+
+                <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                  💡 Selected country: <strong className="font-mono text-emerald-600 dark:text-emerald-400">{selectedCountry.flag} {selectedCountry.name} ({selectedCountry.dial_code})</strong>. Click the country flag to switch to UAE (+971), Saudi Arabia (+966), Qatar (+974), UK (+44), USA (+1), etc.
+                </p>
+              </div>
+
+              {/* Active Recipient Numbers List */}
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <span className="font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider text-[11px]">
+                    Active Recipients ({parsePhoneNumbersList(settings.developer_whatsapp).length})
+                  </span>
+                  <span className="text-[10px] text-slate-400">
+                    All numbers receive automated compliance alerts
+                  </span>
+                </div>
+
+                {parsePhoneNumbersList(settings.developer_whatsapp).length === 0 ? (
+                  <div className="p-4 rounded-xl border border-dashed border-slate-300 dark:border-white/10 text-center text-slate-400 text-xs">
+                    No phone numbers added yet. Add a number above to start receiving WhatsApp alerts.
+                  </div>
+                ) : (
+                  <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                    {parsePhoneNumbersList(settings.developer_whatsapp).map((phoneNum, idx) => {
+                      const cMeta = detectCountryFromPhone(phoneNum);
+                      const formatted = formatInternationalPhone(phoneNum);
+                      return (
+                        <div
+                          key={idx}
+                          className={`flex items-center justify-between p-2.5 rounded-xl border transition-all ${
+                            isLight 
+                              ? 'bg-slate-50 border-slate-200 hover:border-emerald-500/30' 
+                              : 'bg-black/20 border-white/10 hover:border-emerald-500/30'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <span className="p-1.5 rounded-lg bg-emerald-500/15 text-emerald-500 border border-emerald-500/25">
+                              <Phone className="w-3.5 h-3.5" />
+                            </span>
+                            <div>
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-sm">{cMeta?.flag || '📱'}</span>
+                                <span className="font-mono font-bold text-xs text-slate-900 dark:text-white">
+                                  {formatted}
+                                </span>
+                              </div>
+                              <span className="text-[10px] text-emerald-600 dark:text-emerald-400">
+                                {cMeta?.name ? `${cMeta.name} • ` : ''}Active WhatsApp Recipient #{idx + 1}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleTestWhatsApp(phoneNum)}
+                              disabled={syncing}
+                              className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25 transition cursor-pointer flex items-center gap-1"
+                              title={`Send test alert specifically to ${formatted}`}
+                            >
+                              <Share2 className="w-3 h-3" />
+                              <span>Test</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleRemovePhoneNumber(phoneNum)}
+                              className="p-1 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition cursor-pointer"
+                              title={`Remove ${formatted}`}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Delivery Info Banner */}
+              <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-start gap-2 text-[11px] text-amber-700 dark:text-amber-300">
+                <Info className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>
+                  The ERP system delivers reminders automatically for statutory deadlines (GST, TDS, PF, ESI), bank statements, and bill due dates to <strong>all</strong> active recipients listed above.
+                </span>
+              </div>
+
+              {/* Footer Actions */}
+              <div className="pt-3 flex items-center justify-between border-t border-slate-200 dark:border-white/10">
+                <button
+                  type="button"
+                  onClick={() => handleTestWhatsApp()}
+                  disabled={syncing || parsePhoneNumbersList(settings.developer_whatsapp).length === 0}
+                  className="px-3.5 py-2 rounded-xl font-bold bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white shadow-xs transition flex items-center gap-1.5 cursor-pointer text-xs"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  <span>Test Send to All Numbers</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowPhoneNumbersModal(false)}
+                  className="px-4 py-2 rounded-xl font-bold border border-slate-300 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-white/5 transition cursor-pointer text-xs"
+                >
+                  Done
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* ========================================================================= */}
       {/* AUTOMATED REMINDER AUDIT LOGS MODAL                                       */}
       {/* ========================================================================= */}
       {showLogsModal && typeof document !== 'undefined' && createPortal(
@@ -2658,7 +3214,7 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
                     Automated Reminder Dispatch Logs
                   </h4>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Audit trail of all WhatsApp compliance alerts sent to +{settings.developer_whatsapp}
+                    Audit trail of all WhatsApp compliance alerts sent to {parsePhoneNumbersList(settings.developer_whatsapp).map(p => `+${p}`).join(', ') || 'configured recipients'}
                   </p>
                 </div>
               </div>
@@ -2756,7 +3312,9 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
                     WhatsApp Compliance Alert Ready
                   </h4>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Recipient: Developer (+{activeWhatsAppData.cleanPhone})
+                    {activeWhatsAppData.targetPhones?.length > 1
+                      ? `Recipients (${activeWhatsAppData.targetPhones.length}): ${activeWhatsAppData.targetPhones.map(p => `+${p}`).join(', ')}`
+                      : `Recipient: +${activeWhatsAppData.cleanPhone}`}
                   </p>
                 </div>
               </div>
@@ -2770,9 +3328,43 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
             </div>
 
             <div className="space-y-3 text-xs">
-              <div className="p-3 rounded-xl bg-slate-100 dark:bg-black/30 border border-slate-200 dark:border-white/10 font-mono text-[11px] whitespace-pre-wrap text-slate-800 dark:text-slate-200 max-h-48 overflow-y-auto">
+              <div className="p-3 rounded-xl bg-slate-100 dark:bg-black/30 border border-slate-200 dark:border-white/10 font-mono text-[11px] whitespace-pre-wrap text-slate-800 dark:text-slate-200 max-h-40 overflow-y-auto">
                 {activeWhatsAppData.whatsapp_message}
               </div>
+
+              {/* Multi-recipient delivery breakdown */}
+              {activeWhatsAppData.results && activeWhatsAppData.results.length > 0 && (
+                <div className="space-y-1.5 p-2.5 rounded-xl bg-black/10 dark:bg-black/30 border border-slate-200 dark:border-white/10">
+                  <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    <span>Recipients Status</span>
+                    <span>{activeWhatsAppData.results.filter(r => r.automated?.automated).length} / {activeWhatsAppData.results.length} Delivered</span>
+                  </div>
+                  <div className="space-y-1 max-h-32 overflow-y-auto pr-0.5">
+                    {activeWhatsAppData.results.map((res, idx) => (
+                      <div key={idx} className="flex items-center justify-between text-xs p-1.5 rounded-lg bg-black/15">
+                        <span className="font-mono font-bold text-[11px]">+{res.phone}</span>
+                        <div className="flex items-center gap-1.5">
+                          <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                            res.automated?.automated 
+                              ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' 
+                              : 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
+                          }`}>
+                            {res.automated?.automated ? 'Delivered' : (res.automated?.error || 'Ready')}
+                          </span>
+                          <a
+                            href={`https://api.whatsapp.com/send?phone=${res.phone}&text=${encodeURIComponent(activeWhatsAppData.whatsapp_message || '')}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-[10px] text-emerald-500 hover:underline px-1 font-bold"
+                          >
+                            Open ↗
+                          </a>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {activeWhatsAppData.automated?.automated ? (
                 <div className="p-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-xs font-bold flex items-center gap-2">
