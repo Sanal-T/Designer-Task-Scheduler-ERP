@@ -15,6 +15,7 @@ const workReportsRouter = require('./routes/workReports');
 const employeeProfilesRouter = require('./routes/employeeProfiles');
 const schedulesRouter = require('./routes/schedules');
 const orgStructureRouter = require('./routes/orgStructure');
+const complaintsRouter = require('./routes/complaints');
 const { initAutoPauseScheduler } = require('./services/autoPauseService');
 const { initAccountsReminderScheduler } = require('./services/accountsReminderService');
 const localWhatsAppService = require('./services/localWhatsAppService');
@@ -56,6 +57,7 @@ app.use('/api/work-reports', workReportsRouter);
 app.use('/api/employee-profiles', employeeProfilesRouter);
 app.use('/api/schedules', schedulesRouter);
 app.use('/api/org-structure', orgStructureRouter);
+app.use('/api/complaints', complaintsRouter);
 
 // System Health Check Endpoint
 
