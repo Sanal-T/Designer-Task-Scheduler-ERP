@@ -14,6 +14,7 @@ import ManagementDashboard from './components/ManagementDashboard';
 import MaterialSourcingDashboard from './components/MaterialSourcingDashboard';
 import EmployeeWorkstation from './components/EmployeeWorkstation';
 import SchedulePage from './components/SchedulePage';
+import ComplaintsRegister from './components/ComplaintsRegister';
 import EmployeeProfileModal from './components/EmployeeProfileModal';
 import UsersPage from './components/UsersPage';
 import TaskModal from './components/TaskModal';
@@ -114,11 +115,25 @@ export const isSreejaUser = (user) => {
   return id === 88 || name.includes('sreeja');
 };
 
+export const isSinoUser = (user) => {
+  if (!user) return false;
+  const id = Number(user.id);
+  const name = (user.name || '').toLowerCase();
+  return id === 29 || name.includes('sino');
+};
+
 export const isSajithaUser = (user) => {
   if (!user) return false;
   const id = Number(user.id);
   const name = (user.name || '').toLowerCase();
   return id === 32 || name.includes('sajitha');
+};
+
+export const isRebeeshUser = (user) => {
+  if (!user) return false;
+  const id = Number(user.id);
+  const name = (user.name || '').toLowerCase();
+  return id === 30 || name.includes('rebeesh');
 };
 
 export const isSourcingUser = (user) => {
@@ -134,6 +149,28 @@ export const isAjeeshUser = (user) => {
   const id = Number(user.id);
   const name = (user.name || '').toLowerCase();
   return id === 34 || name.includes('ajeesh');
+};
+
+export const isComplaintsAllowedUser = (user) => {
+  if (!user) return false;
+  const id = Number(user.id);
+  const name = (user.name || '').toLowerCase();
+  const role = (user.role || '').toLowerCase();
+
+  // Manoj P M (Managing Director)
+  if (role === 'director' || id === 19 || name.includes('manoj')) return true;
+  // Developer
+  if (role === 'developer') return true;
+  // Anish Kumar (General Manager)
+  if (id === 25 || name.includes('anish')) return true;
+  // Front Office Managers: Neethu Vijayan & Sreelakshmi R
+  if (id === 17 || name.includes('neethu') || id === 16 || name.includes('sreelakshmi')) return true;
+  // Pratheesh K S (Project Head - Interior & Exterior)
+  if (id === 21 || name.includes('pratheesh')) return true;
+  // Shinod N T (Project Head - Signage)
+  if (id === 33 || name.includes('shinod')) return true;
+
+  return false;
 };
 
 export const getDashboardPathForUser = (user) => {
@@ -514,6 +551,60 @@ export default function App() {
         window.dispatchEvent(new CustomEvent('company_hierarchy_refresh'));
         setRedoStack((prev) => [...prev, lastAction]);
         showToast(lastAction.undoLabel || 'Reverted organization hierarchy');
+      } else if (lastAction.type === 'COMPLAINT_CELL_EDIT') {
+        const res = await fetch(`/api/complaints/${lastAction.complaintId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ [lastAction.fieldName]: lastAction.prevValue })
+        });
+        if (res.ok) {
+          setRedoStack((prev) => [...prev, lastAction]);
+          window.dispatchEvent(new CustomEvent('complaints_erp_refresh'));
+          showToast(lastAction.undoLabel || `Reverted ${lastAction.fieldName.replace(/_/g, ' ')}`);
+        }
+      } else if (lastAction.type === 'COMPLAINT_MULTI_EDIT') {
+        const res = await fetch(`/api/complaints/${lastAction.complaintId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(lastAction.prevFieldsObj)
+        });
+        if (res.ok) {
+          setRedoStack((prev) => [...prev, lastAction]);
+          window.dispatchEvent(new CustomEvent('complaints_erp_refresh'));
+          showToast(lastAction.undoLabel || 'Reverted complaint changes');
+        }
+      } else if (lastAction.type === 'COMPLAINT_DELETE') {
+        const res = await fetch('/api/complaints', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(lastAction.complaintData)
+        });
+        if (res.ok) {
+          setRedoStack((prev) => [...prev, lastAction]);
+          window.dispatchEvent(new CustomEvent('complaints_erp_refresh'));
+          showToast(lastAction.undoLabel || 'Restored deleted complaint');
+        }
+      } else if (lastAction.type === 'COMPLAINT_CREATE') {
+        const res = await fetch(`/api/complaints/${lastAction.complaintId}`, { method: 'DELETE' });
+        if (res.ok) {
+          setRedoStack((prev) => [...prev, lastAction]);
+          window.dispatchEvent(new CustomEvent('complaints_erp_refresh'));
+          showToast(lastAction.undoLabel || 'Undone complaint creation');
+        }
+      } else if (lastAction.type === 'COMPLAINT_LINK_TASK') {
+        const res = await fetch(`/api/complaints/${lastAction.complaintId}/link-task`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            linked_task_id: lastAction.prevTaskId,
+            linked_task_title: lastAction.prevTaskTitle
+          })
+        });
+        if (res.ok) {
+          setRedoStack((prev) => [...prev, lastAction]);
+          window.dispatchEvent(new CustomEvent('complaints_erp_refresh'));
+          showToast(lastAction.undoLabel || 'Reverted task link');
+        }
       }
     } catch (err) {
       console.error('Failed to execute undo:', err);
@@ -735,6 +826,61 @@ export default function App() {
         window.dispatchEvent(new CustomEvent('company_hierarchy_refresh'));
         setUndoStack((prev) => [...prev, nextAction]);
         showToast(nextAction.redoLabel || 'Re-applied organization hierarchy');
+      } else if (nextAction.type === 'COMPLAINT_CELL_EDIT') {
+        const res = await fetch(`/api/complaints/${nextAction.complaintId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ [nextAction.fieldName]: nextAction.newValue })
+        });
+        if (res.ok) {
+          setUndoStack((prev) => [...prev, nextAction]);
+          window.dispatchEvent(new CustomEvent('complaints_erp_refresh'));
+          showToast(nextAction.redoLabel || `Redone ${nextAction.fieldName.replace(/_/g, ' ')}`);
+        }
+      } else if (nextAction.type === 'COMPLAINT_MULTI_EDIT') {
+        const res = await fetch(`/api/complaints/${nextAction.complaintId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(nextAction.newFieldsObj)
+        });
+        if (res.ok) {
+          setUndoStack((prev) => [...prev, nextAction]);
+          window.dispatchEvent(new CustomEvent('complaints_erp_refresh'));
+          showToast(nextAction.redoLabel || 'Redone complaint changes');
+        }
+      } else if (nextAction.type === 'COMPLAINT_DELETE') {
+        const res = await fetch(`/api/complaints/${nextAction.complaintData.id}`, { method: 'DELETE' });
+        if (res.ok) {
+          setUndoStack((prev) => [...prev, nextAction]);
+          window.dispatchEvent(new CustomEvent('complaints_erp_refresh'));
+          showToast(nextAction.redoLabel || 'Re-deleted complaint');
+        }
+      } else if (nextAction.type === 'COMPLAINT_CREATE') {
+        const res = await fetch('/api/complaints', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(nextAction.complaintData)
+        });
+        if (res.ok) {
+          const created = await res.json();
+          setUndoStack((prev) => [...prev, { ...nextAction, complaintId: created.id }]);
+          window.dispatchEvent(new CustomEvent('complaints_erp_refresh'));
+          showToast(nextAction.redoLabel || 'Re-created complaint');
+        }
+      } else if (nextAction.type === 'COMPLAINT_LINK_TASK') {
+        const res = await fetch(`/api/complaints/${nextAction.complaintId}/link-task`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            linked_task_id: nextAction.newTaskId,
+            linked_task_title: nextAction.newTaskTitle
+          })
+        });
+        if (res.ok) {
+          setUndoStack((prev) => [...prev, nextAction]);
+          window.dispatchEvent(new CustomEvent('complaints_erp_refresh'));
+          showToast(nextAction.redoLabel || 'Re-applied task link');
+        }
       }
     } catch (err) {
       console.error('Failed to execute redo:', err);
@@ -813,6 +959,25 @@ export default function App() {
         e.preventDefault();
         setIsCommandPaletteOpen((prev) => !prev);
         return;
+      }
+
+      // Undo (Ctrl+Z) & Redo (Ctrl+Y or Ctrl+Shift+Z)
+      if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'y')) {
+        const isTextInput = (tag === 'input' && !['date', 'time', 'checkbox', 'radio', 'button', 'submit'].includes(document.activeElement?.type)) || tag === 'textarea';
+        // Always permit Undo / Redo in Complaints Register (Excel Mode) or when outside standard text inputs
+        if (location.pathname.includes('/complaints') || !isTextInput) {
+          e.preventDefault();
+          if (document.activeElement && typeof document.activeElement.blur === 'function') {
+            document.activeElement.blur();
+          }
+          if (e.key.toLowerCase() === 'z') {
+            if (e.shiftKey) handleRedo();
+            else handleUndo();
+          } else {
+            handleRedo();
+          }
+          return;
+        }
       }
 
       if (isInput) return;
@@ -1430,7 +1595,7 @@ export default function App() {
     navigate('/login', { replace: true });
   };
 
-  const handleOpenTaskModal = (designerId = null, taskToEdit = null, mode = null) => {
+  const handleOpenTaskModal = (designerId = null, taskToEdit = null, mode = null, targetDate = null) => {
     // If editing a task (and not reopening), verify permissions: managers, directors, developers, senior designers, or the person who assigned the task can edit
     if (taskToEdit && !taskToEdit._isReopen && currentUser?.role === 'designer') {
       const isSenior = isSeniorDesigner(currentUser);
@@ -1439,6 +1604,10 @@ export default function App() {
         showToast('Only Senior Designers or task assigners have permission to edit task specifications.');
         return;
       }
+    }
+
+    if (targetDate && typeof targetDate === 'string' && targetDate.trim()) {
+      setSelectedDate(targetDate.trim());
     }
 
     const isManagementTarget = Boolean(
@@ -1453,6 +1622,15 @@ export default function App() {
     setEditingTask(taskToEdit || null);
     setIsTaskModalOpen(true);
   };
+
+  useEffect(() => {
+    const handleCustomOpenTaskModal = (e) => {
+      const { userId, task, mode, date } = e?.detail || {};
+      handleOpenTaskModal(userId, task, mode, date);
+    };
+    window.addEventListener('open-task-modal', handleCustomOpenTaskModal);
+    return () => window.removeEventListener('open-task-modal', handleCustomOpenTaskModal);
+  }, [currentUser, managers]);
 
   const handleCreateTask = async (taskData) => {
     try {
@@ -2192,6 +2370,7 @@ export default function App() {
                   managers={managers}
                   accountsStaff={accountsStaff}
                   director={director}
+                  onOpenTaskModal={handleOpenTaskModal}
                   onOpenAddDesignerModal={() => handleOpenAddDesignerModal('accounts')}
                   onOpenEditDesignerModal={(designer) => setEditDesigner(designer)}
                   onOpenEditManagerModal={(manager) => setEditManager(manager)}
@@ -2201,6 +2380,29 @@ export default function App() {
                   canRedo={redoStack.length > 0}
                   onOpenHistory={() => setIsHistoryOpen(true)}
                   historyCount={undoStack.length + redoStack.length}
+                  pushUndoAction={pushUndoAction}
+                />
+              ) : (
+                <Navigate to={getDashboardPathForUser(currentUser)} replace />
+              )
+            }
+          />
+
+          {/* Complaints Register & Service Resolution Route */}
+          <Route
+            path="/complaints/*"
+            element={
+              !currentUser ? (
+                <Navigate to="/login" replace />
+              ) : isComplaintsAllowedUser(currentUser) ? (
+                <ComplaintsRegister
+                  currentUser={currentUser}
+                  theme={theme}
+                  onOpenTaskModal={handleOpenTaskModal}
+                  onUndo={handleUndo}
+                  onRedo={handleRedo}
+                  canUndo={undoStack.length > 0}
+                  canRedo={redoStack.length > 0}
                   pushUndoAction={pushUndoAction}
                 />
               ) : (
