@@ -1,8 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Sparkles, Power, Moon, Sun, LogOut, ShieldCheck, ShieldAlert, User, Users, Code, Settings, Edit3, KeyRound, RotateCcw, RotateCw, Building2, ChevronDown, Mail, UserCheck, History, Search, Keyboard, Briefcase, Receipt, Bell, BellOff, Truck, ShoppingBag, ClipboardList, CalendarDays, FileText } from 'lucide-react';
+import { Sparkles, Power, Moon, Sun, LogOut, ShieldCheck, ShieldAlert, User, Users, Code, Settings, Edit3, KeyRound, RotateCcw, RotateCw, Building2, ChevronDown, Mail, UserCheck, History, Search, Keyboard, Briefcase, Receipt, Bell, BellOff, Truck, ShoppingBag, ClipboardList, CalendarDays, FileText, Wrench } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import Logo from './Logo';
-import { isAccountsUser, isSourcingUser, isAjeeshUser, isSreejaUser, isSajithaUser } from '../App';
+import { isAccountsUser, isSourcingUser, isAjeeshUser, isSreejaUser, isSajithaUser, isComplaintsAllowedUser } from '../App';
 import ShinyText from './ios/ShinyText';
 
 function getUserInitials(name) {
@@ -46,6 +46,17 @@ export default function Navbar({
 
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const profileMenuRef = useRef(null);
+  const subBarContainerRef = useRef(null);
+
+  // Auto-scroll the active tab into view in the sub-bar on mobile/narrow screens
+  useEffect(() => {
+    if (subBarContainerRef.current) {
+      const activeBtn = subBarContainerRef.current.querySelector('[data-active="true"]');
+      if (activeBtn) {
+        activeBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+      }
+    }
+  }, [location.pathname, location.search]);
 
   useEffect(() => {
     const handleClickOutside = (e) => {
@@ -164,196 +175,24 @@ export default function Navbar({
   };
 
   return (
-    <header className={`w-full border-b transition-colors px-3 sm:px-6 lg:px-8 py-2.5 sm:py-3 sticky top-0 z-40 ios-glass ${
+    <header className={`w-full border-b transition-colors px-3 sm:px-6 lg:px-8 py-2 sticky top-0 z-40 ios-glass ${
       isLight ? 'text-slate-900 shadow-[0_2px_12px_rgba(0,0,0,0.03)]' : 'text-[#e6edf3] shadow-[0_4px_24px_rgba(0,0,0,0.4)]'
     }`}>
       <div className="w-full flex items-center justify-between gap-1.5 sm:gap-3">
         
         {/* Brand & Multi-Page Navigation Tabs */}
-        <div className="flex items-center space-x-2 sm:space-x-3 min-w-0 flex-1">
-          <div 
-            onClick={handleBrandClick}
-            className="flex items-center space-x-1.5 sm:space-x-2.5 cursor-pointer group shrink-0 ios-btn-spring"
-            title="Go to Home Dashboard"
-          >
-            <Logo size={28} className="sm:w-[32px] sm:h-[32px] shrink-0 transition-transform duration-300 group-hover:scale-105" isLight={isLight} />
-            <div className="flex items-center shrink-0">
-              <h1 className={`font-heading font-black text-xs sm:text-sm lg:text-base tracking-tight select-none whitespace-nowrap shrink-0 ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
-                INTER EXT <span className="font-heading font-black text-amber-500 hidden xl:inline">WORKFLOW ERP</span>
-              </h1>
-            </div>
+                {/* Brand */}
+        <div 
+          onClick={handleBrandClick}
+          className="flex items-center space-x-1.5 sm:space-x-2.5 cursor-pointer group shrink-0 ios-btn-spring"
+          title="Go to Home Dashboard"
+        >
+          <Logo size={28} className="sm:w-[32px] sm:h-[32px] shrink-0 transition-transform duration-300 group-hover:scale-105" isLight={isLight} />
+          <div className="flex items-center shrink-0">
+            <h1 className={`font-heading font-black text-xs sm:text-sm lg:text-base tracking-tight select-none whitespace-nowrap shrink-0 ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
+              INTER EXT <span className="font-heading font-black text-amber-500">WORKFLOW ERP</span>
+            </h1>
           </div>
-
-          {/* Quick ERP Switcher Pill for Cross-Department Management & Reporting (Hidden for Welders, Employees, Sreeja, and Sajitha Manoj who has dedicated office view) */}
-          {currentUser && currentUser.role !== 'employee' && !isSreejaUser(currentUser) && !isSajithaUser(currentUser) && (
-            <div className={`flex items-center p-0.5 sm:p-1 rounded-2xl shrink min-w-0 overflow-x-auto no-scrollbar transition-all ${
-              isLight 
-                ? 'bg-slate-200/60 border border-slate-300/60 shadow-inner' 
-                : 'bg-white/[0.06] border border-white/[0.08] shadow-[inset_0_1px_3px_rgba(0,0,0,0.4)]'
-            }`}>
-              {/* Design Section Tab (Hidden for Employees, Ajeesh Vijayan / Sourcing Profile, Accounts) */}
-              {!isSourcingUser(currentUser) && currentUser.role !== 'employee' && (
-                <button
-                  type="button"
-                  onClick={() => goToRouteOrRefresh(currentUser.role === 'designer' ? '/designer' : (currentUser.role === 'director' ? '/director' : '/dashboard'))}
-                  className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-extrabold transition-all flex items-center space-x-1.5 ios-btn-spring cursor-pointer select-none whitespace-nowrap ${
-                    !location.pathname.startsWith('/accounts') && 
-                    !location.pathname.startsWith('/management') && 
-                    !location.pathname.startsWith('/sourcing') && 
-                    !location.pathname.startsWith('/users') &&
-                    !location.pathname.startsWith('/schedule') &&
-                    !location.pathname.startsWith('/calendar')
-                      ? isLight
-                        ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-black/5 font-black'
-                        : 'bg-white/[0.14] text-white shadow-[0_2px_12px_rgba(0,0,0,0.3)] ring-1 ring-white/15 font-black backdrop-blur-md'
-                      : isLight
-                        ? 'text-slate-600 hover:text-slate-950 hover:bg-white/60 font-medium'
-                        : 'text-slate-400 hover:text-white hover:bg-white/[0.06] font-medium'
-                  }`}
-                  title="Go to Designer Section"
-                >
-                  <Sparkles className="w-3.5 h-3.5 shrink-0 text-amber-500" />
-                  <span className="hidden 2xl:inline">Designer Section</span>
-                  <span className="inline 2xl:hidden">Designers</span>
-                </button>
-              )}
-
-              {/* Reporting System / Management Section Tab */}
-              {isPrivileged && !isAjeeshUser(currentUser) && (
-                <button
-                  type="button"
-                  onClick={() => goToRouteOrRefresh('/management/reports')}
-                className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-extrabold transition-all flex items-center space-x-1.5 ios-btn-spring cursor-pointer select-none whitespace-nowrap ${
-                  location.pathname.startsWith('/management')
-                    ? isLight
-                      ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-black/5 font-black'
-                      : 'bg-white/[0.14] text-white shadow-[0_2px_12px_rgba(0,0,0,0.3)] ring-1 ring-white/15 font-black backdrop-blur-md'
-                    : isLight
-                      ? 'text-slate-600 hover:text-slate-950 hover:bg-white/60 font-medium'
-                      : 'text-slate-400 hover:text-white hover:bg-white/[0.06] font-medium'
-                }`}
-                title="Go to Management Section"
-              >
-                <Briefcase className="w-3.5 h-3.5 shrink-0 text-amber-500" />
-                <span className="hidden 2xl:inline">Management Section</span>
-                <span className="inline 2xl:hidden">Management</span>
-              </button>
-              )}
-
-              {/* Material Sourcing & Fleet Tab */}
-              {(isPrivileged || isSourcingUser(currentUser)) && (
-                <button
-                  type="button"
-                  onClick={() => goToRouteOrRefresh('/sourcing/allocations')}
-                className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-extrabold transition-all flex items-center space-x-1.5 ios-btn-spring cursor-pointer select-none whitespace-nowrap ${
-                  location.pathname.startsWith('/sourcing') && !location.pathname.startsWith('/sourcing/reports')
-                    ? isLight
-                      ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-black/5 font-black'
-                      : 'bg-white/[0.14] text-white shadow-[0_2px_12px_rgba(0,0,0,0.3)] ring-1 ring-white/15 font-black backdrop-blur-md'
-                    : isLight
-                      ? 'text-slate-600 hover:text-slate-950 hover:bg-white/60 font-medium'
-                      : 'text-slate-400 hover:text-white hover:bg-white/[0.06] font-medium'
-                }`}
-                title="Go to Material Sourcing & Fleet Section"
-              >
-                <Truck className="w-3.5 h-3.5 shrink-0 text-amber-500" />
-                <span className="hidden 2xl:inline">Sourcing &amp; Fleet</span>
-                <span className="inline 2xl:hidden">Sourcing</span>
-              </button>
-              )}
-
-              {/* Work Reports Tab for Sourcing User */}
-              {isSourcingUser(currentUser) && (
-                <button
-                  type="button"
-                  onClick={() => goToRouteOrRefresh('/sourcing/reports')}
-                className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-extrabold transition-all flex items-center space-x-1.5 ios-btn-spring cursor-pointer select-none whitespace-nowrap ${
-                  location.pathname.startsWith('/sourcing/reports')
-                    ? isLight
-                      ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-black/5 font-black'
-                      : 'bg-white/[0.14] text-white shadow-[0_2px_12px_rgba(0,0,0,0.3)] ring-1 ring-white/15 font-black backdrop-blur-md'
-                    : isLight
-                      ? 'text-slate-600 hover:text-slate-950 hover:bg-white/60 font-medium'
-                      : 'text-slate-400 hover:text-white hover:bg-white/[0.06] font-medium'
-                }`}
-                title="Go to Work Reports (Drivers & Sreeja)"
-              >
-                <FileText className="w-3.5 h-3.5 shrink-0 text-amber-500" />
-                <span className="hidden 2xl:inline">Work Reports</span>
-                <span className="inline 2xl:hidden">Reports</span>
-              </button>
-              )}
-
-              {/* Accounts & Procurement / Purchases Tab */}
-              {(isPrivileged || isAccountsUser(currentUser) || isSourcingUser(currentUser)) && (
-                <button
-                  type="button"
-                  onClick={() => goToRouteOrRefresh(isSourcingUser(currentUser) ? '/accounts/purchases' : '/accounts/daily-tasks')}
-                className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-extrabold transition-all flex items-center space-x-1.5 ios-btn-spring cursor-pointer select-none whitespace-nowrap ${
-                  location.pathname.startsWith('/accounts')
-                    ? isLight
-                      ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-black/5 font-black'
-                      : 'bg-white/[0.14] text-white shadow-[0_2px_12px_rgba(0,0,0,0.3)] ring-1 ring-white/15 font-black backdrop-blur-md'
-                    : isLight
-                      ? 'text-slate-600 hover:text-slate-950 hover:bg-white/60 font-medium'
-                      : 'text-slate-400 hover:text-white hover:bg-white/[0.06] font-medium'
-                }`}
-                title={isSourcingUser(currentUser) ? "Go to Purchases & Tasks" : "Go to Accounts & Finance Section"}
-              >
-                {isSourcingUser(currentUser) ? (
-                  <ShoppingBag className="w-3.5 h-3.5 shrink-0 text-amber-500" />
-                ) : (
-                  <Receipt className="w-3.5 h-3.5 shrink-0 text-amber-500" />
-                )}
-                <span className="hidden 2xl:inline">{isSourcingUser(currentUser) ? 'Purchases & Tasks' : 'Accounts & Finance'}</span>
-                <span className="inline 2xl:hidden">{isSourcingUser(currentUser) ? 'Purchases' : 'Accounts'}</span>
-              </button>
-              )}
-
-              {/* Company Schedule & Monthly Calendar Tab */}
-              {(isPrivileged || currentUser?.role === 'designer') && !isSreejaUser(currentUser) && (
-                <button
-                  type="button"
-                  onClick={() => goToRouteOrRefresh('/schedule')}
-                className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-extrabold transition-all flex items-center space-x-1.5 ios-btn-spring cursor-pointer select-none whitespace-nowrap ${
-                  location.pathname.startsWith('/schedule') || location.pathname.startsWith('/calendar') || location.search.includes('tab=schedule')
-                    ? isLight
-                      ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-black/5 font-black'
-                      : 'bg-white/[0.14] text-white shadow-[0_2px_12px_rgba(0,0,0,0.3)] ring-1 ring-white/15 font-black backdrop-blur-md'
-                    : isLight
-                      ? 'text-slate-600 hover:text-slate-950 hover:bg-white/60 font-medium'
-                      : 'text-slate-400 hover:text-white hover:bg-white/[0.06] font-medium'
-                }`}
-                title="Company Schedule & Monthly Master Calendar"
-              >
-                <CalendarDays className="w-3.5 h-3.5 shrink-0 text-amber-500" />
-                <span className="hidden lg:inline">Company Schedule and Calendar</span>
-                <span className="inline lg:hidden">Schedule</span>
-              </button>
-              )}
-
-              {/* Users & Staff Directory Tab (Moved to Last) */}
-              {(isDirector || isDeveloper || isManagementOrManager) && !isAjeeshUser(currentUser) && !isSreejaUser(currentUser) && (
-                <button
-                  type="button"
-                  onClick={() => goToRouteOrRefresh('/users')}
-                className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-extrabold transition-all flex items-center space-x-1.5 ios-btn-spring cursor-pointer select-none whitespace-nowrap ${
-                  location.pathname.startsWith('/users')
-                    ? isLight
-                      ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-black/5 font-black'
-                      : 'bg-white/[0.14] text-white shadow-[0_2px_12px_rgba(0,0,0,0.3)] ring-1 ring-white/15 font-black backdrop-blur-md'
-                    : isLight
-                      ? 'text-slate-600 hover:text-slate-950 hover:bg-white/60 font-medium'
-                      : 'text-slate-400 hover:text-white hover:bg-white/[0.06] font-medium'
-                }`}
-                title="Go to Corporate Users & Staff Directory"
-              >
-                <Users className="w-3.5 h-3.5 shrink-0 text-amber-500" />
-                <span className="inline">Users</span>
-              </button>
-              )}
-            </div>
-          )}
         </div>
 
         {/* Right User Actions & Controls (Guaranteed Pin to Right, Never Cropped) */}
@@ -674,6 +513,218 @@ export default function Navbar({
 
         </div>
       </div>
+
+      {/* Sub-Bar: Section Switching Options (Moved to under top navbar, left-aligned) */}
+      {currentUser && currentUser.role !== 'employee' && !isSreejaUser(currentUser) && !isAccountsUser(currentUser) && !isSajithaUser(currentUser) && (
+        <div ref={subBarContainerRef} className="w-full pt-2 pb-0.5 border-t border-slate-200/50 dark:border-white/[0.06] mt-2 flex items-center justify-start overflow-x-auto no-scrollbar scroll-smooth animate-fadeIn">
+          <div className={`flex items-center p-0.5 sm:p-1 rounded-2xl shrink min-w-0 overflow-x-auto no-scrollbar transition-all ${
+              isLight 
+                ? 'bg-slate-200/60 border border-slate-300/60 shadow-inner' 
+                : 'bg-white/[0.06] border border-white/[0.08] shadow-[inset_0_1px_3px_rgba(0,0,0,0.4)]'
+            }`}>
+              {/* Design Section Tab (Hidden for Employees, Ajeesh Vijayan / Sourcing Profile, Accounts) */}
+              {!isSourcingUser(currentUser) && currentUser.role !== 'employee' && (
+                <button
+                  type="button"
+                  data-active={
+                    !location.pathname.startsWith('/accounts') && 
+                    !location.pathname.startsWith('/management') && 
+                    !location.pathname.startsWith('/sourcing') && 
+                    !location.pathname.startsWith('/users') &&
+                    !location.pathname.startsWith('/schedule') &&
+                    !location.pathname.startsWith('/calendar') &&
+                    !location.pathname.startsWith('/complaints')
+                  }
+                  onClick={() => goToRouteOrRefresh(currentUser.role === 'designer' ? '/designer' : (currentUser.role === 'director' ? '/director' : '/dashboard'))}
+                  className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-extrabold transition-all flex items-center space-x-1.5 ios-btn-spring cursor-pointer select-none whitespace-nowrap ${
+                    !location.pathname.startsWith('/accounts') && 
+                    !location.pathname.startsWith('/management') && 
+                    !location.pathname.startsWith('/sourcing') && 
+                    !location.pathname.startsWith('/users') &&
+                    !location.pathname.startsWith('/schedule') &&
+                    !location.pathname.startsWith('/calendar') &&
+                    !location.pathname.startsWith('/complaints')
+                      ? isLight
+                        ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-black/5 font-black'
+                        : 'bg-white/[0.14] text-white shadow-[0_2px_12px_rgba(0,0,0,0.3)] ring-1 ring-white/15 font-black backdrop-blur-md'
+                      : isLight
+                        ? 'text-slate-600 hover:text-slate-950 hover:bg-white/60 font-medium'
+                        : 'text-slate-400 hover:text-white hover:bg-white/[0.06] font-medium'
+                  }`}
+                  title="Go to Designer Section"
+                >
+                  <Sparkles className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+                  <span className="hidden sm:inline">Designer Section</span>
+                  <span className="inline sm:hidden">Designers</span>
+                </button>
+              )}
+
+              {/* Reporting System / Management Section Tab */}
+              {isPrivileged && !isAjeeshUser(currentUser) && (
+                <button
+                  type="button"
+                  data-active={location.pathname.startsWith('/management')}
+                  onClick={() => goToRouteOrRefresh('/management/reports')}
+                className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-extrabold transition-all flex items-center space-x-1.5 ios-btn-spring cursor-pointer select-none whitespace-nowrap ${
+                  location.pathname.startsWith('/management')
+                    ? isLight
+                      ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-black/5 font-black'
+                      : 'bg-white/[0.14] text-white shadow-[0_2px_12px_rgba(0,0,0,0.3)] ring-1 ring-white/15 font-black backdrop-blur-md'
+                    : isLight
+                      ? 'text-slate-600 hover:text-slate-950 hover:bg-white/60 font-medium'
+                      : 'text-slate-400 hover:text-white hover:bg-white/[0.06] font-medium'
+                }`}
+                title="Go to Management Section"
+              >
+                <Briefcase className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+                <span className="hidden sm:inline">Management Section</span>
+                <span className="inline sm:hidden">Management</span>
+              </button>
+              )}
+
+              {/* Material Sourcing & Fleet Tab */}
+              {(isPrivileged || isSourcingUser(currentUser)) && (
+                <button
+                  type="button"
+                  data-active={location.pathname.startsWith('/sourcing') && !location.pathname.startsWith('/sourcing/reports')}
+                  onClick={() => goToRouteOrRefresh('/sourcing/allocations')}
+                className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-extrabold transition-all flex items-center space-x-1.5 ios-btn-spring cursor-pointer select-none whitespace-nowrap ${
+                  location.pathname.startsWith('/sourcing') && !location.pathname.startsWith('/sourcing/reports')
+                    ? isLight
+                      ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-black/5 font-black'
+                      : 'bg-white/[0.14] text-white shadow-[0_2px_12px_rgba(0,0,0,0.3)] ring-1 ring-white/15 font-black backdrop-blur-md'
+                    : isLight
+                      ? 'text-slate-600 hover:text-slate-950 hover:bg-white/60 font-medium'
+                      : 'text-slate-400 hover:text-white hover:bg-white/[0.06] font-medium'
+                }`}
+                title="Go to Material Sourcing & Fleet Section"
+              >
+                <Truck className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+                <span className="hidden sm:inline">Sourcing &amp; Fleet</span>
+                <span className="inline sm:hidden">Sourcing</span>
+              </button>
+              )}
+
+              {/* Work Reports Tab for Sourcing User */}
+              {isSourcingUser(currentUser) && (
+                <button
+                  type="button"
+                  data-active={location.pathname.startsWith('/sourcing/reports')}
+                  onClick={() => goToRouteOrRefresh('/sourcing/reports')}
+                className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-extrabold transition-all flex items-center space-x-1.5 ios-btn-spring cursor-pointer select-none whitespace-nowrap ${
+                  location.pathname.startsWith('/sourcing/reports')
+                    ? isLight
+                      ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-black/5 font-black'
+                      : 'bg-white/[0.14] text-white shadow-[0_2px_12px_rgba(0,0,0,0.3)] ring-1 ring-white/15 font-black backdrop-blur-md'
+                    : isLight
+                      ? 'text-slate-600 hover:text-slate-950 hover:bg-white/60 font-medium'
+                      : 'text-slate-400 hover:text-white hover:bg-white/[0.06] font-medium'
+                }`}
+                title="Go to Work Reports (Drivers & Sreeja)"
+              >
+                <FileText className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+                <span className="hidden sm:inline">Work Reports</span>
+                <span className="inline sm:hidden">Reports</span>
+              </button>
+              )}
+
+              {/* Accounts & Procurement / Purchases Tab */}
+              {(isPrivileged || isAccountsUser(currentUser) || isSourcingUser(currentUser)) && (
+                <button
+                  type="button"
+                  data-active={location.pathname.startsWith('/accounts')}
+                  onClick={() => goToRouteOrRefresh(isSourcingUser(currentUser) ? '/accounts/purchases' : '/accounts/daily-tasks')}
+                className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-extrabold transition-all flex items-center space-x-1.5 ios-btn-spring cursor-pointer select-none whitespace-nowrap ${
+                  location.pathname.startsWith('/accounts')
+                    ? isLight
+                      ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-black/5 font-black'
+                      : 'bg-white/[0.14] text-white shadow-[0_2px_12px_rgba(0,0,0,0.3)] ring-1 ring-white/15 font-black backdrop-blur-md'
+                    : isLight
+                      ? 'text-slate-600 hover:text-slate-950 hover:bg-white/60 font-medium'
+                      : 'text-slate-400 hover:text-white hover:bg-white/[0.06] font-medium'
+                }`}
+                title={isSourcingUser(currentUser) ? "Go to Purchases & Tasks" : "Go to Accounts & Finance Section"}
+              >
+                {isSourcingUser(currentUser) ? (
+                  <ShoppingBag className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+                ) : (
+                  <Receipt className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+                )}
+                <span className="hidden sm:inline">{isSourcingUser(currentUser) ? 'Purchases & Tasks' : 'Accounts & Finance'}</span>
+                <span className="inline sm:hidden">{isSourcingUser(currentUser) ? 'Purchases' : 'Accounts'}</span>
+              </button>
+              )}
+
+              {/* Company Schedule & Monthly Calendar Tab */}
+              {(isPrivileged || currentUser?.role === 'designer') && !isSreejaUser(currentUser) && (
+                <button
+                  type="button"
+                  data-active={location.pathname.startsWith('/schedule') || location.pathname.startsWith('/calendar') || location.search.includes('tab=schedule')}
+                  onClick={() => goToRouteOrRefresh('/schedule')}
+                className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-extrabold transition-all flex items-center space-x-1.5 ios-btn-spring cursor-pointer select-none whitespace-nowrap ${
+                  location.pathname.startsWith('/schedule') || location.pathname.startsWith('/calendar') || location.search.includes('tab=schedule')
+                    ? isLight
+                      ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-black/5 font-black'
+                      : 'bg-white/[0.14] text-white shadow-[0_2px_12px_rgba(0,0,0,0.3)] ring-1 ring-white/15 font-black backdrop-blur-md'
+                    : isLight
+                      ? 'text-slate-600 hover:text-slate-950 hover:bg-white/60 font-medium'
+                      : 'text-slate-400 hover:text-white hover:bg-white/[0.06] font-medium'
+                }`}
+                title="Company Schedule & Monthly Master Calendar"
+              >
+                <CalendarDays className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+                <span className="hidden md:inline">Company Schedule and Calendar</span>
+                <span className="inline md:hidden">Schedule</span>
+              </button>
+              )}
+
+              {/* Complaints Register Tab */}
+              {isComplaintsAllowedUser(currentUser) && (
+                <button
+                  type="button"
+                  data-active={location.pathname.startsWith('/complaints')}
+                  onClick={() => goToRouteOrRefresh('/complaints')}
+                  className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-extrabold transition-all flex items-center space-x-1.5 ios-btn-spring cursor-pointer select-none whitespace-nowrap ${
+                    location.pathname.startsWith('/complaints')
+                      ? isLight
+                        ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-black/5 font-black'
+                        : 'bg-white/[0.14] text-white shadow-[0_2px_12px_rgba(0,0,0,0.3)] ring-1 ring-white/15 font-black backdrop-blur-md'
+                      : isLight
+                        ? 'text-slate-600 hover:text-slate-950 hover:bg-white/60 font-medium'
+                        : 'text-slate-400 hover:text-white hover:bg-white/[0.06] font-medium'
+                  }`}
+                  title="Complaints Register & Resolution Tracking"
+                >
+                  <Wrench className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+                  <span className="hidden sm:inline">Complaints Register</span>
+                  <span className="inline sm:hidden">Complaints</span>
+                </button>
+              )}
+
+              {/* Users & Staff Directory Tab (Moved to Last) */}
+              {(isDirector || isDeveloper || isManagementOrManager) && !isAjeeshUser(currentUser) && !isSreejaUser(currentUser) && (
+                <button
+                  type="button"
+                  data-active={location.pathname.startsWith('/users')}
+                  onClick={() => goToRouteOrRefresh('/users')}
+                className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-extrabold transition-all flex items-center space-x-1.5 ios-btn-spring cursor-pointer select-none whitespace-nowrap ${
+                  location.pathname.startsWith('/users')
+                    ? isLight
+                      ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-black/5 font-black'
+                      : 'bg-white/[0.14] text-white shadow-[0_2px_12px_rgba(0,0,0,0.3)] ring-1 ring-white/15 font-black backdrop-blur-md'
+                    : isLight
+                      ? 'text-slate-600 hover:text-slate-950 hover:bg-white/60 font-medium'
+                      : 'text-slate-400 hover:text-white hover:bg-white/[0.06] font-medium'
+                }`}
+                title="Go to Corporate Users & Staff Directory"
+              >
+                <Users className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+                <span className="inline">Users</span>
+              </button>
+              )}
+            </div>
+        </div>
+      )}
     </header>
   );
 }
