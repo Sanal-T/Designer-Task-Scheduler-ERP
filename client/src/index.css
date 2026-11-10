@@ -41,6 +41,25 @@
     visibility: hidden !important;
     pointer-events: none !important;
   }
+
+  /* Custom date picker indicator styling for high visibility and crisp alignment */
+  input[type="date"] {
+    color-scheme: light dark;
+  }
+  input[type="date"]::-webkit-calendar-picker-indicator {
+    cursor: pointer;
+    opacity: 0.8;
+    transition: opacity 0.2s ease, transform 0.15s ease;
+    padding: 0px 2px;
+  }
+  input[type="date"]::-webkit-calendar-picker-indicator:hover {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+  .dark input[type="date"]::-webkit-calendar-picker-indicator,
+  [data-theme="dark"] input[type="date"]::-webkit-calendar-picker-indicator {
+    filter: invert(0.85);
+  }
 }
 
 /* Premium Atmospheric Backgrounds */
@@ -896,6 +915,65 @@ body.modal-open {
 
 .animate-carousel-prev {
   animation: carouselSlideInLeft 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Preloader Initial CSS */
+#dth-initial-preloader {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  user-select: none;
+}
+html.dark #dth-initial-preloader {
+  background: rgba(11, 15, 23, 0.45);
+  color: #e6edf3;
+}
+html:not(.dark) #dth-initial-preloader {
+  background: rgba(241, 245, 249, 0.5);
+  color: #0f172a;
+}
+#dth-initial-card {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+@keyframes dthPreFloat {
+  0%, 100% { transform: translateY(0px) scale(1); }
+  50% { transform: translateY(-4px) scale(1.02); }
+}
+@keyframes dthPreShimmerSweep {
+  0% { transform: translate(-100%, -100%); opacity: 0; }
+  12% { opacity: 1; }
+  50% { transform: translate(50%, 50%); opacity: 1; }
+  70%, 100% { transform: translate(100%, 100%); opacity: 0; }
+}
+@keyframes dthPreRadar {
+  0% { transform: scale(0.5); opacity: 0.9; }
+  55% { opacity: 0.5; }
+  100% { transform: scale(3.8); opacity: 0; }
+}
+@keyframes dthPreCore {
+  0%, 100% { transform: scale(0.9); opacity: 0.75; }
+  50% { transform: scale(1.35); opacity: 1; }
+}
+@keyframes dthPreSparkle {
+  0%, 75%, 100% { transform: scale(0); opacity: 0; }
+  85% { transform: scale(1.6); opacity: 1; }
+  92% { transform: scale(0.5); opacity: 0.4; }
+}
+@keyframes dthPreShimmer {
+  0% { left: -50%; width: 30%; }
+  50% { width: 60%; }
+  100% { left: 100%; width: 30%; }
 }
 
 
