@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Sparkles, Power, Moon, Sun, LogOut, ShieldCheck, ShieldAlert, User, Users, Code, Settings, Edit3, KeyRound, RotateCcw, RotateCw, Building2, ChevronDown, Mail, UserCheck, History, Search, Keyboard, Briefcase, Receipt, Bell, BellOff, Truck, ShoppingBag, ClipboardList, CalendarDays, FileText, Wrench } from 'lucide-react';
+import { Sparkles, Power, Moon, Sun, LogOut, ShieldCheck, ShieldAlert, User, Users, Code, Settings, Edit3, KeyRound, RotateCcw, RotateCw, Building2, ChevronDown, Mail, UserCheck, History, Search, Keyboard, Briefcase, Receipt, Bell, BellOff, Truck, ShoppingBag, ClipboardList, CalendarDays, FileText, Wrench, Inbox } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import Logo from './Logo';
 import { isAccountsUser, isSourcingUser, isAjeeshUser, isSreejaUser, isSajithaUser, isComplaintsAllowedUser } from '../App';
@@ -522,6 +522,29 @@ export default function Navbar({
                 ? 'bg-slate-200/60 border border-slate-300/60 shadow-inner' 
                 : 'bg-white/[0.06] border border-white/[0.08] shadow-[inset_0_1px_3px_rgba(0,0,0,0.4)]'
             }`}>
+              {/* Enquiry Register Tab (Top of Funnel: All Enquiries, Lead Management & Pipeline) */}
+              {!isSourcingUser(currentUser) && currentUser.role !== 'employee' && !isSreejaUser(currentUser) && (
+                <button
+                  type="button"
+                  data-active={location.pathname.startsWith('/enquiries')}
+                  onClick={() => goToRouteOrRefresh('/enquiries')}
+                  className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-extrabold transition-all flex items-center space-x-1.5 ios-btn-spring cursor-pointer select-none whitespace-nowrap ${
+                    location.pathname.startsWith('/enquiries')
+                      ? isLight
+                        ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-black/5 font-black'
+                        : 'bg-white/[0.14] text-white shadow-[0_2px_12px_rgba(0,0,0,0.3)] ring-1 ring-white/15 font-black backdrop-blur-md'
+                      : isLight
+                        ? 'text-slate-600 hover:text-slate-950 hover:bg-white/60 font-medium'
+                        : 'text-slate-400 hover:text-white hover:bg-white/[0.06] font-medium'
+                  }`}
+                  title="Enquiry Register & Connected Workflow Hub"
+                >
+                  <Inbox className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+                  <span className="hidden sm:inline">Enquiry Register</span>
+                  <span className="inline sm:hidden">Enquiries</span>
+                </button>
+              )}
+
               {/* Design Section Tab (Hidden for Employees, Ajeesh Vijayan / Sourcing Profile, Accounts) */}
               {!isSourcingUser(currentUser) && currentUser.role !== 'employee' && (
                 <button
@@ -533,7 +556,8 @@ export default function Navbar({
                     !location.pathname.startsWith('/users') &&
                     !location.pathname.startsWith('/schedule') &&
                     !location.pathname.startsWith('/calendar') &&
-                    !location.pathname.startsWith('/complaints')
+                    !location.pathname.startsWith('/complaints') &&
+                    !location.pathname.startsWith('/enquiries')
                   }
                   onClick={() => goToRouteOrRefresh(currentUser.role === 'designer' ? '/designer' : (currentUser.role === 'director' ? '/director' : '/dashboard'))}
                   className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-extrabold transition-all flex items-center space-x-1.5 ios-btn-spring cursor-pointer select-none whitespace-nowrap ${
@@ -543,7 +567,8 @@ export default function Navbar({
                     !location.pathname.startsWith('/users') &&
                     !location.pathname.startsWith('/schedule') &&
                     !location.pathname.startsWith('/calendar') &&
-                    !location.pathname.startsWith('/complaints')
+                    !location.pathname.startsWith('/complaints') &&
+                    !location.pathname.startsWith('/enquiries')
                       ? isLight
                         ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-black/5 font-black'
                         : 'bg-white/[0.14] text-white shadow-[0_2px_12px_rgba(0,0,0,0.3)] ring-1 ring-white/15 font-black backdrop-blur-md'

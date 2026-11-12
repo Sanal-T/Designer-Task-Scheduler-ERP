@@ -15,6 +15,7 @@ import MaterialSourcingDashboard from './components/MaterialSourcingDashboard';
 import EmployeeWorkstation from './components/EmployeeWorkstation';
 import SchedulePage from './components/SchedulePage';
 import ComplaintsRegister from './components/ComplaintsRegister';
+import EnquiryRegister from './components/EnquiryRegister';
 import EmployeeProfileModal from './components/EmployeeProfileModal';
 import UsersPage from './components/UsersPage';
 import TaskModal from './components/TaskModal';
@@ -225,6 +226,7 @@ export default function App() {
   const [taskModalDesignerId, setTaskModalDesignerId] = useState(null);
   const [editingTask, setEditingTask] = useState(null);
   const [taskModalMode, setTaskModalMode] = useState(null);
+  const [taskModalInitialDate, setTaskModalInitialDate] = useState(null);
   const [isAddDesignerModalOpen, setIsAddDesignerModalOpen] = useState(false);
   const [addDesignerInitialRole, setAddDesignerInitialRole] = useState('designer');
 
@@ -1567,6 +1569,9 @@ export default function App() {
     setMinimizedItems((prev) => prev.filter((i) => i.id !== item.id));
     if (item.type === 'task') {
       setTaskModalDesignerId(item.payload?.designerId || null);
+      setEditingTask(item.payload?.editingTask || null);
+      setTaskModalMode(item.payload?.mode || null);
+      setTaskModalInitialDate(item.payload?.initialDate || null);
       setIsTaskModalOpen(true);
     }
     if (item.type === 'addDesigner') setIsAddDesignerModalOpen(true);
@@ -1607,7 +1612,11 @@ export default function App() {
     }
 
     if (targetDate && typeof targetDate === 'string' && targetDate.trim()) {
-      setSelectedDate(targetDate.trim());
+      const trimmedDate = targetDate.trim();
+      setSelectedDate(trimmedDate);
+      setTaskModalInitialDate(trimmedDate);
+    } else {
+      setTaskModalInitialDate(null);
     }
 
     const isManagementTarget = Boolean(
@@ -1644,6 +1653,7 @@ export default function App() {
         setIsTaskModalOpen(false);
         setTaskModalDesignerId(null);
         setEditingTask(null);
+        setTaskModalInitialDate(null);
         pushUndoAction({
           type: 'CREATE_TASK',
           taskId: newTask.id,
@@ -1693,6 +1703,7 @@ export default function App() {
           setIsTaskModalOpen(false);
           setTaskModalDesignerId(null);
           setEditingTask(null);
+          setTaskModalInitialDate(null);
 
           if (prevTask) {
             pushUndoAction({
@@ -1727,6 +1738,7 @@ export default function App() {
           setIsTaskModalOpen(false);
           setTaskModalDesignerId(null);
           setEditingTask(null);
+          setTaskModalInitialDate(null);
           if (prevTask) {
             pushUndoAction({
               type: 'UPDATE_TASK',
@@ -2024,8 +2036,12 @@ export default function App() {
     });
   };
 
+  const isEnquiriesPage = location.pathname.startsWith('/enquiries');
+
   return (
-    <div class={`min-h-screen flex flex-col w-full max-w-full overflow-x-hidden transition-colors duration-200 ${
+    <div className={`${
+      isEnquiriesPage ? 'h-screen max-h-screen overflow-hidden' : 'min-h-screen overflow-x-hidden'
+    } flex flex-col w-full max-w-full transition-colors duration-200 ${
       theme === 'light' ? 'bg-transparent text-slate-900' : 'bg-transparent text-[#e6edf3]'
     }`}>
       {/* High-End Reload & Startup Splash Animation */}
@@ -2058,7 +2074,9 @@ export default function App() {
       )}
 
       {/* Main Multi-Page View Routing */}
-      <main class="flex-1 w-full max-w-full overflow-x-hidden">
+      <main className={`flex-1 w-full max-w-full flex flex-col min-h-0 ${
+        isEnquiriesPage ? 'overflow-hidden h-full' : 'overflow-x-hidden'
+      }`}>
         <Routes>
           {/* Login Route - If already authenticated, redirect immediately to their dashboard */}
           <Route
@@ -2411,6 +2429,23 @@ export default function App() {
             }
           />
 
+          {/* Enquiry Register & Connected Workflow Hub Route */}
+          <Route
+            path="/enquiries/*"
+            element={
+              !currentUser ? (
+                <Navigate to="/login" replace />
+              ) : currentUser.role !== 'employee' && !isSreejaUser(currentUser) ? (
+                <EnquiryRegister
+                  currentUser={currentUser}
+                  theme={theme}
+                />
+              ) : (
+                <Navigate to={getDashboardPathForUser(currentUser)} replace />
+              )
+            }
+          />
+
           {/* Fallback Catch-All Route */}
           <Route
             path="*"
@@ -2442,6 +2477,7 @@ export default function App() {
           employees={employees}
           allEmployees={allEmployees}
           initialDesignerId={taskModalDesignerId}
+          initialDate={taskModalInitialDate}
           editingTask={editingTask}
           currentUser={currentUser}
           isManagementOnly={taskModalMode === 'management' || location.pathname.startsWith('/management')}
@@ -2452,8 +2488,9 @@ export default function App() {
             setTaskModalDesignerId(null);
             setEditingTask(null);
             setTaskModalMode(null);
+            setTaskModalInitialDate(null);
           }}
-          onMinimize={() => handleMinimizeModal('task', editingTask ? `Edit: ${editingTask.title}` : (taskModalMode === 'management' || location.pathname.startsWith('/management')) ? 'Assign Directive Draft' : 'Assign Task Draft', { designerId: taskModalDesignerId, editingTask, mode: taskModalMode })}
+          onMinimize={() => handleMinimizeModal('task', editingTask ? `Edit: ${editingTask.title}` : (taskModalMode === 'management' || location.pathname.startsWith('/management')) ? 'Assign Directive Draft' : 'Assign Task Draft', { designerId: taskModalDesignerId, editingTask, mode: taskModalMode, initialDate: taskModalInitialDate })}
           onSubmit={handleSaveTask}
           theme={theme}
         />

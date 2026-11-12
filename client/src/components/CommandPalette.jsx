@@ -172,11 +172,11 @@ export default function CommandPalette({
     {
       id: 'create-task',
       title: currentUser?.role === 'designer' ? 'Assign Task to Colleague' : 'Create New Task',
-      subtitle: 'Dispatch a new deliverable with priority & deadline',
+      subtitle: 'Assign a new deliverable with priority & deadline',
       shortcut: 'N',
       icon: Plus,
       category: 'Actions',
-      keywords: 'create new task assign dispatch add delegate colleague deliverable',
+      keywords: 'create new task assign add delegate colleague deliverable',
       visible: currentUser ? (currentUser.role !== 'designer' || isSeniorDesigner(currentUser)) : true,
       run: () => {
         onClose();
@@ -186,7 +186,7 @@ export default function CommandPalette({
     {
       id: 'assign-accounts-task',
       title: 'Assign Accounts Task',
-      subtitle: 'Dispatch accounts & finance checklist, billing audit or bank task to an accounts staff member',
+      subtitle: 'Assign accounts & finance checklist, billing audit or bank task to an accounts staff member',
       shortcut: 'Shift+A',
       icon: Plus,
       category: 'Actions',
@@ -233,7 +233,7 @@ export default function CommandPalette({
     {
       id: 'open-history',
       title: 'Action & Change History',
-      subtitle: 'Audit trail of recent dispatches, status changes, and edits',
+      subtitle: 'Audit trail of recent assignments, status changes, and edits',
       shortcut: 'Ctrl+H',
       icon: History,
       category: 'Actions',
@@ -428,7 +428,7 @@ export default function CommandPalette({
     {
       id: 'section-action-history',
       title: 'Action & Change History (Undo / Redo)',
-      subtitle: 'Audit trail of recent dispatches, status changes, and time edits',
+      subtitle: 'Audit trail of recent assignments, status changes, and time edits',
       badge: 'Audit',
       category: 'System & Security',
       icon: History,
@@ -457,13 +457,13 @@ export default function CommandPalette({
     },
     {
       id: 'section-manager-dash',
-      title: 'Manager Operations Dashboard & Task Dispatch',
+      title: 'Manager Operations Dashboard & Task Assignment',
       subtitle: 'Assign tasks, manage active deadlines, monitor team capacity & roster',
       badge: 'Workspace',
       category: 'Workspaces',
       icon: LayoutDashboard,
       iconColor: 'text-amber-500',
-      keywords: 'manager operations dashboard task dispatch kanban schedule board roster assign team pipeline',
+      keywords: 'manager operations dashboard task assignment kanban schedule board roster assign team pipeline',
       run: () => {
         onClose();
         if (onNavigate) onNavigate('/dashboard');
