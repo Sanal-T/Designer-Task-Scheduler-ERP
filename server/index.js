@@ -16,6 +16,7 @@ const employeeProfilesRouter = require('./routes/employeeProfiles');
 const schedulesRouter = require('./routes/schedules');
 const orgStructureRouter = require('./routes/orgStructure');
 const complaintsRouter = require('./routes/complaints');
+const enquiriesRouter = require('./routes/enquiries');
 const { initAutoPauseScheduler } = require('./services/autoPauseService');
 const { initAccountsReminderScheduler } = require('./services/accountsReminderService');
 const localWhatsAppService = require('./services/localWhatsAppService');
@@ -58,6 +59,7 @@ app.use('/api/employee-profiles', employeeProfilesRouter);
 app.use('/api/schedules', schedulesRouter);
 app.use('/api/org-structure', orgStructureRouter);
 app.use('/api/complaints', complaintsRouter);
+app.use('/api/enquiries', enquiriesRouter);
 
 // System Health Check Endpoint
 
@@ -112,7 +114,7 @@ app.use(express.static(clientBuildPath, {
 
 // Fallback for single-page client app routing
 app.use((req, res, next) => {
-  if (req.method === 'GET' && !req.path.startsWith('/api')) {
+  if ((req.method === 'GET' || req.method === 'HEAD') && !req.path.startsWith('/api')) {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     res.setHeader('Pragma', 'no-cache');
     res.setHeader('Expires', '0');
