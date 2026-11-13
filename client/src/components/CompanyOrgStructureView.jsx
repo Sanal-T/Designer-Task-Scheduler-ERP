@@ -844,7 +844,7 @@ export default function CompanyOrgStructureView({
                     className="p-3.5 rounded-2xl border-2 border-dashed border-blue-300 dark:border-blue-800 hover:border-blue-500 hover:bg-blue-50/50 dark:hover:bg-blue-950/20 text-blue-600 dark:text-blue-400 flex flex-col items-center justify-center min-h-[110px] transition text-center"
                   >
                     <Plus className="w-5 h-5 mb-1" />
-                    <span className="text-xs font-black">+ Add Direct Report</span>
+                    <span className="text-xs font-black">Add Direct Report</span>
                     <span className="text-[10px] text-slate-400">Add role reporting to Directors</span>
                   </button>
                 )}

@@ -54,7 +54,7 @@ export default function WorkTransferDetailsModal({
   const deadlineAt = task?.deadline_at || transfer.task_deadline_at;
   const isMidday = (task?.is_midday === 1 || transfer.task_is_midday === 1);
   const activeSeconds = task?.total_active_seconds || transfer.task_total_active_seconds || 0;
-  const managerName = task?.assigned_by_name || transfer.assigned_by_name || 'Front Office Dispatch';
+  const managerName = task?.assigned_by_name || transfer.assigned_by_name || 'Front Office Operations';
   const managerRole = task?.assigned_by_role || transfer.assigned_by_role || 'Front Office Manager';
   const currentDesigner = task?.user_name || transfer.current_designer_name || transfer.to_user_name || 'Staff Member';
 
@@ -336,7 +336,7 @@ export default function WorkTransferDetailsModal({
               isLight ? 'bg-white border-slate-200' : 'bg-[#0d1117] border-[#30363d]'
             }`}>
               <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block mb-1">
-                Dispatched By
+                Assigned By
               </span>
               <div>
                 <div className="flex items-center space-x-1.5 font-bold text-xs text-slate-900 dark:text-white">

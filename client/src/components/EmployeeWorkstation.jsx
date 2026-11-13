@@ -579,7 +579,7 @@ export default function EmployeeWorkstation({
                   No Scheduled Trips at the Moment
                 </h3>
                 <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
-                  When new trips or logistics allocations are dispatched to you, you will receive real-time notifications here.
+                  When new trips or logistics allocations are assigned to you, you will receive real-time notifications here.
                 </p>
               </div>
             ) : (

@@ -481,7 +481,7 @@ export default function CompanyWideReportingCenter({
               className="px-3 py-1.5 rounded-xl text-xs font-black bg-amber-500 hover:bg-amber-600 text-white shadow-xs shadow-amber-500/25 transition flex items-center space-x-1.5 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-              <span>+ Submit Report</span>
+              <span>Submit Report</span>
             </button>
           )}
 

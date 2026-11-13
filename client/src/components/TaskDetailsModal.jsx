@@ -500,7 +500,7 @@ export default function TaskDetailsModal({
                 </div>
               ) : (
                 <div>
-                  Dispatched by: <strong class="text-slate-700 dark:text-slate-300">{task?.assigned_by_name || 'Front Office Operations'}</strong>
+                  Assigned by: <strong class="text-slate-700 dark:text-slate-300">{task?.assigned_by_name || 'Front Office Operations'}</strong>
                   {task?.assigned_by_role && <span class="text-[10px] opacity-75"> ({task.assigned_by_role})</span>}
                 </div>
               )}

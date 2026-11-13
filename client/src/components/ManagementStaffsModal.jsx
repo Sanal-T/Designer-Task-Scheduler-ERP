@@ -138,9 +138,9 @@ export default function ManagementStaffsModal({
       'Email',
       'Phone',
       'Status',
-      'Total Dispatched Tasks',
-      'Active Dispatches',
-      'Completed Dispatches'
+      'Total Assigned Tasks',
+      'Active Assignments',
+      'Completed Assignments'
     ];
 
     const rows = filteredManagers.map((m, idx) => {
@@ -201,7 +201,7 @@ export default function ManagementStaffsModal({
                 </span>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                Executive management team overseeing operations & dispatches
+                Executive management team overseeing operations & task assignments
               </p>
             </div>
           </div>
