@@ -889,8 +889,8 @@ body.modal-open {
 /* Seamless Carousel Slide Animations */
 @keyframes carouselSlideInRight {
   0% {
-    opacity: 0;
-    transform: translateX(28px);
+    opacity: 0.35;
+    transform: translateX(18px);
   }
   100% {
     opacity: 1;
@@ -900,8 +900,8 @@ body.modal-open {
 
 @keyframes carouselSlideInLeft {
   0% {
-    opacity: 0;
-    transform: translateX(-28px);
+    opacity: 0.35;
+    transform: translateX(-18px);
   }
   100% {
     opacity: 1;
@@ -910,11 +910,11 @@ body.modal-open {
 }
 
 .animate-carousel-next {
-  animation: carouselSlideInRight 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: carouselSlideInRight 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .animate-carousel-prev {
-  animation: carouselSlideInLeft 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: carouselSlideInLeft 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 /* Preloader Initial CSS */
@@ -975,6 +975,76 @@ html:not(.dark) #dth-initial-preloader {
   50% { width: 60%; }
   100% { left: 100%; width: 30%; }
 }
+
+/* ==========================================================================
+   HIGH-VISIBILITY SPREADSHEET HORIZONTAL & VERTICAL SCROLLBAR
+   Prominent, easy-to-grab amber track & thumb for wide Excel/Sheets tables
+   ========================================================================== */
+.spreadsheet-scrollbar {
+  scrollbar-width: auto;
+  scrollbar-color: #d97706 #e2e8f0;
+}
+
+.spreadsheet-scrollbar::-webkit-scrollbar {
+  height: 14px !important;
+  width: 12px !important;
+}
+
+.spreadsheet-scrollbar::-webkit-scrollbar-track {
+  background: #e2e8f0 !important;
+  border-top: 1px solid #cbd5e1;
+}
+
+.spreadsheet-scrollbar::-webkit-scrollbar-thumb {
+  background: #d97706 !important;
+  border-radius: 6px;
+  border: 2px solid #e2e8f0;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+.spreadsheet-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #b45309 !important;
+}
+
+/* Dark mode override */
+.dark .spreadsheet-scrollbar,
+.theme-dark .spreadsheet-scrollbar {
+  scrollbar-color: #f59e0b #1e293b;
+}
+
+.dark .spreadsheet-scrollbar::-webkit-scrollbar,
+.theme-dark .spreadsheet-scrollbar::-webkit-scrollbar {
+  height: 14px !important;
+  width: 12px !important;
+}
+
+.dark .spreadsheet-scrollbar::-webkit-scrollbar-track,
+.theme-dark .spreadsheet-scrollbar::-webkit-scrollbar-track {
+  background: #1e293b !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.dark .spreadsheet-scrollbar::-webkit-scrollbar-thumb,
+.theme-dark .spreadsheet-scrollbar::-webkit-scrollbar-thumb {
+  background: #f59e0b !important;
+  border-radius: 6px;
+  border: 2px solid #1e293b;
+  box-shadow: 0 0 6px rgba(245, 158, 11, 0.5);
+}
+
+.dark .spreadsheet-scrollbar::-webkit-scrollbar-thumb:hover,
+.theme-dark .spreadsheet-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #fbbf24 !important;
+  box-shadow: 0 0 10px rgba(245, 158, 11, 0.8);
+}
+
+/* Strict Viewport Lock for Full-Height Applications (Enquiries Register) */
+html.lock-viewport, body.lock-viewport {
+  height: 100vh !important;
+  max-height: 100vh !important;
+  overflow: hidden !important;
+}
+
 
 
 
