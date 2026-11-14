@@ -434,14 +434,24 @@ export default function ManagerDashboard({
     return [...overdueTasks, ...approachingTasks];
   }, [overdueTasks, approachingTasks]);
 
-  // Auto-advance overdue carousel every 3 seconds (pauses on hover, resets cleanly on slide switch)
+  // Guarantee carousel index is always in bounds
+  useEffect(() => {
+    const listLength = overdueTasks.length > 0 ? overdueTasks.length : approachingTasks.length;
+    if (listLength === 0) {
+      if (overdueCarouselIndex !== 0) setOverdueCarouselIndex(0);
+    } else if (overdueCarouselIndex >= listLength) {
+      setOverdueCarouselIndex(0);
+    }
+  }, [overdueTasks.length, approachingTasks.length, overdueCarouselIndex]);
+
+  // Auto-advance overdue carousel every 3.5 seconds (pauses on hover, resets cleanly on slide switch)
   useEffect(() => {
     const listLength = overdueTasks.length > 0 ? overdueTasks.length : approachingTasks.length;
     if (isOverdueCarouselPaused || listLength <= 1) return;
     const timer = setTimeout(() => {
       setSlideDirection('next');
       setOverdueCarouselIndex(prev => (prev + 1) % listLength);
-    }, 3000);
+    }, 3500);
     return () => clearTimeout(timer);
   }, [isOverdueCarouselPaused, overdueCarouselIndex, overdueTasks.length, approachingTasks.length]);
 
@@ -1252,7 +1262,7 @@ export default function ManagerDashboard({
                             </div>
                             <span className="text-slate-300 dark:text-slate-600 hidden sm:inline">&bull;</span>
                             <div className="flex items-center space-x-1.5">
-                              <span className="text-slate-400 font-medium">Dispatched By:</span>
+                              <span className="text-slate-400 font-medium">Assigned By:</span>
                               <strong className="text-amber-600 dark:text-amber-400 font-extrabold flex items-center space-x-1">
                                 <ShieldCheck className="w-3.5 h-3.5" />
                                 <span>{task.assigned_by_name || 'Manager'}</span>
@@ -1298,7 +1308,7 @@ export default function ManagerDashboard({
                   <button
                     type="button"
                     onClick={handlePrev}
-                    className={`p-1.5 sm:p-2 rounded-xl border transition-all cursor-pointer active:scale-90 shadow-2xs hover:shadow-xs flex items-center justify-center ${
+                    className={`p-1.5 sm:p-2 rounded-xl border transition-all cursor-pointer active:scale-90 shadow-2xs hover:shadow-xs flex items-center justify-center focus:outline-none focus:ring-0 focus-visible:outline-none outline-none select-none ${
                       isOverdueActive
                         ? isLight 
                           ? 'bg-white hover:bg-rose-50 text-slate-700 hover:text-rose-600 border-rose-200/80 shadow-slate-200/50' 
@@ -1312,48 +1322,76 @@ export default function ManagerDashboard({
                     <ChevronLeft className="w-4 h-4" />
                   </button>
 
-                  {/* Industry Standard Pure Dynamic Carousel Indicator Track */}
-                  <div className="relative overflow-hidden w-48 sm:w-64 h-6 flex items-center justify-center select-none px-1">
-                    <div 
-                      className="flex items-center space-x-2 transition-transform duration-300 ease-out"
-                      style={{
-                        transform: `translateX(calc(50% - ${(safeIndex * 16) + 14}px))`
-                      }}
-                    >
-                      {currentList.map((_, dotIdx) => {
-                        const dist = Math.abs(dotIdx - safeIndex);
-                        const isCurrent = dotIdx === safeIndex;
-                        return (
-                          <button
-                            key={dotIdx}
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setSlideDirection(dotIdx < safeIndex ? 'prev' : 'next');
-                              setOverdueCarouselIndex(dotIdx);
-                            }}
-                            className={`shrink-0 rounded-full transition-all duration-300 cursor-pointer ${
-                              isCurrent
-                                ? isOverdueActive ? 'w-7 h-2 bg-rose-600 shadow-sm shadow-rose-500/40 ring-2 ring-rose-400/30' : 'w-7 h-2 bg-amber-500 shadow-sm shadow-amber-500/40 ring-2 ring-amber-400/30'
-                                : dist === 1
-                                ? isOverdueActive ? 'w-2 h-2 bg-rose-400 dark:bg-rose-500 hover:bg-rose-500' : 'w-2 h-2 bg-amber-400 dark:bg-amber-500 hover:bg-amber-500'
-                                : dist === 2
-                                ? isOverdueActive ? 'w-2 h-2 bg-rose-300 dark:bg-rose-700/80 hover:bg-rose-400' : 'w-2 h-2 bg-amber-300 dark:bg-amber-700/80 hover:bg-amber-400'
-                                : dist === 3
-                                ? isOverdueActive ? 'w-1.5 h-1.5 bg-rose-200 dark:bg-rose-800/60 hover:bg-rose-400' : 'w-1.5 h-1.5 bg-amber-200 dark:bg-amber-800/60 hover:bg-amber-400'
-                                : isOverdueActive ? 'w-1 h-1 bg-rose-200/50 dark:bg-rose-900/40 opacity-40 hover:opacity-80' : 'w-1 h-1 bg-amber-200/50 dark:bg-amber-900/40 opacity-40 hover:opacity-80'
-                            }`}
-                            title={`Jump to Task ${dotIdx + 1}`}
-                          />
-                        );
-                      })}
+                  {/* Modern Instagram-Style Dynamic Carousel Indicator Track */}
+                  <div className="relative h-6 flex items-center justify-center select-none px-2">
+                    <div className="flex items-center space-x-2">
+                      {(() => {
+                        const total = currentList.length;
+                        const maxDots = Math.min(total, 9);
+                        const half = Math.floor(maxDots / 2);
+                        let startIdx = safeIndex - half;
+                        if (startIdx < 0) {
+                          startIdx = 0;
+                        } else if (startIdx + maxDots > total) {
+                          startIdx = Math.max(0, total - maxDots);
+                        }
+
+                        const visibleDots = [];
+                        for (let i = 0; i < maxDots; i++) {
+                          visibleDots.push(startIdx + i);
+                        }
+
+                        return visibleDots.map((dotIdx) => {
+                          const isCurrent = dotIdx === safeIndex;
+                          const dist = Math.abs(dotIdx - safeIndex);
+                          const isEdge = (dotIdx === startIdx && startIdx > 0) || (dotIdx === startIdx + maxDots - 1 && startIdx + maxDots < total);
+
+                          return (
+                            <button
+                              key={dotIdx}
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSlideDirection(dotIdx < safeIndex ? 'prev' : 'next');
+                                setOverdueCarouselIndex(dotIdx);
+                              }}
+                              className={`shrink-0 rounded-full transition-all duration-300 cursor-pointer focus:outline-none focus:ring-0 focus-visible:outline-none outline-none select-none ${
+                                isCurrent
+                                  ? isOverdueActive
+                                    ? 'w-7 h-2 bg-rose-600 shadow-sm shadow-rose-500/40 ring-2 ring-rose-400/30'
+                                    : 'w-7 h-2 bg-amber-500 shadow-sm shadow-amber-500/40 ring-2 ring-amber-400/30'
+                                  : isEdge
+                                  ? isOverdueActive
+                                    ? 'w-1 h-1 bg-rose-300/60 dark:bg-rose-800/50 opacity-50 hover:opacity-100'
+                                    : 'w-1 h-1 bg-amber-300/60 dark:bg-amber-800/50 opacity-50 hover:opacity-100'
+                                  : dist === 1
+                                  ? isOverdueActive
+                                    ? 'w-2 h-2 bg-rose-400 dark:bg-rose-500 hover:bg-rose-500'
+                                    : 'w-2 h-2 bg-amber-400 dark:bg-amber-500 hover:bg-amber-500'
+                                  : dist === 2
+                                  ? isOverdueActive
+                                    ? 'w-2 h-2 bg-rose-300 dark:bg-rose-600/80 hover:bg-rose-400'
+                                    : 'w-2 h-2 bg-amber-300 dark:bg-amber-600/80 hover:bg-amber-400'
+                                  : dist === 3
+                                  ? isOverdueActive
+                                    ? 'w-1.5 h-1.5 bg-rose-300/80 dark:bg-rose-700/70 hover:bg-rose-400'
+                                    : 'w-1.5 h-1.5 bg-amber-300/80 dark:bg-amber-700/70 hover:bg-amber-400'
+                                  : isOverdueActive
+                                  ? 'w-1.5 h-1.5 bg-rose-200/80 dark:bg-rose-800/60 opacity-60 hover:opacity-100'
+                                  : 'w-1.5 h-1.5 bg-amber-200/80 dark:bg-amber-800/60 opacity-60 hover:opacity-100'
+                              }`}
+                              title={`Jump to Task ${dotIdx + 1}`}
+                            />
+                          );
+                        });
+                      })()}
                     </div>
                   </div>
 
                   <button
                     type="button"
                     onClick={handleNext}
-                    className={`p-1.5 sm:p-2 rounded-xl border transition-all cursor-pointer active:scale-90 shadow-2xs hover:shadow-xs flex items-center justify-center ${
+                    className={`p-1.5 sm:p-2 rounded-xl border transition-all cursor-pointer active:scale-90 shadow-2xs hover:shadow-xs flex items-center justify-center focus:outline-none focus:ring-0 focus-visible:outline-none outline-none select-none ${
                       isOverdueActive
                         ? isLight 
                           ? 'bg-white hover:bg-rose-50 text-slate-700 hover:text-rose-600 border-rose-200/80 shadow-slate-200/50' 
@@ -1595,10 +1633,10 @@ export default function ManagerDashboard({
                   </span>
                 </div>
                 <h3 class={`text-xl font-heading font-black mt-2 ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
-                  Front Office Managers & Task Dispatch Performance
+                  Front Office Managers & Task Assignment Performance
                 </h3>
                 <p class="text-xs text-slate-500 dark:text-[#8b949e] mt-1 max-w-3xl">
-                  Comprehensive executive oversight of task dispatches, manager assignment throughput, deadline coverage, and execution efficiency across all Front Office Managers.
+                  Comprehensive executive oversight of task assignments, manager assignment throughput, deadline coverage, and execution efficiency across all Front Office Managers.
                 </p>
               </div>
 
@@ -1621,12 +1659,12 @@ export default function ManagerDashboard({
                 <span class="text-[10px] text-slate-400 font-medium">Covering All Design Shifts</span>
               </div>
               <div class={`p-4 rounded-2xl border ${isLight ? 'bg-slate-50/80 border-slate-200' : 'bg-[#21262d]/80 border-[#30363d]'}`}>
-                <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Total Dispatches</span>
+                <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Total Assignments</span>
                 <span class="text-2xl font-black mt-1 block">{frontOfficeDispatches.length}</span>
                 <span class="text-[10px] text-slate-400 font-medium">Assigned by Front Office</span>
               </div>
               <div class={`p-4 rounded-2xl border ${isLight ? 'bg-slate-50/80 border-slate-200' : 'bg-[#21262d]/80 border-[#30363d]'}`}>
-                <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Completed Dispatches</span>
+                <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Completed Assignments</span>
                 <span class="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1 block">{frontOfficeCompleted}</span>
                 <span class="text-[10px] text-slate-400 font-medium">Delivered to Clients</span>
               </div>
@@ -1692,7 +1730,7 @@ export default function ManagerDashboard({
                       <div class={`p-2.5 rounded-xl border text-center ${
                         isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
                       }`}>
-                        <span class="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Dispatched</span>
+                        <span class="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Assigned</span>
                         <span class="text-sm font-extrabold text-blue-500">{fomTasks.length}</span>
                       </div>
                       <div class={`p-2.5 rounded-xl border text-center ${
@@ -1709,14 +1747,14 @@ export default function ManagerDashboard({
                       </div>
                     </div>
 
-                    {/* Recent Dispatches by this Manager */}
+                    {/* Recent Assignments by this Manager */}
                     <div class="space-y-2 pt-2">
                       <span class="text-[11px] font-extrabold uppercase text-slate-400 block tracking-wider">
-                        Recent Dispatches ({recentDispatches.length})
+                        Recent Assignments ({recentDispatches.length})
                       </span>
                       {recentDispatches.length === 0 ? (
                         <div class="p-3 text-center text-xs text-slate-400 border border-dashed rounded-xl border-slate-200 dark:border-slate-800">
-                          No tasks dispatched yet.
+                          No tasks assigned yet.
                         </div>
                       ) : (
                         <div class="space-y-1.5">
@@ -1757,7 +1795,7 @@ export default function ManagerDashboard({
                       }}
                       class="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline flex items-center space-x-1"
                     >
-                      <span>Filter Dispatches in Grid &rarr;</span>
+                      <span>Filter Assignments in Grid &rarr;</span>
                     </button>
                   </div>
                 </div>
@@ -1765,16 +1803,16 @@ export default function ManagerDashboard({
             })}
           </div>
 
-          {/* Full Front Office Dispatch Table */}
+          {/* Full Front Office Assignments Table */}
           <div class={`p-6 rounded-3xl border shadow-sm ${
             isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
           }`}>
             <div class="flex items-center justify-between mb-4">
               <div>
                 <h4 class={`text-base font-extrabold ${isLight ? 'text-slate-900' : 'text-[#e6edf3]'}`}>
-                  All Front Office Dispatches Log
+                  All Front Office Assignments Log
                 </h4>
-                <p class="text-xs text-slate-400">Chronological audit of all tasks dispatched by Front Office Managers.</p>
+                <p class="text-xs text-slate-400">Chronological audit of all tasks assigned by Front Office Managers.</p>
               </div>
               <span class="px-3 py-1 bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 rounded-xl text-xs font-extrabold">
                 {frontOfficeDispatches.length} Total Records
@@ -1788,7 +1826,7 @@ export default function ManagerDashboard({
                 }`}>
                   <tr>
                     <th class="p-3.5">Task Title</th>
-                    <th class="p-3.5">Dispatched By (FO Manager)</th>
+                    <th class="p-3.5">Assigned By (FO Manager)</th>
                     <th class="p-3.5">Assigned Designer</th>
                     <th class="p-3.5">Work Deadline</th>
                     <th class="p-3.5">Scheduled Date</th>
@@ -1926,7 +1964,7 @@ export default function ManagerDashboard({
                   isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3]'
                 }`}
               >
-                <option value="all">All Dispatchers & Seniors</option>
+                <option value="all">All Assigners & Seniors</option>
                 <optgroup label="Management & Front Office">
                   {allDispatchers
                     .filter(m => m.role !== 'senior_designer')
@@ -2239,7 +2277,7 @@ export default function ManagerDashboard({
                   isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-[#e6edf3]'
                 }`}
               >
-                <option value="all">All Dispatchers & Seniors</option>
+                <option value="all">All Assigners & Seniors</option>
                 <optgroup label="Management & Front Office">
                   {allDispatchers
                     .filter(m => m.role !== 'senior_designer')
@@ -2899,7 +2937,7 @@ export default function ManagerDashboard({
                   <tr>
                     <th className="p-3">Task Details</th>
                     <th className="p-3">Assigned Designer</th>
-                    <th className="p-3">Dispatched By</th>
+                    <th className="p-3">Assigned By</th>
                     <th className="p-3">Priority</th>
                     <th className="p-3">Deadline & Delay</th>
                     <th className="p-3 text-right">Actions</th>
