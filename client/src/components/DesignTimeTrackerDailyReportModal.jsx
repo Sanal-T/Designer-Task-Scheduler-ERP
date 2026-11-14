@@ -4,7 +4,7 @@ import {
   Users, User, ShieldCheck, CheckCircle2, Clock, AlertTriangle, 
   Search, Filter, Eye, ArrowRightLeft, 
   BarChart3, Layers, Calendar, Printer, FileSpreadsheet,
-  X, Zap, Coffee, Table, Briefcase
+  X, Zap, Coffee, Table, Briefcase, ChevronLeft, ChevronRight
 } from 'lucide-react';
 import { useScrollLock } from '../utils/scrollLock';
 import { useEscapeKey } from '../utils/escapeStack';
@@ -253,6 +253,10 @@ export default function DesignTimeTrackerDailyReportModal({
   const [modalSelectedDate, setModalSelectedDate] = useState(() => getLocalDateString());
   const [modalSearchTerm, setModalSearchTerm] = useState('');
   const [hasLoggedHoursOnly, setHasLoggedHoursOnly] = useState(false);
+  const [modalMatrixPage, setModalMatrixPage] = useState(1);
+  const [modalMatrixPageSize, setModalMatrixPageSize] = useState(50);
+  const [modalLedgerPage, setModalLedgerPage] = useState(1);
+  const [modalLedgerPageSize, setModalLedgerPageSize] = useState(50);
   const [tick, setTick] = useState(0);
 
   // Sync initial state when modal opens
@@ -264,8 +268,16 @@ export default function DesignTimeTrackerDailyReportModal({
       setModalSelectedDate(getLocalDateString());
       setModalSearchTerm('');
       setHasLoggedHoursOnly(false);
+      setModalMatrixPage(1);
+      setModalLedgerPage(1);
     }
   }, [isOpen, initialDesignerId, initialDateScope, initialReportMode]);
+
+  // Reset pagination when filters change
+  useEffect(() => {
+    setModalMatrixPage(1);
+    setModalLedgerPage(1);
+  }, [modalSearchTerm, modalDesignerId, modalDateScope, modalSelectedDate, modalReportMode, hasLoggedHoursOnly]);
 
   // Lock background scroll when open
   useScrollLock(isOpen);
@@ -475,6 +487,36 @@ export default function DesignTimeTrackerDailyReportModal({
       return 0;
     });
   }, [modalTasks, targetDateForModal, designers, modalDesignerId, tick]);
+
+  // Modal Task Dispatches Matrix Pagination (around 50 tasks per page)
+  const isMatrixPageAll = modalMatrixPageSize === 'all';
+  const effectiveMatrixPageSize = isMatrixPageAll ? (modalTasks.length || 1) : Number(modalMatrixPageSize);
+  const modalMatrixTotalPages = isMatrixPageAll ? 1 : (Math.ceil(modalTasks.length / effectiveMatrixPageSize) || 1);
+  const safeModalMatrixPage = Math.min(Math.max(1, modalMatrixPage), modalMatrixTotalPages);
+
+  const paginatedModalTasks = useMemo(() => {
+    if (isMatrixPageAll) return modalTasks;
+    const start = (safeModalMatrixPage - 1) * effectiveMatrixPageSize;
+    return modalTasks.slice(start, start + effectiveMatrixPageSize);
+  }, [modalTasks, safeModalMatrixPage, effectiveMatrixPageSize, isMatrixPageAll]);
+
+  const startMatrixIndex = modalTasks.length === 0 ? 0 : (safeModalMatrixPage - 1) * effectiveMatrixPageSize + 1;
+  const endMatrixIndex = isMatrixPageAll ? modalTasks.length : Math.min(safeModalMatrixPage * effectiveMatrixPageSize, modalTasks.length);
+
+  // Modal Timesheet Ledger Pagination
+  const isLedgerPageAll = modalLedgerPageSize === 'all';
+  const effectiveLedgerPageSize = isLedgerPageAll ? (timesheetLedgerRows.length || 1) : Number(modalLedgerPageSize);
+  const modalLedgerTotalPages = isLedgerPageAll ? 1 : (Math.ceil(timesheetLedgerRows.length / effectiveLedgerPageSize) || 1);
+  const safeModalLedgerPage = Math.min(Math.max(1, modalLedgerPage), modalLedgerTotalPages);
+
+  const paginatedTimesheetLedgerRows = useMemo(() => {
+    if (isLedgerPageAll) return timesheetLedgerRows;
+    const start = (safeModalLedgerPage - 1) * effectiveLedgerPageSize;
+    return timesheetLedgerRows.slice(start, start + effectiveLedgerPageSize);
+  }, [timesheetLedgerRows, safeModalLedgerPage, effectiveLedgerPageSize, isLedgerPageAll]);
+
+  const startLedgerIndex = timesheetLedgerRows.length === 0 ? 0 : (safeModalLedgerPage - 1) * effectiveLedgerPageSize + 1;
+  const endLedgerIndex = isLedgerPageAll ? timesheetLedgerRows.length : Math.min(safeModalLedgerPage * effectiveLedgerPageSize, timesheetLedgerRows.length);
 
   const buildGroupedDesigners = (taskList, dateScope = null) => {
     if (!taskList || taskList.length === 0) return [];
@@ -802,9 +844,9 @@ export default function DesignTimeTrackerDailyReportModal({
 
     if (modalReportMode === 'table') {
       const summaryBlock = [
-        ['DESIGN TIME TRACKER - MATRIX DISPATCH OVERVIEW'],
+        ['DESIGN TIME TRACKER - MATRIX ASSIGNMENT OVERVIEW'],
         ['Report Period:', reportDateFormatted, '', 'Generated At (IST):', nowFormatted],
-        ['Total Dispatches Displayed:', modalTasks.length, '', 'Cumulative Work Duration:', `${formatDurationExact(reportTotalSeconds)} (${formatHours(reportTotalSeconds)})`],
+        ['Total Assignments Displayed:', modalTasks.length, '', 'Cumulative Work Duration:', `${formatDurationExact(reportTotalSeconds)} (${formatHours(reportTotalSeconds)})`],
         []
       ];
 
@@ -851,7 +893,7 @@ export default function DesignTimeTrackerDailyReportModal({
         `${modalTasks.length} tasks`, ''
       ];
 
-      const filename = `Design_Matrix_Dispatch_Overview_${scopeName}.xlsx`;
+      const filename = `Design_Matrix_Assignment_Overview_${scopeName}.xlsx`;
       exportAoaToExcel(filename, 'Matrix Overview', [...summaryBlock, headers, ...dataRows, footerRow]);
       return;
     }
@@ -1116,7 +1158,7 @@ export default function DesignTimeTrackerDailyReportModal({
             <tfoot>
               <tr style="background: #f8fafc; font-weight: 900; border-top: 2px solid #0f172a;">
                 <td style="padding: 10px 8px; font-size: 12px;">GRAND TOTAL</td>
-                <td style="padding: 10px 8px; font-size: 11px; color: #64748b;">${reportWorkersLogged} Designers Logged &bull; ${modalTasks.length} Dispatches</td>
+                <td style="padding: 10px 8px; font-size: 11px; color: #64748b;">${reportWorkersLogged} Designers Logged &bull; ${modalTasks.length} Assignments</td>
                 <td colspan="2" style="text-align: right; padding: 10px 8px; font-size: 11px; text-transform: uppercase;">Cumulative Work Time:</td>
                 <td style="padding: 10px 8px; text-align: right; font-family: monospace; font-size: 14px; color: #b45309; white-space: nowrap;">${formatDurationExact(reportTotalSeconds)}</td>
               </tr>
@@ -1600,7 +1642,7 @@ export default function DesignTimeTrackerDailyReportModal({
                 }`}>
                   {modalReportMode === 'timesheet-ledger'
                     ? `${timesheetLedgerRows.length} Sessions Logged`
-                    : `${modalTasks.length} Dispatches`}
+                    : `${modalTasks.length} Assignments`}
                 </span>
                 <span className="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 flex items-center space-x-1">
                   <Clock className="w-3.5 h-3.5 text-amber-500 shrink-0" />
@@ -2264,7 +2306,9 @@ export default function DesignTimeTrackerDailyReportModal({
                         </td>
                       </tr>
                     ) : (
-                      timesheetLedgerRows.map((r, rIdx) => (
+                      paginatedTimesheetLedgerRows.map((r, rIdx) => {
+                        const rowGlobalIndex = startLedgerIndex + rIdx;
+                        return (
                         <tr 
                           key={`${r.id}-${rIdx}`}
                           className={`transition hover:bg-amber-500/5 ${
@@ -2272,7 +2316,7 @@ export default function DesignTimeTrackerDailyReportModal({
                           }`}
                         >
                           <td className="py-3 px-3 text-center font-mono font-bold text-slate-400 text-[11px]">
-                            {rIdx + 1}
+                            {rowGlobalIndex}
                           </td>
                           <td className="py-3 px-3 whitespace-nowrap font-bold text-slate-600 dark:text-slate-300 text-xs">
                             {r.date}
@@ -2335,29 +2379,161 @@ export default function DesignTimeTrackerDailyReportModal({
                             )}
                           </td>
                         </tr>
-                      ))
-                    )}
-                  </tbody>
-                  {timesheetLedgerRows.length > 0 && (
-                    <tfoot>
-                      <tr className={`border-t font-heading font-black text-xs uppercase ${
-                        isLight ? 'bg-slate-100 text-slate-800' : 'bg-[#21262d] text-[#e6edf3]'
-                      }`}>
-                        <td colSpan={8} className="py-3 px-4 text-right">
-                          Cumulative Total Time Logged:
-                        </td>
-                        <td className="py-3 px-3 font-mono font-black text-xs text-amber-600 dark:text-amber-400 whitespace-nowrap">
-                          {formatDurationExact(timesheetLedgerRows.reduce((sum, r) => sum + (r.durationSecs || 0), 0))}
-                        </td>
-                        <td colSpan={2} className="py-3 px-3 text-slate-500 text-[11px] font-normal font-sans">
-                          ({timesheetLedgerRows.length} sessions)
-                        </td>
-                      </tr>
-                    </tfoot>
+                      );
+                    })
                   )}
-                </table>
-              </div>
+                </tbody>
+                {timesheetLedgerRows.length > 0 && (
+                  <tfoot>
+                    <tr className={`border-t font-heading font-black text-xs uppercase ${
+                      isLight ? 'bg-slate-100 text-slate-800' : 'bg-[#21262d] text-[#e6edf3]'
+                    }`}>
+                      <td colSpan={8} className="py-3 px-4 text-right">
+                        Cumulative Total Time Logged:
+                      </td>
+                      <td className="py-3 px-3 font-mono font-black text-xs text-amber-600 dark:text-amber-400 whitespace-nowrap">
+                        {formatDurationExact(timesheetLedgerRows.reduce((sum, r) => sum + (r.durationSecs || 0), 0))}
+                      </td>
+                      <td colSpan={2} className="py-3 px-3 text-slate-500 text-[11px] font-normal font-sans">
+                        ({timesheetLedgerRows.length} sessions)
+                      </td>
+                    </tr>
+                  </tfoot>
+                )}
+              </table>
             </div>
+
+            {/* Timesheet Ledger Pagination Controls Bar */}
+            {timesheetLedgerRows.length > 0 && (
+              <div className={`p-3.5 border-t flex flex-col sm:flex-row items-center justify-between gap-3 text-xs no-print ${
+                isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#1c2333]/60 border-[#30363d]'
+              }`}>
+                {/* Count & Range Info */}
+                <div className="flex items-center gap-2">
+                  <span className={`font-semibold ${isLight ? 'text-slate-600' : 'text-[#8b949e]'}`}>
+                    Showing <span className="font-bold text-slate-900 dark:text-white">{startLedgerIndex}-{endLedgerIndex}</span> of <span className="font-bold text-amber-600 dark:text-amber-400">{timesheetLedgerRows.length}</span> sessions
+                  </span>
+                  {!isLedgerPageAll && modalLedgerTotalPages > 1 && (
+                    <span className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${
+                      isLight ? 'bg-white border border-slate-200 text-slate-700' : 'bg-[#21262d] text-slate-300'
+                    }`}>
+                      Page {safeModalLedgerPage} of {modalLedgerTotalPages}
+                    </span>
+                  )}
+                </div>
+
+                {/* Per-Page Selector & Navigation Controls */}
+                <div className="flex items-center flex-wrap gap-2.5">
+                  <div className="flex items-center space-x-1.5">
+                    <span className={`text-[11px] font-bold ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>Sessions / Page:</span>
+                    <select
+                      value={modalLedgerPageSize}
+                      onChange={(e) => {
+                        const val = e.target.value === 'all' ? 'all' : Number(e.target.value);
+                        setModalLedgerPageSize(val);
+                        setModalLedgerPage(1);
+                      }}
+                      className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border focus:outline-none transition cursor-pointer ${
+                        isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-white'
+                      }`}
+                    >
+                      <option value={25}>25 sessions</option>
+                      <option value={50}>50 sessions</option>
+                      <option value={100}>100 sessions</option>
+                      <option value="all">All ({timesheetLedgerRows.length})</option>
+                    </select>
+                  </div>
+
+                  {!isLedgerPageAll && modalLedgerTotalPages > 1 && (
+                    <div className="flex items-center space-x-1">
+                      <button
+                        type="button"
+                        disabled={safeModalLedgerPage <= 1}
+                        onClick={() => setModalLedgerPage(1)}
+                        className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${
+                          isLight 
+                            ? 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700' 
+                            : 'bg-[#21262d] hover:bg-[#30363d] border-[#30363d] text-slate-300'
+                        }`}
+                        title="First Page"
+                      >
+                        « First
+                      </button>
+                      <button
+                        type="button"
+                        disabled={safeModalLedgerPage <= 1}
+                        onClick={() => setModalLedgerPage(p => Math.max(1, p - 1))}
+                        className={`p-1.5 rounded-xl border transition cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${
+                          isLight 
+                            ? 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700' 
+                            : 'bg-[#21262d] hover:bg-[#30363d] border-[#30363d] text-slate-300'
+                        }`}
+                        title="Previous Page"
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                      </button>
+
+                      {(() => {
+                        const pages = [];
+                        const windowSize = 5;
+                        let start = Math.max(1, safeModalLedgerPage - 2);
+                        let end = Math.min(modalLedgerTotalPages, start + windowSize - 1);
+                        if (end - start + 1 < windowSize) {
+                          start = Math.max(1, end - windowSize + 1);
+                        }
+                        for (let i = start; i <= end; i++) {
+                          pages.push(i);
+                        }
+                        return pages.map(num => (
+                          <button
+                            key={num}
+                            type="button"
+                            onClick={() => setModalLedgerPage(num)}
+                            className={`w-7 h-7 rounded-xl font-black text-xs border transition cursor-pointer ${
+                              num === safeModalLedgerPage
+                                ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-xs'
+                                : isLight 
+                                  ? 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700' 
+                                  : 'bg-[#21262d] hover:bg-[#30363d] border-[#30363d] text-slate-300'
+                            }`}
+                          >
+                            {num}
+                          </button>
+                        ));
+                      })()}
+
+                      <button
+                        type="button"
+                        disabled={safeModalLedgerPage >= modalLedgerTotalPages}
+                        onClick={() => setModalLedgerPage(p => Math.min(modalLedgerTotalPages, p + 1))}
+                        className={`p-1.5 rounded-xl border transition cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${
+                          isLight 
+                            ? 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700' 
+                            : 'bg-[#21262d] hover:bg-[#30363d] border-[#30363d] text-slate-300'
+                        }`}
+                        title="Next Page"
+                      >
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={safeModalLedgerPage >= modalLedgerTotalPages}
+                        onClick={() => setModalLedgerPage(modalLedgerTotalPages)}
+                        className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${
+                          isLight 
+                            ? 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700' 
+                            : 'bg-[#21262d] hover:bg-[#30363d] border-[#30363d] text-slate-300'
+                        }`}
+                        title="Last Page"
+                      >
+                        Last »
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
           </div>
         ) : (
           /* MATRIX TABLE VIEW */
@@ -2388,7 +2564,7 @@ export default function DesignTimeTrackerDailyReportModal({
                         </td>
                       </tr>
                     ) : (
-                      modalTasks.map(t => {
+                      paginatedModalTasks.map(t => {
                         const assignerName = t.assigned_by_name || 'Front Office Dispatch';
                         const assignerRole = t.assigned_by_role || 'Front Office Manager';
                         const activeSecs = getTaskActiveSeconds(t);
@@ -2506,6 +2682,137 @@ export default function DesignTimeTrackerDailyReportModal({
                   </tbody>
                 </table>
               </div>
+
+              {/* Task Dispatches Matrix Pagination Controls Bar */}
+              {modalTasks.length > 0 && (
+                <div className={`p-3.5 border-t flex flex-col sm:flex-row items-center justify-between gap-3 text-xs no-print ${
+                  isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#1c2333]/60 border-[#30363d]'
+                }`}>
+                  {/* Count & Range Info */}
+                  <div className="flex items-center gap-2">
+                    <span className={`font-semibold ${isLight ? 'text-slate-600' : 'text-[#8b949e]'}`}>
+                      Showing <span className="font-bold text-slate-900 dark:text-white">{startMatrixIndex}-{endMatrixIndex}</span> of <span className="font-bold text-amber-600 dark:text-amber-400">{modalTasks.length}</span> dispatches
+                    </span>
+                    {!isMatrixPageAll && modalMatrixTotalPages > 1 && (
+                      <span className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${
+                        isLight ? 'bg-white border border-slate-200 text-slate-700' : 'bg-[#21262d] text-slate-300'
+                      }`}>
+                        Page {safeModalMatrixPage} of {modalMatrixTotalPages}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Per-Page Selector & Navigation Controls */}
+                  <div className="flex items-center flex-wrap gap-2.5">
+                    <div className="flex items-center space-x-1.5">
+                      <span className={`text-[11px] font-bold ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>Tasks / Page:</span>
+                      <select
+                        value={modalMatrixPageSize}
+                        onChange={(e) => {
+                          const val = e.target.value === 'all' ? 'all' : Number(e.target.value);
+                          setModalMatrixPageSize(val);
+                          setModalMatrixPage(1);
+                        }}
+                        className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border focus:outline-none transition cursor-pointer ${
+                          isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-white'
+                        }`}
+                      >
+                        <option value={25}>25 tasks</option>
+                        <option value={50}>50 tasks</option>
+                        <option value={100}>100 tasks</option>
+                        <option value="all">All ({modalTasks.length})</option>
+                      </select>
+                    </div>
+
+                    {!isMatrixPageAll && modalMatrixTotalPages > 1 && (
+                      <div className="flex items-center space-x-1">
+                        <button
+                          type="button"
+                          disabled={safeModalMatrixPage <= 1}
+                          onClick={() => setModalMatrixPage(1)}
+                          className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${
+                            isLight 
+                              ? 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700' 
+                              : 'bg-[#21262d] hover:bg-[#30363d] border-[#30363d] text-slate-300'
+                          }`}
+                          title="First Page"
+                        >
+                          « First
+                        </button>
+                        <button
+                          type="button"
+                          disabled={safeModalMatrixPage <= 1}
+                          onClick={() => setModalMatrixPage(p => Math.max(1, p - 1))}
+                          className={`p-1.5 rounded-xl border transition cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${
+                            isLight 
+                              ? 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700' 
+                              : 'bg-[#21262d] hover:bg-[#30363d] border-[#30363d] text-slate-300'
+                          }`}
+                          title="Previous Page"
+                        >
+                          <ChevronLeft className="w-4 h-4" />
+                        </button>
+
+                        {(() => {
+                          const pages = [];
+                          const windowSize = 5;
+                          let start = Math.max(1, safeModalMatrixPage - 2);
+                          let end = Math.min(modalMatrixTotalPages, start + windowSize - 1);
+                          if (end - start + 1 < windowSize) {
+                            start = Math.max(1, end - windowSize + 1);
+                          }
+                          for (let i = start; i <= end; i++) {
+                            pages.push(i);
+                          }
+                          return pages.map(num => (
+                            <button
+                              key={num}
+                              type="button"
+                              onClick={() => setModalMatrixPage(num)}
+                              className={`w-7 h-7 rounded-xl font-black text-xs border transition cursor-pointer ${
+                                num === safeModalMatrixPage
+                                  ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-xs'
+                                  : isLight 
+                                    ? 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700' 
+                                    : 'bg-[#21262d] hover:bg-[#30363d] border-[#30363d] text-slate-300'
+                              }`}
+                            >
+                              {num}
+                            </button>
+                          ));
+                        })()}
+
+                        <button
+                          type="button"
+                          disabled={safeModalMatrixPage >= modalMatrixTotalPages}
+                          onClick={() => setModalMatrixPage(p => Math.min(modalMatrixTotalPages, p + 1))}
+                          className={`p-1.5 rounded-xl border transition cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${
+                            isLight 
+                              ? 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700' 
+                              : 'bg-[#21262d] hover:bg-[#30363d] border-[#30363d] text-slate-300'
+                          }`}
+                          title="Next Page"
+                        >
+                          <ChevronRight className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={safeModalMatrixPage >= modalMatrixTotalPages}
+                          onClick={() => setModalMatrixPage(modalMatrixTotalPages)}
+                          className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${
+                            isLight 
+                              ? 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700' 
+                              : 'bg-[#21262d] hover:bg-[#30363d] border-[#30363d] text-slate-300'
+                          }`}
+                          title="Last Page"
+                        >
+                          Last »
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -2515,7 +2822,13 @@ export default function DesignTimeTrackerDailyReportModal({
           isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
         }`}>
           <div className="text-xs text-slate-600 dark:text-slate-300 font-medium">
-            Showing <strong className="text-slate-900 dark:text-white font-bold">{modalTasks.length}</strong> matching task records across <strong className="text-slate-900 dark:text-white font-bold">{groupedDesigners.length}</strong> active designer{groupedDesigners.length === 1 ? '' : 's'}.
+            Showing <strong className="text-slate-900 dark:text-white font-bold">{modalReportMode === 'table' ? `${startMatrixIndex}-${endMatrixIndex} of ${modalTasks.length}` : modalReportMode === 'timesheet-ledger' ? `${startLedgerIndex}-${endLedgerIndex} of ${timesheetLedgerRows.length}` : modalTasks.length}</strong> matching records across <strong className="text-slate-900 dark:text-white font-bold">{groupedDesigners.length}</strong> active designer{groupedDesigners.length === 1 ? '' : 's'}.
+            {modalReportMode === 'table' && !isMatrixPageAll && modalMatrixTotalPages > 1 && (
+              <span className="ml-2 text-amber-600 dark:text-amber-400 font-bold">(Page {safeModalMatrixPage} of {modalMatrixTotalPages})</span>
+            )}
+            {modalReportMode === 'timesheet-ledger' && !isLedgerPageAll && modalLedgerTotalPages > 1 && (
+              <span className="ml-2 text-amber-600 dark:text-amber-400 font-bold">(Page {safeModalLedgerPage} of {modalLedgerTotalPages})</span>
+            )}
           </div>
 
           <div className="flex items-center space-x-3">
