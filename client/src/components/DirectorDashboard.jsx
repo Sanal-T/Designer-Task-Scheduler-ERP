@@ -665,6 +665,10 @@ export default function DirectorDashboard({
   const [modalDesignerId, setModalDesignerId] = useState('all'); // 'all' or designer user id
   const [modalDateScope, setModalDateScope] = useState('today'); // 'today' | 'yesterday' | 'custom' | 'all'
   const [modalSelectedDate, setModalSelectedDate] = useState(() => getLocalDateString());
+  const [modalMatrixPage, setModalMatrixPage] = useState(1);
+  const [modalMatrixPageSize, setModalMatrixPageSize] = useState(50);
+  const [modalLedgerPage, setModalLedgerPage] = useState(1);
+  const [modalLedgerPageSize, setModalLedgerPageSize] = useState(50);
   const [selectedTransferAudit, setSelectedTransferAudit] = useState(null);
   const [transferStatusFilter, setTransferStatusFilter] = useState('all'); // 'all' | 'pending' | 'accepted' | 'declined'
   const [dispatcherFilterTab, setDispatcherFilterTab] = useState('all'); // 'all' | 'active'
@@ -803,13 +807,22 @@ export default function DirectorDashboard({
   const [slideDirection, setSlideDirection] = useState('next');
   const [isOverdueCarouselPaused, setIsOverdueCarouselPaused] = useState(false);
 
-  // Auto-advance carousel every 3 seconds (pauses on hover, resets cleanly on slide switch)
+  // Guarantee carousel index is always in bounds
+  useEffect(() => {
+    if (overdueTasksOrgWide.length === 0) {
+      if (overdueCarouselIndex !== 0) setOverdueCarouselIndex(0);
+    } else if (overdueCarouselIndex >= overdueTasksOrgWide.length) {
+      setOverdueCarouselIndex(0);
+    }
+  }, [overdueTasksOrgWide.length, overdueCarouselIndex]);
+
+  // Auto-advance carousel every 3.5 seconds (pauses on hover, resets cleanly on slide switch)
   useEffect(() => {
     if (isOverdueCarouselPaused || overdueTasksOrgWide.length <= 1) return;
     const timer = setTimeout(() => {
       setSlideDirection('next');
       setOverdueCarouselIndex(prev => (prev + 1) % overdueTasksOrgWide.length);
-    }, 3000);
+    }, 3500);
     return () => clearTimeout(timer);
   }, [isOverdueCarouselPaused, overdueCarouselIndex, overdueTasksOrgWide.length]);
 
@@ -1195,8 +1208,16 @@ export default function DirectorDashboard({
     return () => clearInterval(timer);
   }, []);
 
+  // Reset modal pagination to page 1 whenever filters change
+  useEffect(() => {
+    setModalMatrixPage(1);
+    setModalLedgerPage(1);
+  }, [modalSearchTerm, modalDesignerId, modalDateScope, modalSelectedDate, modalReportMode]);
+
   const openAnalyticsModal = (title, subtitle, filter = {}, badgeColor = 'blue') => {
     setModalSearchTerm('');
+    setModalMatrixPage(1);
+    setModalLedgerPage(1);
     setModalDesignerId(filter.designerId ? String(filter.designerId) : 'all');
     setAnalyticsModalConfig({ title, subtitle, filter, badgeColor });
     const isDailyReport = filter.isDailyReport || filter.sortWorkHours || (title && title.toLowerCase().includes('daily report') && !title.toLowerCase().includes('tasks audit'));
@@ -1457,6 +1478,36 @@ export default function DirectorDashboard({
       return 0;
     });
   }, [modalTasks, targetDateForModal, designers, tick]);
+
+  // Modal Task Dispatches Matrix Pagination (around 50 tasks per page)
+  const isMatrixPageAll = modalMatrixPageSize === 'all';
+  const effectiveMatrixPageSize = isMatrixPageAll ? (modalTasks.length || 1) : Number(modalMatrixPageSize);
+  const modalMatrixTotalPages = isMatrixPageAll ? 1 : (Math.ceil(modalTasks.length / effectiveMatrixPageSize) || 1);
+  const safeModalMatrixPage = Math.min(Math.max(1, modalMatrixPage), modalMatrixTotalPages);
+
+  const paginatedModalTasks = useMemo(() => {
+    if (isMatrixPageAll) return modalTasks;
+    const start = (safeModalMatrixPage - 1) * effectiveMatrixPageSize;
+    return modalTasks.slice(start, start + effectiveMatrixPageSize);
+  }, [modalTasks, safeModalMatrixPage, effectiveMatrixPageSize, isMatrixPageAll]);
+
+  const startMatrixIndex = modalTasks.length === 0 ? 0 : (safeModalMatrixPage - 1) * effectiveMatrixPageSize + 1;
+  const endMatrixIndex = isMatrixPageAll ? modalTasks.length : Math.min(safeModalMatrixPage * effectiveMatrixPageSize, modalTasks.length);
+
+  // Modal Timesheet Ledger Pagination
+  const isLedgerPageAll = modalLedgerPageSize === 'all';
+  const effectiveLedgerPageSize = isLedgerPageAll ? (timesheetLedgerRows.length || 1) : Number(modalLedgerPageSize);
+  const modalLedgerTotalPages = isLedgerPageAll ? 1 : (Math.ceil(timesheetLedgerRows.length / effectiveLedgerPageSize) || 1);
+  const safeModalLedgerPage = Math.min(Math.max(1, modalLedgerPage), modalLedgerTotalPages);
+
+  const paginatedTimesheetLedgerRows = useMemo(() => {
+    if (isLedgerPageAll) return timesheetLedgerRows;
+    const start = (safeModalLedgerPage - 1) * effectiveLedgerPageSize;
+    return timesheetLedgerRows.slice(start, start + effectiveLedgerPageSize);
+  }, [timesheetLedgerRows, safeModalLedgerPage, effectiveLedgerPageSize, isLedgerPageAll]);
+
+  const startLedgerIndex = timesheetLedgerRows.length === 0 ? 0 : (safeModalLedgerPage - 1) * effectiveLedgerPageSize + 1;
+  const endLedgerIndex = isLedgerPageAll ? timesheetLedgerRows.length : Math.min(safeModalLedgerPage * effectiveLedgerPageSize, timesheetLedgerRows.length);
 
   const buildGroupedDesigners = (taskList, dateScope = null) => {
     if (!taskList || taskList.length === 0) return [];
@@ -3406,14 +3457,14 @@ export default function DirectorDashboard({
 
             {/* Sliding Carousel Card Container */}
             <div 
-              class={`rounded-2xl border transition-all duration-300 overflow-hidden shadow-lg relative ${
+              className={`rounded-2xl border transition-all duration-300 overflow-hidden shadow-lg relative ${
                 isLight 
                   ? 'bg-gradient-to-r from-rose-50/90 via-rose-50/40 to-white border-rose-300/80 shadow-rose-100/60'
                   : 'bg-gradient-to-r from-rose-950/40 via-slate-900 to-[#161b22] border-rose-700/50 shadow-black/40'
               }`}
             >
               {/* Active Deliverable Card with Directional Slide Transition & Consistent Height */}
-              <div class="overflow-hidden relative w-full min-h-[96px] sm:min-h-[84px] flex flex-col justify-center">
+              <div className="overflow-hidden relative w-full min-h-[96px] sm:min-h-[84px] flex flex-col justify-center">
                 {(() => {
                   const currentItem = overdueTasksOrgWide[safeIndex] || overdueTasksOrgWide[0];
                   if (!currentItem) return null;
@@ -3424,26 +3475,26 @@ export default function DirectorDashboard({
                     <div 
                       key={`${task.id}-${safeIndex}`}
                       onClick={() => setSelectedDetailsTask(task)}
-                      class={`min-w-full w-full px-6 py-5 cursor-pointer group select-none ${
+                      className={`min-w-full w-full px-6 py-5 cursor-pointer group select-none ${
                         slideDirection === 'prev' ? 'animate-carousel-prev' : 'animate-carousel-next'
                       }`}
                       title="Click to view full task details"
                     >
-                      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                        <div class="min-w-0 flex-1 space-y-2">
-                          <div class="flex items-center space-x-2 flex-wrap gap-y-1">
-                            <span class={`text-sm sm:text-base font-heading font-extrabold truncate transition-colors ${
+                      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                        <div className="min-w-0 flex-1 space-y-2">
+                          <div className="flex items-center space-x-2 flex-wrap gap-y-1">
+                            <span className={`text-sm sm:text-base font-heading font-extrabold truncate transition-colors ${
                               isLight ? 'text-slate-900' : 'text-white'
                             } group-hover:text-rose-600`}>
                               {task.title}
                             </span>
                             {task.is_midday === 1 && (
-                              <span class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30 shrink-0 flex items-center">
-                                <Zap class="w-3 h-3 mr-0.5" />
+                              <span className="px-2 py-0.5 rounded text-[10px] font-extrabold bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30 shrink-0 flex items-center">
+                                <Zap className="w-3 h-3 mr-0.5" />
                                 Urgent Mid-day
                               </span>
                             )}
-                            <span class={`px-2 py-0.5 rounded text-[10px] font-extrabold border shrink-0 ${
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-extrabold border shrink-0 ${
                               task.priority === 'high' 
                                 ? 'bg-rose-500/10 text-rose-600 border-rose-500/20' 
                                 : 'bg-blue-500/10 text-blue-600 border-blue-500/20'
@@ -3452,44 +3503,44 @@ export default function DirectorDashboard({
                             </span>
                           </div>
 
-                          <div class="flex items-center flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-300">
-                            <div class="flex items-center space-x-1.5">
-                              <span class="text-slate-400 font-medium">Assigned To:</span>
-                              <strong class="text-blue-600 dark:text-blue-400 font-extrabold flex items-center space-x-1">
-                                <Users class="w-3.5 h-3.5" />
+                          <div className="flex items-center flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-300">
+                            <div className="flex items-center space-x-1.5">
+                              <span className="text-slate-400 font-medium">Assigned To:</span>
+                              <strong className="text-blue-600 dark:text-blue-400 font-extrabold flex items-center space-x-1">
+                                <Users className="w-3.5 h-3.5" />
                                 <span>{task.user_name || 'Designer'}</span>
                               </strong>
-                              <span class="text-[11px] text-slate-400">({task.user_specialization || 'Designer'})</span>
+                              <span className="text-[11px] text-slate-400">({task.user_specialization || 'Designer'})</span>
                             </div>
-                            <span class="text-slate-300 dark:text-slate-600 hidden sm:inline">&bull;</span>
-                            <div class="flex items-center space-x-1.5">
-                              <span class="text-slate-400 font-medium">Dispatched By:</span>
-                              <strong class="text-amber-600 dark:text-amber-400 font-extrabold flex items-center space-x-1">
-                                <ShieldCheck class="w-3.5 h-3.5" />
+                            <span className="text-slate-300 dark:text-slate-600 hidden sm:inline">&bull;</span>
+                            <div className="flex items-center space-x-1.5">
+                              <span className="text-slate-400 font-medium">Assigned By:</span>
+                              <strong className="text-amber-600 dark:text-amber-400 font-extrabold flex items-center space-x-1">
+                                <ShieldCheck className="w-3.5 h-3.5" />
                                 <span>{task.assigned_by_name || 'Manager'}</span>
                               </strong>
                             </div>
                             {task.client_name && (
                               <>
-                                <span class="text-slate-300 dark:text-slate-600 hidden sm:inline">&bull;</span>
-                                <div class="text-slate-500 dark:text-slate-400">
-                                  Client: <strong class="text-slate-700 dark:text-slate-200">{task.client_name}</strong>
+                                <span className="text-slate-300 dark:text-slate-600 hidden sm:inline">&bull;</span>
+                                <div className="text-slate-500 dark:text-slate-400">
+                                  Client: <strong className="text-slate-700 dark:text-slate-200">{task.client_name}</strong>
                                 </div>
                               </>
                             )}
                           </div>
                         </div>
 
-                        <div class="flex flex-col items-start md:items-end justify-center shrink-0 space-y-1">
-                          <div class="inline-flex items-center px-3 py-1 rounded-xl text-xs font-black bg-rose-600 text-white shadow-sm shadow-rose-600/20 animate-pulse">
-                            <AlertTriangle class="w-3.5 h-3.5 mr-1.5" />
+                        <div className="flex flex-col items-start md:items-end justify-center shrink-0 space-y-1">
+                          <div className="inline-flex items-center px-3 py-1 rounded-xl text-xs font-black bg-rose-600 text-white shadow-sm shadow-rose-600/20 animate-pulse">
+                            <AlertTriangle className="w-3.5 h-3.5 mr-1.5" />
                             <span>{info.countdownText}</span>
                           </div>
-                          <span class="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
-                            Target: <strong class="text-slate-700 dark:text-slate-200">{info.formattedDeadline}</strong>
+                          <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+                            Target: <strong className="text-slate-700 dark:text-slate-200">{info.formattedDeadline}</strong>
                           </span>
-                          <span class="text-[10px] font-bold text-rose-500 group-hover:underline flex items-center space-x-1 pt-0.5">
-                            <Eye class="w-3 h-3" />
+                          <span className="text-[10px] font-bold text-rose-500 group-hover:underline flex items-center space-x-1 pt-0.5">
+                            <Eye className="w-3 h-3" />
                             <span>View Task Popup &rarr;</span>
                           </span>
                         </div>
@@ -3501,71 +3552,87 @@ export default function DirectorDashboard({
 
               {/* Bottom Control Bar: Matching < ● ● ● ▬ ● > or Smart Progress Bar */}
               {overdueTasksOrgWide.length > 1 && (
-                <div class={`px-6 py-2.5 border-t flex items-center justify-center gap-3 sm:gap-4 select-none ${
+                <div className={`px-6 py-2.5 border-t flex items-center justify-center gap-3 sm:gap-4 select-none ${
                   isLight ? 'bg-rose-50/60 border-rose-200/70' : 'bg-[#161b22]/70 border-rose-900/30'
                 }`}>
                   <button
                     type="button"
                     onClick={handlePrev}
-                    class={`p-1.5 sm:p-2 rounded-xl border transition-all cursor-pointer active:scale-90 shadow-2xs hover:shadow-xs flex items-center justify-center ${
+                    className={`p-1.5 sm:p-2 rounded-xl border transition-all cursor-pointer active:scale-90 shadow-2xs hover:shadow-xs flex items-center justify-center focus:outline-none focus:ring-0 focus-visible:outline-none outline-none select-none ${
                       isLight 
                         ? 'bg-white hover:bg-rose-50 text-slate-700 hover:text-rose-600 border-rose-200/80 shadow-slate-200/50' 
                         : 'bg-[#21262d] hover:bg-rose-950/40 text-slate-300 hover:text-rose-300 border-rose-800/40'
                     }`}
                     title="Previous Task"
                   >
-                    <ChevronLeft class="w-4 h-4" />
+                    <ChevronLeft className="w-4 h-4" />
                   </button>
 
-                  {/* Industry Standard Pure Dynamic Carousel Indicator Track */}
-                  <div class="relative overflow-hidden w-48 sm:w-64 h-6 flex items-center justify-center select-none px-1">
-                    <div 
-                      class="flex items-center space-x-2 transition-transform duration-300 ease-out"
-                      style={{
-                        transform: `translateX(calc(50% - ${(safeIndex * 16) + 14}px))`
-                      }}
-                    >
-                      {overdueTasksOrgWide.map((_, dotIdx) => {
-                        const dist = Math.abs(dotIdx - safeIndex);
-                        const isCurrent = dotIdx === safeIndex;
-                        return (
-                          <button
-                            key={dotIdx}
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setSlideDirection(dotIdx < safeIndex ? 'prev' : 'next');
-                              setOverdueCarouselIndex(dotIdx);
-                            }}
-                            class={`shrink-0 rounded-full transition-all duration-300 cursor-pointer ${
-                              isCurrent
-                                ? 'w-7 h-2 bg-rose-600 shadow-sm shadow-rose-500/40 ring-2 ring-rose-400/30'
-                                : dist === 1
-                                ? 'w-2 h-2 bg-rose-400 dark:bg-rose-500 hover:bg-rose-500'
-                                : dist === 2
-                                ? 'w-2 h-2 bg-rose-300 dark:bg-rose-700/80 hover:bg-rose-400'
-                                : dist === 3
-                                ? 'w-1.5 h-1.5 bg-rose-200 dark:bg-rose-800/60 hover:bg-rose-400'
-                                : 'w-1 h-1 bg-rose-200/50 dark:bg-rose-900/40 opacity-40 hover:opacity-80'
-                            }`}
-                            title={`Jump to Task ${dotIdx + 1}`}
-                          />
-                        );
-                      })}
+                  {/* Modern Instagram-Style Dynamic Carousel Indicator Track */}
+                  <div className="relative h-6 flex items-center justify-center select-none px-2">
+                    <div className="flex items-center space-x-2">
+                      {(() => {
+                        const total = overdueTasksOrgWide.length;
+                        const maxDots = Math.min(total, 9);
+                        const half = Math.floor(maxDots / 2);
+                        let startIdx = safeIndex - half;
+                        if (startIdx < 0) {
+                          startIdx = 0;
+                        } else if (startIdx + maxDots > total) {
+                          startIdx = Math.max(0, total - maxDots);
+                        }
+
+                        const visibleDots = [];
+                        for (let i = 0; i < maxDots; i++) {
+                          visibleDots.push(startIdx + i);
+                        }
+
+                        return visibleDots.map((dotIdx) => {
+                          const isCurrent = dotIdx === safeIndex;
+                          const dist = Math.abs(dotIdx - safeIndex);
+                          const isEdge = (dotIdx === startIdx && startIdx > 0) || (dotIdx === startIdx + maxDots - 1 && startIdx + maxDots < total);
+
+                          return (
+                            <button
+                              key={dotIdx}
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSlideDirection(dotIdx < safeIndex ? 'prev' : 'next');
+                                setOverdueCarouselIndex(dotIdx);
+                              }}
+                              className={`shrink-0 rounded-full transition-all duration-300 cursor-pointer focus:outline-none focus:ring-0 focus-visible:outline-none outline-none select-none ${
+                                isCurrent
+                                  ? 'w-7 h-2 bg-rose-600 shadow-sm shadow-rose-500/40 ring-2 ring-rose-400/30'
+                                  : isEdge
+                                  ? 'w-1 h-1 bg-rose-300/60 dark:bg-rose-800/50 opacity-50 hover:opacity-100'
+                                  : dist === 1
+                                  ? 'w-2 h-2 bg-rose-400 dark:bg-rose-500 hover:bg-rose-500'
+                                  : dist === 2
+                                  ? 'w-2 h-2 bg-rose-300 dark:bg-rose-600/80 hover:bg-rose-400'
+                                  : dist === 3
+                                  ? 'w-1.5 h-1.5 bg-rose-300/80 dark:bg-rose-700/70 hover:bg-rose-400'
+                                  : 'w-1.5 h-1.5 bg-rose-200/80 dark:bg-rose-800/60 opacity-60 hover:opacity-100'
+                              }`}
+                              title={`Jump to Task ${dotIdx + 1}`}
+                            />
+                          );
+                        });
+                      })()}
                     </div>
                   </div>
 
                   <button
                     type="button"
                     onClick={handleNext}
-                    class={`p-1.5 sm:p-2 rounded-xl border transition-all cursor-pointer active:scale-90 shadow-2xs hover:shadow-xs flex items-center justify-center ${
+                    className={`p-1.5 sm:p-2 rounded-xl border transition-all cursor-pointer active:scale-90 shadow-2xs hover:shadow-xs flex items-center justify-center focus:outline-none focus:ring-0 focus-visible:outline-none outline-none select-none ${
                       isLight 
                         ? 'bg-white hover:bg-rose-50 text-slate-700 hover:text-rose-600 border-rose-200/80 shadow-slate-200/50' 
                         : 'bg-[#21262d] hover:bg-rose-950/40 text-slate-300 hover:text-rose-300 border-rose-800/40'
                     }`}
                     title="Next Task"
                   >
-                    <ChevronRight class="w-4 h-4" />
+                    <ChevronRight className="w-4 h-4" />
                   </button>
                 </div>
               )}
@@ -6752,9 +6819,10 @@ export default function DirectorDashboard({
                             </td>
                           </tr>
                         ) : (
-                          timesheetLedgerRows.map((r, rIdx) => {
+                          paginatedTimesheetLedgerRows.map((r, rIdx) => {
                             const isLive = r.status === 'Live Working';
                             const isDelivered = r.status === 'Delivered';
+                            const rowGlobalIndex = startLedgerIndex + rIdx;
                             return (
                               <tr 
                                 key={`${r.id}-${rIdx}`}
@@ -6763,7 +6831,7 @@ export default function DirectorDashboard({
                                 }`}
                               >
                                 <td className="py-3 px-3 text-center font-mono font-bold text-slate-400 text-[11px]">
-                                  {rIdx + 1}
+                                  {rowGlobalIndex}
                                 </td>
                                 <td className="py-3 px-3 whitespace-nowrap font-bold text-slate-600 dark:text-slate-300 text-xs">
                                   {r.date}
@@ -6859,6 +6927,137 @@ export default function DirectorDashboard({
                       )}
                     </table>
                   </div>
+
+                  {/* Timesheet Ledger Pagination Controls Bar */}
+                  {timesheetLedgerRows.length > 0 && (
+                    <div className={`p-3.5 border-t flex flex-col sm:flex-row items-center justify-between gap-3 text-xs no-print ${
+                      isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#1c2333]/60 border-[#30363d]'
+                    }`}>
+                      {/* Count & Range Info */}
+                      <div className="flex items-center gap-2">
+                        <span className={`font-semibold ${isLight ? 'text-slate-600' : 'text-[#8b949e]'}`}>
+                          Showing <span className="font-bold text-slate-900 dark:text-white">{startLedgerIndex}-{endLedgerIndex}</span> of <span className="font-bold text-amber-600 dark:text-amber-400">{timesheetLedgerRows.length}</span> sessions
+                        </span>
+                        {!isLedgerPageAll && modalLedgerTotalPages > 1 && (
+                          <span className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${
+                            isLight ? 'bg-white border border-slate-200 text-slate-700' : 'bg-[#21262d] text-slate-300'
+                          }`}>
+                            Page {safeModalLedgerPage} of {modalLedgerTotalPages}
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Per-Page Selector & Navigation Controls */}
+                      <div className="flex items-center flex-wrap gap-2.5">
+                        <div className="flex items-center space-x-1.5">
+                          <span className={`text-[11px] font-bold ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>Sessions / Page:</span>
+                          <select
+                            value={modalLedgerPageSize}
+                            onChange={(e) => {
+                              const val = e.target.value === 'all' ? 'all' : Number(e.target.value);
+                              setModalLedgerPageSize(val);
+                              setModalLedgerPage(1);
+                            }}
+                            className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border focus:outline-none transition cursor-pointer ${
+                              isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-white'
+                            }`}
+                          >
+                            <option value={25}>25 sessions</option>
+                            <option value={50}>50 sessions</option>
+                            <option value={100}>100 sessions</option>
+                            <option value="all">All ({timesheetLedgerRows.length})</option>
+                          </select>
+                        </div>
+
+                        {!isLedgerPageAll && modalLedgerTotalPages > 1 && (
+                          <div className="flex items-center space-x-1">
+                            <button
+                              type="button"
+                              disabled={safeModalLedgerPage <= 1}
+                              onClick={() => setModalLedgerPage(1)}
+                              className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${
+                                isLight 
+                                  ? 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700' 
+                                  : 'bg-[#21262d] hover:bg-[#30363d] border-[#30363d] text-slate-300'
+                              }`}
+                              title="First Page"
+                            >
+                              « First
+                            </button>
+                            <button
+                              type="button"
+                              disabled={safeModalLedgerPage <= 1}
+                              onClick={() => setModalLedgerPage(p => Math.max(1, p - 1))}
+                              className={`p-1.5 rounded-xl border transition cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${
+                                isLight 
+                                  ? 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700' 
+                                  : 'bg-[#21262d] hover:bg-[#30363d] border-[#30363d] text-slate-300'
+                              }`}
+                              title="Previous Page"
+                            >
+                              <ChevronLeft className="w-4 h-4" />
+                            </button>
+
+                            {(() => {
+                              const pages = [];
+                              const windowSize = 5;
+                              let start = Math.max(1, safeModalLedgerPage - 2);
+                              let end = Math.min(modalLedgerTotalPages, start + windowSize - 1);
+                              if (end - start + 1 < windowSize) {
+                                start = Math.max(1, end - windowSize + 1);
+                              }
+                              for (let i = start; i <= end; i++) {
+                                pages.push(i);
+                              }
+                              return pages.map(num => (
+                                <button
+                                  key={num}
+                                  type="button"
+                                  onClick={() => setModalLedgerPage(num)}
+                                  className={`w-7 h-7 rounded-xl font-black text-xs border transition cursor-pointer ${
+                                    num === safeModalLedgerPage
+                                      ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-xs'
+                                      : isLight 
+                                        ? 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700' 
+                                        : 'bg-[#21262d] hover:bg-[#30363d] border-[#30363d] text-slate-300'
+                                  }`}
+                                >
+                                  {num}
+                                </button>
+                              ));
+                            })()}
+
+                            <button
+                              type="button"
+                              disabled={safeModalLedgerPage >= modalLedgerTotalPages}
+                              onClick={() => setModalLedgerPage(p => Math.min(modalLedgerTotalPages, p + 1))}
+                              className={`p-1.5 rounded-xl border transition cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${
+                                isLight 
+                                  ? 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700' 
+                                  : 'bg-[#21262d] hover:bg-[#30363d] border-[#30363d] text-slate-300'
+                              }`}
+                              title="Next Page"
+                            >
+                              <ChevronRight className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={safeModalLedgerPage >= modalLedgerTotalPages}
+                              onClick={() => setModalLedgerPage(modalLedgerTotalPages)}
+                              className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${
+                                isLight 
+                                  ? 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700' 
+                                  : 'bg-[#21262d] hover:bg-[#30363d] border-[#30363d] text-slate-300'
+                              }`}
+                              title="Last Page"
+                            >
+                              Last »
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             ) : (
@@ -6953,6 +7152,9 @@ export default function DirectorDashboard({
                         isLight ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-amber-950/40 text-amber-300 border-amber-800/40'
                       }`}>
                         {modalTasks.length} Dispatches • {new Set(modalTasks.map(t => t.user_id)).size} Designers
+                        {!isMatrixPageAll && modalMatrixTotalPages > 1 && (
+                          <span> • Page {safeModalMatrixPage} of {modalMatrixTotalPages}</span>
+                        )}
                       </span>
                     </div>
                     <div className="text-xs text-slate-400 font-medium hidden sm:block">
@@ -6988,7 +7190,7 @@ export default function DirectorDashboard({
                             </td>
                           </tr>
                         ) : (
-                          modalTasks.map((t) => {
+                          paginatedModalTasks.map((t) => {
                             const assignerName = t.assigned_by_name || 'Front Office Dispatch';
                             const assignerRole = t.assigned_by_role || 'Front Office Manager';
 
@@ -7107,6 +7309,137 @@ export default function DirectorDashboard({
                       </tbody>
                     </table>
                   </div>
+
+                  {/* Task Dispatches Matrix Pagination Controls Bar */}
+                  {modalTasks.length > 0 && (
+                    <div className={`p-3.5 border-t flex flex-col sm:flex-row items-center justify-between gap-3 text-xs no-print ${
+                      isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#1c2333]/60 border-[#30363d]'
+                    }`}>
+                      {/* Count & Range Info */}
+                      <div className="flex items-center gap-2">
+                        <span className={`font-semibold ${isLight ? 'text-slate-600' : 'text-[#8b949e]'}`}>
+                          Showing <span className="font-bold text-slate-900 dark:text-white">{startMatrixIndex}-{endMatrixIndex}</span> of <span className="font-bold text-amber-600 dark:text-amber-400">{modalTasks.length}</span> dispatches
+                        </span>
+                        {!isMatrixPageAll && modalMatrixTotalPages > 1 && (
+                          <span className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${
+                            isLight ? 'bg-white border border-slate-200 text-slate-700' : 'bg-[#21262d] text-slate-300'
+                          }`}>
+                            Page {safeModalMatrixPage} of {modalMatrixTotalPages}
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Per-Page Selector & Navigation Controls */}
+                      <div className="flex items-center flex-wrap gap-2.5">
+                        <div className="flex items-center space-x-1.5">
+                          <span className={`text-[11px] font-bold ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>Tasks / Page:</span>
+                          <select
+                            value={modalMatrixPageSize}
+                            onChange={(e) => {
+                              const val = e.target.value === 'all' ? 'all' : Number(e.target.value);
+                              setModalMatrixPageSize(val);
+                              setModalMatrixPage(1);
+                            }}
+                            className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border focus:outline-none transition cursor-pointer ${
+                              isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-[#21262d] border-[#30363d] text-white'
+                            }`}
+                          >
+                            <option value={25}>25 tasks</option>
+                            <option value={50}>50 tasks</option>
+                            <option value={100}>100 tasks</option>
+                            <option value="all">All ({modalTasks.length})</option>
+                          </select>
+                        </div>
+
+                        {!isMatrixPageAll && modalMatrixTotalPages > 1 && (
+                          <div className="flex items-center space-x-1">
+                            <button
+                              type="button"
+                              disabled={safeModalMatrixPage <= 1}
+                              onClick={() => setModalMatrixPage(1)}
+                              className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${
+                                isLight 
+                                  ? 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700' 
+                                  : 'bg-[#21262d] hover:bg-[#30363d] border-[#30363d] text-slate-300'
+                              }`}
+                              title="First Page"
+                            >
+                              « First
+                            </button>
+                            <button
+                              type="button"
+                              disabled={safeModalMatrixPage <= 1}
+                              onClick={() => setModalMatrixPage(p => Math.max(1, p - 1))}
+                              className={`p-1.5 rounded-xl border transition cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${
+                                isLight 
+                                  ? 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700' 
+                                  : 'bg-[#21262d] hover:bg-[#30363d] border-[#30363d] text-slate-300'
+                              }`}
+                              title="Previous Page"
+                            >
+                              <ChevronLeft className="w-4 h-4" />
+                            </button>
+
+                            {(() => {
+                              const pages = [];
+                              const windowSize = 5;
+                              let start = Math.max(1, safeModalMatrixPage - 2);
+                              let end = Math.min(modalMatrixTotalPages, start + windowSize - 1);
+                              if (end - start + 1 < windowSize) {
+                                start = Math.max(1, end - windowSize + 1);
+                              }
+                              for (let i = start; i <= end; i++) {
+                                pages.push(i);
+                              }
+                              return pages.map(num => (
+                                <button
+                                  key={num}
+                                  type="button"
+                                  onClick={() => setModalMatrixPage(num)}
+                                  className={`w-7 h-7 rounded-xl font-black text-xs border transition cursor-pointer ${
+                                    num === safeModalMatrixPage
+                                      ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-xs'
+                                      : isLight 
+                                        ? 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700' 
+                                        : 'bg-[#21262d] hover:bg-[#30363d] border-[#30363d] text-slate-300'
+                                  }`}
+                                >
+                                  {num}
+                                </button>
+                              ));
+                            })()}
+
+                            <button
+                              type="button"
+                              disabled={safeModalMatrixPage >= modalMatrixTotalPages}
+                              onClick={() => setModalMatrixPage(p => Math.min(modalMatrixTotalPages, p + 1))}
+                              className={`p-1.5 rounded-xl border transition cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${
+                                isLight 
+                                  ? 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700' 
+                                  : 'bg-[#21262d] hover:bg-[#30363d] border-[#30363d] text-slate-300'
+                              }`}
+                              title="Next Page"
+                            >
+                              <ChevronRight className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={safeModalMatrixPage >= modalMatrixTotalPages}
+                              onClick={() => setModalMatrixPage(modalMatrixTotalPages)}
+                              className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${
+                                isLight 
+                                  ? 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700' 
+                                  : 'bg-[#21262d] hover:bg-[#30363d] border-[#30363d] text-slate-300'
+                              }`}
+                              title="Last Page"
+                            >
+                              Last »
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -7116,7 +7449,13 @@ export default function DirectorDashboard({
               isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
             }`}>
               <div className="text-xs text-slate-600 dark:text-slate-300 font-medium">
-                Showing <strong className="text-slate-900 dark:text-white font-bold">{modalTasks.length}</strong> matching task records across <strong className="text-slate-900 dark:text-white font-bold">{groupedDesigners.length}</strong> active designer{groupedDesigners.length === 1 ? '' : 's'}.
+                Showing <strong className="text-slate-900 dark:text-white font-bold">{modalReportMode === 'table' ? `${startMatrixIndex}-${endMatrixIndex} of ${modalTasks.length}` : modalReportMode === 'timesheet-ledger' ? `${startLedgerIndex}-${endLedgerIndex} of ${timesheetLedgerRows.length}` : modalTasks.length}</strong> matching records across <strong className="text-slate-900 dark:text-white font-bold">{groupedDesigners.length}</strong> active designer{groupedDesigners.length === 1 ? '' : 's'}.
+                {modalReportMode === 'table' && !isMatrixPageAll && modalMatrixTotalPages > 1 && (
+                  <span className="ml-2 text-amber-600 dark:text-amber-400 font-bold">(Page {safeModalMatrixPage} of {modalMatrixTotalPages})</span>
+                )}
+                {modalReportMode === 'timesheet-ledger' && !isLedgerPageAll && modalLedgerTotalPages > 1 && (
+                  <span className="ml-2 text-amber-600 dark:text-amber-400 font-bold">(Page {safeModalLedgerPage} of {modalLedgerTotalPages})</span>
+                )}
               </div>
 
               <div className="flex items-center space-x-3">
