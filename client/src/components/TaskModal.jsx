@@ -15,6 +15,23 @@ function getTomorrowDateString() {
   return getLocalDateString(d);
 }
 
+function formatShortDate(dStr) {
+  if (!dStr) return '';
+  try {
+    const parts = dStr.split('-');
+    if (parts.length === 3) {
+      const year = parseInt(parts[0], 10);
+      const month = parseInt(parts[1], 10) - 1;
+      const day = parseInt(parts[2], 10);
+      const d = new Date(year, month, day);
+      return d.toLocaleDateString('en-US', { day: 'numeric', month: 'short' });
+    }
+    return dStr;
+  } catch {
+    return dStr;
+  }
+}
+
 function getDesignerDepartment(user) {
   if (!user) return 'signage';
   if (user.department) {
@@ -1144,70 +1161,98 @@ export default function TaskModal({
 
               {/* Practical Preset Quick Options for Standard 9 AM - 6 PM Shift */}
               <div class="flex items-center flex-wrap gap-1.5 mb-2.5">
+                {/* Mid-day Preset for selected taskDate */}
                 <button
                   type="button"
                   onClick={() => {
-                    setDeadlineAt(`${todayStr}T13:30`);
+                    const targetD = taskDate || todayStr;
+                    setDeadlineAt(`${targetD}T13:30`);
                     setIsMidday(true);
                   }}
                   class={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition flex items-center space-x-1 ${
-                    deadlineAt === `${todayStr}T13:30`
+                    deadlineAt === `${taskDate || todayStr}T13:30`
                       ? 'bg-amber-500 text-amber-950 border-amber-600 shadow-sm'
                       : isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200' : 'bg-[#21262d] hover:bg-[#30363d] text-slate-300 border-[#30363d]'
                   }`}
-                  title="Mid-day Delivery (1:30 PM today)"
+                  title={`Mid-day Delivery (1:30 PM on ${taskDate === todayStr ? 'today' : taskDate === tomorrowStr ? 'tomorrow' : taskDate})`}
                 >
                   <Zap class="w-3 h-3 text-amber-500" />
-                  <span>Today 1:30 PM (Mid-day)</span>
+                  <span>{taskDate === todayStr ? 'Today' : taskDate === tomorrowStr ? 'Tomorrow' : formatShortDate(taskDate)} 1:30 PM (Mid-day)</span>
                 </button>
 
+                {/* Shift End Preset for selected taskDate */}
                 <button
                   type="button"
                   onClick={() => {
-                    setDeadlineAt(`${todayStr}T18:00`);
+                    const targetD = taskDate || todayStr;
+                    setDeadlineAt(`${targetD}T18:00`);
                   }}
                   class={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition flex items-center space-x-1 ${
-                    deadlineAt === `${todayStr}T18:00`
+                    deadlineAt === `${taskDate || todayStr}T18:00`
                       ? 'bg-amber-600 text-white border-amber-700 shadow-sm'
                       : isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200' : 'bg-[#21262d] hover:bg-[#30363d] text-slate-300 border-[#30363d]'
                   }`}
-                  title="Standard Shift End Delivery (6:00 PM today)"
+                  title={`Standard Shift End Delivery (6:00 PM on ${taskDate === todayStr ? 'today' : taskDate === tomorrowStr ? 'tomorrow' : taskDate})`}
                 >
                   <Clock class="w-3 h-3 text-amber-500" />
-                  <span>Today 6:00 PM (Shift End)</span>
+                  <span>{taskDate === todayStr ? 'Today' : taskDate === tomorrowStr ? 'Tomorrow' : formatShortDate(taskDate)} 6:00 PM (Shift End)</span>
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDeadlineAt(`${tomorrowStr}T13:30`);
-                  }}
-                  class={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition flex items-center space-x-1 ${
-                    deadlineAt === `${tomorrowStr}T13:30`
-                      ? 'bg-amber-600 text-white border-amber-700 shadow-sm'
-                      : isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200' : 'bg-[#21262d] hover:bg-[#30363d] text-slate-300 border-[#30363d]'
-                  }`}
-                  title="Tomorrow Mid-day Delivery (1:30 PM)"
-                >
-                  <Calendar class="w-3 h-3 text-emerald-500" />
-                  <span>Tomorrow 1:30 PM</span>
-                </button>
+                {/* Tomorrow Presets if taskDate is Today */}
+                {taskDate === todayStr && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDeadlineAt(`${tomorrowStr}T13:30`);
+                      }}
+                      class={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition flex items-center space-x-1 ${
+                        deadlineAt === `${tomorrowStr}T13:30`
+                          ? 'bg-amber-600 text-white border-amber-700 shadow-sm'
+                          : isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200' : 'bg-[#21262d] hover:bg-[#30363d] text-slate-300 border-[#30363d]'
+                      }`}
+                      title="Tomorrow Mid-day Delivery (1:30 PM)"
+                    >
+                      <Calendar class="w-3 h-3 text-emerald-500" />
+                      <span>Tomorrow 1:30 PM</span>
+                    </button>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDeadlineAt(`${tomorrowStr}T18:00`);
-                  }}
-                  class={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition flex items-center space-x-1 ${
-                    deadlineAt === `${tomorrowStr}T18:00`
-                      ? 'bg-amber-600 text-white border-amber-700 shadow-sm'
-                      : isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200' : 'bg-[#21262d] hover:bg-[#30363d] text-slate-300 border-[#30363d]'
-                  }`}
-                  title="Tomorrow Shift End Delivery (6:00 PM)"
-                >
-                  <Calendar class="w-3 h-3 text-emerald-500" />
-                  <span>Tomorrow 6:00 PM (Shift End)</span>
-                </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDeadlineAt(`${tomorrowStr}T18:00`);
+                      }}
+                      class={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition flex items-center space-x-1 ${
+                        deadlineAt === `${tomorrowStr}T18:00`
+                          ? 'bg-amber-600 text-white border-amber-700 shadow-sm'
+                          : isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200' : 'bg-[#21262d] hover:bg-[#30363d] text-slate-300 border-[#30363d]'
+                      }`}
+                      title="Tomorrow Shift End Delivery (6:00 PM)"
+                    >
+                      <Calendar class="w-3 h-3 text-emerald-500" />
+                      <span>Tomorrow 6:00 PM (Shift End)</span>
+                    </button>
+                  </>
+                )}
+
+                {/* If taskDate is not today, allow quick jump to Today Shift End */}
+                {taskDate !== todayStr && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDeadlineAt(`${todayStr}T18:00`);
+                    }}
+                    class={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition flex items-center space-x-1 ${
+                      deadlineAt === `${todayStr}T18:00`
+                        ? 'bg-amber-600 text-white border-amber-700 shadow-sm'
+                        : isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200' : 'bg-[#21262d] hover:bg-[#30363d] text-slate-300 border-[#30363d]'
+                    }`}
+                    title="Today Shift End Delivery (6:00 PM today)"
+                  >
+                    <Clock class="w-3 h-3 text-slate-400" />
+                    <span>Today 6:00 PM</span>
+                  </button>
+                )}
 
                 <button
                   type="button"
