@@ -2027,7 +2027,7 @@ export default function ComplaintsRegister({
                 isLight ? 'bg-slate-100/90 text-slate-700 border-slate-200' : 'bg-white/[0.04] text-[#8b949e] border-white/[0.08]'
               }`}>
                 {/* 1. SL.No */}
-                <th className={`py-2 px-1.5 w-14 min-w-[56px] text-center sticky left-0 z-20 ${
+                <th className={`py-2.5 px-2 w-14 min-w-[56px] text-center sticky left-0 z-20 ${
                   isLight ? 'bg-slate-100 shadow-[2px_0_6px_rgba(0,0,0,0.06)]' : 'bg-[#1c2128] shadow-[2px_0_8px_rgba(0,0,0,0.4)]'
                 }`}>
                   <div className="flex items-center justify-center space-x-1">
@@ -2056,7 +2056,7 @@ export default function ComplaintsRegister({
                 </th>
 
                 {/* 2. Date */}
-                <th className="py-2 px-3 w-32 min-w-[125px]">
+                <th className="py-2.5 px-2.5 w-32 min-w-[125px]">
                   <div className="flex items-center justify-between space-x-1.5">
                     <span
                       onClick={() => handleToggleSort('complaint_date')}
@@ -2086,7 +2086,7 @@ export default function ComplaintsRegister({
                 </th>
 
                 {/* 3. Client Name & Contact */}
-                <th className="py-2 px-3 w-48 min-w-[185px]">
+                <th className="py-2.5 px-2.5 w-48 min-w-[185px]">
                   <div className="flex items-center justify-between space-x-1.5">
                     <span
                       onClick={() => handleToggleSort('client_name')}
@@ -2116,7 +2116,7 @@ export default function ComplaintsRegister({
                 </th>
 
                 {/* 4. Category */}
-                <th className="py-2 px-3 w-36 min-w-[140px]">
+                <th className="py-2.5 px-2.5 w-36 min-w-[140px]">
                   <div className="flex items-center justify-between space-x-1.5">
                     <span
                       onClick={() => handleToggleSort('category')}
@@ -2146,7 +2146,7 @@ export default function ComplaintsRegister({
                 </th>
 
                 {/* 5. Complaint Details & Resolution */}
-                <th className="py-2 px-3 w-[380px] min-w-[340px]">
+                <th className="py-2.5 px-2.5 w-[380px] min-w-[340px]">
                   <div className="flex items-center justify-between space-x-1.5">
                     <span
                       onClick={() => handleToggleSort('complaint_details')}
@@ -2176,7 +2176,7 @@ export default function ComplaintsRegister({
                 </th>
 
                 {/* 6. Status & Rectified */}
-                <th className="py-2 px-3 w-48 min-w-[185px]">
+                <th className="py-2.5 px-2.5 w-48 min-w-[185px]">
                   <div className="flex items-center justify-between space-x-1.5">
                     <span
                       onClick={() => handleToggleSort('status')}
@@ -2206,7 +2206,7 @@ export default function ComplaintsRegister({
                 </th>
 
                 {/* 7. Delayed Days */}
-                <th className="py-2 px-3 w-28 min-w-[110px]">
+                <th className="py-2.5 px-2.5 w-28 min-w-[110px]">
                   <div className="flex items-center justify-between space-x-1.5">
                     <span
                       onClick={() => handleToggleSort('delayed_days')}
@@ -2236,7 +2236,7 @@ export default function ComplaintsRegister({
                 </th>
 
                 {/* 8. Billed / Warranty Details */}
-                <th className="py-2 px-3 w-56 min-w-[215px]">
+                <th className="py-2.5 px-2.5 w-56 min-w-[215px]">
                   <div className="flex items-center justify-between space-x-1.5">
                     <span
                       onClick={() => handleToggleSort('billing_warranty_type')}
@@ -2266,7 +2266,7 @@ export default function ComplaintsRegister({
                 </th>
 
                 {/* 9. Connected Task */}
-                <th className="py-2 px-3 w-40 min-w-[155px]">
+                <th className="py-2.5 px-2.5 w-40 min-w-[155px]">
                   <div className="flex items-center justify-between space-x-1.5">
                     <span
                       onClick={() => handleToggleSort('linked_task_id')}
@@ -2296,7 +2296,7 @@ export default function ComplaintsRegister({
                 </th>
 
                 {/* 10. Actions */}
-                <th className="py-2.5 px-3 w-20 min-w-[76px] text-right">
+                <th className="py-2.5 px-2.5 w-20 min-w-[76px] text-right">
                   <span>Actions</span>
                 </th>
               </tr>
@@ -2356,7 +2356,7 @@ export default function ComplaintsRegister({
                       }`}
                     >
                       {/* 1. SL.No + Autosave status indicator (Sticky on Mobile/Scroll) */}
-                      <td className={`py-1.5 px-2 text-center align-middle whitespace-nowrap sticky left-0 z-10 transition-colors shadow-[2px_0_6px_rgba(0,0,0,0.06)] ${
+                      <td className={`py-2.5 px-2 text-center align-top whitespace-nowrap sticky left-0 z-10 transition-colors shadow-[2px_0_6px_rgba(0,0,0,0.06)] ${
                         isLight
                           ? (isRowSaved ? 'bg-emerald-50' : (isOverdue ? 'bg-rose-50' : 'bg-white'))
                           : (isRowSaved ? 'bg-[#152721]' : (isOverdue ? 'bg-[#2b181b]' : 'bg-[#161b22]'))
@@ -2364,7 +2364,7 @@ export default function ComplaintsRegister({
                         <button
                           type="button"
                           onClick={() => handleOpenEditModal(item)}
-                          className="inline-flex items-center justify-center space-x-1 px-2 py-1 rounded-lg font-black text-xs text-amber-500 hover:bg-amber-500/10 border border-transparent hover:border-amber-500/30 transition cursor-pointer"
+                          className="inline-flex items-center justify-center space-x-1 px-2 py-1 rounded-lg font-black text-xs text-amber-500 hover:bg-amber-500/10 border border-transparent hover:border-amber-500/30 transition cursor-pointer mt-0.5"
                           title="Click to edit full complaint details"
                         >
                           <span>#{item.sl_no}</span>
@@ -2377,7 +2377,7 @@ export default function ComplaintsRegister({
                       </td>
 
                       {/* 2. Date of Complaint */}
-                      <td className="py-1 px-2 align-middle">
+                      <td className="py-2.5 px-2.5 align-top">
                         <input
                           type="date"
                           value={item.complaint_date || ''}
@@ -2394,8 +2394,8 @@ export default function ComplaintsRegister({
                       </td>
 
                       {/* 3. Client Name & Phone */}
-                      <td className="py-1 px-2 align-middle">
-                        <div className="space-y-0.5">
+                      <td className="py-2.5 px-2.5 align-top">
+                        <div className="space-y-1">
                           <input
                             type="text"
                             placeholder="Client Name..."
@@ -2407,15 +2407,15 @@ export default function ComplaintsRegister({
                             }}
                             onBlur={(e) => handleCellBlurOrChange(item.id, 'client_name', e.target.value)}
                             onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur(); }}
-                            className={`w-full text-xs font-extrabold px-1.5 py-0.5 rounded-lg border outline-none transition ${
+                            className={`w-full text-xs font-extrabold px-2 py-1 rounded-lg border outline-none transition ${
                               isLight
                                 ? 'bg-transparent hover:bg-slate-50 focus:bg-white border-transparent hover:border-slate-300 focus:border-amber-400 text-slate-900 focus:shadow-xs'
                                 : 'bg-transparent hover:bg-white/[0.04] focus:bg-[#0d1117] border-transparent hover:border-white/10 focus:border-amber-500/60 text-white'
                             }`}
                             title="Client Name (Click to edit)"
                           />
-                          <div className="flex items-center space-x-1 px-1">
-                            <Phone className="w-2.5 h-2.5 text-slate-400 shrink-0" />
+                          <div className="flex items-center space-x-1.5 px-1">
+                            <Phone className="w-3 h-3 text-slate-400 shrink-0" />
                             <input
                               type="text"
                               placeholder="Phone #..."
@@ -2427,7 +2427,7 @@ export default function ComplaintsRegister({
                               }}
                               onBlur={(e) => handleCellBlurOrChange(item.id, 'client_phone', e.target.value)}
                               onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur(); }}
-                              className={`w-full text-[11px] font-medium px-1 py-0.5 rounded border outline-none transition font-mono ${
+                              className={`w-full text-[11px] font-medium px-1.5 py-0.5 rounded border outline-none transition font-mono ${
                                 isLight
                                   ? 'bg-transparent hover:bg-slate-50 focus:bg-white border-transparent hover:border-slate-200 focus:border-amber-400 text-slate-600 focus:text-slate-900'
                                   : 'bg-transparent hover:bg-white/[0.04] focus:bg-[#0d1117] border-transparent hover:border-white/10 focus:border-amber-500/60 text-slate-400 focus:text-white'
@@ -2439,7 +2439,7 @@ export default function ComplaintsRegister({
                       </td>
 
                       {/* 4. Category Dropdown & Custom Dept Input */}
-                      <td className="py-2 px-2 align-top">
+                      <td className="py-2.5 px-2.5 align-top">
                         <div className="space-y-1">
                           <select
                             value={STANDARD_CATEGORIES.includes(item.category) ? item.category : 'Custom'}
@@ -2484,7 +2484,7 @@ export default function ComplaintsRegister({
                                 handleCellBlurOrChange(item.id, 'category', val, item.category);
                               }}
                               onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur(); }}
-                              className={`w-full text-[10.5px] font-bold px-1.5 py-0.5 rounded border outline-none transition ${
+                              className={`w-full text-[10.5px] font-bold px-2 py-1 rounded-lg border outline-none transition ${
                                 isLight
                                   ? 'bg-emerald-50/90 text-emerald-900 border-emerald-300 focus:border-emerald-500'
                                   : 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30 focus:border-emerald-500'
@@ -2496,7 +2496,7 @@ export default function ComplaintsRegister({
                       </td>
 
                       {/* 5. Complaint Details & Resolution (Auto-expands downwards with text wrapping) */}
-                      <td className="py-2 px-2 align-top">
+                      <td className="py-2.5 px-2.5 align-top">
                         <div className="space-y-1.5">
                           <div className="flex items-start justify-between space-x-1">
                             <textarea
@@ -2551,7 +2551,7 @@ export default function ComplaintsRegister({
                       </td>
 
                       {/* 6. Status & Rectified (Swapped into Column 6) */}
-                      <td className="py-1 px-2 align-middle">
+                      <td className="py-2.5 px-2.5 align-top">
                         <div className="space-y-1">
                           <select
                             value={item.status || 'pending'}
@@ -2583,7 +2583,7 @@ export default function ComplaintsRegister({
                                 onClick={(e) => { try { e.target.showPicker(); } catch (err) {} }}
                                 onFocus={() => handleCellFocus(item.id, 'rectified_date', item.rectified_date)}
                                 onChange={(e) => handleCellBlurOrChange(item.id, 'rectified_date', e.target.value, item.rectified_date)}
-                                className={`w-full text-[11px] font-bold px-1.5 py-0.5 rounded border outline-none cursor-pointer ${
+                                className={`w-full text-[11px] font-bold px-2 py-1 rounded-lg border outline-none cursor-pointer ${
                                   isLight
                                     ? 'bg-emerald-50 text-emerald-800 border-emerald-300 focus:border-emerald-500'
                                     : 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30 focus:border-emerald-400'
@@ -2596,46 +2596,48 @@ export default function ComplaintsRegister({
                       </td>
 
                       {/* 7. Delayed Days (Swapped into Column 7, replaces Delayed Date) */}
-                      <td className="py-1 px-2 align-middle whitespace-nowrap text-center">
-                        {(() => {
-                          const days = getDelayedDays(item);
-                          const isStopped = item.status === 'rectified';
-                          return (
-                            <div
-                              className={`inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg border transition ${
-                                isStopped
-                                  ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 border-emerald-500/30 shadow-2xs'
-                                  : days >= 7
-                                    ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30 shadow-2xs'
-                                    : days >= 3
-                                      ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30'
-                                      : (isLight
-                                          ? 'bg-slate-50 text-slate-700 border-slate-200'
-                                          : 'bg-white/[0.04] text-slate-300 border-white/10')
-                              }`}
-                              title={
-                                isStopped
-                                  ? `Registered: ${item.complaint_date} • Rectified: ${item.rectified_date || 'N/A'} (Count stopped at ${days} days)`
-                                  : `Registered: ${item.complaint_date} • ${days} days elapsed since registration`
-                              }
-                            >
-                              {isStopped ? (
-                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                              ) : days >= 7 ? (
-                                <AlertCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                              ) : (
-                                <Clock className={`w-3.5 h-3.5 shrink-0 ${days >= 3 ? 'text-amber-500' : 'text-slate-400'}`} />
-                              )}
-                              <span className="font-extrabold text-xs">
-                                {days} {days === 1 ? 'Day' : 'Days'}
-                              </span>
-                            </div>
-                          );
-                        })()}
+                      <td className="py-2.5 px-2.5 align-top whitespace-nowrap">
+                        <div className="flex items-center pt-0.5">
+                          {(() => {
+                            const days = getDelayedDays(item);
+                            const isStopped = item.status === 'rectified';
+                            return (
+                              <div
+                                className={`inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg border transition ${
+                                  isStopped
+                                    ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 border-emerald-500/30 shadow-2xs'
+                                    : days >= 7
+                                      ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30 shadow-2xs'
+                                      : days >= 3
+                                        ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30'
+                                        : (isLight
+                                            ? 'bg-slate-50 text-slate-700 border-slate-200'
+                                            : 'bg-white/[0.04] text-slate-300 border-white/10')
+                                }`}
+                                title={
+                                  isStopped
+                                    ? `Registered: ${item.complaint_date} • Rectified: ${item.rectified_date || 'N/A'} (Count stopped at ${days} days)`
+                                    : `Registered: ${item.complaint_date} • ${days} days elapsed since registration`
+                                }
+                              >
+                                {isStopped ? (
+                                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                                ) : days >= 7 ? (
+                                  <AlertCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                                ) : (
+                                  <Clock className={`w-3.5 h-3.5 shrink-0 ${days >= 3 ? 'text-amber-500' : 'text-slate-400'}`} />
+                                )}
+                                <span className="font-extrabold text-xs">
+                                  {days} {days === 1 ? 'Day' : 'Days'}
+                                </span>
+                              </div>
+                            );
+                          })()}
+                        </div>
                       </td>
 
                       {/* 8. Billed / Warranty Details */}
-                      <td className="py-1 px-2 align-middle">
+                      <td className="py-2.5 px-2.5 align-top">
                         <div className="space-y-1">
                           <select
                             value={item.billing_warranty_type || 'Under Assessment'}
@@ -2656,7 +2658,7 @@ export default function ComplaintsRegister({
                           </select>
 
                           {item.billing_warranty_type === 'Billed / Chargeable' && (
-                            <div className="flex items-center space-x-1 px-0.5">
+                            <div className="flex items-center space-x-1.5 px-0.5">
                               <span className="text-[11px] font-black text-amber-500 shrink-0">₹</span>
                               <input
                                 type="number"
@@ -2669,7 +2671,7 @@ export default function ComplaintsRegister({
                                 }}
                                 onBlur={(e) => handleCellBlurOrChange(item.id, 'bill_amount', parseFloat(e.target.value) || 0)}
                                 onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur(); }}
-                                className={`w-20 text-xs font-black px-1.5 py-0.5 rounded border outline-none ${
+                                className={`w-20 text-xs font-black px-2 py-1 rounded-lg border outline-none ${
                                   isLight
                                     ? 'bg-amber-50 border-amber-300 text-amber-800 focus:border-amber-500'
                                     : 'bg-amber-500/10 border-amber-500/30 text-amber-400 focus:border-amber-400'
@@ -2687,7 +2689,7 @@ export default function ComplaintsRegister({
                                 }}
                                 onBlur={(e) => handleCellBlurOrChange(item.id, 'bill_reference', e.target.value)}
                                 onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur(); }}
-                                className={`flex-1 min-w-[90px] text-xs px-1.5 py-0.5 rounded border outline-none font-medium ${
+                                className={`flex-1 min-w-[90px] text-xs px-2 py-1 rounded-lg border outline-none font-medium ${
                                   isLight
                                     ? 'bg-white border-slate-300 text-slate-800 focus:border-amber-400'
                                     : 'bg-[#0d1117] border-white/20 text-slate-200 focus:border-amber-400'
@@ -2710,7 +2712,7 @@ export default function ComplaintsRegister({
                               }}
                               onBlur={(e) => handleCellBlurOrChange(item.id, 'warranty_details', e.target.value)}
                               onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur(); }}
-                              className={`w-full text-[10.5px] px-1 py-0.5 rounded border outline-none transition ${
+                              className={`w-full text-[10.5px] px-2 py-1 rounded-lg border outline-none transition ${
                                 isLight
                                   ? 'bg-transparent hover:bg-slate-50 focus:bg-white border-transparent hover:border-slate-200 focus:border-amber-400 text-slate-600 focus:text-slate-900'
                                   : 'bg-transparent hover:bg-white/[0.04] focus:bg-[#0d1117] border-transparent hover:border-white/10 focus:border-amber-500/60 text-slate-400 focus:text-white'
@@ -2722,7 +2724,7 @@ export default function ComplaintsRegister({
                       </td>
 
                       {/* 9. Connected Task */}
-                      <td className="py-1 px-2 align-middle">
+                      <td className="py-2.5 px-2.5 align-top">
                         {item.linked_task_id ? (
                           <div className={`p-1.5 rounded-xl border text-[10.5px] ${
                             isLight ? 'bg-slate-100/80 border-slate-200' : 'bg-white/[0.04] border-white/10'
@@ -2741,7 +2743,7 @@ export default function ComplaintsRegister({
                                 <X className="w-3 h-3" />
                               </button>
                             </div>
-                            <div className={`truncate max-w-[130px] font-bold ${
+                            <div className={`truncate max-w-[130px] font-bold mt-0.5 ${
                               isLight ? 'text-slate-900' : 'text-slate-200'
                             }`} title={item.linked_task_title || item.linked_task_name || ''}>
                               {item.linked_task_title || item.linked_task_name || 'ERP Work Order'}
@@ -2755,22 +2757,22 @@ export default function ComplaintsRegister({
                               searchTasks('');
                               setIsConnectTaskModalOpen(true);
                             }}
-                            className={`w-full px-2 py-1 rounded-lg text-[10.5px] font-bold border flex items-center justify-center space-x-1 transition cursor-pointer ${
+                            className={`w-full px-2.5 py-1.5 rounded-xl text-[10.5px] font-bold border flex items-center justify-center space-x-1.5 transition cursor-pointer shadow-2xs ${
                               isLight
-                                ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300'
-                                : 'bg-white/[0.04] hover:bg-white/[0.08] text-slate-300 border-white/10'
+                                ? 'bg-amber-50/80 hover:bg-amber-100/80 text-amber-800 border-amber-300'
+                                : 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border-amber-500/30'
                             }`}
                             title="Connect to existing ERP Task"
                           >
-                            <Plus className="w-3 h-3 text-amber-500" />
+                            <Plus className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                             <span>Connect Work</span>
                           </button>
                         )}
                       </td>
 
                       {/* 10. Actions (Enlarge Full View & Delete) */}
-                      <td className="py-1 px-2 text-right whitespace-nowrap align-middle">
-                        <div className="flex items-center justify-end space-x-1">
+                      <td className="py-2.5 px-2.5 text-right whitespace-nowrap align-top">
+                        <div className="flex items-center justify-end space-x-1 pt-0.5">
                           <button
                             type="button"
                             onClick={() => handleOpenEditModal(item)}
@@ -3676,17 +3678,17 @@ export default function ComplaintsRegister({
       {/* ========================================================================= */}
       {/* MODAL 2: QUICK RECTIFY MODAL                                             */}
       {/* ========================================================================= */}
-      {isRectifyModalOpen && rectifyingComplaint && (
+      {isRectifyModalOpen && rectifyingComplaint && typeof document !== 'undefined' && createPortal(
         <div
           onMouseDown={handleBackdropMouseDown}
           onMouseUp={(e) => handleBackdropMouseUp(e, () => setIsRectifyModalOpen(false))}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fadeIn"
+          className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fadeIn"
         >
           <div
             onClick={(e) => e.stopPropagation()}
             onMouseDown={(e) => e.stopPropagation()}
-            className={`w-full max-w-md rounded-3xl p-6 border shadow-2xl ${
-              isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-[#161b22] border-white/10 text-white'
+            className={`w-full max-w-md max-h-[90vh] flex flex-col rounded-3xl p-6 border shadow-2xl animate-in zoom-in-95 duration-150 overflow-y-auto my-auto ${
+              isLight ? 'bg-white border-slate-300 text-slate-900 shadow-[0_25px_60px_rgba(0,0,0,0.25)]' : 'bg-[#161b22] border-white/10 text-white shadow-[0_25px_60px_rgba(0,0,0,0.85)]'
             }`}
           >
             <div className="flex items-center space-x-2 mb-3">
@@ -3748,23 +3750,24 @@ export default function ComplaintsRegister({
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* ========================================================================= */}
       {/* MODAL 3: QUICK BILLING / WARRANTY UPDATE                                  */}
       {/* ========================================================================= */}
-      {isBillingModalOpen && billingComplaint && (
+      {isBillingModalOpen && billingComplaint && typeof document !== 'undefined' && createPortal(
         <div
           onMouseDown={handleBackdropMouseDown}
           onMouseUp={(e) => handleBackdropMouseUp(e, () => setIsBillingModalOpen(false))}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fadeIn"
+          className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fadeIn"
         >
           <div
             onClick={(e) => e.stopPropagation()}
             onMouseDown={(e) => e.stopPropagation()}
-            className={`w-full max-w-md rounded-3xl p-6 border shadow-2xl ${
-              isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-[#161b22] border-white/10 text-white'
+            className={`w-full max-w-md max-h-[90vh] flex flex-col rounded-3xl p-6 border shadow-2xl animate-in zoom-in-95 duration-150 overflow-y-auto my-auto ${
+              isLight ? 'bg-white border-slate-300 text-slate-900 shadow-[0_25px_60px_rgba(0,0,0,0.25)]' : 'bg-[#161b22] border-white/10 text-white shadow-[0_25px_60px_rgba(0,0,0,0.85)]'
             }`}
           >
             <div className="flex items-center space-x-2 mb-3">
@@ -3871,103 +3874,128 @@ export default function ComplaintsRegister({
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* ========================================================================= */}
       {/* MODAL 4: CONNECT EXISTING ERP TASK                                       */}
       {/* ========================================================================= */}
-      {isConnectTaskModalOpen && connectingComplaint && (
+      {isConnectTaskModalOpen && connectingComplaint && typeof document !== 'undefined' && createPortal(
         <div
           onMouseDown={handleBackdropMouseDown}
           onMouseUp={(e) => handleBackdropMouseUp(e, () => setIsConnectTaskModalOpen(false))}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fadeIn"
+          className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fadeIn"
         >
           <div
             onClick={(e) => e.stopPropagation()}
             onMouseDown={(e) => e.stopPropagation()}
-            className={`w-full max-w-md rounded-3xl p-6 border shadow-2xl ${
-              isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-[#161b22] border-white/10 text-white'
+            className={`w-full max-w-lg max-h-[90vh] flex flex-col rounded-3xl p-5 sm:p-6 border shadow-2xl animate-in zoom-in-95 duration-150 overflow-hidden my-auto ${
+              isLight ? 'bg-white border-slate-300 text-slate-900 shadow-[0_25px_60px_rgba(0,0,0,0.25)]' : 'bg-[#161b22] border-white/10 text-white shadow-[0_25px_60px_rgba(0,0,0,0.85)]'
             }`}
           >
-            <div className="flex items-center space-x-2 mb-3">
-              <div className="p-2 rounded-2xl bg-amber-500/20 text-amber-500">
-                <LinkIcon className="w-5 h-5" />
+            <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-200 dark:border-white/10 shrink-0">
+              <div className="flex items-center space-x-2.5">
+                <div className="p-2 rounded-xl bg-amber-500/20 text-amber-500 shrink-0">
+                  <LinkIcon className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black leading-tight text-slate-900 dark:text-white">Connect ERP Task</h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">For Complaint #{connectingComplaint.sl_no} ({connectingComplaint.client_name})</p>
+                </div>
               </div>
-              <div>
-                <h3 className="text-base font-black">Connect ERP Task</h3>
-                <p className="text-[11px] text-slate-400">For Complaint #{connectingComplaint.sl_no} ({connectingComplaint.client_name})</p>
-              </div>
+              <button
+                type="button"
+                onClick={() => setIsConnectTaskModalOpen(false)}
+                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 transition cursor-pointer"
+                title="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
 
-            <div className="mt-3">
-              <div className="relative mb-3">
-                <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <div className="shrink-0 mb-3">
+              <div className="relative">
+                <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                 <input
                   type="text"
-                  placeholder="Search existing tasks by client/title..."
+                  placeholder="Search existing tasks by client or title..."
                   value={taskSearchQuery}
                   onChange={(e) => {
                     setTaskSearchQuery(e.target.value);
                     searchTasks(e.target.value);
                   }}
-                  className={`w-full pl-9 pr-3 py-2 rounded-xl text-xs font-medium border outline-none ${
-                    isLight ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-amber-500' : 'bg-white/[0.04] border-white/10 text-white focus:border-amber-500'
+                  className={`w-full pl-9 pr-3 py-2 rounded-xl text-xs font-semibold border outline-none transition ${
+                    isLight 
+                      ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-amber-500 focus:bg-white' 
+                      : 'bg-white/[0.04] border-white/10 text-white focus:border-amber-500 focus:bg-[#0d1117]'
                   }`}
                 />
               </div>
-
-              <div className="max-h-60 overflow-y-auto space-y-2">
-                {searchingTasks ? (
-                  <div className="py-6 text-center text-xs text-slate-400">Searching ERP tasks...</div>
-                ) : availableTasks.length === 0 ? (
-                  <div className="py-6 text-center text-xs text-slate-400">No matching tasks found</div>
-                ) : (
-                  availableTasks.map((t) => (
-                    <div
-                      key={t.id}
-                      onClick={() => handleConnectTask(t)}
-                      className={`p-2.5 rounded-xl border cursor-pointer transition flex items-center justify-between ${
-                        isLight
-                          ? 'bg-slate-50 border-slate-200 hover:border-amber-500 hover:bg-amber-50/60 shadow-sm'
-                          : 'bg-white/[0.03] border-white/10 hover:border-amber-500/50 hover:bg-amber-500/10'
-                      }`}
-                    >
-                      <div className="min-w-0 pr-3">
-                        <div className={`text-xs font-black flex items-center space-x-1.5 ${
-                          isLight ? 'text-slate-900' : 'text-white'
-                        }`}>
-                          <span className="text-amber-500 font-extrabold shrink-0">#{t.id}</span>
-                          <span className="truncate max-w-[240px]">{t.title}</span>
-                        </div>
-                        <div className={`text-[10px] mt-0.5 font-medium ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                          Date: {t.task_date || 'N/A'} • Assigned: {t.assigned_to || 'N/A'}
-                        </div>
-                      </div>
-                      <span className={`px-2 py-0.5 rounded-lg text-[9px] font-black uppercase tracking-wider shrink-0 ${
-                        t.status === 'completed'
-                          ? (isLight ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30')
-                          : (isLight ? 'bg-amber-100 text-amber-800 border border-amber-300' : 'bg-amber-500/20 text-amber-400 border border-amber-500/30')
-                      }`}>
-                        {t.status}
-                      </span>
-                    </div>
-                  ))
-                )}
-              </div>
             </div>
 
-            <div className="flex items-center justify-end space-x-2 pt-4 border-t border-slate-200 dark:border-white/10 mt-4">
+            <div className="flex-1 overflow-y-auto min-h-0 space-y-2 pr-1.5">
+              {searchingTasks ? (
+                <div className="py-8 text-center text-xs text-slate-400">Searching ERP tasks...</div>
+              ) : availableTasks.length === 0 ? (
+                <div className="py-8 text-center text-xs text-slate-400">No matching tasks found</div>
+              ) : (
+                availableTasks.map((t) => (
+                  <div
+                    key={t.id}
+                    onClick={() => handleConnectTask(t)}
+                    className={`p-3 rounded-2xl border cursor-pointer transition flex items-center justify-between gap-3 ${
+                      isLight
+                        ? 'bg-slate-50/80 border-slate-200 hover:border-amber-500 hover:bg-amber-50/60 shadow-xs'
+                        : 'bg-white/[0.03] border-white/10 hover:border-amber-500/50 hover:bg-amber-500/10'
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className={`text-xs font-black flex items-center space-x-1.5 ${
+                        isLight ? 'text-slate-900' : 'text-white'
+                      }`}>
+                        <span className="text-amber-500 font-extrabold shrink-0">#{t.id}</span>
+                        <span className="truncate">{t.title}</span>
+                      </div>
+                      <div className={`text-[11px] mt-1 font-medium flex items-center space-x-2 ${
+                        isLight ? 'text-slate-500' : 'text-slate-400'
+                      }`}>
+                        <span>Date: <strong className="font-semibold">{t.task_date || 'N/A'}</strong></span>
+                        <span>•</span>
+                        <span className="truncate">Assigned: <strong className="font-semibold">{t.assigned_to || 'N/A'}</strong></span>
+                      </div>
+                    </div>
+                    <span className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider shrink-0 border ${
+                      t.status === 'completed'
+                        ? (isLight ? 'bg-emerald-100 text-emerald-800 border-emerald-300' : 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30')
+                        : (isLight ? 'bg-amber-100 text-amber-800 border-amber-300' : 'bg-amber-500/20 text-amber-400 border-amber-500/30')
+                    }`}>
+                      {t.status}
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="flex items-center justify-between pt-3 border-t border-slate-200 dark:border-white/10 mt-3 text-xs shrink-0">
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                Click any task to link it with Complaint #{connectingComplaint.sl_no}
+              </span>
               <button
                 type="button"
                 onClick={() => setIsConnectTaskModalOpen(false)}
-                className="px-3 py-1.5 rounded-xl text-xs font-bold text-slate-400 hover:text-white"
+                className={`px-3 py-1.5 rounded-xl font-bold border transition cursor-pointer text-xs ${
+                  isLight
+                    ? 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700'
+                    : 'bg-white/[0.06] hover:bg-white/15 border-white/10 text-white'
+                }`}
               >
                 Close
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* ========================================================================= */}
