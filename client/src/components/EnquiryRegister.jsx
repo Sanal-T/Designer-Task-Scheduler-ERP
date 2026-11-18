@@ -645,14 +645,11 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
   const handleKpiCardClick = (cardKey) => {
     if (activeKpiFilter === cardKey) {
       setActiveKpiFilter('all');
-      showToast('Reset filter: Showing all enquiries', 'info');
     } else {
       setActiveKpiFilter(cardKey);
       if (selectedStatus !== 'All') {
         setSelectedStatus('All');
       }
-      const matched = kpiCards.find(c => c.key === cardKey);
-      showToast(`Filtered table by: ${matched?.title || cardKey}`, 'info');
     }
   };
 
@@ -2161,9 +2158,6 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
               ...prev,
               [openFilterCol.key]: selectedSet
             }));
-            if (selectedSet) {
-              showToast(`Filtered by ${openFilterCol.title}`, 'info');
-            }
           }}
           currentSort={columnSort}
           onApplySort={(direction) => {
@@ -2171,7 +2165,6 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
               setColumnSort(null);
             } else {
               setColumnSort({ column: openFilterCol.key, direction });
-              showToast(`Sorted ${openFilterCol.title} (${direction === 'asc' ? 'A→Z' : 'Z→A'})`, 'info');
             }
           }}
           isLight={isLight}
