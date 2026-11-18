@@ -998,22 +998,38 @@ export default function ManagerDashboard({
         {/* Incomplete / Blocked Card */}
         <div 
           onClick={() => { setViewMode('pipeline'); setSelectedDeadlineFilter('all'); }}
-          class={`group p-5 rounded-2xl border transition-all cursor-pointer glass-card stat-card-gradient stat-card-rose hover:border-rose-400 hover:shadow-xl ${
-            isLight ? 'bg-rose-50/70 border-rose-200/90 shadow-sm' : 'bg-[#231517]/90 border-rose-800/40 shadow-md'
+          class={`group p-5 rounded-2xl border transition-all cursor-pointer glass-card stat-card-gradient hover:shadow-xl ${
+            incompleteCount > 0
+              ? (isLight ? 'bg-rose-50/70 border-rose-200/90 shadow-sm hover:border-rose-400' : 'bg-[#231517]/90 border-rose-800/40 shadow-md hover:border-rose-600')
+              : (isLight ? 'bg-white/90 border-slate-200/90 shadow-sm hover:border-slate-300' : 'bg-[#161b22]/90 border-[#30363d]/90 shadow-md hover:border-white/20')
           }`}
           title="Click to view Task Pipeline"
         >
           <div class="flex items-center justify-between mb-2">
-            <span class="text-xs font-bold text-rose-600 dark:text-rose-400 uppercase tracking-wider">Incomplete</span>
-            <div class="w-9 h-9 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 flex items-center justify-center transition-transform group-hover:scale-110">
+            <span class={`text-xs font-bold uppercase tracking-wider ${
+              incompleteCount > 0 ? 'text-rose-600 dark:text-rose-400' : isLight ? 'text-slate-500' : 'text-[#8b949e]'
+            }`}>Incomplete</span>
+            <div class={`w-9 h-9 rounded-xl border flex items-center justify-center transition-transform group-hover:scale-110 ${
+              incompleteCount > 0
+                ? 'bg-rose-500/10 border-rose-500/20 text-rose-600 dark:text-rose-400'
+                : 'bg-slate-500/10 border-slate-500/20 text-slate-500 dark:text-slate-400'
+            }`}>
               <AlertTriangle class="w-4 h-4" />
             </div>
           </div>
           <div class="mt-2 flex items-baseline justify-between">
-            <div class="text-3xl font-heading font-black tracking-tight text-rose-600 dark:text-rose-400">{incompleteCount}</div>
-            <span class="text-xs font-bold text-rose-600 dark:text-rose-400 bg-rose-500/10 border border-rose-500/20 px-2 py-0.5 rounded-full">Needs Review</span>
+            <div class={`text-3xl font-heading font-black tracking-tight ${
+              incompleteCount > 0 ? 'text-rose-600 dark:text-rose-400' : isLight ? 'text-slate-900' : 'text-white'
+            }`}>{incompleteCount}</div>
+            <span class={`text-xs font-bold px-2 py-0.5 rounded-full border ${
+              incompleteCount > 0 
+                ? 'text-rose-600 dark:text-rose-400 bg-rose-500/10 border-rose-500/20' 
+                : 'text-slate-600 dark:text-slate-400 bg-slate-500/10 border-slate-500/20'
+            }`}>
+              {incompleteCount > 0 ? 'Needs Review' : 'All Clear'}
+            </span>
           </div>
-          <p class="text-[11px] text-rose-500/80 mt-2 font-medium">{incompleteCount} reported issues</p>
+          <p class="text-[11px] text-slate-400 mt-2 font-medium">{incompleteCount} reported issues</p>
         </div>
 
         {/* Manager Critical Deadline Alerts Card */}
@@ -1028,9 +1044,9 @@ export default function ManagerDashboard({
           }}
           class={`group p-5 rounded-[24px] border transition-all ios-card-interactive hover:shadow-xl cursor-pointer ${
             overdueTasks.length > 0
-              ? (isLight ? 'bg-rose-50/90 border-rose-300 hover:border-rose-400 shadow-rose-500/10 ring-1 ring-rose-300/40' : 'bg-rose-950/40 border-rose-800/60 hover:border-rose-600 shadow-rose-900/20')
+              ? (isLight ? 'bg-rose-50/70 border-rose-200/90 hover:border-rose-300 shadow-sm ring-1 ring-rose-200/50' : 'bg-[#181316] border-rose-500/25 hover:border-rose-500/40 shadow-md')
               : approachingTasks.length > 0
-              ? (isLight ? 'bg-amber-50/90 border-amber-300 hover:border-amber-400 shadow-amber-500/10 ring-1 ring-amber-300/40' : 'bg-amber-950/40 border-amber-800/60 hover:border-amber-600 shadow-amber-900/20')
+              ? (isLight ? 'bg-amber-50/70 border-amber-200/90 hover:border-amber-300 shadow-sm ring-1 ring-amber-200/50' : 'bg-[#1a1712] border-amber-500/25 hover:border-amber-500/40 shadow-md')
               : (isLight ? 'bg-white/95 border-slate-200 shadow-sm hover:border-amber-400' : 'bg-[#161b22]/95 border-[#30363d] shadow-md hover:border-amber-500')
           }`}
           title={overdueTasks.length > 0 ? "Click to audit all overdue deliverables" : "Deadline monitoring"}
@@ -1043,9 +1059,9 @@ export default function ManagerDashboard({
             </span>
             <div className={`w-9 h-9 rounded-2xl border flex items-center justify-center transition-transform group-hover:scale-110 ${
               overdueTasks.length > 0
-                ? 'bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-400 animate-pulse'
+                ? 'bg-rose-500/10 border-rose-500/25 text-rose-500 dark:text-rose-400'
                 : approachingTasks.length > 0
-                ? 'bg-amber-500/10 border-amber-500/30 text-amber-600 dark:text-amber-400'
+                ? 'bg-amber-500/10 border-amber-500/25 text-amber-600 dark:text-amber-400'
                 : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-600 dark:text-emerald-400'
             }`}>
               {overdueTasks.length > 0 ? <AlertTriangle class="w-4 h-4" /> : <Clock class="w-4 h-4" />}
@@ -1057,18 +1073,18 @@ export default function ManagerDashboard({
             }`}>
               {overdueTasks.length > 0 ? `${overdueTasks.length} Overdue` : approachingTasks.length > 0 ? `${approachingTasks.length} Due Soon` : 'All On Track'}
             </div>
-            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
               overdueTasks.length > 0
-                ? 'bg-rose-500 text-white font-black'
+                ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30 font-bold'
                 : approachingTasks.length > 0
-                ? 'bg-amber-400 text-slate-950 font-black'
-                : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
+                ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30 font-bold'
+                : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-bold'
             }`}>
               {overdueTasks.length > 0 ? 'Action Req' : approachingTasks.length > 0 ? '< 2.5h Left' : 'Clear'}
             </span>
           </div>
           <p className={`text-[11px] mt-2 font-medium ${
-            overdueTasks.length > 0 ? 'text-rose-500' : approachingTasks.length > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400'
+            overdueTasks.length > 0 ? 'text-rose-500 dark:text-rose-400/80' : approachingTasks.length > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400'
           }`}>
             {overdueTasks.length > 0 
               ? `${overdueTasks.length} task${overdueTasks.length > 1 ? 's' : ''} past deadline` 
@@ -1142,29 +1158,31 @@ export default function ManagerDashboard({
             {/* Header row: Outside of carousel with Audit All Overdue Works button */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-1">
               <div className="flex items-center space-x-2.5">
-                <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 shadow-md ${
+                <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 border ${
                   isOverdueActive
-                    ? 'bg-rose-500 text-white shadow-rose-500/25 animate-pulse'
-                    : 'bg-amber-500 text-white shadow-amber-500/25'
+                    ? 'bg-rose-500/15 border-rose-500/30 text-rose-500 dark:text-rose-400'
+                    : 'bg-amber-500/15 border-amber-500/30 text-amber-600 dark:text-amber-400'
                 }`}>
                   {isOverdueActive ? <AlertTriangle className="w-4 h-4" /> : <Clock className="w-4 h-4" />}
                 </div>
                 <div className="flex items-center space-x-2 flex-wrap">
-                  <span className={`text-xs font-black tracking-wider uppercase font-heading ${
+                  <span className={`text-xs font-bold tracking-wider uppercase font-heading ${
                     isOverdueActive ? 'text-rose-700 dark:text-rose-400' : 'text-amber-700 dark:text-amber-400'
                   }`}>
                     {isOverdueActive ? 'OPERATIONAL OVERDUE DELIVERABLES ALERT' : 'OPERATIONAL APPROACHING DEADLINE ALERT'}
                   </span>
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-black font-mono text-white shadow-sm ${
-                    isOverdueActive ? 'bg-rose-600' : 'bg-amber-600'
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold font-mono border ${
+                    isOverdueActive 
+                      ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30' 
+                      : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30'
                   }`}>
                     {currentList.length} {currentList.length === 1 ? (isOverdueActive ? 'Task Overdue' : 'Approaching (< 2.5h)') : (isOverdueActive ? 'Tasks Overdue' : 'Approaching (< 2.5h)')}
                   </span>
                   {currentList.length > 1 && (
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold font-mono border ${
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold font-mono border ${
                       isOverdueActive
-                        ? isLight ? 'bg-white text-rose-700 border-rose-200' : 'bg-[#21262d] text-rose-300 border-rose-800/40'
-                        : isLight ? 'bg-white text-amber-700 border-amber-200' : 'bg-[#21262d] text-amber-300 border-amber-800/40'
+                        ? isLight ? 'bg-white text-rose-700 border-rose-200' : 'bg-white/[0.04] text-rose-300 border-rose-800/30'
+                        : isLight ? 'bg-white text-amber-700 border-amber-200' : 'bg-white/[0.04] text-amber-300 border-amber-800/30'
                     }`}>
                       {safeIndex + 1} of {currentList.length}
                     </span>
@@ -1177,7 +1195,7 @@ export default function ManagerDashboard({
                 <button
                   type="button"
                   onClick={() => setIsOverdueAuditModalOpen(true)}
-                  className="px-4 py-2 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-bold transition flex items-center space-x-1.5 shadow-md shadow-rose-600/30 active:scale-95 cursor-pointer self-start sm:self-auto shrink-0"
+                  className="px-3.5 py-1.5 bg-rose-500/15 hover:bg-rose-500/25 text-rose-700 dark:text-rose-200 border border-rose-500/30 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 shadow-2xs active:scale-95 cursor-pointer self-start sm:self-auto shrink-0"
                 >
                   <Eye className="w-3.5 h-3.5" />
                   <span>Audit All Overdue Works</span>
@@ -1189,7 +1207,7 @@ export default function ManagerDashboard({
                     setSelectedDeadlineFilter('all');
                     setViewMode('pipeline');
                   }}
-                  className="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 shadow-md shadow-amber-500/20 active:scale-95 cursor-pointer self-start sm:self-auto shrink-0"
+                  className="px-3.5 py-1.5 bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-200 border border-amber-500/30 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 shadow-2xs active:scale-95 cursor-pointer self-start sm:self-auto shrink-0"
                 >
                   <Eye className="w-3.5 h-3.5" />
                   <span>View in Pipeline Board</span>
@@ -1201,14 +1219,14 @@ export default function ManagerDashboard({
             <div 
               onMouseEnter={() => setIsOverdueCarouselPaused(true)}
               onMouseLeave={() => setIsOverdueCarouselPaused(false)}
-              className={`rounded-2xl border transition-all duration-300 overflow-hidden shadow-lg relative ${
+              className={`rounded-2xl border transition-all duration-300 overflow-hidden shadow-sm relative ${
                 isOverdueActive
                   ? isLight 
-                    ? 'bg-gradient-to-r from-rose-50/90 via-rose-50/40 to-white border-rose-300/80 shadow-rose-100/60'
-                    : 'bg-gradient-to-r from-rose-950/40 via-slate-900 to-[#161b22] border-rose-700/50 shadow-black/40'
+                    ? 'bg-rose-50/40 border-rose-200/80 shadow-rose-100/40'
+                    : 'bg-gradient-to-r from-rose-950/20 via-[#161b22] to-[#161b22] border-rose-500/20 shadow-black/20'
                   : isLight
-                    ? 'bg-gradient-to-r from-amber-50/90 via-amber-50/40 to-white border-amber-300/80 shadow-amber-100/60'
-                    : 'bg-gradient-to-r from-amber-950/40 via-slate-900 to-[#161b22] border-amber-700/50 shadow-black/40'
+                    ? 'bg-amber-50/40 border-amber-200/80 shadow-amber-100/40'
+                    : 'bg-gradient-to-r from-amber-950/20 via-[#161b22] to-[#161b22] border-amber-500/20 shadow-black/20'
               }`}
             >
               {/* Active Deliverable Card with Directional Slide Transition & Consistent Height */}
@@ -1280,10 +1298,10 @@ export default function ManagerDashboard({
                         </div>
 
                         <div className="flex flex-col items-start md:items-end justify-center shrink-0 space-y-1">
-                          <div className={`inline-flex items-center px-3 py-1 rounded-xl text-xs font-black shadow-sm ${
+                          <div className={`inline-flex items-center px-2.5 py-1 rounded-xl text-xs font-bold border ${
                             isOverdueActive
-                              ? 'bg-rose-600 text-white shadow-rose-600/20 animate-pulse'
-                              : 'bg-amber-500 text-slate-950 shadow-amber-500/20'
+                              ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30'
+                              : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30'
                           }`}>
                             {isOverdueActive ? <AlertTriangle className="w-3.5 h-3.5 mr-1.5" /> : <Clock className="w-3.5 h-3.5 mr-1.5" />}
                             <span>{info.countdownText}</span>

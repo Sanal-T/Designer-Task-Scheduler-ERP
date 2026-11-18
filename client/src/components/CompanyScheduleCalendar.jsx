@@ -1222,27 +1222,27 @@ export default function CompanyScheduleCalendar({
                             ? isLight ? 'bg-slate-100/60 border-slate-200/50 opacity-40' : 'bg-[#0d1117]/40 border-slate-800/40 opacity-40'
                             : isSelected
                             ? isLight 
-                              ? 'ring-2 ring-amber-500 border-amber-500 bg-amber-500/10 shadow-md'
-                              : 'ring-2 ring-amber-500 border-amber-500 bg-amber-500/15 shadow-md'
+                              ? 'ring-1 ring-amber-500/40 border-amber-500/50 bg-amber-500/[0.04] shadow-xs'
+                              : 'ring-1 ring-amber-500/40 border-amber-500/50 bg-amber-500/[0.04] shadow-xs'
                             : isToday
                             ? isLight
-                              ? 'border-amber-400 bg-amber-50/60 shadow-sm'
-                              : 'border-amber-500/60 bg-amber-500/10 shadow-sm'
+                              ? 'border-amber-400/60 bg-amber-50/40 shadow-xs'
+                              : 'border-amber-500/40 bg-amber-500/[0.03] shadow-xs'
                             : isLight
-                            ? 'bg-slate-50/90 border-slate-200 hover:border-amber-400 hover:bg-white shadow-2xs'
-                            : 'bg-[#0d1117]/80 border-[#30363d] hover:border-amber-500/80 hover:bg-[#161b22]'
+                            ? 'bg-slate-50/90 border-slate-200 hover:border-slate-300 hover:bg-white shadow-2xs'
+                            : 'bg-[#0d1117]/80 border-[#30363d]/80 hover:border-slate-600 hover:bg-[#161b22]'
                         }`}
                       >
                         {/* Day Header Row */}
                         <div className="flex items-center justify-between">
-                          <span className={`text-xs font-mono font-black w-6 h-6 rounded-full flex items-center justify-center ${
+                          <span className={`text-xs font-mono w-6 h-6 rounded-full flex items-center justify-center ${
                             isToday
-                              ? 'bg-amber-500 text-slate-950 shadow-sm font-black'
+                              ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 font-bold'
                               : isSelected
-                              ? 'bg-amber-500/25 text-amber-600 dark:text-amber-400 font-extrabold'
+                              ? 'bg-amber-500/15 text-amber-700 dark:text-amber-400 font-bold'
                               : isLight
-                              ? 'text-slate-900 font-black'
-                              : 'text-slate-200 font-black'
+                              ? 'text-slate-800 font-bold'
+                              : 'text-slate-200 font-bold'
                           }`}>
                             {cell.dayNum}
                           </span>
@@ -1252,7 +1252,7 @@ export default function CompanyScheduleCalendar({
                               <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" title="Urgent Task / Schedule" />
                             )}
                             {dayItems.length > 0 && (
-                              <span className="text-[10px] font-mono font-extrabold px-1.5 py-0.2 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                              <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded-full bg-slate-100 dark:bg-white/[0.06] text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-white/[0.08]">
                                 {dayItems.length}
                               </span>
                             )}
@@ -1284,26 +1284,26 @@ export default function CompanyScheduleCalendar({
                                 e.stopPropagation();
                                 setActiveDetailItem(item);
                               }}
-                              className={`text-[10px] px-1.5 py-0.5 rounded-lg font-bold truncate flex items-center space-x-1 border cursor-grab active:cursor-grabbing hover:scale-[1.02] transition shadow-2xs ${
+                              className={`text-[10px] px-1.5 py-0.5 rounded-lg font-medium truncate flex items-center space-x-1 border cursor-grab active:cursor-grabbing hover:scale-[1.01] transition shadow-2xs ${
                                 draggedItem?.id === item.id ? 'opacity-35 scale-95 border-amber-400 border-dashed' : ''
                               } ${
-                                item.status === 'completed'
-                                  ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-800 dark:text-emerald-300 font-black'
-                                  : item.priority === 'urgent'
-                                  ? 'bg-rose-500/15 border-rose-500/35 text-rose-800 dark:text-rose-300 font-black'
-                                  : item.schedule_type === 'meeting'
-                                  ? 'bg-blue-500/15 border-blue-500/35 text-blue-800 dark:text-blue-300'
-                                  : item.schedule_type === 'shift'
-                                  ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-800 dark:text-emerald-300'
+                                item.priority === 'urgent'
+                                  ? isLight ? 'bg-rose-50 border-rose-200 text-rose-800 font-bold' : 'bg-rose-500/10 border-rose-500/30 text-rose-300 font-bold'
                                   : isLight
-                                  ? 'bg-white border-slate-250 text-slate-900 hover:border-amber-400'
-                                  : 'bg-[#21262d] border-[#30363d] text-slate-100 hover:border-amber-400'
+                                  ? 'bg-white hover:bg-slate-50 border-slate-200 text-slate-800'
+                                  : 'bg-[#161b22] hover:bg-[#1c2129] border-[#30363d] text-slate-200'
                               }`}
                               title={`Drag to reschedule, or click to edit: ${item.user_name} - ${item.title}`}
                             >
                               <GripVertical className="w-2.5 h-2.5 text-slate-400 opacity-0 group-hover:opacity-100 shrink-0" />
                               <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                                item.status === 'completed' ? 'bg-emerald-500' : item.priority === 'urgent' ? 'bg-rose-500' : 'bg-amber-500'
+                                item.status === 'completed' 
+                                  ? 'bg-emerald-400' 
+                                  : item.priority === 'urgent' 
+                                  ? 'bg-rose-400' 
+                                  : item.schedule_type === 'meeting'
+                                  ? 'bg-blue-400'
+                                  : 'bg-slate-400 dark:bg-slate-500'
                               }`} />
                               <span className="truncate">
                                 {(!isIndividualOnly && selectedPersonId === 'all') ? `${item.user_name?.split(' ')[0]}: ` : ''}
@@ -1312,7 +1312,7 @@ export default function CompanyScheduleCalendar({
                             </div>
                           ))}
                           {dayItems.length > 2 && (
-                            <div className="text-[9px] font-mono font-black text-amber-600 dark:text-amber-400 pl-1">
+                            <div className="text-[9px] font-mono font-medium text-slate-500 dark:text-slate-400 hover:text-amber-500 pl-1">
                               +{dayItems.length - 2} more entries
                             </div>
                           )}
@@ -1326,10 +1326,10 @@ export default function CompanyScheduleCalendar({
                         )}
 
                         {/* Bottom subtle progress indicator */}
-                        <div className="h-1 w-full rounded-full overflow-hidden bg-slate-200 dark:bg-slate-800">
+                        <div className="h-0.5 w-full rounded-full overflow-hidden bg-slate-100 dark:bg-white/[0.04]">
                           {dayItems.length > 0 && (
                             <div
-                              className={`h-full ${hasUrgent ? 'bg-rose-500' : 'bg-amber-500'}`}
+                              className={`h-full ${hasUrgent ? 'bg-rose-500/60' : 'bg-slate-300 dark:bg-slate-600'}`}
                               style={{ width: `${Math.min(100, dayItems.length * 25)}%` }}
                             />
                           )}

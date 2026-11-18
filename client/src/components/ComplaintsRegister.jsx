@@ -2365,7 +2365,7 @@ export default function ComplaintsRegister({
                         <button
                           type="button"
                           onClick={() => handleOpenEditModal(item)}
-                          className="inline-flex items-center justify-center space-x-1 px-2 py-1 rounded-lg font-black text-xs text-amber-500 hover:bg-amber-500/10 border border-transparent hover:border-amber-500/30 transition cursor-pointer mt-0.5"
+                          className="inline-flex items-center justify-center space-x-1 px-2 py-0.5 rounded-md font-mono text-xs font-bold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.06] hover:border-amber-500/40 hover:text-amber-500 dark:hover:text-amber-400 transition cursor-pointer mt-0.5"
                           title="Click to edit full complaint details"
                         >
                           <span>#{item.sl_no}</span>

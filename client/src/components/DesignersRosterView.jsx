@@ -755,12 +755,12 @@ export default function DesignersRosterView({
 
       {/* SECTION 1: Signage Designers */}
       <div className="space-y-4">
-        <div className="flex items-center justify-between border-b pb-3 border-slate-200 dark:border-[#30363d]">
+        <div className="flex items-center justify-between border-b pb-3 border-slate-200 dark:border-white/[0.08]">
           <div className="flex items-center space-x-2">
-            <span className="px-3 py-1 rounded-full text-xs font-extrabold bg-blue-500 text-white uppercase tracking-wider flex items-center gap-1.5">
+            <span className="px-3 py-1 rounded-full text-xs font-bold bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 uppercase tracking-wider flex items-center gap-1.5">
               <Palette className="w-3.5 h-3.5" /> Signage Designers
             </span>
-            <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
               ({signageDesigners.length} Designers)
             </span>
           </div>
@@ -772,12 +772,12 @@ export default function DesignersRosterView({
 
       {/* SECTION 2: Interior & Exterior Designers */}
       <div className="space-y-4">
-        <div className="flex items-center justify-between border-b pb-3 border-slate-200 dark:border-[#30363d]">
+        <div className="flex items-center justify-between border-b pb-3 border-slate-200 dark:border-white/[0.08]">
           <div className="flex items-center space-x-2">
-            <span className="px-3 py-1 rounded-full text-xs font-extrabold bg-amber-500 text-amber-950 uppercase tracking-wider flex items-center gap-1.5">
+            <span className="px-3 py-1 rounded-full text-xs font-bold bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20 uppercase tracking-wider flex items-center gap-1.5">
               <Ruler className="w-3.5 h-3.5" /> Interior & Exterior Designers
             </span>
-            <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
               ({interiorDesigners.length} Designers)
             </span>
           </div>

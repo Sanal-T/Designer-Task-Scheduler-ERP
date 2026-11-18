@@ -39,13 +39,13 @@ export function hexToHsl(hex) {
 export function getAdaptivePillStyle(bgColor, textColor, isLight) {
   if (isLight) {
     return {
-      backgroundColor: bgColor || '#f1f5f9',
+      backgroundColor: bgColor || '#f8fafc',
       color: textColor || '#334155',
-      borderColor: textColor ? `${textColor}40` : '#cbd5e1'
+      borderColor: textColor ? `${textColor}30` : '#e2e8f0'
     };
   }
 
-  // DARK MODE: Sophisticated, translucent, eye-friendly badges
+  // DARK MODE: Sophisticated, soft, eye-friendly badges with low saturation
   const sampleColor = (textColor && textColor.toLowerCase() !== '#ffffff' && textColor.toLowerCase() !== '#fff')
     ? textColor 
     : (bgColor || '#475569');
@@ -55,47 +55,47 @@ export function getAdaptivePillStyle(bgColor, textColor, isLight) {
   // If low saturation, it's neutral slate/gray (e.g. Direct Enquiry, General, etc.)
   if (hsl.s < 20) {
     return {
-      backgroundColor: 'rgba(255, 255, 255, 0.06)',
+      backgroundColor: 'rgba(255, 255, 255, 0.05)',
       color: '#cbd5e1',
-      borderColor: 'rgba(255, 255, 255, 0.12)'
+      borderColor: 'rgba(255, 255, 255, 0.10)'
     };
   }
 
   let text, bg, border;
   if (hsl.h >= 345 || hsl.h < 15) {
     // Red / Rose (High Priority, Details Pending, etc.)
-    text = '#f87171';
-    bg = 'rgba(239, 68, 68, 0.15)';
-    border = 'rgba(239, 68, 68, 0.3)';
+    text = '#fca5a5';
+    bg = 'rgba(239, 68, 68, 0.10)';
+    border = 'rgba(239, 68, 68, 0.20)';
   } else if (hsl.h >= 15 && hsl.h < 42) {
     // Orange / Warm Amber
-    text = '#fb923c';
-    bg = 'rgba(249, 115, 22, 0.15)';
-    border = 'rgba(249, 115, 22, 0.3)';
+    text = '#fdba74';
+    bg = 'rgba(249, 115, 22, 0.10)';
+    border = 'rgba(249, 115, 22, 0.20)';
   } else if (hsl.h >= 42 && hsl.h < 75) {
     // Amber / Gold / Yellow (Exterior, Normal Priority, Manoj PM, etc.)
-    text = '#fbbf24';
-    bg = 'rgba(245, 158, 11, 0.15)';
-    border = 'rgba(245, 158, 11, 0.3)';
+    text = '#fde047';
+    bg = 'rgba(234, 179, 8, 0.10)';
+    border = 'rgba(234, 179, 8, 0.20)';
   } else if (hsl.h >= 75 && hsl.h < 170) {
     // Green / Emerald (Signage, Completed, Interext Existing Client, etc.)
-    text = '#4ade80';
-    bg = 'rgba(34, 197, 94, 0.15)';
-    border = 'rgba(34, 197, 94, 0.3)';
+    text = '#86efac';
+    bg = 'rgba(34, 197, 94, 0.10)';
+    border = 'rgba(34, 197, 94, 0.20)';
   } else if (hsl.h >= 170 && hsl.h < 250) {
     // Sky / Blue / Cyan (Interior, Cutting, etc.)
-    text = '#38bdf8';
-    bg = 'rgba(56, 189, 248, 0.15)';
-    border = 'rgba(56, 189, 248, 0.3)';
+    text = '#93c5fd';
+    bg = 'rgba(59, 130, 246, 0.10)';
+    border = 'rgba(59, 130, 246, 0.20)';
   } else if (hsl.h >= 250 && hsl.h < 345) {
     // Purple / Indigo (Pratheesh, Designing, Dropped, etc.)
-    text = '#c084fc';
-    bg = 'rgba(168, 85, 247, 0.15)';
-    border = 'rgba(168, 85, 247, 0.3)';
+    text = '#d8b4fe';
+    bg = 'rgba(168, 85, 247, 0.10)';
+    border = 'rgba(168, 85, 247, 0.20)';
   } else {
     text = '#cbd5e1';
-    bg = 'rgba(255, 255, 255, 0.06)';
-    border = 'rgba(255, 255, 255, 0.12)';
+    bg = 'rgba(255, 255, 255, 0.05)';
+    border = 'rgba(255, 255, 255, 0.10)';
   }
 
   return { backgroundColor: bg, color: text, borderColor: border };

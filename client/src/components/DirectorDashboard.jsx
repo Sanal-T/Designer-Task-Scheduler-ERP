@@ -7065,14 +7065,17 @@ export default function DirectorDashboard({
               <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain modal-scroll-lock px-4 md:px-6 py-4 space-y-4">
                 {/* 4 Summary KPI Cards with Color Accent Top Borders */}
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
-                  {/* Card 1: Total Dispatches (Blue top accent) */}
-                  <div className={`p-4 rounded-2xl border border-t-4 border-t-blue-500 shadow-sm transition ${
-                    isLight ? 'bg-white border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+                  {/* Card 1: Total Dispatches */}
+                  <div className={`p-4 rounded-2xl border shadow-xs transition ${
+                    isLight ? 'bg-white border-slate-200/90' : 'bg-[#161b22] border-white/[0.08]'
                   }`}>
-                    <div className="text-[11px] font-extrabold uppercase tracking-widest text-slate-500 dark:text-[#8b949e] mb-1.5">
-                      Total Dispatches
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        Total Dispatches
+                      </span>
+                      <span className="w-2 h-2 rounded-full bg-blue-500/70 shrink-0" />
                     </div>
-                    <div className="text-3xl md:text-4xl font-heading font-black text-blue-600 dark:text-blue-400 tracking-tight">
+                    <div className="text-3xl md:text-4xl font-heading font-black text-slate-900 dark:text-white tracking-tight">
                       {modalTasks.length}
                     </div>
                     <div className="text-[11px] font-medium text-slate-400 mt-1">
@@ -7080,43 +7083,52 @@ export default function DirectorDashboard({
                     </div>
                   </div>
 
-                  {/* Card 2: Tasks Completed (Emerald top accent) */}
-                  <div className={`p-4 rounded-2xl border border-t-4 border-t-emerald-500 shadow-sm transition ${
-                    isLight ? 'bg-white border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+                  {/* Card 2: Tasks Completed */}
+                  <div className={`p-4 rounded-2xl border shadow-xs transition ${
+                    isLight ? 'bg-white border-slate-200/90' : 'bg-[#161b22] border-white/[0.08]'
                   }`}>
-                    <div className="text-[11px] font-extrabold uppercase tracking-widest text-slate-500 dark:text-[#8b949e] mb-1.5">
-                      Delivered on Shift
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        Delivered on Shift
+                      </span>
+                      <span className="w-2 h-2 rounded-full bg-emerald-500/70 shrink-0" />
                     </div>
-                    <div className="text-3xl md:text-4xl font-heading font-black text-emerald-600 dark:text-emerald-400 tracking-tight">
+                    <div className="text-3xl md:text-4xl font-heading font-black text-slate-900 dark:text-white tracking-tight">
                       {modalTasks.filter(t => t.status === 'completed').length}
                     </div>
                     <div className="text-[11px] font-medium text-slate-400 mt-1">Delivered on shift</div>
                   </div>
 
-                  {/* Card 3: Tasks Pending (Rose top accent) */}
-                  <div className={`p-4 rounded-2xl border border-t-4 border-t-rose-500 shadow-sm transition ${
-                    isLight ? 'bg-white border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+                  {/* Card 3: Tasks Pending */}
+                  <div className={`p-4 rounded-2xl border shadow-xs transition ${
+                    isLight ? 'bg-white border-slate-200/90' : 'bg-[#161b22] border-white/[0.08]'
                   }`}>
-                    <div className="text-[11px] font-extrabold uppercase tracking-widest text-slate-500 dark:text-[#8b949e] mb-1.5">
-                      Tasks Pending
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        Tasks Pending
+                      </span>
+                      <span className="w-2 h-2 rounded-full bg-rose-500/70 shrink-0" />
                     </div>
-                    <div className="text-3xl md:text-4xl font-heading font-black text-rose-600 dark:text-rose-400 tracking-tight">
+                    <div className="text-3xl md:text-4xl font-heading font-black text-slate-900 dark:text-white tracking-tight">
                       {modalTasks.filter(t => t.status !== 'completed').length}
                     </div>
-                    <div className="text-[11px] font-medium text-slate-400 mt-1">In progress & queued</div>
+                    <div className="text-[11px] font-medium text-slate-400 mt-1">In progress &amp; queued</div>
                   </div>
 
-                  {/* Card 4: Total Time Logged (Amber top accent) */}
-                  <div className={`p-4 rounded-2xl border border-t-4 border-t-amber-500 shadow-sm transition ${
-                    isLight ? 'bg-white border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+                  {/* Card 4: Total Time Logged */}
+                  <div className={`p-4 rounded-2xl border shadow-xs transition ${
+                    isLight ? 'bg-white border-slate-200/90' : 'bg-[#161b22] border-white/[0.08]'
                   }`}>
-                    <div className="text-[11px] font-extrabold uppercase tracking-widest text-slate-500 dark:text-[#8b949e] mb-1.5">
-                      Total Time Logged
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        Total Time Logged
+                      </span>
+                      <span className="w-2 h-2 rounded-full bg-amber-500/70 shrink-0" />
                     </div>
-                    <div className="text-2xl md:text-3xl font-heading font-black text-amber-600 dark:text-amber-400 tracking-tight font-mono">
+                    <div className="text-2xl md:text-3xl font-heading font-black text-slate-900 dark:text-white tracking-tight font-mono">
                       {formatDurationExact(modalTasks.reduce((sum, t) => sum + (targetDateForModal ? getTaskActiveSecondsForDate(t, targetDateForModal) : getTaskActiveSeconds(t)), 0))}
                     </div>
-                    <div className="text-[11px] font-bold text-amber-600/80 dark:text-amber-400/80 mt-1 font-mono">
+                    <div className="text-[11px] font-medium text-slate-400 mt-1 font-mono">
                       {formatHours(modalTasks.reduce((sum, t) => sum + (targetDateForModal ? getTaskActiveSecondsForDate(t, targetDateForModal) : getTaskActiveSeconds(t)), 0))} cumulative
                     </div>
                   </div>

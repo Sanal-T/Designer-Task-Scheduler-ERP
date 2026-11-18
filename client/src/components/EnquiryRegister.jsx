@@ -574,7 +574,7 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
         iconBg: 'bg-rose-500/10',
         iconBorder: 'border-rose-500/20',
         iconColor: 'text-rose-600 dark:text-rose-400',
-        numberColor: isLight ? 'text-rose-600' : 'text-rose-400'
+        numberColor: isLight ? 'text-slate-900' : 'text-white'
       },
       exportFilename: 'Details_Pending_Report',
       filterFn: (e) => (e.status || '').trim() === 'Enquiry' || (e.status || '').trim() === 'Details Pending'
@@ -589,7 +589,7 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
         iconBg: 'bg-purple-500/10',
         iconBorder: 'border-purple-500/20',
         iconColor: 'text-purple-600 dark:text-purple-400',
-        numberColor: isLight ? 'text-purple-700' : 'text-purple-400'
+        numberColor: isLight ? 'text-slate-900' : 'text-white'
       },
       exportFilename: 'In_Design_Detailing_Report',
       filterFn: (e) => (e.status || '').trim() === 'Design Pending' || (e.status || '').trim() === 'Designing'
@@ -604,7 +604,7 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
         iconBg: 'bg-amber-500/10',
         iconBorder: 'border-amber-500/20',
         iconColor: 'text-amber-600 dark:text-amber-400',
-        numberColor: isLight ? 'text-amber-600' : 'text-amber-400'
+        numberColor: isLight ? 'text-slate-900' : 'text-white'
       },
       exportFilename: 'Pending_Quotations_Report',
       filterFn: (e) => (e.status || '').trim() === 'Quote Pending' || (e.status || '').trim() === 'Quote Approval Pending'
@@ -619,7 +619,7 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
         iconBg: 'bg-slate-500/10',
         iconBorder: 'border-slate-500/20',
         iconColor: 'text-slate-600 dark:text-slate-400',
-        numberColor: isLight ? 'text-slate-700' : 'text-slate-300'
+        numberColor: isLight ? 'text-slate-900' : 'text-white'
       },
       exportFilename: 'On_Hold_Report',
       filterFn: (e) => (e.status || '').trim() === 'Hold'
@@ -634,7 +634,7 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
         iconBg: 'bg-emerald-500/10',
         iconBorder: 'border-emerald-500/20',
         iconColor: 'text-emerald-600 dark:text-emerald-400',
-        numberColor: isLight ? 'text-emerald-700' : 'text-emerald-400'
+        numberColor: isLight ? 'text-slate-900' : 'text-white'
       },
       exportFilename: 'Work_Confirmed_Production_Report',
       filterFn: (e) => ['Work Confirmed', 'Under Production', 'Under Installation', 'Completed'].includes((e.status || '').trim())
@@ -846,11 +846,11 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
             <div
               key={card.key}
               onClick={() => handleKpiCardClick(card.key)}
-              className={`p-3.5 rounded-[20px] border transition-all duration-200 cursor-pointer relative overflow-hidden group ios-card-interactive select-none flex flex-col justify-between ${
-                isLight ? 'bg-white/95 border-slate-200/90 hover:border-slate-300 shadow-2xs hover:shadow-xs' : 'bg-[#161b22]/95 border-[#30363d] hover:border-white/20 shadow-2xs'
+              className={`p-3.5 rounded-[20px] border transition-all duration-200 cursor-pointer relative overflow-hidden group select-none flex flex-col justify-between ${
+                isLight ? 'bg-white/95 border-slate-200 hover:border-slate-300 shadow-2xs' : 'bg-[#161b22]/90 border-white/[0.08] hover:border-white/20 shadow-2xs'
               } ${
                 isActive
-                  ? 'ring-2 ring-amber-500/50 border-amber-500/80 shadow-lg shadow-amber-500/10'
+                  ? 'ring-1 ring-amber-500/50 border-amber-500/60 bg-amber-500/[0.03]'
                   : ''
               }`}
               title={`Click to filter table by ${card.title}`}
@@ -908,7 +908,9 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
               onClick={() => setSelectedDivision(tab.id)}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer ${
                 selectedDivision === tab.id
-                  ? 'bg-amber-500 text-slate-950 font-black shadow-xs'
+                  ? isLight
+                    ? 'bg-amber-500 text-slate-950 font-bold shadow-xs'
+                    : 'bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold'
                   : isLight ? 'text-slate-600 hover:text-slate-950' : 'text-slate-400 hover:text-white'
               }`}
             >
@@ -1397,7 +1399,7 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
                         >
                           {/* 1. SL # (Sticky Left) */}
                           <td className={`py-1.5 px-3 w-16 min-w-[64px] text-center sticky left-0 z-10 border-r border-b border-slate-200 dark:border-white/[0.06] select-none ${rowBg} shadow-[2px_0_4px_rgba(0,0,0,0.06)]`}>
-                            <span className="font-mono text-[11px] font-black text-amber-500 bg-amber-500/10 px-2 py-0.5 rounded-md border border-amber-500/20">
+                            <span className="font-mono text-[11px] font-bold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-white/[0.04] px-1.5 py-0.5 rounded border border-slate-200 dark:border-white/[0.06]">
                               #{item.sl_no}
                             </span>
                           </td>
@@ -1701,7 +1703,7 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
                                   iconColor: 'text-purple-400'
                                 })}
                                 onMouseLeave={handleHideTooltip}
-                                className="p-1 rounded text-purple-400 hover:text-purple-300 hover:bg-purple-500/20 active:scale-95 transition cursor-pointer"
+                                className="p-1 rounded text-slate-400 dark:text-slate-400 hover:text-purple-600 dark:hover:text-purple-300 hover:bg-purple-500/10 active:scale-95 transition cursor-pointer"
                                 aria-label="Assign Design Task"
                               >
                                 <Sparkles className="w-3.5 h-3.5" />
@@ -1717,7 +1719,7 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
                                   iconColor: 'text-amber-400'
                                 })}
                                 onMouseLeave={handleHideTooltip}
-                                className="p-1 rounded text-amber-500 hover:text-amber-300 hover:bg-amber-500/20 active:scale-95 transition cursor-pointer"
+                                className="p-1 rounded text-slate-400 dark:text-slate-400 hover:text-amber-600 dark:hover:text-amber-300 hover:bg-amber-500/10 active:scale-95 transition cursor-pointer"
                                 aria-label="Create Quotation"
                               >
                                 <DollarSign className="w-3.5 h-3.5" />
@@ -1733,7 +1735,7 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
                                   iconColor: 'text-emerald-400'
                                 })}
                                 onMouseLeave={handleHideTooltip}
-                                className="p-1 rounded text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/20 active:scale-95 transition cursor-pointer"
+                                className="p-1 rounded text-slate-400 dark:text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-300 hover:bg-emerald-500/10 active:scale-95 transition cursor-pointer"
                                 aria-label="Confirm Work & Job Card"
                               >
                                 <CheckCircle2 className="w-3.5 h-3.5" />
@@ -1749,7 +1751,7 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
                                   iconColor: 'text-blue-400'
                                 })}
                                 onMouseLeave={handleHideTooltip}
-                                className="p-1 rounded text-blue-400 hover:text-blue-300 hover:bg-blue-500/20 active:scale-95 transition cursor-pointer"
+                                className="p-1 rounded text-slate-400 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-300 hover:bg-blue-500/10 active:scale-95 transition cursor-pointer"
                                 aria-label="Schedule Site Visit"
                               >
                                 <Calendar className="w-3.5 h-3.5" />
@@ -1768,7 +1770,7 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
                                   iconColor: 'text-sky-400'
                                 })}
                                 onMouseLeave={handleHideTooltip}
-                                className="p-1 rounded text-slate-400 hover:text-white hover:bg-white/15 active:scale-95 transition cursor-pointer"
+                                className="p-1 rounded text-slate-400 dark:text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-white/10 active:scale-95 transition cursor-pointer"
                                 aria-label="Enlarge Full Details"
                               >
                                 <Maximize2 className="w-3.5 h-3.5" />
@@ -1784,7 +1786,7 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
                                   iconColor: 'text-rose-400'
                                 })}
                                 onMouseLeave={handleHideTooltip}
-                                className="p-1 rounded text-rose-500 hover:text-rose-300 hover:bg-rose-500/20 active:scale-95 transition cursor-pointer"
+                                className="p-1 rounded text-slate-400 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/10 active:scale-95 transition cursor-pointer"
                                 aria-label="Delete Enquiry"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -2032,28 +2034,28 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
                       <div className="flex items-center space-x-1.5">
                         <button
                           onClick={() => setAssignTaskModalItem(item)}
-                          className="p-1.5 rounded-lg text-purple-400 hover:bg-purple-500/20 active:scale-95 transition"
+                          className="p-1.5 rounded-lg text-slate-400 dark:text-slate-400 hover:text-purple-600 dark:hover:text-purple-300 hover:bg-purple-500/10 active:scale-95 transition"
                           title="Assign Design Task"
                         >
                           <Sparkles className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => setQuoteModalItem(item)}
-                          className="p-1.5 rounded-lg text-amber-500 hover:bg-amber-500/20 active:scale-95 transition"
+                          className="p-1.5 rounded-lg text-slate-400 dark:text-slate-400 hover:text-amber-600 dark:hover:text-amber-300 hover:bg-amber-500/10 active:scale-95 transition"
                           title="Generate Quotation"
                         >
                           <DollarSign className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => setJobCardModalItem(item)}
-                          className="p-1.5 rounded-lg text-emerald-400 hover:bg-emerald-500/20 active:scale-95 transition"
+                          className="p-1.5 rounded-lg text-slate-400 dark:text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-300 hover:bg-emerald-500/10 active:scale-95 transition"
                           title="Confirm Work & Job Card"
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => setSiteVisitModalItem(item)}
-                          className="p-1.5 rounded-lg text-blue-400 hover:bg-blue-500/20 active:scale-95 transition"
+                          className="p-1.5 rounded-lg text-slate-400 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-300 hover:bg-blue-500/10 active:scale-95 transition"
                           title="Schedule Site Visit"
                         >
                           <Calendar className="w-3.5 h-3.5" />
@@ -2063,14 +2065,14 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
                             setActiveEnquiry(item);
                             setIsDetailModalOpen(true);
                           }}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 active:scale-95 transition"
+                          className="p-1.5 rounded-lg text-slate-400 dark:text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-white/10 active:scale-95 transition"
                           title="Open Full Dossier"
                         >
                           <Maximize2 className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => handleDeleteEnquiryClick(item)}
-                          className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-500/20 active:scale-95 transition"
+                          className="p-1.5 rounded-lg text-slate-400 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/10 active:scale-95 transition"
                           title="Delete Enquiry"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
