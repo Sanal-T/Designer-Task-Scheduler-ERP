@@ -952,7 +952,8 @@ export default function ComplaintsRegister({
           }
         });
       } else {
-        showToast('Failed to insert new row');
+        const errJson = await res.json().catch(() => ({}));
+        showToast(errJson.error ? `Failed: ${errJson.error}` : 'Failed to insert new row');
       }
     } catch (e) {
       showToast('Network error adding row');

@@ -384,6 +384,7 @@ router.get('/tasks-search', (req, res) => {
 // POST create new complaint
 router.post('/', (req, res) => {
   const {
+    sl_no: custom_sl,
     complaint_date,
     client_name,
     client_phone,
@@ -406,9 +407,9 @@ router.post('/', (req, res) => {
     priority
   } = req.body;
 
-  if (!client_name || !category || !complaint_details) {
-    return res.status(400).json({ error: 'Client Name, Category, and Complaint Details are required.' });
-  }
+  const finalClientName = (client_name && String(client_name).trim()) || 'New Client';
+  const finalCategory = (category && String(category).trim()) || 'Signage';
+  const finalDetails = complaint_details !== undefined && complaint_details !== null ? String(complaint_details).trim() : '';
 
   // Get next sequential SL.No
   db.get('SELECT COALESCE(MAX(sl_no), 0) + 1 AS next_sl FROM complaints_register', [], (err, row) => {
@@ -416,7 +417,7 @@ router.post('/', (req, res) => {
       console.error('Error getting next sl_no:', err);
       return res.status(500).json({ error: 'Failed to generate SL.No' });
     }
-    const sl_no = row ? row.next_sl : 1;
+    const sl_no = custom_sl || (row ? row.next_sl : 1);
     const finalDate = complaint_date || new Date().toISOString().split('T')[0];
     const initialStatus = status || (rectified_date ? 'rectified' : 'pending');
 
@@ -434,10 +435,10 @@ router.post('/', (req, res) => {
       const params = [
         sl_no,
         finalDate,
-        client_name.trim(),
+        finalClientName,
         client_phone || '',
-        category.trim(),
-        complaint_details.trim(),
+        finalCategory,
+        finalDetails,
         delayed_date || null,
         rectified_date || null,
         billing_warranty_type || 'Under Assessment',
