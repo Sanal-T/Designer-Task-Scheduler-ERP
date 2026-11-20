@@ -660,7 +660,7 @@ export default function StaffTimeAnalytics({ designers = [], tasks = [], theme, 
                         });
 
                     const currentSubTab = expandedSubTab[stat.user.id] || expandedSubTab[String(stat.user.id)] || 'ledger';
-                    const totalSessionSecs = userSessions.reduce((sum, s) => sum + (s.durationSeconds || 0), 0);
+                    const totalSessionSecs = userSessions.reduce((sum, s) => sum + (Number(s.durationSeconds) || 0), 0);
 
                     return (
                       <div 

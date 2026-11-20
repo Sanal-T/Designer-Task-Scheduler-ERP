@@ -236,26 +236,29 @@ function autoPauseRunningTasks(io, callback) {
         (logUpErr) => {
           if (logUpErr) console.error(`[AutoPause] Error updating log ${item.logId}:`, logUpErr.message);
 
-          // Update task status to paused
-          db.run(
-            `UPDATE tasks 
-             SET timer_status = 'paused', 
-                 total_active_seconds = ?, 
-                 updated_at = ? 
-             WHERE id = ?`,
-            [newTotalSeconds, item.endTime, item.taskId],
-            (taskUpErr) => {
-              if (taskUpErr) console.error(`[AutoPause] Error updating task ${item.taskId}:`, taskUpErr.message);
+          // Update task status to paused and set total_active_seconds from logs
+          db.get("SELECT COALESCE(SUM(duration_seconds), 0) AS total FROM task_time_logs WHERE task_id = ?", [item.taskId], (sumErr, sumRow) => {
+            const calculatedTotal = sumRow ? Number(sumRow.total) : (Number(item.existingTotal || 0) + Number(item.durationSeconds || 0));
+            db.run(
+              `UPDATE tasks 
+               SET timer_status = 'paused', 
+                   total_active_seconds = ?, 
+                   updated_at = ? 
+               WHERE id = ?`,
+              [calculatedTotal, item.endTime, item.taskId],
+              (taskUpErr) => {
+                if (taskUpErr) console.error(`[AutoPause] Error updating task ${item.taskId}:`, taskUpErr.message);
 
-              // Broadcast update
-              broadcastTaskUpdate(item.taskId, io);
+                // Broadcast update
+                broadcastTaskUpdate(item.taskId, io);
 
-              completedCount++;
-              if (completedCount === tasksToUpdate.length) {
-                checkOrphanRunningTasks(io, callback);
+                completedCount++;
+                if (completedCount === tasksToUpdate.length) {
+                  checkOrphanRunningTasks(io, callback);
+                }
               }
-            }
-          );
+            );
+          });
         }
       );
     });

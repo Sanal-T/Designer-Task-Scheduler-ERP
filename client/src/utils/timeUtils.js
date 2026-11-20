@@ -142,7 +142,9 @@ export const formatIndianReportDate = (dateStr) => {
 
 // Formats duration into hours, minutes, seconds (e.g. "0h 00m 08s", "0h 12m 30s", "1h 12m 30s")
 export const formatDurationExact = (sec = 0) => {
-  const safeSec = Math.max(0, Math.floor(sec || 0));
+  const numSec = Number(sec);
+  if (!Number.isFinite(numSec) || isNaN(numSec) || numSec <= 0) return '0h 00m 00s';
+  const safeSec = Math.floor(numSec);
   const hrs = Math.floor(safeSec / 3600);
   const mins = Math.floor((safeSec % 3600) / 60);
   const secs = safeSec % 60;
@@ -180,7 +182,7 @@ export const getTaskDetailedSessions = (task, targetDateStr = null) => {
     })
     .map((log, index) => {
       const isLive = !log.end_time && task.timer_status === 'running' && (log.user_id ? Number(log.user_id) === Number(task.user_id) : true);
-      let duration = log.duration_seconds || 0;
+      let duration = Number(log.duration_seconds) || 0;
       if (isLive) {
         const startMs = parseUtcDate(log.start_time)?.getTime() || Date.now();
         duration = Math.max(0, Math.floor((Date.now() - startMs) / 1000));
@@ -412,11 +414,11 @@ export const getTaskActiveSecondsForUser = (task, userId, targetDateStr = null) 
         if (!logD || isNaN(logD.getTime()) || getIndianDateString(logD) !== targetDateStr) return;
       }
 
-      let dur = log.duration_seconds || 0;
+      let dur = Number(log.duration_seconds) || 0;
       if (!log.end_time && task.timer_status === 'running' && Number(task.user_id) === uId) {
         dur = getEffectiveRunningDelta(log.start_time);
       }
-      total += dur;
+      total += Number(dur) || 0;
     });
     return total;
   }
@@ -427,7 +429,7 @@ export const getTaskActiveSecondsForUser = (task, userId, targetDateStr = null) 
       const taskD = task.task_date || (task.created_at ? task.created_at.split(' ')[0].split('T')[0] : null);
       if (taskD !== targetDateStr) return 0;
     }
-    let total = task.total_active_seconds || 0;
+    let total = Number(task.total_active_seconds) || 0;
     if (task.timer_status === 'running' && task.updated_at) {
       total += getEffectiveRunningDelta(task.updated_at);
     }

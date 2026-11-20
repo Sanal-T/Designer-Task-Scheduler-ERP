@@ -536,32 +536,34 @@ router.put('/:id/timer', (req, res) => {
              WHERE task_id = ? AND end_time IS NULL`,
             [effectiveEndTime, sessionDuration, activity_type || null, clampedNotes || null, taskId],
             () => {
-              const newTotalActiveSeconds = (task.total_active_seconds || 0) + sessionDuration;
-              const newTimerStatus = isCompleteAction ? 'stopped' : 'paused';
-              const newStatus = isCompleteAction ? 'completed' : (task.status === 'completed' ? 'completed' : 'pending');
-              const completedAt = isCompleteAction ? effectiveEndTime : task.completed_at;
+              db.get("SELECT COALESCE(SUM(duration_seconds), 0) AS total FROM task_time_logs WHERE task_id = ?", [taskId], (sumErr, sumRow) => {
+                const newTotalActiveSeconds = sumRow ? Number(sumRow.total) : (Number(task.total_active_seconds || 0) + Number(sessionDuration || 0));
+                const newTimerStatus = isCompleteAction ? 'stopped' : 'paused';
+                const newStatus = isCompleteAction ? 'completed' : (task.status === 'completed' ? 'completed' : 'pending');
+                const completedAt = isCompleteAction ? effectiveEndTime : task.completed_at;
 
-              db.run(
-                `UPDATE tasks 
-                 SET timer_status = ?, 
-                     status = ?, 
-                     total_active_seconds = ?, 
-                     completed_at = ?, 
-                     updated_at = ? 
-                 WHERE id = ?`,
-                [newTimerStatus, newStatus, newTotalActiveSeconds, completedAt, effectiveEndTime, taskId],
-                (uErr) => {
-                  if (uErr) return res.status(500).json({ error: uErr.message });
+                db.run(
+                  `UPDATE tasks 
+                   SET timer_status = ?, 
+                       status = ?, 
+                       total_active_seconds = ?, 
+                       completed_at = ?, 
+                       updated_at = ? 
+                   WHERE id = ?`,
+                  [newTimerStatus, newStatus, newTotalActiveSeconds, completedAt, effectiveEndTime, taskId],
+                  (uErr) => {
+                    if (uErr) return res.status(500).json({ error: uErr.message });
 
-                  getTaskWithUser(taskId, (tErr, updatedTask) => {
-                    if (tErr) return res.status(500).json({ error: tErr.message });
+                    getTaskWithUser(taskId, (tErr, updatedTask) => {
+                      if (tErr) return res.status(500).json({ error: tErr.message });
 
-                    const io = req.app.get('io');
-                    if (io) io.emit('task_updated', updatedTask);
-                    res.json(updatedTask);
-                  });
-                }
-              );
+                      const io = req.app.get('io');
+                      if (io) io.emit('task_updated', updatedTask);
+                      res.json(updatedTask);
+                    });
+                  }
+                );
+              });
             }
           );
         }
@@ -786,8 +788,8 @@ router.put('/:id/status', (req, res) => {
       }
 
       const updateTaskRecord = () => {
-        db.get("SELECT total_active_seconds FROM tasks WHERE id = ?", [taskId], (tErr, row) => {
-          const newTotalSecs = ((row && row.total_active_seconds) || 0) + sessionDuration;
+        db.get("SELECT COALESCE(SUM(duration_seconds), 0) AS total FROM task_time_logs WHERE task_id = ?", [taskId], (tErr, row) => {
+          const newTotalSecs = row ? Number(row.total) : Number(sessionDuration || 0);
           const query = `
             UPDATE tasks 
             SET status = ?, reason = ?, completed_at = ?, timer_status = ?, total_active_seconds = ?, updated_at = ? 

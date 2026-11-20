@@ -149,10 +149,11 @@ export const getLocalDateString = (d = new Date()) => {
 
 // Time Formatting Helpers
 export const formatSeconds = (sec) => {
-  if (!sec || sec <= 0) return '00m 00s';
-  const hrs = Math.floor(sec / 3600);
-  const mins = Math.floor((sec % 3600) / 60);
-  const secs = sec % 60;
+  const num = Number(sec);
+  if (!Number.isFinite(num) || isNaN(num) || num <= 0) return '00m 00s';
+  const hrs = Math.floor(num / 3600);
+  const mins = Math.floor((num % 3600) / 60);
+  const secs = num % 60;
   if (hrs > 0) {
     return `${String(hrs).padStart(2, '0')}h ${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s`;
   }
@@ -221,7 +222,7 @@ export const getDeadlineBadge = (task) => {
 // Calculate current active seconds (including running delta capped at 8:00 PM IST)
 export const getTaskActiveSeconds = (task) => {
   if (!task) return 0;
-  let total = task.total_active_seconds || 0;
+  let total = Number(task.total_active_seconds) || 0;
   if (task.timer_status === 'running' && task.updated_at) {
     const delta = getEffectiveRunningDelta(task.updated_at);
     if (delta > 0) total += delta;
