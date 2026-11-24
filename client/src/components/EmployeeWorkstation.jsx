@@ -1405,7 +1405,7 @@ export default function EmployeeWorkstation({
                           <p className="font-mono text-slate-500 text-[11px]">{task.created_at ? new Date(task.created_at).toLocaleDateString() : 'Recent'}</p>
                         </div>
                       </div>
-                    </div>
+                    </div>  
                   );
                 })}
               </div>

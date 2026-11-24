@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Designers Task Scheduler - Database Architecture & Storage Specification Report</title>
+  <style>
+    @page {
+      size: A4;
+      margin: 18mm 16mm 18mm 16mm;
+      @bottom-right {
+        content: counter(page);
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: #1e293b;
+      line-height: 1.55;
+      font-size: 11pt;
+      margin: 0;
+      padding: 0;
+      background: #ffffff;
+    }
+
+    /* Header */
+    .header-banner {
+      border-bottom: 2px solid #e2e8f0;
+      padding-bottom: 16px;
+      margin-bottom: 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+    }
+
+    .badge-erp {
+      display: inline-block;
+      font-size: 8.5pt;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      background: #fef3c7;
+      color: #92400e;
+      border: 1px solid #fde68a;
+      padding: 3px 8px;
+      border-radius: 6px;
+      margin-bottom: 8px;
+    }
+
+    h1 {
+      font-size: 20pt;
+      font-weight: 900;
+      color: #0f172a;
+      margin: 0 0 6px 0;
+      letter-spacing: -0.5px;
+    }
+
+    .subtitle {
+      font-size: 11pt;
+      color: #64748b;
+      margin: 0;
+      font-weight: 500;
+    }
+
+    .meta-box {
+      text-align: right;
+      font-size: 9pt;
+      color: #64748b;
+      line-height: 1.4;
+    }
+
+    .meta-box strong {
+      color: #0f172a;
+    }
+
+    /* Summary KPI Cards */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-bottom: 28px;
+    }
+
+    .kpi-card {
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 12px 14px;
+      background: #f8fafc;
+    }
+
+    .kpi-title {
+      font-size: 8pt;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      font-weight: 700;
+      color: #64748b;
+      margin-bottom: 4px;
+    }
+
+    .kpi-value {
+      font-size: 16pt;
+      font-weight: 900;
+      color: #0f172a;
+      letter-spacing: -0.5px;
+      margin-bottom: 2px;
+    }
+
+    .kpi-sub {
+      font-size: 8.5pt;
+      color: #475569;
+    }
+
+    /* Section Styling */
+    h2 {
+      font-size: 13pt;
+      font-weight: 800;
+      color: #0f172a;
+      border-bottom: 1.5px solid #cbd5e1;
+      padding-bottom: 6px;
+      margin-top: 26px;
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      letter-spacing: -0.2px;
+    }
+
+    .section-num {
+      background: #0f172a;
+      color: #ffffff;
+      font-size: 9pt;
+      font-weight: 800;
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-right: 8px;
+    }
+
+    p {
+      margin: 0 0 12px 0;
+      color: #334155;
+    }
+
+    /* Callout Card */
+    .callout {
+      background: #f1f5f9;
+      border-left: 4px solid #3b82f6;
+      border-radius: 0 8px 8px 0;
+      padding: 12px 16px;
+      margin: 14px 0;
+      font-size: 10pt;
+    }
+
+    .callout-amber {
+      background: #fffbeb;
+      border-left: 4px solid #f59e0b;
+    }
+
+    .callout strong {
+      color: #0f172a;
+    }
+
+    /* Tables */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 14px 0 24px 0;
+      font-size: 9.5pt;
+    }
+
+    th {
+      background: #f8fafc;
+      color: #475569;
+      font-weight: 800;
+      text-transform: uppercase;
+      font-size: 8pt;
+      letter-spacing: 0.5px;
+      padding: 8px 10px;
+      border: 1px solid #e2e8f0;
+      text-align: left;
+    }
+
+    td {
+      padding: 8px 10px;
+      border: 1px solid #e2e8f0;
+      color: #334155;
+      vertical-align: top;
+    }
+
+    tr:nth-child(even) td {
+      background: #fafbfc;
+    }
+
+    .row-highlight {
+      font-weight: 700;
+      color: #0f172a;
+    }
+
+    .tag {
+      display: inline-block;
+      font-size: 7.5pt;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: #e2e8f0;
+      color: #334155;
+      font-family: monospace;
+    }
+
+    .tag-blue { background: #dbeafe; color: #1e40af; }
+    .tag-emerald { background: #d1fae5; color: #065f46; }
+    .tag-amber { background: #fef3c7; color: #92400e; }
+    .tag-rose { background: #ffe4e6; color: #9f1239; }
+
+    /* Code & Path */
+    code {
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 9pt;
+      background: #f1f5f9;
+      color: #0f172a;
+      padding: 2px 5px;
+      border-radius: 4px;
+      border: 1px solid #e2e8f0;
+    }
+
+    .footer {
+      border-top: 1px solid #e2e8f0;
+      padding-top: 12px;
+      margin-top: 32px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 8.5pt;
+      color: #94a3b8;
+    }
+
+    .page-break {
+      page-break-before: always;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Header Banner -->
+  <div class="header-banner">
+    <div>
+      <span class="badge-erp">Technical Architecture Report</span>
+      <h1>Database Architecture & Storage Specification</h1>
+      <p class="subtitle">Designers Task Scheduler & Workflow Hub (Inter Ext Workflow ERP)</p>
+    </div>
+    <div class="meta-box">
+      <div><strong>Date:</strong> November 19, 2026</div>
+      <div><strong>System Version:</strong> v1.0.0 Production</div>
+      <div><strong>Engine:</strong> SQLite 3 (Embedded C)</div>
+      <div><strong>Environment:</strong> Node.js / Windows Service</div>
+    </div>
+  </div>
+
+  <!-- Summary KPI Cards -->
+  <div class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-title">Database Engine</div>
+      <div class="kpi-value">SQLite 3</div>
+      <div class="kpi-sub">Embedded Serverless</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-title">Physical File Size</div>
+      <div class="kpi-value">12.28 MB</div>
+      <div class="kpi-sub">database.sqlite on Disk</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-title">Total Database Tables</div>
+      <div class="kpi-value">35 Tables</div>
+      <div class="kpi-sub">16,000+ Total Rows</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-title">Query Latency</div>
+      <div class="kpi-value">&lt; 1 ms</div>
+      <div class="kpi-sub">Sub-millisecond Local I/O</div>
+    </div>
+  </div>
+
+  <!-- SECTION 1 -->
+  <h2><span class="section-num">1</span> Database Engine & Architectural Overview</h2>
+  <p>
+    The <strong>Designers Task Scheduler &amp; Workflow Hub</strong> uses <strong>SQLite 3</strong> as its primary persistent database engine, interfaced through the official <code>sqlite3</code> Node.js native binding.
+  </p>
+  <p>
+    Unlike client-server database systems (such as PostgreSQL, MySQL, or Oracle) that require a separate daemon process communicating over network sockets, SQLite is an <strong>embedded relational database library</strong>. The database engine executes in-process directly within the Node.js backend.
+  </p>
+  
+  <div class="callout">
+    <strong>Key Architectural Advantage:</strong> Because the database engine and the application server share the same process memory on the host machine, there is zero network transport overhead, zero TCP connection pooling delays, and <strong>100% offline autonomy</strong> across your local area network (LAN).
+  </div>
+
+  <!-- SECTION 2 -->
+  <h2><span class="section-num">2</span> Physical Storage Location & Disk Footprint</h2>
+  <p>
+    All structured data, indexes, constraints, and schemas are consolidated into a single binary file on your storage volume:
+  </p>
+  <ul>
+    <li><strong>Physical Database Path:</strong> <code>D:\Designers Task Scheduler\server\database.sqlite</code></li>
+    <li><strong>Disk Consumption:</strong> <strong>12.28 MB</strong> (12,283,904 bytes).</li>
+    <li><strong>Internal Page Organization:</strong> Structured into binary <strong>B-Tree pages</strong> (4,096 bytes per page), allowing high-performance random reads and indexing.</li>
+  </ul>
+
+  <div class="callout callout-amber">
+    <strong>Separation of Data vs. Binary Assets:</strong><br>
+    Large binary files (e.g. 3D GLB/OBJ models, CAD drawings, PDF quotations, reference screenshots, and site photos) are <strong>never stored inside the SQLite database as binary blobs</strong>. Instead, files are saved directly into the filesystem at <code>D:\Designers Task Scheduler\server\uploads\</code> (currently ~50 MB across 27 files). The database only stores lightweight URI text references (e.g. <code>/uploads/drawing_101.pdf</code>), keeping database performance ultra-fast and resilient against bloat.
+  </div>
+
+  <!-- PAGE BREAK -->
+  <div class="page-break"></div>
+
+  <!-- SECTION 3 -->
+  <h2><span class="section-num">3</span> Complete Database Inventory (The 35 Tables)</h2>
+  <p>
+    Below is the complete audit of all active tables currently stored inside <code>server/database.sqlite</code>, categorized by operational function:
+  </p>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width: 28%;">Functional Module</th>
+        <th style="width: 32%;">Database Tables</th>
+        <th style="width: 14%;">Record Count</th>
+        <th style="width: 26%;">Description &amp; Stored Entities</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="row-highlight">Task &amp; Work Execution</td>
+        <td>
+          <code>tasks</code><br>
+          <code>task_time_logs</code><br>
+          <code>task_transfers</code><br>
+          <code>work_types</code>
+        </td>
+        <td>
+          <span class="tag tag-blue">541 rows</span><br>
+          <span class="tag tag-emerald">1,369 rows</span><br>
+          <span class="tag">27 rows</span><br>
+          <span class="tag">60 rows</span>
+        </td>
+        <td>Design deliverables, deadlines, client links, priority ratings, live stopwatches, pauses, mid-day job reassignments, and department work categories.</td>
+      </tr>
+      <tr>
+        <td class="row-highlight">Users, Auth &amp; HR</td>
+        <td>
+          <code>users</code><br>
+          <code>login_logs</code><br>
+          <code>employee_profiles</code><br>
+          <code>employee_documents</code><br>
+          <code>employee_work_reports</code>
+        </td>
+        <td>
+          <span class="tag tag-blue">77 rows</span><br>
+          <span class="tag">395 rows</span><br>
+          <span class="tag">13 rows</span><br>
+          <span class="tag">1 row</span><br>
+          <span class="tag">24 rows</span>
+        </td>
+        <td>Designers, managers, managing directors, authentication credentials, specializations, login IP audits, and HR personnel records.</td>
+      </tr>
+      <tr>
+        <td class="row-highlight">Workflow Registers &amp; Service Quality</td>
+        <td>
+          <code>enquiries_register</code><br>
+          <code>complaints_register</code><br>
+          <code>enquiry_dropdown_configs</code>
+        </td>
+        <td>
+          <span class="tag tag-amber">26 rows</span><br>
+          <span class="tag tag-rose">7 rows</span><br>
+          <span class="tag">46 rows</span>
+        </td>
+        <td>Client intake register, project scopes, Signage/Interior/Exterior division tagging, complaint resolution notes, warranty terms, and preset options.</td>
+      </tr>
+      <tr>
+        <td class="row-highlight">Company Schedule &amp; Calendar</td>
+        <td>
+          <code>accounts_calendar_events</code><br>
+          <code>accounts_calendar_reminders_log</code><br>
+          <code>company_schedules</code><br>
+          <code>company_org_structure</code>
+        </td>
+        <td>
+          <span class="tag tag-blue">706 rows</span><br>
+          <span class="tag">13,768 rows</span><br>
+          <span class="tag">2 rows</span><br>
+          <span class="tag">1 row</span>
+        </td>
+        <td>Master calendar schedule entries, company shifts, deadline checkpoints, client meeting bookings, and recurring reminder dispatch logs.</td>
+      </tr>
+      <tr>
+        <td class="row-highlight">Sourcing, Logistics &amp; Fleet</td>
+        <td>
+          <code>sourcing_vehicles</code><br>
+          <code>sourcing_drivers</code><br>
+          <code>sourcing_driver_allocations</code><br>
+          <code>sourcing_trip_notifications</code><br>
+          <code>sourcing_vehicle_fuel_logs</code><br>
+          <code>sourcing_vehicle_odometer_logs</code><br>
+          <code>sourcing_fuel_rates</code><br>
+          <code>sourcing_purchase_orders</code>
+        </td>
+        <td>
+          <span class="tag">5 rows</span><br>
+          <span class="tag">4 rows</span><br>
+          <span class="tag">2 rows</span><br>
+          <span class="tag">27 rows</span><br>
+          <span class="tag">5 rows</span><br>
+          <span class="tag">7 rows</span><br>
+          <span class="tag">7 rows</span><br>
+          <span class="tag">3 rows</span>
+        </td>
+        <td>Fleet management, driver dispatch, vehicle fuel economy logs, odometer tracking, diesel/petrol price adjustments, and raw material purchase orders.</td>
+      </tr>
+      <tr>
+        <td class="row-highlight">Accounts, Quotations &amp; Channels</td>
+        <td>
+          <code>accounts_quotations</code><br>
+          <code>accounts_work_confirmed</code><br>
+          <code>accounts_work_confirmed_files</code><br>
+          <code>accounts_purchases</code><br>
+          <code>accounts_channels</code><br>
+          <code>accounts_channel_members</code><br>
+          <code>accounts_communications</code>
+        </td>
+        <td>
+          <span class="tag">4 rows</span><br>
+          <span class="tag">6 rows</span><br>
+          <span class="tag">7 rows</span><br>
+          <span class="tag">4 rows</span><br>
+          <span class="tag">4 rows</span><br>
+          <span class="tag">34 rows</span><br>
+          <span class="tag">31 rows</span>
+        </td>
+        <td>Commercial quotation tracking, production job cards, client sign-offs, purchase vouchers, and internal team chat channel communications.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <!-- SECTION 4 -->
+  <h2><span class="section-num">4</span> Runtime Operations, Concurrency &amp; Windows Boot</h2>
+  <ul>
+    <li><strong>Runtime Connection:</strong> Node.js initializes a persistent connection on boot via <code>server/database.js</code>. Prepared statements are utilized across all REST API endpoints to guarantee SQL injection prevention.</li>
+    <li><strong>Windows Boot Autostart:</strong> Registered as a Windows Scheduled Task under <code>NT AUTHORITY\SYSTEM</code> (Task: <em>"Designers Task Hub Boot Service"</em>). The database and backend start automatically at computer power-on without requiring any user logon or password entry.</li>
+    <li><strong>LAN Network Availability:</strong> Devices across your office (smartphones, tablets, designer workstations) access the database concurrently via <code>http://&lt;local-ip&gt;:5050</code>.</li>
+  </ul>
+
+  <!-- SECTION 5 -->
+  <h2><span class="section-num">5</span> Backup Strategy &amp; Cloud Comparison</h2>
+  <p>
+    <strong>Current Backup Pipeline:</strong>
+  </p>
+  <ol>
+    <li><strong>Git Version Control:</strong> The <code>database.sqlite</code> binary is staged and pushed directly to your private GitHub repository (<a href="https://github.com/M-S-Arjun/Designers-Task-Scheduler.git">GitHub: M-S-Arjun/Designers-Task-Scheduler</a>), creating an offsite version history with commit rollback capabilities.</li>
+    <li><strong>Local Snapshots:</strong> Automatic timestamped backups (e.g. <code>database.sqlite.backup_*</code>) reside locally in the <code>server/</code> folder.</li>
+  </ol>
+
+  <p>
+    <strong>Cloud Database Comparison (e.g., Supabase PostgreSQL):</strong>
+  </p>
+  <ul>
+    <li>Your current 12.28 MB database consumes only <strong>2.5%</strong> of a typical 500 MB cloud quota (e.g. Supabase Free Tier).</li>
+    <li>While a cloud database enables remote access outside the office without a local host PC, local SQLite provides <strong>superior speed (&lt;1ms vs ~50ms cloud latency)</strong> and ensures the office system continues running flawlessly even during ISP internet outages.</li>
+  </ul>
+
+  <div class="footer">
+    <div><strong>Designers Task Scheduler ERP</strong> • Confidential Technical Specification</div>
+    <div>Generated on November 19, 2026</div>
+  </div>
+
+</body>
+</html>

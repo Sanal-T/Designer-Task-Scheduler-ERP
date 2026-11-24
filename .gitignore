@@ -19,6 +19,7 @@ server/whatsapp_auth/
 
 
 # OS & IDE Files
+*.log
 .DS_Store
 Thumbs.db
 .idea/

@@ -36,7 +36,7 @@ import {
   Info,
   Layers,
   ArrowRight,
-  QrCode,
+  QrCode, 
   Users,
   UserPlus
 } from 'lucide-react';
