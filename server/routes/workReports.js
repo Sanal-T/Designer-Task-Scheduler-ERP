@@ -373,6 +373,7 @@ router.get('/', (req, res) => {
           OR r.selected_recipients LIKE ? 
           OR r.selected_recipients LIKE ? 
           OR r.selected_recipients LIKE ?
+          OR r.user_id IN (SELECT id FROM users WHERE reports_to_id = ?)
         )`;
         params.push(
           userId, 
@@ -380,7 +381,8 @@ router.get('/', (req, res) => {
           userId,
           `%"id":${userId}%`, 
           `%"id": ${userId}%`, 
-          `%"id":"${userId}"%`
+          `%"id":"${userId}"%`,
+          userId
         );
       }
     } else {

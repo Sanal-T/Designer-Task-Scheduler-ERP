@@ -27,6 +27,26 @@ const db = require('../database');
  * └── Admin & HR Manager (Standalone - reports directly to Directors)
  */
 
+let cachedOrgStructure = null;
+
+// Initialize or update cached org structure from DB
+function refreshOrgStructureCache() {
+  try {
+    db.get("SELECT data FROM company_org_structure WHERE structure_key = 'primary_hierarchy'", [], (err, row) => {
+      if (!err && row && row.data) {
+        try {
+          cachedOrgStructure = JSON.parse(row.data);
+        } catch (e) {}
+      }
+    });
+  } catch (err) {}
+}
+refreshOrgStructureCache();
+
+function setCachedOrgStructure(data) {
+  cachedOrgStructure = data;
+}
+
 function resolveReportingChain(user) {
   if (!user) {
     return {
@@ -44,6 +64,77 @@ function resolveReportingChain(user) {
   const role = (user.role || '').toLowerCase().trim();
   const spec = (user.specialization || '').toLowerCase().trim();
   const dept = (user.department || '').toLowerCase().trim();
+  const reportsToId = user.reports_to_id ? Number(user.reports_to_id) : null;
+
+  // ==========================================
+  // DYNAMIC RESOLUTION FROM ORG STRUCTURE / REPORTS_TO_ID
+  // ==========================================
+
+  // 1. Direct check for M S Arjun (AI Engineer - user.id === 18)
+  const isUnderArjun = reportsToId === 18 || (
+    cachedOrgStructure?.board?.directReports?.some(dr => 
+      dr.id === 'ai_tech' && (
+        (Array.isArray(dr.team) && dr.team.some(m => (typeof m === 'string' ? m.toLowerCase().includes(name) : (m.name && m.name.toLowerCase().includes(name))))) ||
+        (Array.isArray(dr.subordinates) && dr.subordinates.some(m => (typeof m === 'string' ? m.toLowerCase().includes(name) : (m.name && m.name.toLowerCase().includes(name)))))
+      )
+    )
+  );
+
+  if (isUnderArjun && !name.includes('arjun')) {
+    return {
+      supervisor: { name: 'M S Arjun', title: 'AI Engineer & Systems Architect', id: 18 },
+      head: { name: 'M S Arjun', title: 'AI Engineer & Systems Architect', id: 18 },
+      executive: { name: 'M S Arjun', title: 'AI Engineer & Systems Architect', id: 18 },
+      director: { name: 'Manoj P M', title: 'Managing Director', id: 19 },
+      department: user.department || 'Engineering & Technology',
+      chain: [`${user.name} (${user.specialization || 'Engineering Staff'})`, 'M S Arjun (AI Engineer & Systems Architect)', 'Manoj P M (Managing Director)']
+    };
+  }
+
+  // 2. Direct check for Manu Mahesh (Sales & Marketing - user.id === 27)
+  const isUnderManu = reportsToId === 27 || (
+    cachedOrgStructure?.board?.directReports?.some(dr => 
+      dr.id === 'sales_marketing' && (
+        (Array.isArray(dr.team) && dr.team.some(m => (typeof m === 'string' ? m.toLowerCase().includes(name) : (m.name && m.name.toLowerCase().includes(name))))) ||
+        (Array.isArray(dr.subordinates) && dr.subordinates.some(m => (typeof m === 'string' ? m.toLowerCase().includes(name) : (m.name && m.name.toLowerCase().includes(name)))))
+      )
+    )
+  );
+
+  if (isUnderManu && !name.includes('manu mahesh')) {
+    return {
+      supervisor: { name: 'Manu Mahesh', title: 'Sales & Marketing Manager', id: 27 },
+      head: { name: 'Manu Mahesh', title: 'Sales & Marketing Manager', id: 27 },
+      executive: { name: 'Manu Mahesh', title: 'Sales & Marketing Manager', id: 27 },
+      director: { name: 'Manoj P M', title: 'Managing Director', id: 19 },
+      department: user.department || 'Sales & Marketing',
+      chain: [`${user.name} (${user.specialization || 'Sales Executive'})`, 'Manu Mahesh (Sales & Marketing Manager)', 'Manoj P M (Managing Director)']
+    };
+  }
+
+  // 3. Dynamic check across all direct reports in cached org structure
+  if (cachedOrgStructure?.board?.directReports) {
+    for (const dr of cachedOrgStructure.board.directReports) {
+      const drName = (dr.name || '').toLowerCase().trim();
+      if (!drName || drName === name) continue;
+
+      const hasMember = (
+        (Array.isArray(dr.team) && dr.team.some(m => (typeof m === 'string' ? m.toLowerCase().includes(name) : (m.name && m.name.toLowerCase().includes(name))))) ||
+        (Array.isArray(dr.subordinates) && dr.subordinates.some(m => (typeof m === 'string' ? m.toLowerCase().includes(name) : (m.name && m.name.toLowerCase().includes(name)))))
+      );
+
+      if (hasMember) {
+        return {
+          supervisor: { name: dr.name, title: dr.title || dr.designation, id: dr.userId || (dr.id === 'ai_tech' ? 18 : dr.id === 'sales_marketing' ? 27 : 25) },
+          head: { name: dr.name, title: dr.title || dr.designation, id: dr.userId || (dr.id === 'ai_tech' ? 18 : dr.id === 'sales_marketing' ? 27 : 25) },
+          executive: { name: dr.name, title: dr.title || dr.designation, id: dr.userId || (dr.id === 'ai_tech' ? 18 : dr.id === 'sales_marketing' ? 27 : 25) },
+          director: { name: 'Manoj P M', title: 'Managing Director', id: 19 },
+          department: user.department || dr.department || 'Operations',
+          chain: [`${user.name}`, `${dr.name} (${dr.title || dr.designation})`, 'Manoj P M (Managing Director)']
+        };
+      }
+    }
+  }
 
   // ==========================================
   // APEX AUTHORITY: Managing Director (Manoj P M)
@@ -405,5 +496,7 @@ function resolveReportingChain(user) {
 }
 
 module.exports = {
-  resolveReportingChain
+  resolveReportingChain,
+  setCachedOrgStructure,
+  refreshOrgStructureCache
 };

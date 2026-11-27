@@ -388,6 +388,7 @@ export default function ManagerDashboard({
 
   // Statistics for selected date (including carried-over uncompleted tasks)
   const dateTasks = (tasks || []).filter(t => {
+    if (!t || isBreakTask(t)) return false;
     if (!isTaskForSelectedDate(t)) return false;
     if (isShyamMurali && !isTaskInterior(t)) return false;
     return true;

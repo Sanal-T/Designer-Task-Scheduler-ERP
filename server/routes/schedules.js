@@ -158,7 +158,8 @@ router.get('/', (req, res) => {
   `;
 
   // Fetch from tasks to also visualize allocated tasks on calendar,
-  // excluding tasks that are already represented in company_schedules
+  // excluding tasks that are already represented in company_schedules, and exclude meal/break tasks
+  taskWhere.push('(t.is_break IS NOT TRUE AND t.title NOT IN (\'Lunch Break\', \'Workshop\'))');
   taskWhere.push('(t.id NOT IN (SELECT task_id FROM company_schedules WHERE task_id IS NOT NULL))');
   taskWhere.push(`NOT EXISTS (
     SELECT 1 FROM company_schedules cs 
@@ -365,6 +366,7 @@ router.get('/daily', (req, res) => {
       FROM tasks t
       LEFT JOIN users creator ON t.assigned_by_id = creator.id
       WHERE t.task_date = ?
+        AND (t.is_break IS NOT TRUE AND t.title NOT IN ('Lunch Break', 'Workshop'))
         AND (t.id NOT IN (SELECT task_id FROM company_schedules WHERE task_id IS NOT NULL))
         AND NOT EXISTS (
           SELECT 1 FROM company_schedules cs 

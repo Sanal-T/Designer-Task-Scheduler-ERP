@@ -171,12 +171,13 @@ function parseDeviceInfo(ua) {
 
 // Record login attempt in database and emit real-time socket event
 function logLoginAttempt({ userId = null, userName, role = null, ipAddress, userAgent = '', deviceInfo = '', status = 'success', failureReason = null }, io = null) {
+  const nowIso = new Date().toISOString();
   const stmt = db.prepare(`
-    INSERT INTO login_logs (user_id, user_name, role, ip_address, user_agent, device_info, status, failure_reason)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO login_logs (user_id, user_name, role, ip_address, user_agent, device_info, status, failure_reason, logged_in_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
-  stmt.run([userId, userName, role, ipAddress, userAgent, deviceInfo, status, failureReason], function(err) {
+  stmt.run([userId, userName, role, ipAddress, userAgent, deviceInfo, status, failureReason, nowIso], function(err) {
     if (err) {
       console.error('[SECURITY AUDIT ERROR] Failed to record login attempt:', err.message);
       return;
@@ -192,7 +193,7 @@ function logLoginAttempt({ userId = null, userName, role = null, ipAddress, user
       device_info: deviceInfo,
       status: status,
       failure_reason: failureReason,
-      logged_in_at: new Date().toISOString()
+      logged_in_at: nowIso
     };
 
     console.log(`[SECURITY AUDIT] ${status === 'success' ? '✅ SUCCESS' : '🚨 INTRUSION ALERT'}: Account "${userName}" (${role || 'unverified'}) from IP ${ipAddress} [${deviceInfo}]${failureReason ? ` -> Reason: ${failureReason}` : ''}`);
@@ -608,12 +609,18 @@ router.post('/force-logout-all', (req, res) => {
   const io = req.app.get('io');
 
   db.all(
-    "SELECT id, name, role, last_login_ip, last_device FROM users WHERE id != ? AND name != ? AND last_active_at >= datetime('now', '-15 minutes')",
+    "SELECT id, name, role, last_login_ip, last_device, last_active_at FROM users WHERE id != ? AND name != ? AND last_active_at IS NOT NULL",
     [skipId, skipName],
-    (err, rows) => {
+    (err, allUsers) => {
       if (err) return res.status(500).json({ error: err.message });
 
-      const terminatedList = rows || [];
+      const fifteenMinsAgo = Date.now() - 15 * 60 * 1000;
+      const terminatedList = (allUsers || []).filter(u => {
+        if (!u.last_active_at) return false;
+        const t = new Date(u.last_active_at).getTime();
+        return !isNaN(t) && t >= fifteenMinsAgo;
+      });
+
       terminatedList.forEach(u => {
         revokedSessions.set(Number(u.id), Date.now());
         revokedSessions.set(u.name, Date.now());
@@ -656,7 +663,7 @@ router.get('/login-logs', (req, res) => {
   const search = (req.query.search || '').trim();
   const dateFilter = (req.query.date || '').trim();
 
-  let query = "SELECT id, user_id, user_name, role, ip_address, user_agent, device_info, status, failure_reason, logged_in_at, date(logged_in_at, 'localtime') as local_date, time(logged_in_at, 'localtime') as local_time FROM login_logs";
+  let query = "SELECT id, user_id, user_name, role, ip_address, user_agent, device_info, status, failure_reason, logged_in_at FROM login_logs";
   const whereClauses = [];
   const params = [];
 
@@ -671,7 +678,7 @@ router.get('/login-logs', (req, res) => {
   }
 
   if (dateFilter && dateFilter !== 'all') {
-    whereClauses.push("date(logged_in_at, 'localtime') = ?");
+    whereClauses.push("substr(logged_in_at, 1, 10) = ?");
     params.push(dateFilter);
   }
 
@@ -682,10 +689,30 @@ router.get('/login-logs', (req, res) => {
   query += " ORDER BY logged_in_at DESC, id DESC LIMIT ?";
   params.push(limit);
 
-  db.all(query, params, (err, rows) => {
+  db.all(query, params, (err, rawRows) => {
     if (err) {
       return res.status(500).json({ error: err.message });
     }
+
+    const rows = (rawRows || []).map(r => {
+      let localDate = '';
+      let localTime = '';
+      if (r.logged_in_at) {
+        const d = new Date(r.logged_in_at);
+        if (!isNaN(d.getTime())) {
+          localDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+          localTime = d.toTimeString().split(' ')[0]; // HH:MM:SS
+        } else {
+          localDate = String(r.logged_in_at).substring(0, 10);
+          localTime = String(r.logged_in_at).substring(11, 19);
+        }
+      }
+      return {
+        ...r,
+        local_date: localDate,
+        local_time: localTime
+      };
+    });
 
     db.get(`
       SELECT 
@@ -695,12 +722,12 @@ router.get('/login-logs', (req, res) => {
         COUNT(DISTINCT ip_address) as uniqueIps
       FROM login_logs
     `, [], (statErr, stats) => {
-      const statsObj = stats || { totalLogins: 0, successfulLogins: 0, failedAttempts: 0, uniqueIps: 0 };
+      const statsObj = stats || {};
 
       db.all(`
-        SELECT DISTINCT date(logged_in_at, 'localtime') as log_date
+        SELECT DISTINCT substr(logged_in_at, 1, 10) as log_date
         FROM login_logs
-        WHERE log_date IS NOT NULL
+        WHERE logged_in_at IS NOT NULL
         ORDER BY log_date DESC
       `, [], (datesErr, dateRows) => {
         const availableDates = (dateRows || []).map(r => r.log_date).filter(Boolean);
@@ -708,18 +735,24 @@ router.get('/login-logs', (req, res) => {
         db.all(`
           SELECT id, name, role, specialization, email, last_login_ip, last_login_at, last_active_at, last_device
           FROM users
-          WHERE last_active_at IS NOT NULL AND last_active_at >= datetime('now', '-15 minutes')
+          WHERE last_active_at IS NOT NULL
           ORDER BY last_active_at DESC
-          LIMIT 25
-        `, [], (activeErr, activeUsers) => {
-          const filteredActive = (activeUsers || []).filter(u => !revokedSessions.has(Number(u.id)) && !revokedSessions.has(u.name));
+          LIMIT 50
+        `, [], (activeErr, allActive) => {
+          const fifteenMinsAgo = Date.now() - 15 * 60 * 1000;
+          const activeUsers = (allActive || []).filter(u => {
+            if (!u.last_active_at) return false;
+            const t = new Date(u.last_active_at).getTime();
+            return !isNaN(t) && t >= fifteenMinsAgo;
+          });
+          const filteredActive = activeUsers.filter(u => !revokedSessions.has(Number(u.id)) && !revokedSessions.has(u.name));
           res.json({
             logs: rows || [],
             stats: {
-              totalLogins: statsObj.totalLogins || 0,
-              successfulLogins: statsObj.successfulLogins || 0,
-              failedAttempts: statsObj.failedAttempts || 0,
-              uniqueIps: statsObj.uniqueIps || 0
+              totalLogins: Number(statsObj.totallogins ?? statsObj.totalLogins) || 0,
+              successfulLogins: Number(statsObj.successfullogins ?? statsObj.successfulLogins) || 0,
+              failedAttempts: Number(statsObj.failedattempts ?? statsObj.failedAttempts) || 0,
+              uniqueIps: Number(statsObj.uniqueips ?? statsObj.uniqueIps) || 0
             },
             availableDates,
             activeUsers: filteredActive,

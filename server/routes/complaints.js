@@ -644,6 +644,16 @@ router.delete('/:id', (req, res) => {
       console.error('Error deleting complaint:', err);
       return res.status(500).json({ error: 'Failed to delete complaint' });
     }
+    
+    // Automatically re-sequence remaining complaints sequentially so SL numbers stay clean (1, 2, 3...)
+    db.all('SELECT id FROM complaints_register ORDER BY id ASC', [], (fetchErr, rows) => {
+      if (!fetchErr && Array.isArray(rows) && rows.length > 0) {
+        rows.forEach((r, idx) => {
+          db.run('UPDATE complaints_register SET sl_no = ? WHERE id = ?', [idx + 1, r.id]);
+        });
+      }
+    });
+
     try {
       const io = req.app.get('io');
       if (io) io.emit('complaints_updated', { action: 'delete', id });

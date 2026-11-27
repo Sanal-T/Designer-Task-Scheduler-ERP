@@ -36,7 +36,7 @@ export default function FleetComplianceWatchModal({
   onOpenVehicleProfile,
   isLight = true
 }) {
-  const [filterType, setFilterType] = useState('all'); // 'all' | 'urgent' | 'insurance' | 'pollution' | 'fitness' | 'road_tax' | 'service'
+  const [filterType, setFilterType] = useState('all'); // 'all' | 'urgent' | 'rc_validity' | 'permit' | 'insurance' | 'pollution' | 'fitness' | 'road_tax' | 'service'
   const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
@@ -63,6 +63,10 @@ export default function FleetComplianceWatchModal({
     let list = allItems;
     if (filterType === 'urgent') {
       list = list.filter(i => i.urgency === 'expired' || i.urgency === 'expiring_soon');
+    } else if (filterType === 'rc_validity') {
+      list = list.filter(i => i.doc_type === 'rc_validity');
+    } else if (filterType === 'permit') {
+      list = list.filter(i => i.doc_type === 'permit');
     } else if (filterType === 'insurance') {
       list = list.filter(i => i.doc_type === 'insurance');
     } else if (filterType === 'pollution') {
@@ -198,10 +202,12 @@ export default function FleetComplianceWatchModal({
             {[
               { id: 'all', label: 'All', count: allItems.length },
               { id: 'urgent', label: '30-Day Watch', count: urgentCount, isUrgent: urgentCount > 0 },
+              { id: 'rc_validity', label: 'RC Validity', count: allItems.filter(i => i.doc_type === 'rc_validity').length },
+              { id: 'permit', label: 'Permit', count: allItems.filter(i => i.doc_type === 'permit').length },
+              { id: 'road_tax', label: 'Road Tax', count: allItems.filter(i => i.doc_type === 'road_tax').length },
               { id: 'insurance', label: 'Insurance', count: allItems.filter(i => i.doc_type === 'insurance').length },
               { id: 'pollution', label: 'Pollution', count: allItems.filter(i => i.doc_type === 'pollution').length },
               { id: 'fitness', label: 'Fitness', count: allItems.filter(i => i.doc_type === 'fitness').length },
-              { id: 'road_tax', label: 'Road Tax', count: allItems.filter(i => i.doc_type === 'road_tax').length },
               { id: 'service', label: 'Service', count: allItems.filter(i => i.doc_type === 'service').length }
             ].map(tab => (
               <button

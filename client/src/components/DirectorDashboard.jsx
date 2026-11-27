@@ -1244,6 +1244,19 @@ export default function DirectorDashboard({
     setModalSelectedDate(getLocalDateString());
   };
 
+  const [reportBreakTasks, setReportBreakTasks] = useState([]);
+
+  useEffect(() => {
+    if (analyticsModalConfig && modalReportMode === 'daily-report') {
+      fetch('/api/tasks?include_breaks=true')
+        .then(res => res.json())
+        .then(data => {
+          if (Array.isArray(data)) setReportBreakTasks(data);
+        })
+        .catch(err => console.error('Error fetching report break tasks:', err));
+    }
+  }, [analyticsModalConfig, modalReportMode]);
+
   // Close analytics pop-up modal on Escape key press (registered in universal LIFO escape stack)
   useEscapeKey(closeAnalyticsModal, !!analyticsModalConfig);
 
@@ -1332,9 +1345,13 @@ export default function DirectorDashboard({
     if (!analyticsModalConfig || !analyticsModalConfig.filter) return [];
     const f = analyticsModalConfig.filter;
 
-    const list = tasks.filter((t) => {
-      // Exclude breaks and non-task activities (Workshop, lunchbreak, Site visit, Client meeting, boss meeting)
-      if (isBreakTask(t)) return false;
+    const effectiveTasks = (modalReportMode === 'daily-report' && reportBreakTasks.length > 0)
+      ? reportBreakTasks
+      : tasks;
+
+    const list = effectiveTasks.filter((t) => {
+      // Exclude breaks and non-task activities unless viewing the daily report
+      if (modalReportMode !== 'daily-report' && isBreakTask(t)) return false;
       // Date filter: matches if task has work logged on targetDate, is scheduled for targetDate, completed on targetDate, or carried over from prior dates
       if (f.isOverdue) {
         const dlInfo = getTaskDeadlineInfo(t);

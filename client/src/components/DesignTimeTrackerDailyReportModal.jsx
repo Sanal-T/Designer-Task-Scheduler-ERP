@@ -259,6 +259,23 @@ export default function DesignTimeTrackerDailyReportModal({
   const [modalLedgerPageSize, setModalLedgerPageSize] = useState(50);
   const [tick, setTick] = useState(0);
 
+  const [reportBreakTasks, setReportBreakTasks] = useState([]);
+
+  useEffect(() => {
+    if (isOpen) {
+      fetch('/api/tasks?include_breaks=true')
+        .then(res => res.json())
+        .then(data => {
+          if (Array.isArray(data)) setReportBreakTasks(data);
+        })
+        .catch(err => console.error('Error fetching report break tasks:', err));
+    }
+  }, [isOpen]);
+
+  const effectiveTasks = useMemo(() => {
+    return reportBreakTasks.length > 0 ? reportBreakTasks : tasks;
+  }, [reportBreakTasks, tasks]);
+
   // Sync initial state when modal opens
   useEffect(() => {
     if (isOpen) {
@@ -295,7 +312,7 @@ export default function DesignTimeTrackerDailyReportModal({
   // Scan all tasks to get all distinct dates that have recorded stopwatch work
   const availableDatesWithWork = useMemo(() => {
     const dateMap = new Map();
-    tasks.forEach((t) => {
+    effectiveTasks.forEach((t) => {
       const logs = t.time_logs || [];
       if (logs.length > 0) {
         logs.forEach((log) => {
@@ -334,7 +351,7 @@ export default function DesignTimeTrackerDailyReportModal({
       }
     });
     return Array.from(dateMap.values()).sort((a, b) => b.date.localeCompare(a.date));
-  }, [tasks, tick]);
+  }, [effectiveTasks, tick]);
 
   const activeDateScopeLabel = useMemo(() => {
     const todayStr = getLocalDateString();
@@ -362,9 +379,9 @@ export default function DesignTimeTrackerDailyReportModal({
 
   // Filter tasks matching modal filters
   const modalTasks = useMemo(() => {
-    const list = tasks.filter((t) => {
-      // Exclude breaks and non-task activities (Workshop, lunchbreak, Site visit, Client meeting, boss meeting)
-      if (isBreakTask(t)) return false;
+    const list = effectiveTasks.filter((t) => {
+      // Exclude breaks and non-task activities only when in standard task matrix table mode
+      if (modalReportMode === 'table' && isBreakTask(t)) return false;
       if (targetDateForModal) {
         if (!isTaskForDate(t, targetDateForModal)) return false;
       }
@@ -407,7 +424,7 @@ export default function DesignTimeTrackerDailyReportModal({
       const secB = targetDateForModal ? getTaskActiveSecondsForDate(b, targetDateForModal) : getTaskActiveSeconds(b);
       return secB - secA;
     });
-  }, [tasks, modalSearchTerm, modalDesignerId, modalDateScope, modalSelectedDate, targetDateForModal, hasLoggedHoursOnly, tick]);
+  }, [effectiveTasks, modalReportMode, modalSearchTerm, modalDesignerId, modalDateScope, modalSelectedDate, targetDateForModal, hasLoggedHoursOnly, tick]);
 
   // Timesheet Ledger flat rows
   const timesheetLedgerRows = useMemo(() => {

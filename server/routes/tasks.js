@@ -51,7 +51,7 @@ function getTaskWithUser(taskId, callback) {
 
 // GET tasks with optional filters
 router.get('/', (req, res) => {
-  const { user_id, assigned_by_id, date, status } = req.query;
+  const { user_id, assigned_by_id, date, status, include_breaks, breaks_only } = req.query;
   let query = `
     SELECT t.*, 
            u.name as user_name, u.specialization as user_specialization,
@@ -80,6 +80,13 @@ router.get('/', (req, res) => {
   if (status) {
     query += " AND t.status = ?";
     params.push(status);
+  }
+
+  // Break / shift activity filter: by default exclude non-work breaks unless explicitly requested for reports
+  if (breaks_only === 'true' || breaks_only === '1') {
+    query += " AND (t.is_break IS TRUE OR t.title IN ('Lunch Break', 'Workshop'))";
+  } else if (include_breaks !== 'true' && include_breaks !== '1') {
+    query += " AND (t.is_break IS NOT TRUE AND t.title NOT IN ('Lunch Break', 'Workshop'))";
   }
 
   query += " ORDER BY t.task_date DESC, t.id DESC";
@@ -356,19 +363,27 @@ router.post('/', (req, res) => {
     }
   }
 
+  const isBreakVal = Boolean(
+    req.body.is_break === true ||
+    req.body.is_break === 1 ||
+    title.trim().toLowerCase().includes('lunch') ||
+    title.trim().toLowerCase() === 'workshop' ||
+    (description && description.toLowerCase().includes('intermission'))
+  );
+
   let query, params;
   if (id) {
     query = `
-      INSERT INTO tasks (id, user_id, assigned_by_id, delegated_by_id, title, description, priority, task_date, deadline_at, is_midday, status, timer_status, total_active_seconds) 
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO tasks (id, user_id, assigned_by_id, delegated_by_id, title, description, priority, task_date, deadline_at, is_midday, status, timer_status, total_active_seconds, is_break) 
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `;
-    params = [id, user_id, assigned_by_id || null, delegated_by_id || null, title.trim(), description ? description.trim() : '', priority, task_date, deadline_at || null, is_midday ? 1 : 0, status || 'pending', timer_status || 'idle', total_active_seconds || 0];
+    params = [id, user_id, assigned_by_id || null, delegated_by_id || null, title.trim(), description ? description.trim() : '', priority, task_date, deadline_at || null, is_midday ? 1 : 0, status || 'pending', timer_status || 'idle', total_active_seconds || 0, isBreakVal];
   } else {
     query = `
-      INSERT INTO tasks (user_id, assigned_by_id, delegated_by_id, title, description, priority, task_date, deadline_at, is_midday, status, timer_status, total_active_seconds) 
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO tasks (user_id, assigned_by_id, delegated_by_id, title, description, priority, task_date, deadline_at, is_midday, status, timer_status, total_active_seconds, is_break) 
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `;
-    params = [user_id, assigned_by_id || null, delegated_by_id || null, title.trim(), description ? description.trim() : '', priority, task_date, deadline_at || null, is_midday ? 1 : 0, status || 'pending', timer_status || 'idle', total_active_seconds || 0];
+    params = [user_id, assigned_by_id || null, delegated_by_id || null, title.trim(), description ? description.trim() : '', priority, task_date, deadline_at || null, is_midday ? 1 : 0, status || 'pending', timer_status || 'idle', total_active_seconds || 0, isBreakVal];
   }
 
   db.run(query, params, function (err) {

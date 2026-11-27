@@ -293,10 +293,12 @@ router.get('/vehicles/reminders', (req, res) => {
         });
       };
 
+      checkDoc('rc_validity', 'Registration Validity (RC)', v.rc_expiry, v.rc_number);
+      checkDoc('permit', 'Vehicle Permit', v.permit_expiry, v.permit_no);
+      checkDoc('road_tax', 'Road Tax Token', v.road_tax_expiry, v.road_tax_no);
       checkDoc('insurance', 'Insurance Policy', v.insurance_expiry, v.insurance_policy_no, v.insurance_provider);
       checkDoc('pollution', 'Pollution (PUCC)', v.pollution_expiry, v.pollution_cert_no);
       checkDoc('fitness', 'Fitness Certificate', v.fitness_expiry, v.fitness_cert_no);
-      checkDoc('road_tax', 'Road Tax Token', v.road_tax_expiry, v.road_tax_no);
       checkDoc('service', 'Scheduled Maintenance', v.next_service_date);
     });
 
@@ -337,10 +339,12 @@ router.get('/vehicles/:id/profile', (req, res) => {
           // Calculate complete important dates & compliance schedule
           const now = new Date();
           const docs = [
+            { type: 'rc_validity', label: 'Registration Validity (RC)', date: vehicle.rc_expiry, no: vehicle.rc_number },
+            { type: 'permit', label: 'Vehicle Permit', date: vehicle.permit_expiry, no: vehicle.permit_no },
+            { type: 'road_tax', label: 'Road Tax Token', date: vehicle.road_tax_expiry, no: vehicle.road_tax_no },
             { type: 'insurance', label: 'Insurance Policy', date: vehicle.insurance_expiry, no: vehicle.insurance_policy_no, provider: vehicle.insurance_provider },
             { type: 'pollution', label: 'Pollution Certificate (PUCC)', date: vehicle.pollution_expiry, no: vehicle.pollution_cert_no },
             { type: 'fitness', label: 'Fitness Certificate (FC)', date: vehicle.fitness_expiry, no: vehicle.fitness_cert_no },
-            { type: 'road_tax', label: 'Road Tax Token', date: vehicle.road_tax_expiry, no: vehicle.road_tax_no },
             { type: 'service_date', label: 'Periodic Service Due Date', date: vehicle.next_service_date }
           ];
 
@@ -720,6 +724,10 @@ router.post('/vehicles', (req, res) => {
     status = 'available',
     service_status = 'Good Condition',
     current_odometer = 0,
+    rc_expiry,
+    rc_number,
+    permit_expiry,
+    permit_no,
     insurance_policy_no,
     insurance_provider,
     insurance_expiry,
@@ -733,7 +741,8 @@ router.post('/vehicles', (req, res) => {
     next_service_date,
     assigned_driver_id,
     notes,
-    model_3d_url
+    model_3d_url,
+    color
   } = req.body;
 
   if (!name || !reg_no) {
@@ -743,6 +752,7 @@ router.post('/vehicles', (req, res) => {
   const stmt = db.prepare(`
     INSERT INTO sourcing_vehicles (
       name, reg_no, type, fuel_type, status, service_status, current_odometer,
+      rc_expiry, rc_number, permit_expiry, permit_no,
       insurance_policy_no, insurance_provider, insurance_expiry,
       pollution_cert_no, pollution_expiry,
       fitness_cert_no, fitness_expiry,
@@ -750,7 +760,7 @@ router.post('/vehicles', (req, res) => {
       next_service_odometer, next_service_date,
       assigned_driver_id, notes, model_3d_url, color
     )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
   stmt.run([
@@ -761,6 +771,10 @@ router.post('/vehicles', (req, res) => {
     status,
     service_status,
     current_odometer || 0,
+    rc_expiry || null,
+    rc_number ? rc_number.trim() : null,
+    permit_expiry || null,
+    permit_no ? permit_no.trim() : null,
     insurance_policy_no || null,
     insurance_provider || null,
     insurance_expiry || null,
@@ -801,6 +815,10 @@ router.put('/vehicles/:id', (req, res) => {
     status,
     service_status,
     current_odometer,
+    rc_expiry,
+    rc_number,
+    permit_expiry,
+    permit_no,
     insurance_policy_no,
     insurance_provider,
     insurance_expiry,
@@ -827,6 +845,10 @@ router.put('/vehicles/:id', (req, res) => {
       status = COALESCE(?, status),
       service_status = COALESCE(?, service_status),
       current_odometer = (CASE WHEN ? = 1 THEN ? ELSE current_odometer END),
+      rc_expiry = (CASE WHEN ? = 1 THEN ? ELSE rc_expiry END),
+      rc_number = (CASE WHEN ? = 1 THEN ? ELSE rc_number END),
+      permit_expiry = (CASE WHEN ? = 1 THEN ? ELSE permit_expiry END),
+      permit_no = (CASE WHEN ? = 1 THEN ? ELSE permit_no END),
       insurance_policy_no = (CASE WHEN ? = 1 THEN ? ELSE insurance_policy_no END),
       insurance_provider = (CASE WHEN ? = 1 THEN ? ELSE insurance_provider END),
       insurance_expiry = (CASE WHEN ? = 1 THEN ? ELSE insurance_expiry END),
@@ -853,6 +875,14 @@ router.put('/vehicles/:id', (req, res) => {
       service_status,
       current_odometer !== undefined ? 1 : 0,
       current_odometer !== undefined && current_odometer !== '' ? Number(current_odometer) : null,
+      rc_expiry !== undefined ? 1 : 0,
+      rc_expiry ? rc_expiry.trim() : null,
+      rc_number !== undefined ? 1 : 0,
+      rc_number ? rc_number.trim() : null,
+      permit_expiry !== undefined ? 1 : 0,
+      permit_expiry ? permit_expiry.trim() : null,
+      permit_no !== undefined ? 1 : 0,
+      permit_no ? permit_no.trim() : null,
       insurance_policy_no !== undefined ? 1 : 0,
       insurance_policy_no ? insurance_policy_no.trim() : null,
       insurance_provider !== undefined ? 1 : 0,

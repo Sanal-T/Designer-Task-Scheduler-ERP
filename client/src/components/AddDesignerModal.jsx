@@ -65,7 +65,34 @@ export default function AddDesignerModal({ onClose, onMinimize, onSubmit, theme,
   const [customRole, setCustomRole] = useState('');
   const [email, setEmail] = useState('');
   const [status, setStatus] = useState('active');
+  const [reportsToId, setReportsToId] = useState('');
+  const [supervisorsList, setSupervisorsList] = useState([]);
   const [error, setError] = useState('');
+
+  // Fetch available reporting supervisors on mount
+  React.useEffect(() => {
+    fetch('/api/users')
+      .then(res => res.json())
+      .then(users => {
+        if (Array.isArray(users)) {
+          // Curate leadership list: Directors, Managers, Management, and Technical Architects like M S Arjun
+          const leadership = users.filter(u => 
+            u.role === 'director' || 
+            u.role === 'manager' || 
+            u.role === 'management' || 
+            (u.name && u.name.toLowerCase().includes('arjun')) ||
+            (u.specialization && (
+              u.specialization.toLowerCase().includes('head') ||
+              u.specialization.toLowerCase().includes('lead') ||
+              u.specialization.toLowerCase().includes('manager') ||
+              u.specialization.toLowerCase().includes('architect')
+            ))
+          );
+          setSupervisorsList(leadership);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const handleAccountRoleChange = (newRole) => {
     setAccountRole(newRole);
@@ -107,7 +134,8 @@ export default function AddDesignerModal({ onClose, onMinimize, onSubmit, theme,
       department: accountRole === 'designer' ? (isInterior ? 'Interior & Exterior' : 'Signage') : accountRole === 'accounts' ? 'Accounts & Finance' : null,
       specialization: finalSpecialization,
       email: email.trim(),
-      status
+      status,
+      reports_to_id: reportsToId ? Number(reportsToId) : null
     });
   };
 
@@ -356,6 +384,36 @@ export default function AddDesignerModal({ onClose, onMinimize, onSubmit, theme,
                     : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] placeholder-[#8b949e] focus:border-amber-500'
                 }`}
               />
+            </div>
+
+            {/* Reporting Supervisor / Reports To */}
+            <div>
+              <label class={`block text-xs font-bold mb-1.5 uppercase tracking-wider ${isLight ? 'text-slate-700' : 'text-[#c9d1d9]'}`}>
+                Direct Reporting Supervisor (Org Hierarchy)
+              </label>
+              <select
+                value={reportsToId}
+                onChange={(e) => setReportsToId(e.target.value)}
+                class={`w-full border rounded-xl px-3.5 py-3 text-sm font-semibold focus:outline-none transition ${
+                  isLight
+                    ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-amber-500 focus:bg-white'
+                    : 'bg-[#21262d] border-[#30363d] text-[#e6edf3] focus:border-amber-500'
+                }`}
+              >
+                <option value="">-- Auto (Default Flowchart Department Hierarchy) --</option>
+                {supervisorsList.map((sup) => (
+                  <option 
+                    key={sup.id} 
+                    value={sup.id}
+                    class={isLight ? 'bg-white text-slate-900 font-bold' : 'bg-[#161b22] text-[#e6edf3] font-bold'}
+                  >
+                    {sup.name} ({sup.specialization || sup.role})
+                  </option>
+                ))}
+              </select>
+              <p class={`text-[10px] mt-1 ${isLight ? 'text-slate-500' : 'text-[#8b949e]'}`}>
+                Assigning a direct supervisor automatically places this employee in their hierarchy tree and routes daily work reports directly to them.
+              </p>
             </div>
 
             <div class={`flex flex-wrap items-center justify-end gap-2.5 sm:gap-3 pt-5 mt-6 border-t ${

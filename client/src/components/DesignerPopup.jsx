@@ -1245,7 +1245,8 @@ export default function DesignerPopup({
             priority: 'low',
             task_date: currentTodayStr,
             status: 'pending',
-            timer_status: 'idle'
+            timer_status: 'idle',
+            is_break: true
           })
         });
         if (res.ok) {

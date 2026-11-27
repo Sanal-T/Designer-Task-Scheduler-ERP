@@ -584,9 +584,13 @@ export default function MaterialSourcingDashboard({
       });
       exportAoaToExcel(`Company_Drivers_Roster_${today}.xlsx`, 'Drivers Roster', [headers, ...rows]);
     } else if (activeTab === 'vehicles') {
-      const headers = ['Vehicle Name', 'Reg No', 'Type', 'Fuel', 'Status', 'Service Health', 'Odometer (km)', 'Insurance Expiry', 'Fitness Expiry', 'Pollution Expiry'];
+      const headers = [
+        'Vehicle Name', 'Reg No', 'Type', 'Fuel', 'Status', 'Service Health', 'Odometer (km)',
+        'Registration Validity (RC)', 'Road Tax Date', 'Permit Expiry', 'Insurance Expiry', 'Pollution Expiry', 'Fitness Expiry'
+      ];
       const rows = filteredVehicles.map(v => [
-        v.name, v.reg_no, v.type, v.fuel_type, v.status.toUpperCase(), v.service_status, v.current_odometer, v.insurance_expiry, v.fitness_expiry, v.pollution_expiry
+        v.name, v.reg_no, v.type, v.fuel_type, v.status.toUpperCase(), v.service_status, v.current_odometer,
+        v.rc_expiry || '', v.road_tax_expiry || '', v.permit_expiry || '', v.insurance_expiry || '', v.pollution_expiry || '', v.fitness_expiry || ''
       ]);
       exportAoaToExcel(`Company_Vehicles_Fleet_${today}.xlsx`, 'Vehicles Fleet', [headers, ...rows]);
     }
@@ -1561,52 +1565,6 @@ export default function MaterialSourcingDashboard({
                         </button>
                       </div>
                     </div>
-
-                    {/* Clean 3D Model Viewport (Native Compressed .GLB Digital Twin, Hardware-accelerated for Low-End PCs) */}
-                    {v.model_3d_url && (() => {
-                      const resolvedUrl = clean3DModelUrl(v.model_3d_url);
-                      const isGlb = resolvedUrl.endsWith('.glb') || resolvedUrl.includes('.glb') || resolvedUrl.startsWith('/uploads/');
-                      return (
-                        <div className="relative w-full h-48 sm:h-52 overflow-hidden rounded-2xl bg-transparent select-none my-1 group flex items-center justify-center">
-                          {isGlb ? (
-                            <model-viewer
-                              title={`${v.name} 3D Model`}
-                              src={resolvedUrl}
-                              auto-rotate
-                              auto-rotate-delay="800"
-                              rotation-per-second="24deg"
-                              camera-controls
-                              interaction-prompt="none"
-                              loading="lazy"
-                              reveal="auto"
-                              shadow-intensity="0.75"
-                              shadow-softness="0.9"
-                              exposure="1.05"
-                              camera-orbit="45deg 75deg 120%"
-                              field-of-view="32deg"
-                              style={{
-                                width: '100%',
-                                height: '100%',
-                                backgroundColor: 'transparent'
-                              }}
-                            />
-                          ) : (
-                            <SketchfabModelViewer
-                              title={`${v.name} 3D Model`}
-                              src={resolvedUrl}
-                              className="absolute -top-[14%] -bottom-[14%] -left-[10%] -right-[10%] w-[120%] h-[128%] border-0 pointer-events-auto bg-transparent transform origin-center transition-transform duration-300"
-                            />
-                          )}
-
-                          {/* Top-Right Corner Indicator */}
-                          <div className="absolute top-2 right-2 pointer-events-none z-10 opacity-70 group-hover:opacity-100 transition">
-                            <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-slate-900/80 text-white/90 backdrop-blur-xs">
-                              3D Live
-                            </span>
-                          </div>
-                        </div>
-                      );
-                    })()}
 
                     {/* Vehicle Details */}
                     <div className="space-y-2 text-xs">
@@ -3335,6 +3293,12 @@ function VehicleModal({ vehicle, drivers, fuelRates = [], onClose, onSave, isLig
     status: vehicle?.status || 'available',
     service_status: vehicle?.service_status || 'Good Condition',
     current_odometer: vehicle?.current_odometer || 0,
+    rc_expiry: vehicle?.rc_expiry || '',
+    rc_number: vehicle?.rc_number || '',
+    permit_expiry: vehicle?.permit_expiry || '',
+    permit_no: vehicle?.permit_no || '',
+    road_tax_expiry: vehicle?.road_tax_expiry || '',
+    road_tax_no: vehicle?.road_tax_no || '',
     insurance_expiry: vehicle?.insurance_expiry || '',
     fitness_expiry: vehicle?.fitness_expiry || '',
     pollution_expiry: vehicle?.pollution_expiry || '',
@@ -3400,7 +3364,7 @@ function VehicleModal({ vehicle, drivers, fuelRates = [], onClose, onSave, isLig
     >
       <div 
         onClick={(e) => e.stopPropagation()}
-        className={`w-full max-w-md rounded-3xl border shadow-2xl p-6 ${
+        className={`w-full max-w-lg max-h-[92vh] overflow-y-auto overscroll-contain rounded-3xl border shadow-2xl p-6 ${
           isLight ? 'bg-white border-slate-200 text-slate-900 shadow-slate-900/20' : 'bg-[#161b22] border-[#30363d] text-white shadow-black/80'
         }`}
       >
@@ -3509,28 +3473,88 @@ function VehicleModal({ vehicle, drivers, fuelRates = [], onClose, onSave, isLig
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs font-bold text-slate-400">Insurance Expiry</label>
-              <input
-                type="date"
-                value={formData.insurance_expiry}
-                onChange={(e) => setFormData({ ...formData, insurance_expiry: e.target.value })}
-                className={`w-full mt-1 px-3 py-2 rounded-xl text-xs font-semibold border ${
-                  isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
-                }`}
-              />
+          {/* Document Expiry & Compliance Grid (Matching Fleet Register) */}
+          <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+            <h4 className="text-[11px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400">
+              Compliance Expiry Schedule
+            </h4>
+
+            {/* Row 1: Registration Validity (Col B) & Tax Date (Col C) */}
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-bold text-slate-400">Registration Validity (RC)</label>
+                <input
+                  type="date"
+                  value={formData.rc_expiry}
+                  onChange={(e) => setFormData({ ...formData, rc_expiry: e.target.value })}
+                  className={`w-full mt-1 px-3 py-2 rounded-xl text-xs font-semibold border ${
+                    isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+                  }`}
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-400">Road Tax Validity (Tax Date)</label>
+                <input
+                  type="date"
+                  value={formData.road_tax_expiry}
+                  onChange={(e) => setFormData({ ...formData, road_tax_expiry: e.target.value })}
+                  className={`w-full mt-1 px-3 py-2 rounded-xl text-xs font-semibold border ${
+                    isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+                  }`}
+                />
+              </div>
             </div>
-            <div>
-              <label className="text-xs font-bold text-slate-400">Fitness Expiry</label>
-              <input
-                type="date"
-                value={formData.fitness_expiry}
-                onChange={(e) => setFormData({ ...formData, fitness_expiry: e.target.value })}
-                className={`w-full mt-1 px-3 py-2 rounded-xl text-xs font-semibold border ${
-                  isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
-                }`}
-              />
+
+            {/* Row 2: Permit (Col D) & Insurance (Col E) */}
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-bold text-slate-400">Vehicle Permit Expiry</label>
+                <input
+                  type="date"
+                  value={formData.permit_expiry}
+                  onChange={(e) => setFormData({ ...formData, permit_expiry: e.target.value })}
+                  className={`w-full mt-1 px-3 py-2 rounded-xl text-xs font-semibold border ${
+                    isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+                  }`}
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-400">Insurance Expiry</label>
+                <input
+                  type="date"
+                  value={formData.insurance_expiry}
+                  onChange={(e) => setFormData({ ...formData, insurance_expiry: e.target.value })}
+                  className={`w-full mt-1 px-3 py-2 rounded-xl text-xs font-semibold border ${
+                    isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+                  }`}
+                />
+              </div>
+            </div>
+
+            {/* Row 3: Pollution (Col F) & Fitness (FC) */}
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-bold text-slate-400">Pollution Expiry (PUCC)</label>
+                <input
+                  type="date"
+                  value={formData.pollution_expiry}
+                  onChange={(e) => setFormData({ ...formData, pollution_expiry: e.target.value })}
+                  className={`w-full mt-1 px-3 py-2 rounded-xl text-xs font-semibold border ${
+                    isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+                  }`}
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-400">Fitness Expiry (FC)</label>
+                <input
+                  type="date"
+                  value={formData.fitness_expiry}
+                  onChange={(e) => setFormData({ ...formData, fitness_expiry: e.target.value })}
+                  className={`w-full mt-1 px-3 py-2 rounded-xl text-xs font-semibold border ${
+                    isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#21262d] border-[#30363d]'
+                  }`}
+                />
+              </div>
             </div>
           </div>
 

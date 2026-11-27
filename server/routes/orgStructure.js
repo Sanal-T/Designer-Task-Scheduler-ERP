@@ -3,6 +3,7 @@ const router = express.Router();
 const path = require('path');
 const fs = require('fs');
 const db = require('../database');
+const { setCachedOrgStructure } = require('../services/reportingHierarchyService');
 
 // Helper to load factory default structure
 function getDefaultOrgStructure() {
@@ -97,6 +98,7 @@ router.put('/', (req, res) => {
       return res.status(500).json({ error: err.message });
     }
 
+    setCachedOrgStructure(toStore);
     const io = req.app.get('io');
     if (io) {
       io.emit('org_structure_updated', toStore);
@@ -129,6 +131,7 @@ router.post('/reset', (req, res) => {
       return res.status(500).json({ error: err.message });
     }
 
+    setCachedOrgStructure(defaultData);
     const io = req.app.get('io');
     if (io) {
       io.emit('org_structure_updated', defaultData);

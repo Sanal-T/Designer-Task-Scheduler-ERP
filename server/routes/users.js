@@ -4,7 +4,16 @@ const db = require('../database');
 
 // GET all users
 router.get('/', (req, res) => {
-  db.all("SELECT id, name, role, specialization, department, email, phone, password, status, last_login_ip, last_login_at, last_active_at, last_device, created_at FROM users ORDER BY name COLLATE NOCASE ASC", [], (err, rows) => {
+  const query = `
+    SELECT 
+      u.id, u.name, u.role, u.specialization, u.department, u.email, u.phone, 
+      u.password, u.status, u.reports_to_id, mgr.name as reports_to_name,
+      u.last_login_ip, u.last_login_at, u.last_active_at, u.last_device, u.created_at 
+    FROM users u
+    LEFT JOIN users mgr ON u.reports_to_id = mgr.id
+    ORDER BY u.name COLLATE NOCASE ASC
+  `;
+  db.all(query, [], (err, rows) => {
     if (err) {
       return res.status(500).json({ error: err.message });
     }
@@ -21,7 +30,7 @@ router.get('/', (req, res) => {
 
 // POST new user / employee
 router.post('/', (req, res) => {
-  const { id, name, role = 'designer', specialization = 'Signage Designer', department, email = '', password, status = 'active' } = req.body;
+  const { id, name, role = 'designer', specialization = 'Signage Designer', department, email = '', password, status = 'active', reports_to_id = null } = req.body;
   if (!name || !name.trim()) {
     return res.status(400).json({ error: 'Name is required' });
   }
@@ -35,11 +44,11 @@ router.post('/', (req, res) => {
 
   let query, params;
   if (id) {
-    query = "INSERT INTO users (id, name, role, specialization, department, email, password, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
-    params = [id, name.trim(), role, specialization ? specialization.trim() : 'Signage Designer', finalDept, email ? email.trim() : '', initialPass, status];
+    query = "INSERT INTO users (id, name, role, specialization, department, email, password, status, reports_to_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
+    params = [id, name.trim(), role, specialization ? specialization.trim() : 'Signage Designer', finalDept, email ? email.trim() : '', initialPass, status, reports_to_id ? Number(reports_to_id) : null];
   } else {
-    query = "INSERT INTO users (name, role, specialization, department, email, password, status) VALUES (?, ?, ?, ?, ?, ?, ?)";
-    params = [name.trim(), role, specialization ? specialization.trim() : 'Signage Designer', finalDept, email ? email.trim() : '', initialPass, status];
+    query = "INSERT INTO users (name, role, specialization, department, email, password, status, reports_to_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+    params = [name.trim(), role, specialization ? specialization.trim() : 'Signage Designer', finalDept, email ? email.trim() : '', initialPass, status, reports_to_id ? Number(reports_to_id) : null];
   }
 
   db.run(query, params, function (err) {
@@ -64,7 +73,7 @@ router.post('/', (req, res) => {
 // PUT update user profile (including Super-Admin password changes)
 router.put('/:id', (req, res) => {
   const userId = req.params.id;
-  const { name, role, specialization, department, email, phone, password, status } = req.body;
+  const { name, role, specialization, department, email, phone, password, status, reports_to_id } = req.body;
 
   if (!name || !name.trim()) {
     return res.status(400).json({ error: 'Name is required' });
@@ -80,6 +89,11 @@ router.put('/:id', (req, res) => {
 
   let query = "UPDATE users SET name = ?, specialization = ?, email = ?, status = ?";
   const params = [name.trim(), specialization ? specialization.trim() : 'Staff', email ? email.trim() : '', status || 'active'];
+
+  if (reports_to_id !== undefined) {
+    query += ", reports_to_id = ?";
+    params.push(reports_to_id ? Number(reports_to_id) : null);
+  }
 
   if (phone !== undefined) {
     query += ", phone = ?";

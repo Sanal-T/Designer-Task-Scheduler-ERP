@@ -1648,7 +1648,7 @@ export default function CompanyScheduleCalendar({
                       ))}
 
                       {/* Allocated Tasks (Interactive clickable chips with vivid high-contrast badges) */}
-                      {tasks.map(t => (
+                      {tasks.filter(t => !t.is_break && t.title !== 'Lunch Break' && t.title !== 'Workshop').map(t => (
                         <div
                           key={`t-${t.id}`}
                           onClick={() => setActiveDetailItem({ ...t, user_name: user.name, user_specialization: user.specialization, user_role: user.role })}

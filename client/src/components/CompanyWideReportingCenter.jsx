@@ -100,14 +100,6 @@ export default function CompanyWideReportingCenter({
   // Regular Staff / Subordinates
   const isStaff = !isMD && !isGM && !isDeptHead && !isTier1Lead;
 
-  // Set default tab based on persona
-  useEffect(() => {
-    if (isMD) setActiveTab('direct_reports');
-    else if (isGM) setActiveTab('dept_heads');
-    else if (isDeptHead) setActiveTab('team_reports');
-    else setActiveTab('my_work_report');
-  }, [isMD, isGM, isDeptHead, isTier1Lead, isStaff]);
-
   // Fetch reports from backend
   const fetchReports = async () => {
     try {
@@ -157,6 +149,47 @@ export default function CompanyWideReportingCenter({
   // 2. DATA SEGMENTATION FOR EACH PERSONA
   // ==========================================
   const allReportsList = reportsData.reports || [];
+
+  // Check if currentUser has direct subordinates in reports or company org structure
+  const hasSubordinates = useMemo(() => {
+    if (!currentUser?.id) return false;
+    // 1. Any report has currentUser as reviewer, supervisor, or allocator
+    const hasReportReview = allReportsList.some(r => 
+      (Number(r.current_reviewer_id) === Number(currentUser.id) && Number(r.user_id) !== Number(currentUser.id)) ||
+      (Number(r.allocated_by_id) === Number(currentUser.id) && Number(r.user_id) !== Number(currentUser.id)) ||
+      (r.reporting_flow?.supervisor?.id && Number(r.reporting_flow.supervisor.id) === Number(currentUser.id) && Number(r.user_id) !== Number(currentUser.id))
+    );
+    if (hasReportReview) return true;
+
+    // 2. Any subordinate in org structure cache
+    try {
+      const raw = localStorage.getItem('company_org_structure_cache');
+      if (raw) {
+        const org = JSON.parse(raw);
+        const allNodes = [
+          ...(org.board?.directReports || []),
+          ...(org.operationalHeads || [])
+        ];
+        const match = allNodes.find(n => 
+          (n.name && n.name.toLowerCase().includes(userName.split(' ')[0])) ||
+          (n.id === 'ai_tech' && userName.includes('arjun')) ||
+          (n.id === 'sales_marketing' && userName.includes('manu'))
+        );
+        if (match && ((match.team && match.team.length > 0) || (match.subordinates && match.subordinates.length > 0))) {
+          return true;
+        }
+      }
+    } catch (_) {}
+    return false;
+  }, [allReportsList, currentUser?.id, userName]);
+
+  // Set default tab based on persona
+  useEffect(() => {
+    if (isMD) setActiveTab('direct_reports');
+    else if (isGM) setActiveTab('dept_heads');
+    else if (isDeptHead || hasSubordinates) setActiveTab('team_reports');
+    else setActiveTab('my_work_report');
+  }, [isMD, isGM, isDeptHead, hasSubordinates, isTier1Lead, isStaff]);
 
   // A. Reports by Managing Director's 4 Direct Reports
   const directReportsToMD = useMemo(() => {
@@ -223,9 +256,9 @@ export default function CompanyWideReportingCenter({
     });
   }, [allReportsList]);
 
-  // E. Subordinate Reports for Department Heads
+  // E. Subordinate Reports for Department Heads & Supervisors with Teams
   const deptTeamReports = useMemo(() => {
-    if (!isDeptHead) return [];
+    if (!isDeptHead && !hasSubordinates) return [];
 
     return allReportsList.filter(r => {
       const empName = (r.employee_name || '').toLowerCase();
@@ -238,8 +271,11 @@ export default function CompanyWideReportingCenter({
       // 1. Direct supervisor ID match
       if (supervisorId && currentUser?.id && Number(supervisorId) === Number(currentUser.id)) return true;
 
-      // 2. Supervisor name match
-      if (supervisorName && supervisorName.includes(userName.split(' ')[0])) return true;
+      // 2. Direct reviewer or allocator ID match
+      if (currentUser?.id && (Number(r.current_reviewer_id) === Number(currentUser.id) || Number(r.allocated_by_id) === Number(currentUser.id))) return true;
+
+      // 3. Supervisor name match
+      if (supervisorName && userName && supervisorName.includes(userName.split(' ')[0])) return true;
 
       // 3. Department specific subordinate match
       if (isPurchaseHead) {
@@ -352,6 +388,25 @@ export default function CompanyWideReportingCenter({
       ];
     }
 
+    if (hasSubordinates) {
+      return [
+        { 
+          id: 'team_reports', 
+          label: `Team Reports`, 
+          icon: Users, 
+          count: deptTeamReports.length,
+          desc: `Daily reports of subordinates reporting directly to ${currentUser?.name || 'you'}`
+        },
+        { 
+          id: 'my_work_report', 
+          label: 'My Work Report', 
+          icon: FileText, 
+          count: myWorkReports.length,
+          desc: 'Daily operational deliverables submitted to Managing Director Manoj P M'
+        }
+      ];
+    }
+
     // Standalone leads or regular staff
     return [
       { 
@@ -364,7 +419,7 @@ export default function CompanyWideReportingCenter({
           : 'Daily work reports submitted to your department supervisor'
       }
     ];
-  }, [isMD, isGM, isDeptHead, isTier1Lead, directReportsToMD.length, forwardedToMD.length, allReportsList.length, deptHeadReports.length, forwardedToGM.length, myWorkReports.length, deptTeamReports.length, isInteriorHead, isSignageHead, isPurchaseHead, isAccountsHead, isOfficeHead]);
+  }, [isMD, isGM, isDeptHead, hasSubordinates, isTier1Lead, directReportsToMD.length, forwardedToMD.length, allReportsList.length, deptHeadReports.length, forwardedToGM.length, myWorkReports.length, deptTeamReports.length, isInteriorHead, isSignageHead, isPurchaseHead, isAccountsHead, isOfficeHead]);
 
   // Current active list of reports based on tab
   const tabReports = useMemo(() => {
@@ -383,13 +438,13 @@ export default function CompanyWideReportingCenter({
       return deptHeadReports;
     }
 
-    if (isDeptHead) {
+    if (isDeptHead || hasSubordinates) {
       if (activeTab === 'my_work_report') return myWorkReports;
       return deptTeamReports;
     }
 
     return myWorkReports;
-  }, [isMD, isGM, isDeptHead, activeTab, directReportsToMD, forwardedToMD, allReportsList, deptFilter, deptHeadReports, forwardedToGM, myWorkReports, deptTeamReports]);
+  }, [isMD, isGM, isDeptHead, hasSubordinates, activeTab, directReportsToMD, forwardedToMD, allReportsList, deptFilter, deptHeadReports, forwardedToGM, myWorkReports, deptTeamReports]);
 
   // Filtered reports by search, status, etc.
   const filteredReports = useMemo(() => {

@@ -143,6 +143,129 @@ export function getEmployeeReportingManager(employeeNameOrUser) {
     };
   }
 
+  // 1. Dynamic Check from user.reports_to_id or user.reports_to_name
+  if (user.reports_to_id || user.reports_to_name) {
+    const rId = Number(user.reports_to_id);
+    const rName = (user.reports_to_name || '').toLowerCase();
+    if (rId === 18 || rName.includes('arjun')) {
+      return {
+        reportingManager: 'M S Arjun (AI Engineer & Systems Architect) ➔ Manoj P M (Managing Director)',
+        department: user.department || 'Engineering & Technology',
+        supervisor: 'M S Arjun (AI Engineer & Systems Architect)',
+        head: 'M S Arjun (AI Engineer & Systems Architect)',
+        director: 'Manoj P M (Managing Director)',
+        chain: ['M S Arjun (AI Engineer & Systems Architect)', 'Manoj P M (Managing Director)']
+      };
+    }
+    if (rId === 27 || rName.includes('manu mahesh')) {
+      return {
+        reportingManager: 'Manu Mahesh (Sales & Marketing Manager) ➔ Manoj P M (Managing Director)',
+        department: user.department || 'Sales & Marketing',
+        supervisor: 'Manu Mahesh (Sales & Marketing Manager)',
+        head: 'Manu Mahesh (Sales & Marketing Manager)',
+        director: 'Manoj P M (Managing Director)',
+        chain: ['Manu Mahesh (Sales & Marketing Manager)', 'Manoj P M (Managing Director)']
+      };
+    }
+    if (rId === 25 || rName.includes('anish kumar')) {
+      return {
+        reportingManager: 'Anish Kumar (General Manager) ➔ Manoj P M (Managing Director)',
+        department: user.department || 'Executive Management',
+        supervisor: 'Anish Kumar (General Manager)',
+        director: 'Manoj P M (Managing Director)',
+        chain: ['Anish Kumar (General Manager)', 'Manoj P M (Managing Director)']
+      };
+    }
+    if (rId === 21 || rName.includes('pratheesh')) {
+      return {
+        reportingManager: 'Pratheesh K S (Project Head - Interior & Exterior) ➔ Anish Kumar (General Manager) ➔ Manoj P M (Managing Director)',
+        department: user.department || 'Interior & Exterior',
+        supervisor: 'Pratheesh K S (Project Head - Interior & Exterior)',
+        projectHead: 'Pratheesh K S (Project Head - Interior & Exterior)',
+        generalManager: 'Anish Kumar (General Manager)',
+        director: 'Manoj P M (Managing Director)',
+        chain: ['Pratheesh K S (Project Head)', 'Anish Kumar (General Manager)', 'Manoj P M (Managing Director)']
+      };
+    }
+    if (rId === 33 || rName.includes('shinod')) {
+      return {
+        reportingManager: 'Shinod N T (Signage Project Head) ➔ Anish Kumar (General Manager) ➔ Manoj P M (Managing Director)',
+        department: user.department || 'Signage',
+        supervisor: 'Shinod N T (Signage Project Head)',
+        projectHead: 'Shinod N T (Signage Project Head)',
+        generalManager: 'Anish Kumar (General Manager)',
+        director: 'Manoj P M (Managing Director)',
+        chain: ['Shinod N T (Signage Project Head)', 'Anish Kumar (General Manager)', 'Manoj P M (Managing Director)']
+      };
+    }
+    if (rId === 34 || rName.includes('ajeesh')) {
+      return {
+        reportingManager: 'Ajeesh Vijayan (Purchase Manager) ➔ Anish Kumar (General Manager) ➔ Manoj P M (Managing Director)',
+        department: user.department || 'Purchase & Sourcing',
+        supervisor: 'Ajeesh Vijayan (Purchase Manager)',
+        generalManager: 'Anish Kumar (General Manager)',
+        director: 'Manoj P M (Managing Director)',
+        chain: ['Ajeesh Vijayan (Purchase Manager)', 'Anish Kumar (General Manager)', 'Manoj P M (Managing Director)']
+      };
+    }
+    if (user.reports_to_name) {
+      return {
+        reportingManager: `${user.reports_to_name} ➔ Manoj P M (Managing Director)`,
+        department: user.department || 'Operations',
+        supervisor: user.reports_to_name,
+        director: 'Manoj P M (Managing Director)',
+        chain: [user.reports_to_name, 'Manoj P M (Managing Director)']
+      };
+    }
+  }
+
+  // 2. Dynamic Check from Cached Organizational Structure
+  try {
+    const rawCache = typeof window !== 'undefined' ? localStorage.getItem('company_org_structure_cache') : null;
+    if (rawCache) {
+      const org = JSON.parse(rawCache);
+      // Check direct reports (e.g. M S Arjun, Manu Mahesh, Admin & HR, etc.)
+      const directReports = org?.board?.directReports || [];
+      for (const dr of directReports) {
+        const team = [...(dr.team || []), ...(dr.subordinates || [])];
+        const isMember = team.some(m => {
+          const mName = typeof m === 'string' ? m.toLowerCase().trim() : (m.name || '').toLowerCase().trim();
+          return mName && (mName === name || name.includes(mName) || mName.includes(name));
+        });
+        if (isMember) {
+          const supTitle = dr.designation || dr.title || 'Lead';
+          return {
+            reportingManager: `${dr.name} (${supTitle}) ➔ Manoj P M (Managing Director)`,
+            department: dr.department || user.department || 'Engineering & Technology',
+            supervisor: `${dr.name} (${supTitle})`,
+            head: `${dr.name} (${supTitle})`,
+            director: 'Manoj P M (Managing Director)',
+            chain: [`${dr.name} (${supTitle})`, 'Manoj P M (Managing Director)']
+          };
+        }
+      }
+      // Check operational heads
+      const opHeads = org?.operationalHeads || [];
+      for (const head of opHeads) {
+        const team = [...(head.subordinates || []), ...(head.assistants || []), ...(head.team || [])];
+        const isMember = team.some(m => {
+          const mName = typeof m === 'string' ? m.toLowerCase().trim() : (m.name || '').toLowerCase().trim();
+          return mName && (mName === name || name.includes(mName) || mName.includes(name));
+        });
+        if (isMember) {
+          return {
+            reportingManager: `${head.name} (${head.title}) ➔ Anish Kumar (General Manager) ➔ Manoj P M (Managing Director)`,
+            department: head.department || user.department || 'Operations',
+            supervisor: `${head.name} (${head.title})`,
+            generalManager: 'Anish Kumar (General Manager)',
+            director: 'Manoj P M (Managing Director)',
+            chain: [`${head.name} (${head.title})`, 'Anish Kumar (General Manager)', 'Manoj P M (Managing Director)']
+          };
+        }
+      }
+    }
+  } catch (_) {}
+
   // Tier 1 Direct to Managing Director
   if (name.includes('anish kumar')) {
     return { reportingManager: 'Manoj P M (Managing Director)', department: 'Executive Management' };

@@ -4,7 +4,7 @@ import {
   Building2, Users, ShieldCheck, ChevronDown, ChevronRight, 
   Search, ArrowRight, UserCheck, Eye, Layers, ExternalLink, 
   Briefcase, Wrench, Truck, Palette, Sparkles, Filter, CheckCircle2,
-  Edit2, Plus, Trash2, RotateCcw, RotateCw, Save, X, AlertTriangle, Check, User
+  Edit2, Plus, Trash2, RotateCcw, RotateCw, Save, X, AlertTriangle, Check, User, UserPlus
 } from 'lucide-react';
 import { io } from 'socket.io-client';
 import { COMPANY_ORGANIZATION, getEmployeeReportingManager } from '../utils/companyHierarchy';
@@ -34,6 +34,45 @@ export default function CompanyOrgStructureView({
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccessMsg, setSaveSuccessMsg] = useState('');
   const [isEditMode, setIsEditMode] = useState(false);
+  const [subordinateModalSupervisor, setSubordinateModalSupervisor] = useState(null);
+
+  // In-App Confirmation / Alert Dialog State (Replaces native browser window.confirm / window.alert)
+  const [dialogState, setDialogState] = useState({
+    isOpen: false,
+    title: '',
+    message: '',
+    type: 'confirm', // 'confirm' | 'alert' | 'danger'
+    confirmText: 'Confirm',
+    cancelText: 'Cancel',
+    onConfirm: null
+  });
+
+  const showConfirmDialog = ({ title = 'Confirm Action', message, confirmText = 'Confirm', cancelText = 'Cancel', type = 'confirm', onConfirm }) => {
+    setDialogState({
+      isOpen: true,
+      title,
+      message,
+      type,
+      confirmText,
+      cancelText,
+      onConfirm: async () => {
+        setDialogState(prev => ({ ...prev, isOpen: false }));
+        if (onConfirm) await onConfirm();
+      }
+    });
+  };
+
+  const showAlertDialog = ({ title = 'Notice', message, confirmText = 'OK', type = 'alert' }) => {
+    setDialogState({
+      isOpen: true,
+      title,
+      message,
+      type,
+      confirmText,
+      cancelText: '',
+      onConfirm: () => setDialogState(prev => ({ ...prev, isOpen: false }))
+    });
+  };
 
   // Dedicated Undo & Redo History for Organization Structure Edits (Persisted across page refresh)
   const ORG_UNDO_KEY = 'company_org_local_undo_stack';
@@ -159,11 +198,19 @@ export default function CompanyOrgStructureView({
         setSaveSuccessMsg('Changes saved and synchronized successfully!');
         setTimeout(() => setSaveSuccessMsg(''), 4000);
       } else {
-        alert('Failed to save organizational structure to server.');
+        showAlertDialog({
+          title: 'Save Failed',
+          message: 'Failed to save organizational structure to server. Please try again.',
+          type: 'danger'
+        });
       }
     } catch (err) {
       console.error('Error saving org structure:', err);
-      alert('Network error while saving org structure.');
+      showAlertDialog({
+        title: 'Network Error',
+        message: 'Network error while saving organizational structure.',
+        type: 'danger'
+      });
     } finally {
       setIsSaving(false);
     }
@@ -171,50 +218,59 @@ export default function CompanyOrgStructureView({
 
   // Reset to default hierarchy
   const handleResetToDefault = async () => {
-    if (!window.confirm('Are you sure you want to reset the company hierarchy to the official factory default? Any custom positions will be replaced.')) {
-      return;
-    }
-    const prevSnapshot = JSON.parse(JSON.stringify(orgData));
-    setIsSaving(true);
-    try {
-      const res = await fetch('/api/org-structure/reset', { method: 'POST' });
-      if (res.ok) {
-        const json = await res.json();
-        if (json.data) {
-          const nextData = json.data;
-          setLocalUndoStack(prev => [...prev, {
-            prev: prevSnapshot,
-            next: nextData,
-            label: 'Reset company hierarchy to default'
-          }]);
-          setLocalRedoStack([]);
+    showConfirmDialog({
+      title: 'Reset Hierarchy to Default',
+      message: 'Are you sure you want to reset the company hierarchy to the official factory default? Any custom positions will be replaced.',
+      confirmText: 'Reset to Default',
+      type: 'danger',
+      onConfirm: async () => {
+        const prevSnapshot = JSON.parse(JSON.stringify(orgData));
+        setIsSaving(true);
+        try {
+          const res = await fetch('/api/org-structure/reset', { method: 'POST' });
+          if (res.ok) {
+            const json = await res.json();
+            if (json.data) {
+              const nextData = json.data;
+              setLocalUndoStack(prev => [...prev, {
+                prev: prevSnapshot,
+                next: nextData,
+                label: 'Reset company hierarchy to default'
+              }]);
+              setLocalRedoStack([]);
 
-          recordSystemEdit({
-            type: 'ORG_STRUCTURE_EDIT',
-            prevData: prevSnapshot,
-            newData: nextData,
-            label: 'Reset Company Hierarchy to Default',
-            undoLabel: 'Reverted hierarchy reset (restored custom positions)',
-            redoLabel: 'Re-applied default company hierarchy',
-            undo: async () => {
-              await persistOrgData(prevSnapshot);
-            },
-            redo: async () => {
-              await persistOrgData(nextData);
+              recordSystemEdit({
+                type: 'ORG_STRUCTURE_EDIT',
+                prevData: prevSnapshot,
+                newData: nextData,
+                label: 'Reset Company Hierarchy to Default',
+                undoLabel: 'Reverted hierarchy reset (restored custom positions)',
+                redoLabel: 'Re-applied default company hierarchy',
+                undo: async () => {
+                  await persistOrgData(prevSnapshot);
+                },
+                redo: async () => {
+                  await persistOrgData(nextData);
+                }
+              });
+
+              setOrgData(nextData);
+              setSaveSuccessMsg('Organization structure reset to default successfully! (Undo available)');
+              setTimeout(() => setSaveSuccessMsg(''), 4000);
             }
+          }
+        } catch (err) {
+          console.error('Error resetting org structure:', err);
+          showAlertDialog({
+            title: 'Reset Failed',
+            message: 'Network error while resetting organizational hierarchy.',
+            type: 'danger'
           });
-
-          setOrgData(nextData);
-          setSaveSuccessMsg('Organization structure reset to default successfully! (Undo available)');
-          setTimeout(() => setSaveSuccessMsg(''), 4000);
+        } finally {
+          setIsSaving(false);
         }
       }
-    } catch (err) {
-      console.error('Error resetting org structure:', err);
-      alert('Network error while resetting.');
-    } finally {
-      setIsSaving(false);
-    }
+    });
   };
 
   // Local Undo / Redo Execution Handlers
@@ -336,6 +392,223 @@ export default function CompanyOrgStructureView({
     );
   };
 
+  // Get all direct subordinates for any executive or supervisor node
+  const getSubordinatesForExec = (exec) => {
+    const list = [];
+    const addedNames = new Set();
+
+    // 1. From orgData (team or subordinates array)
+    const inOrg = [...(exec.team || []), ...(exec.subordinates || [])];
+    inOrg.forEach((item) => {
+      const sName = typeof item === 'string' ? item.trim() : (item.name || '').trim();
+      if (sName && !addedNames.has(sName.toLowerCase())) {
+        addedNames.add(sName.toLowerCase());
+        const emp = findEmployee(sName);
+        list.push({
+          id: (typeof item === 'object' && item.id) || emp?.id || null,
+          name: sName,
+          designation: (typeof item === 'object' && item.designation) || emp?.specialization || 'Team Member',
+          role: (typeof item === 'object' && item.role) || emp?.role || 'employee',
+          department: emp?.department || exec.department
+        });
+      }
+    });
+
+    // 2. From allEmployees where reports_to_id matches this supervisor
+    const execUser = allEmployees.find(e => 
+      (e.name || '').toLowerCase() === (exec.name || '').toLowerCase() ||
+      (exec.id === 'ai_tech' && (e.name || '').toLowerCase().includes('arjun')) ||
+      (exec.id === 'sales_marketing' && (e.name || '').toLowerCase().includes('manu')) ||
+      (exec.id === 'gm' && (e.name || '').toLowerCase().includes('anish'))
+    );
+
+    if (execUser) {
+      allEmployees.forEach(e => {
+        if (Number(e.reports_to_id) === Number(execUser.id) && !addedNames.has((e.name || '').toLowerCase())) {
+          addedNames.add((e.name || '').toLowerCase());
+          list.push({
+            id: e.id,
+            name: e.name,
+            designation: e.specialization || e.role || 'Team Member',
+            role: e.role,
+            department: e.department || exec.department
+          });
+        }
+      });
+    }
+
+    return list;
+  };
+
+  // Open modal to add an employee under a specific supervisor
+  const openAddSubordinateModal = (supervisorNode) => {
+    setSubordinateModalSupervisor(supervisorNode);
+  };
+
+  // Handle saving a new subordinate under a supervisor
+  const handleSaveSubordinate = async (supervisorNode, subData) => {
+    try {
+      const prevSnapshot = JSON.parse(JSON.stringify(orgData));
+      const next = JSON.parse(JSON.stringify(orgData));
+
+      // Find supervisor in board.directReports or operationalHeads
+      let targetNode = next.board?.directReports?.find(dr => dr.id === supervisorNode.id);
+      if (!targetNode && next.operationalHeads) {
+        targetNode = next.operationalHeads.find(h => h.id === supervisorNode.id);
+      }
+      if (!targetNode) return;
+
+      if (!Array.isArray(targetNode.team)) {
+        targetNode.team = [];
+      }
+
+      // Resolve supervisor user ID
+      const supUser = allEmployees.find(e => 
+        (e.name || '').toLowerCase() === (supervisorNode.name || '').toLowerCase() ||
+        (supervisorNode.id === 'ai_tech' && (e.name || '').toLowerCase().includes('arjun')) ||
+        (supervisorNode.id === 'sales_marketing' && (e.name || '').toLowerCase().includes('manu')) ||
+        (supervisorNode.id === 'gm' && (e.name || '').toLowerCase().includes('anish'))
+      );
+      const supUserId = supUser ? supUser.id : (supervisorNode.id === 'ai_tech' ? 18 : supervisorNode.id === 'sales_marketing' ? 27 : 25);
+
+      let savedSubordinate = null;
+
+      if (subData.mode === 'existing' && subData.existingEmployee) {
+        const emp = subData.existingEmployee;
+        // Update user's reports_to_id on backend
+        await fetch(`/api/users/${emp.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: emp.name,
+            role: emp.role,
+            specialization: subData.designation || emp.specialization,
+            reports_to_id: supUserId
+          })
+        });
+        savedSubordinate = {
+          id: emp.id,
+          name: emp.name,
+          designation: subData.designation || emp.specialization || 'Team Member',
+          role: emp.role
+        };
+      } else if (subData.mode === 'new') {
+        // Register brand new employee on backend
+        const res = await fetch('/api/users', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: subData.name.trim(),
+            role: subData.role || 'employee',
+            specialization: subData.designation.trim() || 'Staff',
+            department: supervisorNode.department || 'Engineering & Technology',
+            email: subData.email ? subData.email.trim() : '',
+            reports_to_id: supUserId
+          })
+        });
+        if (res.ok) {
+          const created = await res.json();
+          savedSubordinate = {
+            id: created.id,
+            name: created.name,
+            designation: created.specialization,
+            role: created.role
+          };
+        }
+      }
+
+      if (savedSubordinate) {
+        // Avoid duplicate
+        if (!targetNode.team.some(m => (typeof m === 'string' ? m : m.name).toLowerCase() === savedSubordinate.name.toLowerCase())) {
+          targetNode.team.push(savedSubordinate);
+        }
+
+        const label = `Added "${savedSubordinate.name}" under ${supervisorNode.name} (${supervisorNode.title})`;
+        setLocalUndoStack(prev => [...prev, { prev: prevSnapshot, next, label }]);
+        setLocalRedoStack([]);
+
+        recordSystemEdit({
+          type: 'ORG_STRUCTURE_EDIT',
+          prevData: prevSnapshot,
+          newData: next,
+          label,
+          undoLabel: `Reverted adding "${savedSubordinate.name}" under ${supervisorNode.name}`,
+          redoLabel: `Re-added "${savedSubordinate.name}" under ${supervisorNode.name}`,
+          undo: async () => { await persistOrgData(prevSnapshot); },
+          redo: async () => { await persistOrgData(next); }
+        });
+
+        await persistOrgData(next);
+        setSubordinateModalSupervisor(null);
+        setSaveSuccessMsg(`Added "${savedSubordinate.name}" under ${supervisorNode.name} successfully! Reporting order active.`);
+        setTimeout(() => setSaveSuccessMsg(''), 5000);
+      }
+    } catch (err) {
+      console.error('Failed to add subordinate:', err);
+      showAlertDialog({
+        title: 'Error',
+        message: 'Failed to add subordinate. Please check network connection and try again.',
+        type: 'danger'
+      });
+    }
+  };
+
+  // Remove subordinate from supervisor
+  const handleRemoveSubordinate = async (supervisorNode, sub) => {
+    const subName = typeof sub === 'string' ? sub : sub.name;
+    showConfirmDialog({
+      title: 'Remove Subordinate',
+      message: `Are you sure you want to remove "${subName}" from ${supervisorNode.name}'s direct team?`,
+      confirmText: 'Remove from Team',
+      type: 'danger',
+      onConfirm: async () => {
+        try {
+          const prevSnapshot = JSON.parse(JSON.stringify(orgData));
+          const next = JSON.parse(JSON.stringify(orgData));
+
+          let targetNode = next.board?.directReports?.find(dr => dr.id === supervisorNode.id);
+          if (!targetNode && next.operationalHeads) {
+            targetNode = next.operationalHeads.find(h => h.id === supervisorNode.id);
+          }
+          if (!targetNode) return;
+
+          if (Array.isArray(targetNode.team)) {
+            targetNode.team = targetNode.team.filter(m => (typeof m === 'string' ? m : m.name).toLowerCase() !== subName.toLowerCase());
+          }
+          if (Array.isArray(targetNode.subordinates)) {
+            targetNode.subordinates = targetNode.subordinates.filter(m => (typeof m === 'string' ? m : m.name).toLowerCase() !== subName.toLowerCase());
+          }
+
+          // Reset reports_to_id on backend if found in allEmployees
+          const foundEmp = allEmployees.find(e => (e.name || '').toLowerCase() === subName.toLowerCase());
+          if (foundEmp?.id) {
+            await fetch(`/api/users/${foundEmp.id}`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                name: foundEmp.name,
+                role: foundEmp.role,
+                specialization: foundEmp.specialization,
+                reports_to_id: null
+              })
+            });
+          }
+
+          await persistOrgData(next);
+          setSaveSuccessMsg(`Removed "${subName}" from ${supervisorNode.name}'s direct team.`);
+          setTimeout(() => setSaveSuccessMsg(''), 4000);
+        } catch (err) {
+          console.error('Failed to remove subordinate:', err);
+          showAlertDialog({
+            title: 'Error',
+            message: 'Failed to remove subordinate. Please try again.',
+            type: 'danger'
+          });
+        }
+      }
+    });
+  };
+
   // Helper to open node editor
   const openEditModal = (e, type, data, path) => {
     if (e && e.stopPropagation) e.stopPropagation();
@@ -433,50 +706,55 @@ export default function CompanyOrgStructureView({
     if (!activeEditModal) return;
     const { type, data, path } = activeEditModal;
     const nodeTitle = data.title || data.name || data.head || 'Position';
-    if (!window.confirm(`Are you sure you want to remove "${nodeTitle}" from the organization structure?`)) {
-      return;
-    }
+    
+    showConfirmDialog({
+      title: 'Remove Position from Hierarchy',
+      message: `Are you sure you want to remove "${nodeTitle}" from the organization structure?`,
+      confirmText: 'Remove Position',
+      type: 'danger',
+      onConfirm: async () => {
+        const prevSnapshot = JSON.parse(JSON.stringify(orgData));
+        const next = JSON.parse(JSON.stringify(orgData));
 
-    const prevSnapshot = JSON.parse(JSON.stringify(orgData));
-    const next = JSON.parse(JSON.stringify(orgData));
+        if (type === 'directReport') {
+          next.board.directReports = next.board.directReports.filter(r => r.id !== data.id);
+        } else if (type === 'operationalHead') {
+          next.operationalHeads = next.operationalHeads.filter(h => h.id !== data.id);
+        } else if (type === 'branch') {
+          const divKey = path[0];
+          if (next.divisions[divKey]?.branches) {
+            next.divisions[divKey].branches = next.divisions[divKey].branches.filter(b => b.id !== data.id);
+          }
+        }
 
-    if (type === 'directReport') {
-      next.board.directReports = next.board.directReports.filter(r => r.id !== data.id);
-    } else if (type === 'operationalHead') {
-      next.operationalHeads = next.operationalHeads.filter(h => h.id !== data.id);
-    } else if (type === 'branch') {
-      const divKey = path[0];
-      if (next.divisions[divKey]?.branches) {
-        next.divisions[divKey].branches = next.divisions[divKey].branches.filter(b => b.id !== data.id);
-      }
-    }
+        const actionDesc = `Removed "${nodeTitle}" from Structure`;
 
-    const actionDesc = `Removed "${nodeTitle}" from Structure`;
+        setLocalUndoStack(prev => [...prev, {
+          prev: prevSnapshot,
+          next,
+          label: actionDesc
+        }]);
+        setLocalRedoStack([]);
 
-    setLocalUndoStack(prev => [...prev, {
-      prev: prevSnapshot,
-      next,
-      label: actionDesc
-    }]);
-    setLocalRedoStack([]);
+        recordSystemEdit({
+          type: 'ORG_STRUCTURE_EDIT',
+          prevData: prevSnapshot,
+          newData: next,
+          label: actionDesc,
+          undoLabel: `Restored "${nodeTitle}" to Structure`,
+          redoLabel: `Re-removed "${nodeTitle}" from Structure`,
+          undo: async () => {
+            await persistOrgData(prevSnapshot);
+          },
+          redo: async () => {
+            await persistOrgData(next);
+          }
+        });
 
-    recordSystemEdit({
-      type: 'ORG_STRUCTURE_EDIT',
-      prevData: prevSnapshot,
-      newData: next,
-      label: actionDesc,
-      undoLabel: `Restored "${nodeTitle}" to Structure`,
-      redoLabel: `Re-removed "${nodeTitle}" from Structure`,
-      undo: async () => {
-        await persistOrgData(prevSnapshot);
-      },
-      redo: async () => {
-        await persistOrgData(next);
+        setActiveEditModal(null);
+        persistOrgData(next);
       }
     });
-
-    setActiveEditModal(null);
-    persistOrgData(next);
   };
 
   const board = orgData.board || { directReports: [] };
@@ -750,6 +1028,8 @@ export default function CompanyOrgStructureView({
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 pt-4">
                 {(board.directReports || []).map((exec) => {
                   const isMatchSelf = isHighlighted(exec.name, exec.role, exec.designation);
+                  const subordinatesList = getSubordinatesForExec(exec);
+                  const hasSubordinates = subordinatesList.length > 0;
 
                   return (
                     <div
@@ -770,17 +1050,30 @@ export default function CompanyOrgStructureView({
                             {exec.title}
                           </div>
                           {/* Structure Edit Button - always available */}
-                          <button
-                            type="button"
-                            onClick={(e) => openEditModal(e, 'directReport', exec, ['board', 'directReports'])}
-                            className="p-1 rounded bg-blue-100 hover:bg-blue-200 dark:bg-blue-900/60 dark:hover:bg-blue-800 text-blue-800 dark:text-blue-200 transition cursor-pointer"
-                            title={`Edit Position Structure: ${exec.title}`}
-                          >
-                            <Edit2 className="w-3 h-3" />
-                          </button>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSubordinateModalSupervisor(exec);
+                              }}
+                              className="p-1 rounded bg-blue-600 hover:bg-blue-700 text-white transition cursor-pointer"
+                              title={`Add employee/subordinate under ${exec.name}`}
+                            >
+                              <UserPlus className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => openEditModal(e, 'directReport', exec, ['board', 'directReports'])}
+                              className="p-1 rounded bg-blue-100 hover:bg-blue-200 dark:bg-blue-900/60 dark:hover:bg-blue-800 text-blue-800 dark:text-blue-200 transition cursor-pointer"
+                              title={`Edit Position Structure: ${exec.title}`}
+                            >
+                              <Edit2 className="w-3 h-3" />
+                            </button>
+                          </div>
                         </div>
 
-                        {/* Direct Scope Tag according to Flowchart */}
+                        {/* Direct Scope Tag according to Flowchart & dynamic subordinate count */}
                         {exec.id === 'gm' && (
                           <div className="mt-1">
                             <span className="text-[9px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-1.5 py-0.5 rounded border border-emerald-300/60 inline-flex items-center">
@@ -791,14 +1084,22 @@ export default function CompanyOrgStructureView({
                         {exec.id === 'admin_hr' && (
                           <div className="mt-1">
                             <span className="text-[9px] font-bold text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/60 px-1.5 py-0.5 rounded border border-purple-300/60 inline-flex items-center">
-                              Standalone Executive • Zero Subordinates
+                              {hasSubordinates 
+                                ? `Executive Lead • ${subordinatesList.length} Direct Subordinate${subordinatesList.length === 1 ? '' : 's'}`
+                                : 'Standalone Executive • Zero Subordinates'}
                             </span>
                           </div>
                         )}
                         {(exec.id === 'sales_marketing' || exec.id === 'ai_tech') && (
                           <div className="mt-1">
-                            <span className="text-[9px] font-bold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 px-1.5 py-0.5 rounded border border-blue-300/60 inline-flex items-center">
-                              Standalone Direct Report to MD
+                            <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border inline-flex items-center ${
+                              hasSubordinates
+                                ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300/60'
+                                : 'text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border-blue-300/60'
+                            }`}>
+                              {hasSubordinates
+                                ? `Direct to MD • ${subordinatesList.length} Subordinate${subordinatesList.length === 1 ? '' : 's'}`
+                                : 'Standalone Direct Report to MD'}
                             </span>
                           </div>
                         )}
@@ -822,15 +1123,101 @@ export default function CompanyOrgStructureView({
                             </div>
                           )}
                         </div>
+
+                        {/* Subordinates & Team Members Section */}
+                        {hasSubordinates && (
+                          <div className="mt-2.5 pt-2 border-t border-blue-200/50 dark:border-blue-900/30">
+                            <div className="flex items-center justify-between mb-1">
+                              <span className="text-[9px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1">
+                                <Users className="w-2.5 h-2.5 text-blue-500" />
+                                <span>Direct Reports ({subordinatesList.length})</span>
+                              </span>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setSubordinateModalSupervisor(exec);
+                                }}
+                                className="text-[9px] text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-0.5 font-bold cursor-pointer"
+                                title={`Add employee under ${exec.name}`}
+                              >
+                                <Plus className="w-2.5 h-2.5" />
+                                <span>Add</span>
+                              </button>
+                            </div>
+                            <div className="space-y-1 max-h-32 overflow-y-auto pr-1">
+                              {subordinatesList.map((sub, sIdx) => (
+                                <div
+                                  key={sIdx}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleOpenEmployeeProfile(sub.name, sub.designation, exec.department);
+                                  }}
+                                  className={`p-1.5 rounded-lg border flex items-center justify-between text-xs transition cursor-pointer group/sub ${
+                                    isLight ? 'bg-white hover:bg-blue-50/60 border-blue-200/50' : 'bg-[#0d1117] hover:bg-[#161b22] border-blue-900/40'
+                                  }`}
+                                  title={`Reporting to ${exec.name} ➔ Managing Director. Click to view profile.`}
+                                >
+                                  <div className="min-w-0 pr-1">
+                                    <div className="font-bold text-[11px] text-slate-900 dark:text-white truncate group-hover/sub:text-blue-600 dark:group-hover/sub:text-blue-400 flex items-center gap-1">
+                                      <User className="w-2.5 h-2.5 text-blue-500 shrink-0" />
+                                      <span className="truncate">{sub.name}</span>
+                                    </div>
+                                    {sub.designation && (
+                                      <div className="text-[9px] text-slate-500 dark:text-slate-400 truncate">
+                                        {sub.designation}
+                                      </div>
+                                    )}
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleRemoveSubordinate(exec, sub);
+                                    }}
+                                    className="p-1 text-slate-400 hover:text-rose-500 rounded transition shrink-0"
+                                    title={`Remove ${sub.name} from reporting under ${exec.name}`}
+                                  >
+                                    <Trash2 className="w-2.5 h-2.5" />
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
                       </div>
 
-                      <div 
-                        onClick={() => handleOpenEmployeeProfile(exec.name, exec.designation || exec.title, exec.department)}
-                        className="mt-2.5 pt-2 border-t border-blue-200/60 dark:border-blue-900/40 flex items-center justify-between text-[10px] font-bold text-blue-600 dark:text-blue-400 cursor-pointer hover:underline"
-                        title={`Click to view ${exec.name || 'employee'}'s Profile`}
-                      >
-                        <span>View Employee Profile</span>
-                        <ChevronRight className="w-3 h-3" />
+                      {/* Footer Actions: Add Subordinate & View Profile */}
+                      <div className="mt-3 pt-2 border-t border-blue-200/60 dark:border-blue-900/40 flex items-center justify-between gap-1.5">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSubordinateModalSupervisor(exec);
+                          }}
+                          className={`flex-1 py-1.5 px-2 rounded-xl border font-black text-[10px] flex items-center justify-center gap-1 transition cursor-pointer shadow-xs ${
+                            isLight
+                              ? 'bg-blue-600 hover:bg-blue-700 text-white border-blue-700'
+                              : 'bg-blue-600 hover:bg-blue-500 text-white border-blue-500'
+                          }`}
+                          title={`Add employee/subordinate under ${exec.name} (${exec.title})`}
+                        >
+                          <UserPlus className="w-3 h-3" />
+                          <span>+ Add Subordinate</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEmployeeProfile(exec.name, exec.designation || exec.title, exec.department)}
+                          className={`py-1.5 px-2 rounded-xl border text-[10px] font-bold transition cursor-pointer flex items-center gap-1 shrink-0 ${
+                            isLight
+                              ? 'bg-white hover:bg-slate-50 border-slate-200 text-slate-700'
+                              : 'bg-[#0d1117] hover:bg-[#21262d] border-[#30363d] text-slate-300'
+                          }`}
+                          title={`Click to view ${exec.name || 'employee'}'s Profile`}
+                        >
+                          <span>Profile</span>
+                          <ChevronRight className="w-2.5 h-2.5" />
+                        </button>
                       </div>
                     </div>
                   );
@@ -1436,6 +1823,84 @@ export default function CompanyOrgStructureView({
           onDelete={handleDeleteNode}
           theme={theme}
         />
+      )}
+
+      {/* 6. ADD SUBORDINATE TO SUPERVISOR MODAL */}
+      {subordinateModalSupervisor && (
+        <AddSubordinateModal
+          supervisorNode={subordinateModalSupervisor}
+          allEmployees={allEmployees}
+          onClose={() => setSubordinateModalSupervisor(null)}
+          onSave={(subData) => handleSaveSubordinate(subordinateModalSupervisor, subData)}
+          theme={theme}
+        />
+      )}
+
+      {/* 7. IN-SYSTEM CONFIRMATION & ALERT DIALOG MODAL */}
+      {dialogState.isOpen && typeof document !== 'undefined' && createPortal(
+        <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-fadeIn">
+          <div 
+            className={`w-full max-w-md rounded-2xl border shadow-2xl p-6 transition-all duration-200 transform scale-100 ${
+              isLight 
+                ? 'bg-white border-slate-200 text-slate-800 shadow-slate-300/50' 
+                : 'bg-[#181a20] border-slate-700/80 text-white shadow-black/80'
+            }`}
+          >
+            <div className="flex items-start gap-3.5 mb-4">
+              <div className={`p-2.5 rounded-xl shrink-0 ${
+                dialogState.type === 'danger'
+                  ? 'bg-rose-500/15 text-rose-500 ring-1 ring-rose-500/30'
+                  : dialogState.type === 'alert'
+                  ? 'bg-amber-500/15 text-amber-500 ring-1 ring-amber-500/30'
+                  : 'bg-blue-500/15 text-blue-500 ring-1 ring-blue-500/30'
+              }`}>
+                {dialogState.type === 'danger' ? (
+                  <Trash2 className="w-5 h-5 text-rose-500" />
+                ) : dialogState.type === 'alert' ? (
+                  <AlertTriangle className="w-5 h-5 text-amber-500" />
+                ) : (
+                  <ShieldCheck className="w-5 h-5 text-blue-500" />
+                )}
+              </div>
+              <div className="flex-1 min-w-0">
+                <h3 className="text-base font-bold tracking-tight text-inherit">
+                  {dialogState.title}
+                </h3>
+                <p className={`mt-1.5 text-sm leading-relaxed ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
+                  {dialogState.message}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 mt-6 pt-3 border-t border-slate-700/30">
+              {dialogState.cancelText && (
+                <button
+                  type="button"
+                  onClick={() => setDialogState(prev => ({ ...prev, isOpen: false }))}
+                  className={`px-4 py-2 text-sm font-medium rounded-xl transition-all cursor-pointer ${
+                    isLight 
+                      ? 'bg-slate-100 hover:bg-slate-200 text-slate-700' 
+                      : 'bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white'
+                  }`}
+                >
+                  {dialogState.cancelText}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={dialogState.onConfirm}
+                className={`px-5 py-2 text-sm font-semibold rounded-xl text-white shadow-lg transition-all cursor-pointer ${
+                  dialogState.type === 'danger'
+                    ? 'bg-rose-600 hover:bg-rose-500 shadow-rose-600/30'
+                    : 'bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold shadow-amber-500/30'
+                }`}
+              >
+                {dialogState.confirmText}
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
       )}
     </div>
   );
@@ -2281,6 +2746,314 @@ function EditHierarchyNodeModal({
                 <span>Save Position</span>
               </button>
             </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
+}
+
+// =========================================================================
+// SUB-COMPONENT: ADD SUBORDINATE / TEAM MEMBER MODAL
+// =========================================================================
+function AddSubordinateModal({
+  supervisorNode,
+  allEmployees = [],
+  onClose,
+  onSave,
+  theme = 'light'
+}) {
+  const isLight = theme === 'light';
+  const [mode, setMode] = useState('existing'); // 'existing' | 'new'
+  const [selectedEmpId, setSelectedEmpId] = useState('');
+  const [customDesignation, setCustomDesignation] = useState('');
+
+  // New employee form
+  const [newName, setNewName] = useState('');
+  const [newRole, setNewRole] = useState('employee');
+  const [newDesignation, setNewDesignation] = useState(() => {
+    if (supervisorNode.id === 'ai_tech') return 'Junior AI Engineer';
+    if (supervisorNode.id === 'sales_marketing') return 'Sales Executive';
+    return 'Staff Associate';
+  });
+  const [newEmail, setNewEmail] = useState('');
+  const [validationError, setValidationError] = useState('');
+
+  useEscapeKey(onClose, true);
+
+  const availableEmployees = useMemo(() => {
+    const supName = (supervisorNode.name || '').toLowerCase();
+    return allEmployees.filter(e => {
+      const eName = (e.name || '').toLowerCase();
+      // Exclude supervisor themselves and director
+      if (eName === supName || e.role === 'director') return false;
+      return true;
+    });
+  }, [allEmployees, supervisorNode]);
+
+  const selectedExistingEmp = useMemo(() => {
+    return availableEmployees.find(e => String(e.id) === String(selectedEmpId)) || null;
+  }, [availableEmployees, selectedEmpId]);
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    setValidationError('');
+    if (mode === 'existing') {
+      if (!selectedExistingEmp) {
+        setValidationError('Please select an employee from the dropdown list.');
+        return;
+      }
+      onSave({
+        mode: 'existing',
+        existingEmployee: selectedExistingEmp,
+        designation: customDesignation.trim() || selectedExistingEmp.specialization || 'Team Member'
+      });
+    } else {
+      if (!newName.trim()) {
+        setValidationError('Please enter the employee full name.');
+        return;
+      }
+      onSave({
+        mode: 'new',
+        name: newName.trim(),
+        role: newRole,
+        designation: newDesignation.trim() || 'Staff',
+        email: newEmail.trim()
+      });
+    }
+  };
+
+  const modalContent = (
+    <div 
+      onClick={onClose}
+      className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-4 md:p-6 bg-slate-950/70 backdrop-blur-sm animate-fadeIn"
+    >
+      <div 
+        onClick={(e) => e.stopPropagation()}
+        className={`w-full max-w-lg max-h-[90vh] overflow-hidden rounded-3xl border shadow-2xl flex flex-col transition-all relative z-10 ${
+          isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'
+        }`}
+      >
+        {/* Header */}
+        <div className={`p-5 border-b flex items-center justify-between shrink-0 ${
+          isLight ? 'bg-blue-50/70 border-slate-200' : 'bg-[#1a212d] border-[#30363d]'
+        }`}>
+          <div className="flex items-center space-x-3">
+            <div className="w-10 h-10 rounded-2xl bg-blue-600 text-white flex items-center justify-center font-bold shadow-sm">
+              <UserPlus className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-base font-heading font-black text-slate-900 dark:text-white">
+                Add Subordinate under {supervisorNode.name}
+              </h3>
+              <p className="text-xs text-blue-700 dark:text-blue-300 font-semibold mt-0.5 flex items-center gap-1">
+                <span>{supervisorNode.title}</span>
+                <span>➔</span>
+                <span>Manoj P M (Managing Director)</span>
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-xl hover:bg-slate-200/60 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-white transition"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Tab mode selector: Existing vs New */}
+        <div className={`p-3 border-b flex gap-2 shrink-0 ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#12161d] border-[#30363d]'}`}>
+          <button
+            type="button"
+            onClick={() => setMode('existing')}
+            className={`flex-1 py-2 px-3 rounded-xl font-black text-xs transition cursor-pointer flex items-center justify-center gap-1.5 ${
+              mode === 'existing'
+                ? 'bg-blue-600 text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/50 dark:hover:bg-slate-800'
+            }`}
+          >
+            <Users className="w-3.5 h-3.5" />
+            <span>Assign Registered Staff ({availableEmployees.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode('new')}
+            className={`flex-1 py-2 px-3 rounded-xl font-black text-xs transition cursor-pointer flex items-center justify-center gap-1.5 ${
+              mode === 'new'
+                ? 'bg-blue-600 text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/50 dark:hover:bg-slate-800'
+            }`}
+          >
+            <UserPlus className="w-3.5 h-3.5" />
+            <span>Register New Employee</span>
+          </button>
+        </div>
+
+        {/* Form Body */}
+        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-4 text-xs font-semibold">
+          {validationError && (
+            <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-500 flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>{validationError}</span>
+            </div>
+          )}
+          {mode === 'existing' ? (
+            <>
+              <div>
+                <label className="block text-slate-700 dark:text-slate-300 font-bold mb-1.5">
+                  Select Employee to Report to {supervisorNode.name} *
+                </label>
+                <select
+                  value={selectedEmpId}
+                  onChange={(e) => {
+                    setSelectedEmpId(e.target.value);
+                    const emp = availableEmployees.find(u => String(u.id) === String(e.target.value));
+                    if (emp) setCustomDesignation(emp.specialization || '');
+                  }}
+                  required
+                  className={`w-full p-2.5 rounded-xl border text-xs font-bold ${
+                    isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#0d1117] border-[#30363d] text-white'
+                  }`}
+                >
+                  <option value="">-- Choose an employee from directory ({availableEmployees.length}) --</option>
+                  {availableEmployees.map(emp => (
+                    <option key={emp.id} value={emp.id}>
+                      {emp.name} — {emp.specialization || emp.role} ({emp.department || 'Operations'})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {selectedExistingEmp && (
+                <div className={`p-3.5 rounded-2xl border space-y-2 animate-fadeIn ${
+                  isLight ? 'bg-blue-50/50 border-blue-200' : 'bg-blue-950/20 border-blue-800/40'
+                }`}>
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-slate-900 dark:text-white text-xs">{selectedExistingEmp.name}</span>
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-900 text-blue-800 dark:text-blue-200 font-bold">
+                      {selectedExistingEmp.role}
+                    </span>
+                  </div>
+                  <div>
+                    <label className="block text-slate-600 dark:text-slate-400 text-[11px] font-bold mb-1">
+                      Role / Title under {supervisorNode.name}
+                    </label>
+                    <input
+                      type="text"
+                      value={customDesignation}
+                      onChange={(e) => setCustomDesignation(e.target.value)}
+                      placeholder="e.g. Junior AI Engineer, AI Specialist, Research Assistant"
+                      className={`w-full p-2 rounded-lg border text-xs font-bold ${
+                        isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-[#161b22] border-[#30363d] text-white'
+                      }`}
+                    />
+                  </div>
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              <div>
+                <label className="block text-slate-700 dark:text-slate-300 font-bold mb-1.5">
+                  Full Name *
+                </label>
+                <input
+                  type="text"
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  required
+                  placeholder="e.g. Rahul Sharma, Sneha Patel"
+                  className={`w-full p-2.5 rounded-xl border text-xs font-bold ${
+                    isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#0d1117] border-[#30363d] text-white'
+                  }`}
+                  autoFocus
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-700 dark:text-slate-300 font-bold mb-1.5">
+                    Designation / Title *
+                  </label>
+                  <input
+                    type="text"
+                    value={newDesignation}
+                    onChange={(e) => setNewDesignation(e.target.value)}
+                    required
+                    placeholder="e.g. Junior AI Engineer, Prompt Specialist"
+                    className={`w-full p-2.5 rounded-xl border text-xs font-bold ${
+                      isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#0d1117] border-[#30363d] text-white'
+                    }`}
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-700 dark:text-slate-300 font-bold mb-1.5">
+                    Account System Role
+                  </label>
+                  <select
+                    value={newRole}
+                    onChange={(e) => setNewRole(e.target.value)}
+                    className={`w-full p-2.5 rounded-xl border text-xs font-bold ${
+                      isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#0d1117] border-[#30363d] text-white'
+                    }`}
+                  >
+                    <option value="developer">Developer / Tech Staff</option>
+                    <option value="employee">Staff / Technical Employee</option>
+                    <option value="designer">Designer</option>
+                    <option value="manager">Manager / Front Office</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-slate-700 dark:text-slate-300 font-bold mb-1.5">
+                  Email / Contact (Optional)
+                </label>
+                <input
+                  type="email"
+                  value={newEmail}
+                  onChange={(e) => setNewEmail(e.target.value)}
+                  placeholder="e.g. staff@interext.com"
+                  className={`w-full p-2.5 rounded-xl border text-xs ${
+                    isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#0d1117] border-[#30363d] text-white'
+                  }`}
+                />
+              </div>
+            </>
+          )}
+
+          {/* Reporting Chain Confirmation Box */}
+          <div className={`p-3.5 rounded-2xl border text-xs space-y-1.5 ${
+            isLight ? 'bg-emerald-50/60 border-emerald-200 text-emerald-900' : 'bg-emerald-950/20 border-emerald-800/40 text-emerald-300'
+          }`}>
+            <div className="font-black flex items-center gap-1.5 text-xs">
+              <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <span>Hierarchical Reporting System Activated</span>
+            </div>
+            <p className="text-[11px] text-slate-600 dark:text-slate-400">
+              This employee will be placed under <strong>{supervisorNode.name}</strong> ({supervisorNode.title}). All their daily work reports, performance deliverables, and timesheets will automatically report to <strong>{supervisorNode.name}</strong> for direct supervisory review.
+            </p>
+          </div>
+
+          {/* Footer Submit Buttons */}
+          <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded-xl text-xs font-bold border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="px-5 py-2 rounded-xl text-xs font-black bg-blue-600 hover:bg-blue-500 text-white shadow-md transition flex items-center space-x-1.5 cursor-pointer"
+            >
+              <UserPlus className="w-3.5 h-3.5" />
+              <span>{mode === 'existing' ? `Assign under ${(supervisorNode.name || 'Supervisor').split(' ')[0]}` : `Register & Place under ${(supervisorNode.name || 'Supervisor').split(' ')[0]}`}</span>
+            </button>
           </div>
         </form>
       </div>
