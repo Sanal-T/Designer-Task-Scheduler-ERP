@@ -3777,19 +3777,6 @@ export default function DirectorDashboard({
           <Trophy className="w-4 h-4 shrink-0 text-amber-500" />
           <span>Leaderboard<span className="hidden md:inline"> & Standings</span></span>
         </button>
-
-        <button
-          onClick={() => setActiveTab('complaints')}
-          className={`shrink-0 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-heading font-bold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer ios-btn-spring select-none ${
-            activeTab === 'complaints'
-              ? 'ios-tab-active'
-              : 'ios-tab-inactive'
-          }`}
-          title="Complaints Register & Resolution Tracking"
-        >
-          <Wrench className="w-4 h-4 shrink-0 text-amber-500" />
-          <span>Complaints Register</span>
-        </button>
       </div>
 
       {/* VIEW 0: EXECUTIVE VISUAL ANALYTICS & CHARTS DASHBOARD */}
@@ -6038,19 +6025,6 @@ export default function DirectorDashboard({
             onAssignTask={onOpenTaskModal}
           />
         </div>
-      )}
-
-      {/* VIEW 8: COMPLAINTS REGISTER & RESOLUTION TRACKING */}
-      {activeTab === 'complaints' && (
-        <ComplaintsRegister
-          currentUser={currentUser}
-          theme={theme}
-          onOpenTaskModal={onOpenTaskModal}
-          onUndo={onUndo}
-          onRedo={onRedo}
-          canUndo={canUndo}
-          canRedo={canRedo}
-        />
       )}
 
       {/* ANALYTICS DETAILS POP-UP MODAL SCREEN */}

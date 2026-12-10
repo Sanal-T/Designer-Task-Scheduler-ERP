@@ -162,6 +162,9 @@ export default function AccountsDashboard({
   };
 
   const activeTab = getTabFromPath(location.pathname);
+  const linkedRecord = new URLSearchParams(location.search).get('record');
+  const showLinkedPurchase = !!linkedRecord && location.pathname.replace(/\/+$/, '') === '/accounts/purchases';
+  const showLinkedWork = !!linkedRecord && activeTab === 'work_confirmed';
 
   // Normalize /accounts or unauthorized subtabs in browser address bar
   useEffect(() => {
@@ -198,8 +201,10 @@ export default function AccountsDashboard({
     const cleanPath = location.pathname.replace(/\/+$/, '');
     if (cleanPath.endsWith('/purchase-orders')) {
       setPurchaseSubTab('orders');
+    } else if (showLinkedPurchase) {
+      setPurchaseSubTab('purchases');
     }
-  }, [location.pathname]);
+  }, [location.pathname, showLinkedPurchase]);
 
   // Search & Filter States
   const [purchaseFilter, setPurchaseFilter] = useState('all');
@@ -3096,6 +3101,7 @@ export default function AccountsDashboard({
 
   // Filtered views
   const filteredPurchases = purchases.filter(p => {
+    if (showLinkedPurchase) return String(p.id) === linkedRecord;
     const amt = Number(p.amount) || 0;
     const paid = Number(p.paid_amount) || 0;
     const bal = Math.max(0, amt - paid);
@@ -3353,6 +3359,7 @@ export default function AccountsDashboard({
   }, [workConfirmed]);
 
   const filteredWork = uniqueWorkConfirmed.filter(w => {
+    if (showLinkedWork) return String(w.id) === linkedRecord;
     const qAmt = Number(w.quotation_amount) || 0;
     const adv = Number(w.advance_received) || 0;
     const bal = Math.max(0, qAmt - adv);
@@ -4092,6 +4099,14 @@ export default function AccountsDashboard({
       {/* ========================================================= */}
       {/* TAB 6: ACCOUNTS CALENDAR & COMPLIANCE                     */}
       {/* ========================================================= */}
+      {(showLinkedPurchase || showLinkedWork) && (
+        <div className="mb-4 flex items-center justify-between gap-3 text-sm">
+          <span>Showing linked {showLinkedPurchase ? 'purchase' : 'confirmed work'} record.</span>
+          <button type="button" className="underline" onClick={() => navigate(location.pathname, { replace: true })}>
+            Show all records
+          </button>
+        </div>
+      )}
       {activeTab === 'calendar' && (
         <AccountsCalendarTab
           currentUser={currentUser}

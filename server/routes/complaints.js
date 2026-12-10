@@ -15,6 +15,7 @@ db.serialize(() => {
       complaint_details TEXT NOT NULL,
       delayed_date TEXT,
       rectified_date TEXT,
+      rectified_by TEXT,
       billing_warranty_type TEXT DEFAULT 'Under Assessment',
       bill_amount REAL DEFAULT 0,
       bill_reference TEXT,
@@ -270,11 +271,11 @@ router.get('/', (req, res) => {
     params.push(toDate);
   }
 
-  // Search Filter (Client Name, Complaint Details, Bill Reference, etc.)
+  // Search Filter (Client Name, Complaint Details, Rectified By, Bill Reference, etc.)
   if (search && search.trim() !== '') {
     const s = `%${search.trim()}%`;
-    query += ` AND (c.client_name LIKE ? OR c.complaint_details LIKE ? OR c.bill_reference LIKE ? OR c.warranty_details LIKE ? OR c.category LIKE ? OR c.sl_no LIKE ?)`;
-    params.push(s, s, s, s, s, s);
+    query += ` AND (c.client_name LIKE ? OR c.complaint_details LIKE ? OR c.rectified_by LIKE ? OR c.bill_reference LIKE ? OR c.warranty_details LIKE ? OR c.category LIKE ? OR CAST(c.sl_no AS TEXT) LIKE ?)`;
+    params.push(s, s, s, s, s, s, s);
   }
 
   query += ` ORDER BY c.sl_no DESC, c.complaint_date DESC`;
@@ -392,6 +393,7 @@ router.post('/', (req, res) => {
     complaint_details,
     delayed_date,
     rectified_date,
+    rectified_by,
     billing_warranty_type,
     bill_amount,
     bill_reference,
@@ -425,11 +427,11 @@ router.post('/', (req, res) => {
       const sql = `
         INSERT INTO complaints_register (
           sl_no, complaint_date, client_name, client_phone, category,
-          complaint_details, delayed_date, rectified_date, billing_warranty_type,
+          complaint_details, delayed_date, rectified_date, rectified_by, billing_warranty_type,
           bill_amount, bill_reference, warranty_details, status,
           linked_task_id, linked_task_title, assigned_to_id, assigned_to_name,
           created_by_id, created_by_name, resolution_notes, priority
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `;
 
       const params = [
@@ -441,6 +443,7 @@ router.post('/', (req, res) => {
         finalDetails,
         delayed_date || null,
         rectified_date || null,
+        rectified_by || '',
         billing_warranty_type || 'Under Assessment',
         Number(bill_amount) || 0,
         bill_reference || '',
@@ -491,6 +494,7 @@ router.put('/:id', (req, res) => {
     'complaint_details',
     'delayed_date',
     'rectified_date',
+    'rectified_by',
     'billing_warranty_type',
     'bill_amount',
     'bill_reference',
@@ -584,12 +588,13 @@ router.patch('/:id/rectify', (req, res) => {
     UPDATE complaints_register SET
       status = 'rectified',
       rectified_date = ?,
+      rectified_by = COALESCE(?, rectified_by),
       resolution_notes = COALESCE(?, resolution_notes),
       updated_at = CURRENT_TIMESTAMP
     WHERE id = ?
   `;
 
-  db.run(sql, [finalDate, resolution_notes || 'Rectification verified & completed', id], function (err) {
+  db.run(sql, [finalDate, rectified_by || null, resolution_notes || 'Rectification verified & completed', id], function (err) {
     if (err) {
       console.error('Error marking complaint rectified:', err);
       return res.status(500).json({ error: 'Failed to mark as rectified' });

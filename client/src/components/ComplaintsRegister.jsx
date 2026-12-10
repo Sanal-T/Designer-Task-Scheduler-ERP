@@ -163,6 +163,7 @@ export default function ComplaintsRegister({
     category: 'all',
     details: '',
     status: 'all', // 'all', 'pending', 'delayed', 'rectified'
+    rectified_by: '',
     delayed_days: 'all', // 'all', 'critical', 'moderate', 'recent', 'active', 'stopped'
     billing: 'all', // 'all', 'Free Under Warranty', 'Billed / Chargeable', 'Under Assessment', 'Out of Warranty'
     connected_task: 'all' // 'all', 'connected', 'unconnected'
@@ -308,6 +309,7 @@ export default function ComplaintsRegister({
       category: 'all',
       details: '',
       status: 'all',
+      rectified_by: '',
       delayed_days: 'all',
       billing: 'all',
       connected_task: 'all'
@@ -322,6 +324,7 @@ export default function ComplaintsRegister({
       colFilters.category !== 'all' ||
       colFilters.details.trim() ||
       colFilters.status !== 'all' ||
+      colFilters.rectified_by.trim() ||
       colFilters.delayed_days !== 'all' ||
       colFilters.billing !== 'all' ||
       colFilters.connected_task !== 'all'
@@ -336,6 +339,7 @@ export default function ComplaintsRegister({
     if (colFilters.category !== 'all') count++;
     if (colFilters.details.trim()) count++;
     if (colFilters.status !== 'all') count++;
+    if (colFilters.rectified_by.trim()) count++;
     if (colFilters.delayed_days !== 'all') count++;
     if (colFilters.billing !== 'all') count++;
     if (colFilters.connected_task !== 'all') count++;
@@ -387,6 +391,12 @@ export default function ComplaintsRegister({
     // 6. Column Filter: Status & Rectified
     if (colFilters.status !== 'all') {
       list = list.filter(c => (c.status || '').toLowerCase() === colFilters.status.toLowerCase());
+    }
+
+    // 6b. Column Filter: Rectified By
+    if (colFilters.rectified_by.trim()) {
+      const q = colFilters.rectified_by.trim().toLowerCase();
+      list = list.filter(c => (c.rectified_by || '').toLowerCase().includes(q));
     }
 
     // 7. Column Filter: Delayed Days (Calendar days since registration, stopped when Rectified)
@@ -1425,6 +1435,7 @@ export default function ComplaintsRegister({
       'Complaint Details': item.complaint_details || '',
       'Status': item.status === 'rectified' ? 'Rectified' : (item.is_overdue ? 'Delayed / Overdue' : 'Pending'),
       'Rectified Date': item.rectified_date || 'Pending',
+      'Rectified By': item.rectified_by || '',
       'Delayed Days': `${getDelayedDays(item)} Days`,
       'Billing / Warranty Type': item.billing_warranty_type || 'Under Assessment',
       'Bill Amount (₹)': item.bill_amount ? Number(item.bill_amount) : 0,
@@ -1448,6 +1459,8 @@ export default function ComplaintsRegister({
       { wch: 18 }, // Delayed Date
       { wch: 18 }, // Status
       { wch: 16 }, // Rectified Date
+      { wch: 22 }, // Rectified By
+      { wch: 14 }, // Delayed Days
       { wch: 22 }, // Billing / Warranty Type
       { wch: 16 }, // Bill Amount
       { wch: 18 }, // Bill Reference
@@ -1960,6 +1973,16 @@ export default function ComplaintsRegister({
               </span>
             )}
 
+            {colFilters.rectified_by.trim() && (
+              <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-white dark:bg-white/10 border border-slate-200 dark:border-white/10 shadow-2xs">
+                <span className="text-slate-400">Rectified By:</span>
+                <span className="font-extrabold text-amber-600 dark:text-amber-400 truncate max-w-[130px]">{colFilters.rectified_by}</span>
+                <button type="button" onClick={() => clearColFilter('rectified_by')} className="hover:text-rose-500 cursor-pointer p-0.5 ml-0.5">
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            )}
+
             {colFilters.delayed_days !== 'all' && (
               <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-white dark:bg-white/10 border border-slate-200 dark:border-white/10 shadow-2xs">
                 <span className="text-slate-400">Delayed Days:</span>
@@ -2206,6 +2229,36 @@ export default function ComplaintsRegister({
                   </div>
                 </th>
 
+                {/* 6b. Rectified By */}
+                <th className="py-2.5 px-2.5 w-44 min-w-[165px]">
+                  <div className="flex items-center justify-between space-x-1.5">
+                    <span
+                      onClick={() => handleToggleSort('rectified_by')}
+                      className="cursor-pointer hover:text-amber-500 transition flex items-center space-x-1 whitespace-nowrap"
+                      title="Sort by Rectified Person"
+                    >
+                      <span>Rectified By</span>
+                      {sortField === 'rectified_by' && (
+                        <span className="text-amber-500 font-extrabold">{sortAsc ? '↑' : '↓'}</span>
+                      )}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={(e) => handleOpenFilterMenu(e, 'rectified_by')}
+                      className={`excel-filter-trigger shrink-0 p-1.5 rounded-lg border transition-all cursor-pointer flex items-center justify-center ${
+                        colFilters.rectified_by.trim()
+                          ? 'bg-amber-500 text-black border-amber-600 shadow-xs ring-2 ring-amber-400/50'
+                          : (isLight
+                              ? 'bg-white hover:bg-slate-100 text-slate-500 hover:text-slate-900 border-slate-200 shadow-2xs'
+                              : 'bg-white/[0.06] hover:bg-white/15 text-slate-400 hover:text-white border-white/10')
+                      }`}
+                      title="Filter & sort Rectified By"
+                    >
+                      <Filter className={`w-3 h-3 ${colFilters.rectified_by.trim() ? 'fill-black' : ''}`} />
+                    </button>
+                  </div>
+                </th>
+
                 {/* 7. Delayed Days */}
                 <th className="py-2.5 px-2.5 w-28 min-w-[110px]">
                   <div className="flex items-center justify-between space-x-1.5">
@@ -2305,7 +2358,7 @@ export default function ComplaintsRegister({
             <tbody className={`divide-y divide-slate-200/60 dark:divide-white/[0.05] text-xs`}>
               {loading ? (
                 <tr>
-                  <td colSpan={10} className="py-12 text-center text-slate-400">
+                  <td colSpan={11} className="py-12 text-center text-slate-400">
                     <div className="sticky left-0 max-w-[calc(100vw-3rem)] sm:max-w-none mx-auto">
                       <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-amber-500" />
                       <p className="font-bold">Loading Complaints Register...</p>
@@ -2314,7 +2367,7 @@ export default function ComplaintsRegister({
                 </tr>
               ) : sortedComplaints.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="py-12 text-center text-slate-400">
+                  <td colSpan={11} className="py-12 text-center text-slate-400">
                     <div className="sticky left-0 max-w-[calc(100vw-3rem)] sm:max-w-none mx-auto">
                       <AlertCircle className="w-8 h-8 mx-auto mb-2 text-slate-500 opacity-60" />
                       <p className="font-bold text-sm">No complaints found matching current criteria</p>
@@ -2596,6 +2649,25 @@ export default function ComplaintsRegister({
                         </div>
                       </td>
 
+                      {/* 6b. Rectified By */}
+                      <td className="py-2.5 px-2.5 align-top">
+                        <input
+                          type="text"
+                          defaultValue={item.rectified_by || ''}
+                          key={`rectby-${item.id}-${item.rectified_by}`}
+                          placeholder="Rectified person..."
+                          onFocus={() => handleCellFocus(item.id, 'rectified_by', item.rectified_by)}
+                          onBlur={(e) => handleCellBlurOrChange(item.id, 'rectified_by', e.target.value, item.rectified_by)}
+                          onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur(); }}
+                          className={`w-full text-xs font-bold px-2 py-1 rounded-lg border outline-none transition ${
+                            isLight
+                              ? 'bg-transparent border-transparent hover:border-slate-300 focus:bg-white focus:border-amber-500 text-slate-800 placeholder:text-slate-400'
+                              : 'bg-transparent border-transparent hover:border-white/15 focus:bg-[#0d1117] focus:border-amber-500 text-slate-200 placeholder:text-slate-600'
+                          }`}
+                          title="Enter name of person who rectified"
+                        />
+                      </td>
+
                       {/* 7. Delayed Days (Swapped into Column 7, replaces Delayed Date) */}
                       <td className="py-2.5 px-2.5 align-top whitespace-nowrap">
                         <div className="flex items-center pt-0.5">
@@ -2806,7 +2878,7 @@ export default function ComplaintsRegister({
                       ? 'border-emerald-300 bg-emerald-50/20 hover:bg-emerald-50/60'
                       : 'border-emerald-500/30 bg-emerald-950/10 hover:bg-emerald-950/20'
                   }`}>
-                    <td colSpan={10} className="p-2">
+                    <td colSpan={11} className="p-2">
                       <div className="sticky left-2 max-w-[calc(100vw-2.5rem)] sm:max-w-none">
                         <button
                           type="button"
@@ -2869,6 +2941,7 @@ export default function ComplaintsRegister({
                 {activeFilterMenu === 'category' && 'Category Filter & Sort'}
                 {activeFilterMenu === 'details' && 'Details Filter & Sort'}
                 {activeFilterMenu === 'status' && 'Status Filter & Sort'}
+                {activeFilterMenu === 'rectified_by' && 'Rectified By Filter & Sort'}
                 {activeFilterMenu === 'delayed_days' && 'Delayed Days Filter & Sort'}
                 {activeFilterMenu === 'billing' && 'Billing Filter & Sort'}
                 {activeFilterMenu === 'connected_task' && 'Task Filter & Sort'}
@@ -2898,6 +2971,7 @@ export default function ComplaintsRegister({
                   category: 'category',
                   details: 'complaint_details',
                   status: 'status',
+                  rectified_by: 'rectified_by',
                   delayed_days: 'delayed_days',
                   billing: 'billing_warranty_type',
                   connected_task: 'linked_task_id'
@@ -2912,6 +2986,7 @@ export default function ComplaintsRegister({
                             (activeFilterMenu === 'category' && sortField === 'category') ||
                             (activeFilterMenu === 'details' && sortField === 'complaint_details') ||
                             (activeFilterMenu === 'status' && sortField === 'status') ||
+                            (activeFilterMenu === 'rectified_by' && sortField === 'rectified_by') ||
                             (activeFilterMenu === 'delayed_days' && sortField === 'delayed_days') ||
                             (activeFilterMenu === 'billing' && sortField === 'billing_warranty_type') ||
                             (activeFilterMenu === 'connected_task' && sortField === 'linked_task_id'))
@@ -2954,6 +3029,7 @@ export default function ComplaintsRegister({
                   category: 'category',
                   details: 'complaint_details',
                   status: 'status',
+                  rectified_by: 'rectified_by',
                   delayed_days: 'delayed_days',
                   billing: 'billing_warranty_type',
                   connected_task: 'linked_task_id'
@@ -2968,6 +3044,7 @@ export default function ComplaintsRegister({
                              (activeFilterMenu === 'category' && sortField === 'category') ||
                              (activeFilterMenu === 'details' && sortField === 'complaint_details') ||
                              (activeFilterMenu === 'status' && sortField === 'status') ||
+                             (activeFilterMenu === 'rectified_by' && sortField === 'rectified_by') ||
                              (activeFilterMenu === 'delayed_days' && sortField === 'delayed_days') ||
                              (activeFilterMenu === 'billing' && sortField === 'billing_warranty_type') ||
                              (activeFilterMenu === 'connected_task' && sortField === 'linked_task_id'))
@@ -2993,6 +3070,7 @@ export default function ComplaintsRegister({
                             (activeFilterMenu === 'category' && sortField === 'category') ||
                             (activeFilterMenu === 'details' && sortField === 'complaint_details') ||
                             (activeFilterMenu === 'status' && sortField === 'status') ||
+                            (activeFilterMenu === 'rectified_by' && sortField === 'rectified_by') ||
                             (activeFilterMenu === 'delayed_days' && sortField === 'delayed_days') ||
                             (activeFilterMenu === 'billing' && sortField === 'billing_warranty_type') ||
                             (activeFilterMenu === 'connected_task' && sortField === 'linked_task_id')) && (
@@ -3184,6 +3262,20 @@ export default function ComplaintsRegister({
                   );
                 })}
               </div>
+            )}
+
+            {/* 6b. Rectified By */}
+            {activeFilterMenu === 'rectified_by' && (
+              <input
+                type="text"
+                autoFocus
+                placeholder="Filter by rectified person..."
+                value={colFilters.rectified_by}
+                onChange={(e) => handleSetColFilter('rectified_by', e.target.value)}
+                className={`w-full px-2.5 py-1.5 rounded-xl border text-xs font-semibold outline-none transition ${
+                  isLight ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-amber-500' : 'bg-black/30 border-white/15 text-white focus:border-amber-500'
+                }`}
+              />
             )}
 
             {/* 7. Delayed Days */}

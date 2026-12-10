@@ -191,6 +191,15 @@ export const getDashboardPathForUser = (user) => {
 export default function App() {
   const navigate = useNavigate();
   const location = useLocation();
+  const enquiryAfterLogin = new URLSearchParams(location.state?.enquirySearch).get('enquiry');
+  const returnToEnquiry = /^\d+$/.test(enquiryAfterLogin || '')
+    ? `/enquiries?enquiry=${enquiryAfterLogin}`
+    : null;
+  const accountsReturnPath = location.state?.accountsReturnPath;
+  const returnToAccounts = typeof accountsReturnPath === 'string' &&
+    /^\/accounts\/(purchases|work-confirmed)\?record=\d+$/.test(accountsReturnPath)
+    ? accountsReturnPath
+    : null;
 
   // Persistent User Session with Dual-Storage and Tab-Isolation
   const [currentUser, setCurrentUser] = useState(() => {
@@ -1591,7 +1600,7 @@ export default function App() {
   const handleLogin = (user) => {
     setCurrentUser(user);
     persistUserSession(user);
-    navigate(getDashboardPathForUser(user), { replace: true });
+    navigate(returnToEnquiry || returnToAccounts || getDashboardPathForUser(user), { replace: true });
   };
 
   const handleLogout = () => {
@@ -2083,7 +2092,7 @@ export default function App() {
             path="/login"
             element={
               currentUser ? (
-                <Navigate to={getDashboardPathForUser(currentUser)} replace />
+                <Navigate to={returnToEnquiry || returnToAccounts || getDashboardPathForUser(currentUser)} replace />
               ) : (
                 <LoginScreen
                   designers={designers}
@@ -2379,7 +2388,7 @@ export default function App() {
             path="/accounts/*"
             element={
               !currentUser ? (
-                <Navigate to="/login" replace />
+                <Navigate to="/login" state={{ accountsReturnPath: location.pathname + location.search }} replace />
               ) : (currentUser.role === 'accounts' || currentUser.role === 'accountant' || currentUser.role === 'director' || currentUser.role === 'developer' || currentUser.role === 'manager' || currentUser.role === 'management') ? (
                 <AccountsDashboard
                   currentUser={currentUser}
@@ -2434,7 +2443,7 @@ export default function App() {
             path="/enquiries/*"
             element={
               !currentUser ? (
-                <Navigate to="/login" replace />
+                <Navigate to="/login" state={{ enquirySearch: location.search }} replace />
               ) : currentUser.role !== 'employee' && !isSreejaUser(currentUser) ? (
                 <EnquiryRegister
                   currentUser={currentUser}

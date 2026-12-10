@@ -130,6 +130,7 @@ app.use((req, res, next) => {
 const PORT = process.env.PORT || 5050;
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`🚀 Designer Task Scheduler Server running on http://localhost:${PORT}`);
+  if (process.env.SCHEDULER_BACKGROUND_JOBS === 'false') return;
   // Start daily 8:00 PM IST auto-pause scheduler & startup catch-up checker
   initAutoPauseScheduler(io);
   // Start automated Accounts Calendar WhatsApp reminder background service

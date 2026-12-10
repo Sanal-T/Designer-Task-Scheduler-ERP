@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { useSearchParams } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import { io } from 'socket.io-client';
 import ConfirmModal from './ConfirmModal';
@@ -78,6 +79,9 @@ const STANDARD_REFERENCES = [
 
 export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
   const isLight = theme === 'light';
+  const [searchParams] = useSearchParams();
+  const linkedEnquiryId = searchParams.get('enquiry');
+  const handledEnquiryLink = useRef(null);
 
   // Role resolution
   const userId = currentUser?.id;
@@ -114,7 +118,7 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
   const [enquiries, setEnquiries] = useState([]);
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [selectedDivision, setSelectedDivision] = useState(isShinod ? 'Signage' : (isPratheesh ? 'Interior' : 'all'));
+  const [selectedDivision, setSelectedDivision] = useState(isShinod ? 'Signage' : (isPratheesh && !linkedEnquiryId ? 'Interior' : 'all'));
   const [selectedStatus, setSelectedStatus] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [fromDate, setFromDate] = useState('');
@@ -295,6 +299,18 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    if (loading || !linkedEnquiryId || handledEnquiryLink.current === linkedEnquiryId) return;
+    handledEnquiryLink.current = linkedEnquiryId;
+    const enquiry = enquiries.find((row) => String(row.id) === linkedEnquiryId);
+    if (enquiry) {
+      setActiveEnquiry(enquiry);
+      setIsDetailModalOpen(true);
+    } else {
+      showToast('This enquiry is unavailable in your register.', 'info');
+    }
+  }, [enquiries, linkedEnquiryId, loading, showToast]);
 
   // Socket.io Real-Time Listeners
   useEffect(() => {
