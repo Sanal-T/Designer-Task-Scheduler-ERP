@@ -91,6 +91,7 @@ export const persistUserSession = (user) => {
 };
 
 export const clearUserSession = () => {
+  fetch('/api/auth/dispatch-logout', { method: 'POST', keepalive: true }).catch(() => {});
   try { localStorage.removeItem(SESSION_STORAGE_KEY); } catch (e) {}
   try { sessionStorage.removeItem(SESSION_STORAGE_KEY); } catch (e) {}
   try { localStorage.removeItem('currentUser'); } catch (e) {}

@@ -33,7 +33,8 @@ db.serialize(() => {
       final_balance_amount REAL DEFAULT 0,
       job_card_no TEXT,
       job_card_date TEXT,
-      status TEXT NOT NULL DEFAULT 'Enquiry', -- 'Enquiry', 'Details Pending', 'Site Visit Scheduled', 'Design Pending', 'Designing', 'Design Approved', 'Quote Pending', 'Quote Sent', 'Quote Approval Pending', 'Hold', 'Work Confirmed', 'Under Production', 'Under Installation', 'Completed', 'Drop Works'
+      status TEXT NOT NULL DEFAULT 'Enquiry', -- 'Enquiry', 'Details Pending', 'Site Visit Scheduled', 'Design Pending', 'Designing', 'Design Approved', 'Quote Pending', 'Quote Sent', 'Quote Approval Pending', 'Hold', 'Work Confirmed', 'Under Production', 'Under Installation', 'Completed', 'Drop Works', 'Dropped'
+      drop_reason TEXT,
       site_visit_date TEXT,
       site_supervisor_id INTEGER,
       site_supervisor_name TEXT,
@@ -59,6 +60,12 @@ db.serialize(() => {
   db.run(`CREATE INDEX IF NOT EXISTS idx_enquiries_client ON enquiries_register(client_name)`);
   db.run(`CREATE INDEX IF NOT EXISTS idx_enquiries_phone ON enquiries_register(client_phone)`);
   db.run(`CREATE INDEX IF NOT EXISTS idx_enquiries_job_card ON enquiries_register(job_card_no)`);
+
+  // Ensure drop_reason column exists on existing SQLite / PostgreSQL tables
+  const addDropReasonSql = process.env.DATABASE_URL
+    ? 'ALTER TABLE enquiries_register ADD COLUMN IF NOT EXISTS drop_reason TEXT'
+    : 'ALTER TABLE enquiries_register ADD COLUMN drop_reason TEXT';
+  db.run(addDropReasonSql, () => {});
 
   // Seed initial authentic records from company Google Sheets if table is fresh
   db.get('SELECT COUNT(*) as count FROM enquiries_register', [], (err, row) => {
@@ -447,6 +454,10 @@ db.serialize(() => {
   });
 });
 
+function isDroppedStatus(status) {
+  return String(status || '').trim().toLowerCase() === 'dropped';
+}
+
 /**
  * Helper: Resolve Department/Division visibility permissions:
  * - Shinod N T (id 33): Strictly Signage only
@@ -527,9 +538,10 @@ router.get('/', (req, res) => {
       designer_name LIKE ? OR 
       job_card_no LIKE ? OR 
       quotation_number LIKE ? OR 
-      remarks LIKE ?
+      remarks LIKE ? OR
+      drop_reason LIKE ?
     )`;
-    params.push(term, term, term, term, term, term, term, term, term);
+    params.push(term, term, term, term, term, term, term, term, term, term);
   }
 
   query += ` ORDER BY sl_no DESC, id DESC`;
@@ -755,6 +767,7 @@ router.post('/', (req, res) => {
     design_advance_status = 'Pending',
     design_advance_amount = 0,
     status = 'Enquiry',
+    drop_reason,
     site_visit_date,
     site_supervisor_id,
     site_supervisor_name,
@@ -768,6 +781,10 @@ router.post('/', (req, res) => {
 
   const finalProjectName = (project_name && project_name.trim()) ? project_name.trim() : 'New Project';
   const finalClientName = (client_name && client_name.trim()) ? client_name.trim() : 'New Client';
+  const finalStatus = status || 'Enquiry';
+  const finalDropReason = (isDroppedStatus(finalStatus) && drop_reason && String(drop_reason).trim())
+    ? String(drop_reason).trim()
+    : null;
 
   // Calculate next sequential sl_no
   db.get('SELECT MAX(sl_no) as max_sl FROM enquiries_register', [], (err, row) => {
@@ -779,9 +796,9 @@ router.post('/', (req, res) => {
         sl_no, department, sub_category, project_name, client_name, client_phone,
         client_email, site_location, reference, designer_id, designer_name,
         start_date, target_date, design_advance_status, design_advance_amount,
-        status, site_visit_date, site_supervisor_id, site_supervisor_name,
+        status, drop_reason, site_visit_date, site_supervisor_id, site_supervisor_name,
         remarks, follow_up_date, follow_up_notes, priority, created_by_id, created_by_name
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `;
 
     const params = [
@@ -800,7 +817,8 @@ router.post('/', (req, res) => {
       target_date || null,
       design_advance_status,
       design_advance_amount,
-      status || 'Enquiry',
+      finalStatus,
+      finalDropReason,
       site_visit_date || null,
       site_supervisor_id || null,
       site_supervisor_name || null,
@@ -836,15 +854,10 @@ router.post('/', (req, res) => {
 // -------------------------------------------------------------
 router.put('/:id', (req, res) => {
   const { id } = req.params;
-  const updates = req.body;
+  const updates = { ...req.body };
 
   delete updates.id;
   delete updates.created_at;
-
-  const keys = Object.keys(updates);
-  if (keys.length === 0) {
-    return res.status(400).json({ error: 'No fields to update' });
-  }
 
   // Whitelist safe column names
   const allowedCols = [
@@ -853,38 +866,68 @@ router.put('/:id', (req, res) => {
     'start_date', 'target_date', 'design_assigned_date', 'design_approved_date',
     'design_advance_status', 'design_advance_amount', 'is_quote_requested', 'quote_done_date',
     'quotation_number', 'quotation_amount', 'execution_advance_status', 'execution_advance_amount',
-    'final_balance_amount', 'job_card_no', 'job_card_date', 'status', 'site_visit_date',
+    'final_balance_amount', 'job_card_no', 'job_card_date', 'status', 'drop_reason', 'site_visit_date',
     'site_supervisor_id', 'site_supervisor_name', 'remarks', 'follow_up_date', 'follow_up_notes',
     'priority', 'workflow_stage', 'linked_task_id', 'linked_task_title', 'linked_quotation_id',
     'linked_work_confirmed_id'
   ];
 
-  const validKeys = keys.filter(k => allowedCols.includes(k));
+  // Clear drop_reason automatically whenever status moves away from 'Dropped'
+  if (updates.status !== undefined && !isDroppedStatus(updates.status)) {
+    updates.drop_reason = null;
+  } else if (updates.drop_reason !== undefined) {
+    updates.drop_reason = (updates.drop_reason && String(updates.drop_reason).trim())
+      ? String(updates.drop_reason).trim()
+      : null;
+  }
+
+  const validKeys = Object.keys(updates).filter(k => allowedCols.includes(k));
   if (validKeys.length === 0) {
     return res.status(400).json({ error: 'No valid columns provided' });
   }
 
-  const setClauses = validKeys.map(k => `${k} = ?`);
-  setClauses.push('updated_at = CURRENT_TIMESTAMP');
-  const values = validKeys.map(k => updates[k]);
-  values.push(id);
+  const applyUpdate = () => {
+    const setClauses = validKeys.map(k => `${k} = ?`);
+    setClauses.push('updated_at = CURRENT_TIMESTAMP');
+    const values = validKeys.map(k => updates[k]);
+    values.push(id);
 
-  const sql = `UPDATE enquiries_register SET ${setClauses.join(', ')} WHERE id = ?`;
+    const sql = `UPDATE enquiries_register SET ${setClauses.join(', ')} WHERE id = ?`;
 
-  db.run(sql, values, function(err) {
-    if (err) {
-      console.error('Error updating enquiry:', err.message);
-      return res.status(500).json({ error: 'Failed to update enquiry' });
-    }
-
-    db.get('SELECT * FROM enquiries_register WHERE id = ?', [id], (fetchErr, updatedRow) => {
-      const io = req.app.get('io');
-      if (io) {
-        io.emit('enquiry_updated', updatedRow);
+    db.run(sql, values, function(err) {
+      if (err) {
+        console.error('Error updating enquiry:', err.message);
+        return res.status(500).json({ error: 'Failed to update enquiry' });
       }
-      res.json(updatedRow);
+
+      db.get('SELECT * FROM enquiries_register WHERE id = ?', [id], (fetchErr, updatedRow) => {
+        const io = req.app.get('io');
+        if (io) {
+          io.emit('enquiry_updated', updatedRow);
+        }
+        res.json(updatedRow);
+      });
     });
-  });
+  };
+
+  if (updates.status === undefined && updates.drop_reason !== undefined) {
+    db.get('SELECT status FROM enquiries_register WHERE id = ?', [id], (err, row) => {
+      if (err) {
+        console.error('Error checking enquiry status:', err.message);
+        return res.status(500).json({ error: 'Failed to update enquiry' });
+      }
+      if (!row) {
+        return res.status(404).json({ error: 'Enquiry not found' });
+      }
+      if (!isDroppedStatus(row.status)) {
+        return res.status(400).json({ error: 'Drop reason is only allowed when Workflow Status is Dropped' });
+      }
+      applyUpdate();
+    });
+    return;
+  }
+
+  applyUpdate();
 });
 
 // -------------------------------------------------------------
@@ -951,6 +994,7 @@ router.post('/:id/assign-design-task', (req, res) => {
           designer_name = ?,
           design_assigned_date = ?,
           status = 'Designing',
+          drop_reason = NULL,
           linked_task_id = ?,
           linked_task_title = ?,
           updated_at = CURRENT_TIMESTAMP
@@ -1024,6 +1068,7 @@ router.post('/:id/create-quotation', (req, res) => {
           quotation_number = ?,
           quotation_amount = ?,
           status = 'Quote Approval Pending',
+          drop_reason = NULL,
           linked_quotation_id = ?,
           updated_at = CURRENT_TIMESTAMP
         WHERE id = ?
@@ -1112,6 +1157,7 @@ router.post('/:id/confirm-job-card', (req, res) => {
           job_card_no = ?,
           job_card_date = ?,
           status = 'Work Confirmed',
+          drop_reason = NULL,
           execution_advance_status = ?,
           execution_advance_amount = ?,
           final_balance_amount = ?,
@@ -1184,6 +1230,7 @@ router.post('/:id/schedule-site-visit', (req, res) => {
           site_supervisor_id = ?,
           site_supervisor_name = ?,
           status = 'Site Visit Scheduled',
+          drop_reason = NULL,
           updated_at = CURRENT_TIMESTAMP
         WHERE id = ?
       `;
@@ -1201,6 +1248,59 @@ router.post('/:id/schedule-site-visit', (req, res) => {
         });
       });
     });
+  });
+});
+
+const { requireDispatchSession } = require('./auth');
+const gateway = require('../services/localWhatsAppService');
+const { cleanPhoneNumber } = require('../services/whatsappService');
+const pendingMessages = new Set();
+
+router.post('/:id/send-whatsapp', requireDispatchSession, (req, res) => {
+  const message = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
+  if (!message || message.length > 4096 || !/^\d+$/.test(req.params.id)) {
+    return res.status(400).json({ error: 'Choose an enquiry and enter a message of up to 4096 characters.' });
+  }
+  const sql = `SELECT e.department, e.client_phone, e.status AS enquiry_status, u.id, u.name, u.role, u.status
+               FROM enquiries_register e JOIN users u ON u.id = ? WHERE e.id = ?`;
+  db.get(sql, [req.dispatchUserId, req.params.id], async (err, row) => {
+    if (err) return res.status(500).json({ error: 'Could not check the enquiry.' });
+    if (!row) return res.status(404).json({ error: 'Enquiry or user unavailable.' });
+    const access = resolveDivisionPermissions(row.id, row.role, row.name);
+    if (row.role === 'employee' || Number(row.id) === 88 || /sreeja/i.test(row.name) ||
+        /^(inactive|disabled|blocked)$/i.test(row.status) ||
+        (access.isRestricted && !access.allowedDepartments.includes(row.department))) {
+      return res.status(403).json({ error: 'You do not have access to this enquiry.' });
+    }
+    if (req.body.feedback === true && row.enquiry_status?.trim().toLowerCase() !== 'completed') {
+      return res.status(409).json({ error: 'Feedback requests are only available for completed enquiries.' });
+    }
+    const phone = cleanPhoneNumber(row.client_phone);
+    if (!/^[+\d ()-]+$/.test(row.client_phone || '') || !/^[1-9]\d{9,14}$/.test(phone)) {
+      return res.status(400).json({ error: 'Save one valid WhatsApp number on this enquiry.' });
+    }
+    if (req.body.phone !== row.client_phone) {
+      return res.status(409).json({ error: 'The client number changed. Reopen the enquiry.' });
+    }
+    const status = gateway.getLocalWhatsAppStatus();
+    if (!status.connected || !status.user?.jid || status.user.jid !== req.body.sender) {
+      return res.status(409).json({ error: 'Check the linked WhatsApp account and try again.' });
+    }
+    const key = phone + ':' + message;
+    if (pendingMessages.has(key)) return res.status(409).json({ error: 'This message is already sending or was just sent.' });
+    pendingMessages.add(key);
+    try {
+      const result = await gateway.sendLocalWhatsAppMessage(phone, message);
+      if (!result.automated) {
+        pendingMessages.delete(key);
+        return res.status(502).json({ error: 'WhatsApp could not confirm sending. Check the chat before retrying.' });
+      }
+      setTimeout(() => pendingMessages.delete(key), 45000).unref();
+      return res.json({ success: true, messageId: result.messageId });
+    } catch {
+      pendingMessages.delete(key);
+      return res.status(502).json({ error: 'Check the WhatsApp chat before retrying.' });
+    }
   });
 });
 

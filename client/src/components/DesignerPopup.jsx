@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import AnimatedModal from './AnimatedModal';
 import WorkReportModal from './WorkReportModal';
+import ProjectReports from './ProjectReports';
 import SupervisorForwardModal from './SupervisorForwardModal';
 import CompanyScheduleCalendar from './CompanyScheduleCalendar';
 import { io } from 'socket.io-client';
@@ -252,6 +253,7 @@ export default function DesignerPopup({
   const activeTab = searchParams.get('tab') || 'today'; // 'today', 'upcoming', 'completed', 'leaderboard', 'transfers'
 
   const activeUser = currentUser || designer;
+  const canReportForAllDesigners = activeUser?.name?.trim().toLowerCase() === 'shahana jabbar';
   const canReopen = useMemo(() => canReopenCompletedTask(activeUser), [activeUser]);
   const canDelete = useMemo(() => canDeleteTask(activeUser), [activeUser]);
 
@@ -259,6 +261,7 @@ export default function DesignerPopup({
     setSearchParams({ tab: tabName }, { replace: true });
   };
   const [, setTick] = useState(0);
+  const [showProjectReports, setShowProjectReports] = useState(false);
 
   // Work Reports State (New section in employee profile)
   const [designerWorkReports, setDesignerWorkReports] = useState([]);
@@ -1653,6 +1656,13 @@ export default function DesignerPopup({
             <p className={`text-xs sm:text-sm mt-1 font-medium flex items-center gap-2 ${isLight ? 'text-slate-500' : 'text-slate-300'}`}>
               <span>{new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</span>
             </p>
+            <button
+              type="button"
+              onClick={() => setShowProjectReports(true)}
+              className="mt-3 flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs font-bold text-amber-800 hover:bg-amber-500/20 dark:text-amber-300"
+            >
+              <FileText className="h-4 w-4" /> Daily &amp; Monthly Reports
+            </button>
           </div>
 
           {/* Action / Quick Info Widgets */}
@@ -4697,6 +4707,11 @@ export default function DesignerPopup({
             </div>
           </div>
         </AnimatedModal>
+      )}
+
+      {showProjectReports && activeUser && (
+        <ProjectReports tasks={safeTasks} designers={canReportForAllDesigners ? safeDesigners : [activeUser]} theme={theme}
+          onClose={() => setShowProjectReports(false)} />
       )}
 
       {/* Work Report Submission Modal */}

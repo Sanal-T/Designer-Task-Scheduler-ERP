@@ -14,6 +14,31 @@ const otpStore = new Map();
 // In-memory store for force-logged-out/revoked sessions (userId/name -> timestamp)
 const revokedSessions = new Map();
 
+// Bind enquiry dispatch to a verified sign-in, independent of editable user headers.
+const dispatchSessions = new Map();
+router.requireDispatchSession = (req, res, next) => {
+  const token = req.headers.cookie?.match(/(?:^|;\s*)erp_dispatch=([a-f0-9]{64})(?:;|$)/)?.[1];
+  const session = dispatchSessions.get(token);
+  if (!session || session.expires <= Date.now() || String(session.id) !== req.headers['x-user-id']) {
+    return res.status(401).json({ error: 'Sign in to the ERP again to send WhatsApp messages.' });
+  }
+  req.dispatchUserId = session.id;
+  next();
+};
+
+router.post('/dispatch-logout', (req, res) => {
+  const token = req.headers.cookie?.match(/(?:^|;\s*)erp_dispatch=([a-f0-9]{64})(?:;|$)/)?.[1];
+  dispatchSessions.delete(token);
+  res.clearCookie('erp_dispatch', { path: '/api' });
+  res.sendStatus(204);
+});
+
+function revokeDispatchSessions(userId) {
+  for (const [token, session] of dispatchSessions) {
+    if (session.id === Number(userId) || session.expires <= Date.now()) dispatchSessions.delete(token);
+  }
+}
+
 // Helper to get active Nodemailer Transporter
 function getTransporter() {
   return nodemailer.createTransport({
@@ -298,6 +323,11 @@ router.post('/login', (req, res) => {
       last_device: deviceInfo
     };
 
+    revokeDispatchSessions(null);
+    const token = require('node:crypto').randomBytes(32).toString('hex');
+    const maxAge = 24 * 60 * 60 * 1000;
+    dispatchSessions.set(token, { id: Number(row.id), expires: Date.now() + maxAge });
+    res.cookie('erp_dispatch', token, { httpOnly: true, sameSite: 'strict', path: '/api', maxAge });
     res.json({ message: 'Authentication successful.', user: userObj });
   });
 });
@@ -564,6 +594,7 @@ router.post('/force-logout', (req, res) => {
     const ip = ipAddress || userRow.last_login_ip || '192.168.1.88';
 
     // 1. Mark as revoked in memory
+    revokeDispatchSessions(targetId);
     revokedSessions.set(Number(targetId), Date.now());
     revokedSessions.set(name, Date.now());
 
@@ -622,6 +653,7 @@ router.post('/force-logout-all', (req, res) => {
       });
 
       terminatedList.forEach(u => {
+        revokeDispatchSessions(u.id);
         revokedSessions.set(Number(u.id), Date.now());
         revokedSessions.set(u.name, Date.now());
 

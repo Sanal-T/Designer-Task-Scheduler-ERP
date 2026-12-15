@@ -12,6 +12,8 @@ const pino = require('pino');
 const {
   default: makeWASocket,
   useMultiFileAuthState,
+  fetchLatestWaWebVersion,
+  Browsers,
   DisconnectReason
 } = require('@whiskeysockets/baileys');
 
@@ -24,6 +26,8 @@ let isConnected = false;
 let connectedUser = null;
 let ioInstance = null;
 let isConnecting = false;
+let webVersion;
+let refreshVersionAt = 0;
 
 // Ensure auth directory exists
 if (!fs.existsSync(AUTH_DIR)) {
@@ -39,7 +43,7 @@ if (!fs.existsSync(AUTH_DIR)) {
  */
 async function startLocalWhatsApp(io = null) {
   if (io) ioInstance = io;
-  if (isConnecting) return;
+  if (isConnecting || isConnected) return;
 
   try {
     isConnecting = true;
@@ -47,11 +51,18 @@ async function startLocalWhatsApp(io = null) {
 
     const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
 
+    // The bundled Web revision can expire and cause a 405 before QR pairing.
+    if (Date.now() >= refreshVersionAt) {
+      const latest = await fetchLatestWaWebVersion({ timeout: 6000 });
+      if (latest.isLatest || !webVersion) webVersion = latest.version;
+      refreshVersionAt = Date.now() + (latest.isLatest ? 3600000 : 60000);
+    }
     sock = makeWASocket({
+      version: webVersion,
       auth: state,
       printQRInTerminal: false,
       logger: pino({ level: 'silent' }),
-      browser: ['Inter Ext ERP', 'Chrome', '1.0.0']
+      browser: Browsers.ubuntu('Chrome')
     });
 
     sock.ev.on('creds.update', saveCreds);
@@ -97,6 +108,8 @@ async function startLocalWhatsApp(io = null) {
       // Connection closed
       if (connection === 'close') {
         isConnected = false;
+        currentQRDataUrl = null;
+        connectedUser = null;
         isConnecting = false;
         const statusCode = lastDisconnect?.error?.output?.statusCode;
         const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
@@ -165,13 +178,14 @@ async function sendLocalWhatsAppMessage(rawPhone, message) {
     const jid = `${formattedPhone}@s.whatsapp.net`;
 
     const result = await sock.sendMessage(jid, { text: message });
+    if (!result?.key?.id) return { automated: false, reason: 'Missing WhatsApp message ID' };
 
     return {
       automated: true,
       provider: 'local_gateway',
       status: 'delivered',
       phone: formattedPhone,
-      messageId: result?.key?.id || `MSG-${Date.now()}`
+      messageId: result.key.id
     };
   } catch (err) {
     console.error('[LocalWhatsApp] Send error:', err.message);

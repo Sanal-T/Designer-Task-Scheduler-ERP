@@ -7,6 +7,7 @@ import ConfirmModal from './ConfirmModal';
 import DropdownListEditorModal from './DropdownListEditorModal';
 import GoogleSheetDropdownCell from './GoogleSheetDropdownCell';
 import ColumnFilterPopover from './ColumnFilterPopover';
+import { useEscapeKey } from '../utils/escapeStack';
 import {
   Inbox,
   Filter,
@@ -62,8 +63,11 @@ const STATUS_CONFIG = {
   'Under Production': { label: 'Under Production', bg: 'bg-teal-500/15', text: 'text-teal-400', border: 'border-teal-500/30' },
   'Under Installation': { label: 'Under Installation', bg: 'bg-sky-500/15', text: 'text-sky-400', border: 'border-sky-500/30' },
   'Completed': { label: 'Completed', bg: 'bg-emerald-600/20', text: 'text-emerald-300', border: 'border-emerald-500/40' },
-  'Drop Works': { label: 'Drop Works', bg: 'bg-red-950/40', text: 'text-red-400', border: 'border-red-800/40' }
+  'Drop Works': { label: 'Drop Works', bg: 'bg-red-950/40', text: 'text-red-400', border: 'border-red-800/40' },
+  'Dropped': { label: 'Dropped', bg: 'bg-purple-500/15', text: 'text-purple-400', border: 'border-purple-500/30' }
 };
+
+const isDroppedStatus = (status) => String(status || '').trim().toLowerCase() === 'dropped';
 
 const STANDARD_REFERENCES = [
   'Manoj PM',
@@ -79,7 +83,7 @@ const STANDARD_REFERENCES = [
 
 export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
   const isLight = theme === 'light';
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const linkedEnquiryId = searchParams.get('enquiry');
   const handledEnquiryLink = useRef(null);
 
@@ -208,6 +212,8 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
   }, []);
 
   // Modals state
+  const [previewId, setPreviewId] = useState(null);
+  const preview = previewId == null ? null : enquiries.find(item => item.id === previewId);
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
   const [activeEnquiry, setActiveEnquiry] = useState(null);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -217,7 +223,11 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
   const [quoteModalItem, setQuoteModalItem] = useState(null);
   const [jobCardModalItem, setJobCardModalItem] = useState(null);
   const [siteVisitModalItem, setSiteVisitModalItem] = useState(null);
-  const [whatsAppModalItem, setWhatsAppModalItem] = useState(null);
+  const [whatsAppDraft, setWhatsAppDraft] = useState(null);
+  function openFeedback(enquiry) {
+    setPreviewId(null);
+    setWhatsAppDraft({ enquiry, feedback: true });
+  }
 
   // Users roster for assignment dropdowns
   const [availableUsers, setAvailableUsers] = useState([]);
@@ -301,7 +311,11 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
   }, [loadData]);
 
   useEffect(() => {
-    if (loading || !linkedEnquiryId || handledEnquiryLink.current === linkedEnquiryId) return;
+    if (!linkedEnquiryId) {
+      handledEnquiryLink.current = null;
+      return;
+    }
+    if (loading || handledEnquiryLink.current === linkedEnquiryId) return;
     handledEnquiryLink.current = linkedEnquiryId;
     const enquiry = enquiries.find((row) => String(row.id) === linkedEnquiryId);
     if (enquiry) {
@@ -310,7 +324,11 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
     } else {
       showToast('This enquiry is unavailable in your register.', 'info');
     }
-  }, [enquiries, linkedEnquiryId, loading, showToast]);
+    // Consume the link once so refreshing returns to the register.
+    const remaining = new URLSearchParams(searchParams);
+    remaining.delete('enquiry');
+    setSearchParams(remaining, { replace: true });
+  }, [enquiries, linkedEnquiryId, loading, searchParams, setSearchParams, showToast]);
 
   // Socket.io Real-Time Listeners
   useEffect(() => {
@@ -344,18 +362,29 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
   }, [activeEnquiry, loadData]);
 
   // Fast cell updates
-  const handleCellUpdate = async (id, field, value) => {
+  const saveUpdate = async (id, payload) => {
     // Optimistic UI update
-    setEnquiries(prev => prev.map(item => item.id === id ? { ...item, [field]: value } : item));
+    if (!isDroppedStatus(payload.status)) {
+      setEnquiries(prev => prev.map(item => item.id === id ? { ...item, ...payload } : item));
+    }
 
     try {
       const res = await fetch(`/api/enquiries/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ [field]: value })
+        body: JSON.stringify(payload)
       });
       if (res.ok) {
+        const updatedRow = await res.json();
+        if (isDroppedStatus(payload.status) && updatedRow?.drop_reason !== payload.drop_reason) {
+          loadData();
+          return false;
+        }
+        if (updatedRow && updatedRow.id) {
+          setEnquiries(prev => prev.map(item => item.id === id ? updatedRow : item));
+        }
         showToast('Enquiry updated successfully', 'success');
+        return true;
       } else {
         loadData();
         showToast('Failed to update enquiry on server', 'error');
@@ -365,7 +394,11 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
       loadData();
       showToast('Network error while updating cell', 'error');
     }
+    return false;
   };
+
+  const handleCellUpdate = (id, field, value) => saveUpdate(id, { [field]: value });
+  const { changeStatus, dropDialog } = useWorkflowStatus(isLight, (item, changes) => saveUpdate(item.id, changes));
 
   // Fast 1-click Excel Mode: Insert New Row directly in spreadsheet (No popup modal needed!)
   const handleQuickAddRow = async () => {
@@ -689,6 +722,7 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
       'Assigned Designer': e.designer_name || 'Unassigned',
       'Design Approved Date': e.design_approved_date || 'Pending',
       'Status': e.status,
+      'Drop Reason': isDroppedStatus(e.status) ? (e.drop_reason || '') : '',
       'Quotation #': e.quotation_number || 'N/A',
       'Quote Amount (₹)': e.quotation_amount || 0,
       'Job Card #': e.job_card_no || 'N/A',
@@ -723,6 +757,7 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
       'Assigned Designer': e.designer_name || 'Unassigned',
       'Design Approved Date': e.design_approved_date || 'Pending',
       'Status': e.status,
+      'Drop Reason': isDroppedStatus(e.status) ? (e.drop_reason || '') : '',
       'Quotation #': e.quotation_number || 'N/A',
       'Quote Amount (₹)': e.quotation_amount || 0,
       'Job Card #': e.job_card_no || 'N/A',
@@ -1517,7 +1552,7 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
                               />
                               {item.client_phone && (
                                 <button
-                                  onClick={() => setWhatsAppModalItem(item)}
+                                  onClick={() => setWhatsAppDraft({ enquiry: item })}
                                   onMouseEnter={(e) => handleShowTooltip(e, {
                                     title: 'Quick WhatsApp',
                                     desc: `Send template WhatsApp message to ${item.client_name}`,
@@ -1637,15 +1672,25 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
                           </td>
 
                           {/* 11. Status Dropdown */}
-                          <td className="py-1 px-2 w-60 min-w-[240px] border-r border-b border-slate-200 dark:border-white/[0.06] text-center">
-                            <GoogleSheetDropdownCell
-                              category="status"
-                              value={item.status}
-                              options={dropdownOptions.status}
-                              onChange={(val) => handleCellUpdate(item.id, 'status', val)}
-                              onOpenEditor={(cat) => setEditorCategory(cat)}
-                              isLight={isLight}
-                            />
+                          <td className="py-1.5 px-2 w-60 min-w-[240px] border-r border-b border-slate-200 dark:border-white/[0.06] text-center align-top">
+                            <div className="flex flex-col items-center gap-1.5">
+                              <GoogleSheetDropdownCell
+                                category="status"
+                                value={item.status}
+                                options={dropdownOptions.status}
+                                onChange={(val) => changeStatus(item, val)}
+                                onOpenEditor={(cat) => setEditorCategory(cat)}
+                                isLight={isLight}
+                              />
+                              <FeedbackButton item={item} onOpen={openFeedback} isLight={isLight} />
+                              {isDroppedStatus(item.status) && (
+                                <DropReasonField
+                                  value={item.drop_reason}
+                                  onSave={(val) => handleCellUpdate(item.id, 'drop_reason', val)}
+                                  isLight={isLight}
+                                />
+                              )}
+                            </div>
                           </td>
 
                           {/* 12. Job Card No */}
@@ -1684,22 +1729,7 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
 
                           {/* 13. Remarks Preview & Direct Inline Input */}
                           <td className="py-1 px-3 w-[420px] min-w-[420px] border-r border-b border-slate-200 dark:border-white/[0.06]">
-                            <input
-                              type="text"
-                              defaultValue={item.remarks || ''}
-                              placeholder="Remarks & client specifications..."
-                              onBlur={(e) => {
-                                if (e.target.value !== item.remarks) {
-                                  handleCellUpdate(item.id, 'remarks', e.target.value.trim());
-                                }
-                              }}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') e.target.blur();
-                              }}
-                              className={`w-full text-xs bg-transparent hover:bg-slate-100 dark:hover:bg-white/[0.04] focus:bg-amber-500/[0.05] focus:ring-1 focus:ring-amber-500 px-2 py-1 rounded transition outline-hidden ${
-                                isLight ? 'text-slate-800 placeholder-slate-400' : 'text-slate-300 placeholder-slate-600'
-                              }`}
-                            />
+                            <RemarksField item={item} isLight={isLight} onUpdate={handleCellUpdate} onOpen={setPreviewId} />
                           </td>
 
                           {/* 14. Pipeline Actions (Pinned Sticky Right Always) */}
@@ -1887,11 +1917,21 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
                         category="status"
                         value={item.status}
                         options={dropdownOptions.status}
-                        onChange={(val) => handleCellUpdate(item.id, 'status', val)}
+                        onChange={(val) => changeStatus(item, val)}
                         onOpenEditor={(cat) => setEditorCategory(cat)}
                         isLight={isLight}
                       />
                     </div>
+
+                    <FeedbackButton item={item} onOpen={openFeedback} isLight={isLight} />
+                    {isDroppedStatus(item.status) && (
+                      <DropReasonField
+                        value={item.drop_reason}
+                        onSave={(val) => handleCellUpdate(item.id, 'drop_reason', val)}
+                        isLight={isLight}
+                        fullWidth
+                      />
+                    )}
 
                     {/* Project Name & Location */}
                     <div className="space-y-1">
@@ -1947,7 +1987,7 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
                             <Phone className="w-3.5 h-3.5" />
                           </a>
                           <button
-                            onClick={() => setWhatsAppModalItem(item)}
+                            onClick={() => setWhatsAppDraft({ enquiry: item })}
                             className="p-1.5 rounded-lg bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25 active:scale-95 transition cursor-pointer"
                             title="Send WhatsApp Message"
                           >
@@ -2029,19 +2069,7 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
 
                     {/* Remarks Input */}
                     <div className="pt-1">
-                      <input
-                        type="text"
-                        defaultValue={item.remarks || ''}
-                        placeholder="Click to type client specifications / remarks..."
-                        onBlur={(e) => {
-                          if (e.target.value !== item.remarks) {
-                            handleCellUpdate(item.id, 'remarks', e.target.value.trim());
-                          }
-                        }}
-                        className={`w-full text-xs px-2 py-1 rounded bg-transparent hover:bg-slate-100 dark:hover:bg-white/[0.04] border-0 border-b border-transparent hover:border-slate-500 focus:border-amber-500 outline-hidden transition ${
-                          isLight ? 'text-slate-800' : 'text-slate-300 placeholder-slate-600'
-                        }`}
-                      />
+                      <RemarksField item={item} isLight={isLight} onUpdate={handleCellUpdate} onOpen={setPreviewId} />
                     </div>
 
                     {/* Card Footer: 1-Tap Pipeline Actions */}
@@ -2189,6 +2217,8 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
         />
       )}
 
+      {dropDialog}
+
       {/* ============================================================ */}
       {/* IN-SYSTEM CONFIRM DELETE MODAL (No native browser window.confirm!) */}
       {/* ============================================================ */}
@@ -2210,12 +2240,16 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
       {/* ============================================================ */}
       {/* MODAL 2: FULL ENQUIRY DETAIL / EDIT MODAL */}
       {/* ============================================================ */}
+      {preview && (
+        <EnquiryPreview item={preview} isLight={isLight} onFeedback={openFeedback} onClose={() => setPreviewId(null)} />
+      )}
+
       {isDetailModalOpen && activeEnquiry && (
         <EnquiryDetailModal
           enquiry={activeEnquiry}
           onClose={() => setIsDetailModalOpen(false)}
-          onSave={async (updatedData) => {
-            await handleCellUpdate(activeEnquiry.id, null, updatedData);
+          onSave={(updatedData) => {
+            setEnquiries(prev => prev.map(item => item.id === activeEnquiry.id ? { ...item, ...updatedData } : item));
             setIsDetailModalOpen(false);
             loadData();
           }}
@@ -2296,10 +2330,12 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
       {/* ============================================================ */}
       {/* MODAL 7: WHATSAPP QUICK DISPATCH MODAL */}
       {/* ============================================================ */}
-      {whatsAppModalItem && (
+      {whatsAppDraft && (
         <WhatsAppQuickModal
-          enquiry={whatsAppModalItem}
-          onClose={() => setWhatsAppModalItem(null)}
+          enquiry={whatsAppDraft.enquiry}
+          feedback={whatsAppDraft.feedback}
+          userId={userId}
+          onClose={() => setWhatsAppDraft(null)}
           showToast={showToast}
           isLight={isLight}
         />
@@ -2335,6 +2371,280 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
 // ==============================================================
 // SUB-MODAL COMPONENTS (Clean, well-spaced, keyboard & outside dismiss)
 // ==============================================================
+
+function useWorkflowStatus(isLight, onChange) {
+  const [pending, setPending] = useState(null);
+
+  const changeStatus = (item, status) => {
+    if (isDroppedStatus(status)) {
+      setPending({ item, status });
+    } else {
+      onChange(item, { status, drop_reason: null });
+    }
+  };
+
+  const dropDialog = pending && (
+    <DropReasonDialog
+      item={pending.item}
+      isLight={isLight}
+      onClose={() => setPending(null)}
+      onConfirm={(reason) => onChange(pending.item, { status: pending.status, drop_reason: reason })}
+    />
+  );
+  return { changeStatus, dropDialog };
+}
+
+function RemarksField({ item, isLight, onUpdate, onOpen }) {
+  return (
+    <div className="flex items-center gap-2">
+      <textarea
+        key={item.remarks}
+        rows={1}
+        aria-label="Remarks and client specifications"
+        defaultValue={item.remarks || ''}
+        placeholder="Remarks & client specifications..."
+        onBlur={e => {
+          const value = e.target.value;
+          if (value !== e.target.defaultValue) onUpdate(item.id, 'remarks', value.trim());
+        }}
+        onKeyDown={e => {
+          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            e.currentTarget.blur();
+          }
+        }}
+        className={`min-w-0 flex-1 resize-none overflow-hidden focus:overflow-auto rounded bg-transparent px-2 py-1 text-sm leading-5 focus:ring-1 focus:ring-amber-500 ${
+          isLight ? 'text-slate-900 placeholder-slate-500' : 'text-slate-100 placeholder-slate-400'
+        }`}
+      />
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        aria-label={`Open enquiry #${item.sl_no || item.id}`}
+        onClick={() => onOpen(item.id)}
+        className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-bold ${
+          isLight ? 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100' : 'border-amber-400/30 bg-amber-400/10 text-amber-300 hover:bg-amber-400/20'
+        }`}
+      >
+        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" /> Open
+      </button>
+    </div>
+  );
+}
+
+function FeedbackButton({ item, onOpen, isLight }) {
+  if (item.status?.trim().toLowerCase() !== 'completed') return null;
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(item)}
+      title="Review the feedback link and confirm sending via WhatsApp"
+      className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-bold ${
+        isLight ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100' : 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300 hover:bg-emerald-400/20'
+      }`}
+    >
+      <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" /> Send Feedback Link
+    </button>
+  );
+}
+
+function EnquiryPreview({ item, isLight, onClose, onFeedback }) {
+  const dialogRef = useRef(null);
+  useEscapeKey(onClose);
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+
+  const money = value => value == null || value === '' ? null : '₹' + Number(value).toLocaleString('en-IN');
+  const sections = {
+    'Client & project': {
+      Client: item.client_name, Phone: item.client_phone,
+      Site: item.site_location, Division: item.department,
+      Reference: item.reference, 'Start date': item.start_date,
+    },
+    'Workflow': {
+      Status: item.status, Priority: item.priority,
+      Designer: item.designer_name, 'Design assigned': item.design_assigned_date, 'Design approved': item.design_approved_date,
+      'Site supervisor': item.site_supervisor_name, 'Site visit': item.site_visit_date,
+      'Drop reason': item.drop_reason,
+    },
+    'Quotation & job card': {
+      'Quote requested': Number(item.is_quote_requested) ? 'Yes' : 'No',
+      'Quotation number': item.quotation_number, 'Quote completed': item.quote_done_date,
+      'Quotation amount': money(item.quotation_amount), 'Job card number': item.job_card_no, 'Job card date': item.job_card_date,
+      'Design advance status': item.design_advance_status, 'Design advance': money(item.design_advance_amount),
+      'Final balance': money(item.final_balance_amount), 'Execution advance status': item.execution_advance_status,
+      'Execution advance': money(item.execution_advance_amount),
+    },
+    'Linked records & history': {
+      Task: item.linked_task_title, 'Task ID': item.linked_task_id, 'Quotation ID': item.linked_quotation_id,
+      'Confirmed work ID': item.linked_work_confirmed_id, 'Enquiry ID': item.id, 'Created by': item.created_by_name,
+      Created: item.created_at, Updated: item.updated_at,
+      'Designer ID': item.designer_id, 'Supervisor ID': item.site_supervisor_id, 'Creator ID': item.created_by_id,
+    },
+  };
+
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="enquiry-preview-title"
+      onCancel={onClose}
+      onClick={e => { if (e.target === e.currentTarget) onClose(); }}
+      className={`m-auto w-[94vw] max-w-3xl rounded-2xl border p-0 shadow-2xl backdrop:bg-black/70 ${
+        isLight ? 'bg-white text-slate-900 border-slate-200' : 'bg-[#161b22] text-slate-100 border-slate-700'
+      }`}
+    >
+      <div className="flex max-h-[88dvh] flex-col [overflow-wrap:anywhere] whitespace-normal">
+        <header className="flex items-center justify-between gap-3 border-b border-slate-500/25 px-5 py-3">
+          <h2 id="enquiry-preview-title" className="text-lg font-bold">Enquiry #{item.sl_no || item.id} · {item.project_name}</h2>
+          <button type="button" aria-label="Close enquiry" onClick={onClose} className="rounded-lg p-2 hover:bg-slate-500/20">
+            <X className="h-5 w-5" />
+          </button>
+        </header>
+        <div className="space-y-5 overflow-y-auto overscroll-contain p-5">
+          <FeedbackButton item={item} onOpen={onFeedback} isLight={isLight} />
+          <section className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4">
+            <h3 className="font-bold">Remarks &amp; client specifications</h3>
+            <p className="mt-2 whitespace-pre-wrap text-base leading-7">{item.remarks || 'No remarks recorded.'}</p>
+          </section>
+          {Object.entries(sections).map(([title, fields]) => (
+            <section key={title}>
+              <h3 className="mb-3 border-b border-slate-500/25 pb-2 font-bold">{title}</h3>
+              <dl className="grid gap-4 sm:grid-cols-2 md:grid-cols-3">
+                {Object.entries(fields).map(([label, value]) => (
+                  <div key={label} className={label === 'Drop reason' ? 'col-span-full' : ''}>
+                    <dt className={isLight ? 'text-xs text-slate-600' : 'text-xs text-slate-400'}>{label}</dt>
+                    <dd className="mt-1 whitespace-pre-wrap text-sm font-medium">{value === '' ? '—' : value ?? '—'}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          ))}
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
+function DropReasonDialog({ item, isLight, onClose, onConfirm }) {
+  const dialogRef = useRef(null);
+  const [reason, setReason] = useState(item.drop_reason || '');
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const cancel = () => {
+    if (!saving) onClose();
+  };
+  useEscapeKey(cancel);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+
+  const submit = async (event) => {
+    event.preventDefault();
+    if (!reason.trim() || saving) return;
+    setSaving(true);
+    setFailed(false);
+    const saved = await onConfirm(reason.trim());
+    if (saved === false) {
+      setFailed(true);
+      setSaving(false);
+    } else {
+      onClose();
+    }
+  };
+
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="drop-reason-title"
+      onCancel={(e) => { e.preventDefault(); cancel(); }}
+      onClick={(e) => { if (e.target === e.currentTarget) cancel(); }}
+      className={`m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border p-0 shadow-2xl backdrop:bg-black/70 ${
+        isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#161b22] border-[#30363d] text-white'
+      }`}
+    >
+      <form onSubmit={submit} className="p-5 space-y-4">
+        <div>
+          <h3 id="drop-reason-title" className="text-lg font-extrabold">Why Dropped?</h3>
+          <p className={`mt-1 text-sm break-words ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
+            {item.sl_no && `#${item.sl_no} · `}{item.project_name || item.client_name || 'New enquiry'}
+          </p>
+        </div>
+        <input
+          aria-label="Drop reason"
+          placeholder="Enter the reason for dropping this enquiry"
+          required
+          readOnly={saving}
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          className={`w-full rounded-xl border px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 ${
+            isLight ? 'bg-slate-50 border-slate-300' : 'bg-[#0d1117] border-white/15'
+          }`}
+        />
+        {failed && <p role="alert" className="text-sm text-red-500">The server didn’t confirm the reason. Please try again.</p>}
+        <div className="flex justify-end gap-2 text-sm font-bold">
+          <button type="button" disabled={saving} onClick={cancel} className="rounded-xl px-4 py-2 hover:bg-slate-500/10">
+            Cancel
+          </button>
+          <button type="submit" disabled={saving || !reason.trim()} className="rounded-xl px-4 py-2 bg-purple-600 text-white hover:bg-purple-700 disabled:opacity-50">
+            {saving ? 'Saving…' : 'Confirm reason'}
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
+function DropReasonField({ value, onSave, isLight = false, fullWidth = false }) {
+  const [text, setText] = useState(value || '');
+
+  useEffect(() => {
+    setText(value || '');
+  }, [value]);
+
+  const commitSave = (event) => {
+    const trimmed = event.target.value.trim();
+    const current = (value || '').trim();
+    if (trimmed !== current) {
+      onSave(trimmed || null);
+    }
+  };
+
+  return (
+    <div className={`${fullWidth ? 'w-full' : 'w-full min-w-[210px]'} flex flex-col gap-0.5 text-left`}>
+      <label className="text-[10px] font-bold uppercase tracking-wider text-purple-500 dark:text-purple-300 px-0.5">
+        Why Dropped?
+      </label>
+      <input
+        type="text"
+        value={text}
+        placeholder="Enter reason why dropped..."
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commitSave}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            e.target.blur();
+          } else if (e.key === 'Escape') {
+            e.target.value = value || '';
+            setText(value || '');
+            e.target.blur();
+          }
+        }}
+        className={`w-full text-xs px-2 py-1 rounded-lg border transition outline-hidden ${
+          isLight
+            ? 'bg-purple-50 border-purple-300 text-slate-900 placeholder-purple-400 focus:border-purple-600 focus:ring-1 focus:ring-purple-500'
+            : 'bg-purple-950/30 border-purple-500/40 text-purple-100 placeholder-purple-300/50 focus:border-purple-400 focus:ring-1 focus:ring-purple-400'
+        }`}
+      />
+    </div>
+  );
+}
 
 // Universal custom hook for all Enquiry modals to handle Escape key & backdrop click/release dismiss
 function useModalDismiss(onClose) {
@@ -2390,11 +2700,15 @@ function CreateEnquiryModal({ onClose, onSuccess, availableDesigners, currentUse
     start_date: new Date().toISOString().split('T')[0],
     target_date: '',
     status: 'Enquiry',
+    drop_reason: '',
     remarks: ''
   });
 
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const { changeStatus, dropDialog } = useWorkflowStatus(isLight, (_, changes) =>
+    setFormData(prev => ({ ...prev, ...changes }))
+  );
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -2467,6 +2781,7 @@ function CreateEnquiryModal({ onClose, onSuccess, availableDesigners, currentUse
           </div>
         )}
 
+        {dropDialog}
         <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto flex-1">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
@@ -2600,7 +2915,7 @@ function CreateEnquiryModal({ onClose, onSuccess, availableDesigners, currentUse
               <label className="block text-[11px] font-black uppercase text-slate-400 mb-1">Initial Status</label>
               <select
                 value={formData.status}
-                onChange={(e) => setFormData({ ...formData, status: e.target.value })}
+                onChange={(e) => changeStatus(formData, e.target.value)}
                 className={`w-full px-3 py-2 rounded-xl border text-xs font-bold transition focus:outline-hidden ${
                   isLight ? 'bg-slate-50 border-slate-300' : 'bg-[#0d1117] border-white/10 text-white'
                 }`}
@@ -2611,6 +2926,21 @@ function CreateEnquiryModal({ onClose, onSuccess, availableDesigners, currentUse
               </select>
             </div>
           </div>
+
+          {isDroppedStatus(formData.status) && (
+            <div className="p-3 rounded-xl bg-purple-500/10 border border-purple-500/30">
+              <label className="block text-[11px] font-black uppercase text-purple-400 mb-1">Why Dropped? *</label>
+              <input
+                type="text"
+                placeholder="Enter reason why this enquiry is dropped..."
+                value={formData.drop_reason || ''}
+                onChange={(e) => setFormData({ ...formData, drop_reason: e.target.value })}
+                className={`w-full px-3 py-2 rounded-xl border text-xs font-medium transition focus:outline-hidden focus:border-purple-400 ${
+                  isLight ? 'bg-white border-purple-300 text-slate-900' : 'bg-[#0d1117] border-purple-500/30 text-white'
+                }`}
+              />
+            </div>
+          )}
 
           <div>
             <label className="block text-[11px] font-black uppercase text-slate-400 mb-1">Remarks &amp; Specifications</label>
@@ -2652,6 +2982,9 @@ function EnquiryDetailModal({ enquiry, onClose, onSave, dropdownOptions = {}, av
   const { handleBackdropMouseDown, handleBackdropMouseUp, stopCardPropagation } = useModalDismiss(onClose);
   const [formData, setFormData] = useState({ ...enquiry });
   const [saving, setSaving] = useState(false);
+  const { changeStatus, dropDialog } = useWorkflowStatus(isLight, (_, changes) =>
+    setFormData(prev => ({ ...prev, ...changes }))
+  );
 
   const handleSave = async () => {
     setSaving(true);
@@ -2662,8 +2995,9 @@ function EnquiryDetailModal({ enquiry, onClose, onSave, dropdownOptions = {}, av
         body: JSON.stringify(formData)
       });
       if (res.ok) {
+        const updatedRow = await res.json();
         showToast('Enquiry updated successfully!', 'success');
-        onSave(formData);
+        onSave(updatedRow || formData);
       } else {
         showToast('Failed to update enquiry on server', 'error');
       }
@@ -2708,13 +3042,14 @@ function EnquiryDetailModal({ enquiry, onClose, onSave, dropdownOptions = {}, av
         </div>
 
         <div className="p-5 space-y-4 overflow-y-auto flex-1">
+          {dropDialog}
           {/* Workflow Milestones Status Bar */}
           <div className="p-3 rounded-xl bg-slate-500/10 border border-slate-500/20 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex items-center space-x-1.5">
               <span className="text-slate-400">Status:</span>
               <select
                 value={formData.status}
-                onChange={(e) => setFormData({ ...formData, status: e.target.value })}
+                onChange={(e) => changeStatus(formData, e.target.value)}
                 className="px-2.5 py-1 rounded-lg bg-slate-900 text-amber-400 font-black border border-amber-500/30"
               >
                 {(dropdownOptions.status?.length > 0 ? dropdownOptions.status.map(s => s.value) : Object.keys(STATUS_CONFIG)).map(s => (
@@ -2758,6 +3093,23 @@ function EnquiryDetailModal({ enquiry, onClose, onSave, dropdownOptions = {}, av
               />
             </div>
           </div>
+
+          {isDroppedStatus(formData.status) && (
+            <div className="p-3 rounded-xl bg-purple-500/10 border border-purple-500/30">
+              <label className="block text-[11px] font-black uppercase text-purple-400 mb-1">
+                Why Dropped?
+              </label>
+              <input
+                type="text"
+                placeholder="Enter reason why this enquiry was dropped..."
+                value={formData.drop_reason || ''}
+                onChange={(e) => setFormData({ ...formData, drop_reason: e.target.value })}
+                className={`w-full px-3 py-2 rounded-xl border text-xs font-medium focus:outline-hidden focus:border-purple-400 ${
+                  isLight ? 'bg-white border-purple-300 text-slate-900' : 'bg-[#0d1117] border-purple-500/30 text-white'
+                }`}
+              />
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
@@ -3391,10 +3743,54 @@ function ScheduleSiteVisitModal({ enquiry, availableSupervisors, onClose, onSucc
   );
 }
 
-function WhatsAppQuickModal({ enquiry, onClose, showToast, isLight }) {
+async function sendEnquiryWhatsApp(enquiry, userId, gateway, message, feedback = false) {
+  try {
+    const response = await fetch(`/api/enquiries/${enquiry.id}/send-whatsapp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-user-id': String(userId) },
+      body: JSON.stringify({ message: message.trim(), phone: enquiry.client_phone, sender: gateway.user?.jid, feedback })
+    });
+    const result = await response.json();
+    if (!response.ok || !result.success) return result.error || 'WhatsApp could not confirm sending.';
+  } catch {
+    return 'Send status unknown. Check the chat before retrying.';
+  }
+}
+
+function WhatsAppQuickModal({ enquiry, feedback = false, userId, onClose, showToast, isLight }) {
+  const [gateway, setGateway] = useState(null);
+  const [pairing, setPairing] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState('');
+  const [offline, setOffline] = useState(false);
+  const gatewayPath = '/api/accounts/calendar/whatsapp/gateway-';
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let timer;
+    async function refresh() {
+      try {
+        const response = await fetch(gatewayPath + 'status', { signal: controller.signal, cache: 'no-store' });
+        if (!response.ok) throw new Error();
+        const status = await response.json();
+        if (controller.signal.aborted) return;
+        setGateway(status);
+        setOffline(false);
+        if (status.connected) setPairing(false);
+      } catch {
+        if (!controller.signal.aborted) setOffline(true);
+      } finally {
+        if (!controller.signal.aborted) timer = setTimeout(refresh, pairing ? 2000 : 5000);
+      }
+    }
+    refresh();
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [pairing]);
   const { handleBackdropMouseDown, handleBackdropMouseUp, stopCardPropagation } = useModalDismiss(onClose);
   const [template, setTemplate] = useState('welcome');
-  const cleanPhone = (enquiry.client_phone || '').replace(/[^0-9]/g, '');
+  const digits = String(enquiry.client_phone || '').replace(/\D/g, '');
+  const phone = /^0?\d{10}$/.test(digits) ? '91' + digits.slice(-10) : digits;
+  const validPhone = /^[+\d ()-]+$/.test(enquiry.client_phone || '') && /^[1-9]\d{9,14}$/.test(phone);
 
   const messages = {
     welcome: `Hello ${enquiry.client_name}, thank you for contacting Inter Ext Pvt. Ltd. We have registered your enquiry for "${enquiry.project_name}" (#${enquiry.sl_no}). Our technical team is reviewing your requirements.`,
@@ -3403,18 +3799,35 @@ function WhatsAppQuickModal({ enquiry, onClose, showToast, isLight }) {
     job_card: `Dear ${enquiry.client_name}, thank you for confirming the project. Job Card ${enquiry.job_card_no || ''} has been issued and fabrication is initiated under Inter Ext Quality Assurance.`
   };
 
-  const currentMsg = messages[template] || messages.welcome;
+  const [message, setMessage] = useState(feedback ? 'https://avora-feedback.interext-avora.workers.dev/' : messages[template]);
+  const canSend = gateway?.connected && !offline && validPhone && message.trim() && !sending;
 
-  const handleOpenWhatsApp = () => {
-    if (!cleanPhone) {
-      if (showToast) showToast('No phone number available for this client', 'error');
-      return;
+  async function connect() {
+    setError('');
+    setPairing(true);
+    if (gateway?.qr || gateway?.isConnecting) return;
+    try {
+      const response = await fetch(gatewayPath + 'link', { method: 'POST' });
+      if (!response.ok) throw new Error();
+    } catch {
+      setError('Could not start pairing. Try connecting again.');
+      setPairing(false);
     }
-    const encoded = encodeURIComponent(currentMsg);
-    window.open(`https://wa.me/${cleanPhone}?text=${encoded}`, '_blank');
-    if (showToast) showToast('WhatsApp chat launched', 'success');
-    onClose();
-  };
+  }
+
+  async function send() {
+    if (!canSend) return;
+    setSending(true);
+    setError('');
+    try {
+      const error = await sendEnquiryWhatsApp(enquiry, userId, gateway, message, feedback);
+      if (error) return setError(error);
+      showToast('WhatsApp message sent to +' + phone, 'success');
+      onClose();
+    } finally {
+      setSending(false);
+    }
+  }
 
   return createPortal(
     <div
@@ -3423,7 +3836,7 @@ function WhatsAppQuickModal({ enquiry, onClose, showToast, isLight }) {
       onMouseUp={handleBackdropMouseUp}
     >
       <div 
-        className={`w-full max-w-md rounded-2xl border shadow-2xl p-5 cursor-default ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}
+        className={`w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl border shadow-2xl p-5 cursor-default ${isLight ? 'bg-white border-slate-200' : 'bg-[#161b22] border-[#30363d]'}`}
         onClick={stopCardPropagation}
         onMouseDown={stopCardPropagation}
       >
@@ -3431,43 +3844,67 @@ function WhatsAppQuickModal({ enquiry, onClose, showToast, isLight }) {
           <div className="flex items-center space-x-2">
             <MessageCircle className="w-5 h-5 text-emerald-400" />
             <div>
-              <h3 className="font-extrabold text-sm text-slate-900 dark:text-white">Quick WhatsApp Message</h3>
-              <p className="text-[11px] text-slate-400">{enquiry.client_name} • {enquiry.client_phone || 'No phone'}</p>
+              <h3 className="font-extrabold text-sm text-slate-900 dark:text-white">{feedback ? 'Send feedback link via WhatsApp?' : 'Quick WhatsApp Message'}</h3>
+              <p className="text-[11px] text-slate-400">{enquiry.client_name} • {validPhone ? '+' + phone : 'Save one valid phone number'}</p>
             </div>
           </div>
           <button onClick={onClose} className="p-1 text-slate-400 hover:text-white"><X className="w-4 h-4" /></button>
         </div>
 
         <div className="py-4 space-y-3.5">
-          <div>
-            <label className="block text-[11px] font-black uppercase text-slate-400 mb-1">Message Template</label>
-            <select
-              value={template}
-              onChange={e => setTemplate(e.target.value)}
-              className={`w-full px-3 py-2 rounded-xl border text-xs font-bold ${isLight ? 'bg-slate-50 border-slate-300' : 'bg-[#0d1117] border-white/10 text-white'}`}
-            >
-              <option value="welcome">1. Lead Intake &amp; Welcome Acknowledgment</option>
-              <option value="site_visit">2. Site Visit &amp; Measurement Notice</option>
-              <option value="quote">3. Commercial Quotation Submission</option>
-              <option value="job_card">4. Work Confirmed &amp; Job Card Initiated</option>
-            </select>
+          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3 text-xs">
+            {offline ? <p role="alert">Gateway unavailable. Reconnecting…</p>
+              : !gateway ? <p>Checking WhatsApp…</p>
+              : gateway.connected ? <p className="font-semibold">Sending from {gateway.user?.name} (+{gateway.user?.phone})</p>
+              : pairing ? (
+                <div className="space-y-2 text-center">
+                  <p>On the company phone, open WhatsApp, select Linked devices, then Link a device.</p>
+                  {gateway.qr ? <img className="mx-auto w-56 max-w-full rounded-lg" alt="Scan to connect WhatsApp" src={gateway.qr} />
+                    : <p role="status">Waiting for a fresh QR code…</p>}
+                  <button onClick={() => setPairing(false)} className="underline">Hide QR code</button>
+                </div>
+              ) : (
+                <button onClick={connect} className="w-full rounded-lg bg-emerald-600 p-2 font-bold text-white">Connect WhatsApp via QR</button>
+              )}
           </div>
+          {feedback ? (
+            <p className="rounded-xl border border-slate-500/30 p-3 text-sm break-all">{message}</p>
+          ) : (
+            <>
+              <div>
+                <label className="block text-[11px] font-black uppercase text-slate-400 mb-1">Message Template</label>
+                <select
+                  value={template}
+                  disabled={sending}
+                  onChange={e => { setTemplate(e.target.value); setMessage(messages[e.target.value]); setError(''); }}
+                  className={`w-full px-3 py-2 rounded-xl border text-xs font-bold ${isLight ? 'bg-slate-50 border-slate-300' : 'bg-[#0d1117] border-white/10 text-white'}`}
+                >
+                  <option value="welcome">1. Lead Intake &amp; Welcome Acknowledgment</option>
+                  <option value="site_visit">2. Site Visit &amp; Measurement Notice</option>
+                  <option value="quote">3. Commercial Quotation Submission</option>
+                  <option value="job_card">4. Work Confirmed &amp; Job Card Initiated</option>
+                </select>
+              </div>
 
-          <div>
-            <label className="block text-[11px] font-black uppercase text-slate-400 mb-1">Message Preview</label>
-            <div className={`p-3 rounded-xl border text-xs font-medium ${isLight ? 'bg-slate-50 border-slate-200 text-slate-800' : 'bg-[#0d1117] border-white/10 text-slate-200'}`}>
-              {currentMsg}
-            </div>
-          </div>
+              <div>
+                <label className="block text-[11px] font-black uppercase text-slate-400 mb-1">Message</label>
+                <textarea aria-label="WhatsApp message" rows={5} maxLength={4096} disabled={sending}
+                  value={message} onChange={e => setMessage(e.target.value)}
+                  className={`w-full rounded-xl border p-3 text-sm ${isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#0d1117] border-white/10 text-white'}`} />
+              </div>
+            </>
+          )}
+          {error && <p role="alert" className="text-xs text-red-500">{error}</p>}
 
           <div className="flex items-center justify-end space-x-2 pt-2 border-t border-slate-200 dark:border-white/[0.08]">
             <button onClick={onClose} className="px-3 py-1.5 rounded-xl text-xs font-bold text-slate-400 hover:text-white">Cancel</button>
             <button
-              onClick={handleOpenWhatsApp}
-              className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-black text-xs shadow-md active:scale-95 cursor-pointer flex items-center space-x-1.5"
+              onClick={send}
+              disabled={!canSend}
+              className="disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-black text-xs shadow-md active:scale-95 cursor-pointer flex items-center space-x-1.5"
             >
               <Send className="w-3.5 h-3.5" />
-              <span>Launch WhatsApp Chat</span>
+              <span>{sending ? 'Sending…' : feedback ? 'Send Link' : 'Send WhatsApp'}</span>
             </button>
           </div>
         </div>

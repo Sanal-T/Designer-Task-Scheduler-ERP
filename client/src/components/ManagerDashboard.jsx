@@ -12,6 +12,7 @@ import DesignersRosterView from './DesignersRosterView';
 import StaffTimeAnalytics from './StaffTimeAnalytics';
 import WorkTransferDetailsModal from './WorkTransferDetailsModal';
 import DesignTimeTrackerDailyReportModal from './DesignTimeTrackerDailyReportModal';
+import ProjectReports from './ProjectReports';
 import ComplaintsRegister from './ComplaintsRegister';
 import { getTaskDeadlineInfo, getEffectiveDeadline, getPersonDeduplicatedActiveSeconds, getUserAssociatedTasks, isBreakTask, isBreakActivity } from '../utils/timeUtils';
 import { isSeniorDesigner } from './DesignerPopup';
@@ -79,6 +80,7 @@ export default function ManagerDashboard({
   const [searchQuery, setSearchQuery] = useState('');
   const [rosterSearch, setRosterSearch] = useState('');
   const [isTimeTrackerModalOpen, setIsTimeTrackerModalOpen] = useState(false);
+  const [showProjectReports, setShowProjectReports] = useState(false);
   const [timeTrackerInitialDesignerId, setTimeTrackerInitialDesignerId] = useState('all');
   const [timeTrackerInitialDateScope, setTimeTrackerInitialDateScope] = useState('today');
   const [tick, setTick] = useState(0);
@@ -874,7 +876,14 @@ export default function ManagerDashboard({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 sm:gap-3 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+
+            {!isShyamMurali && (
+              <button type="button" onClick={() => setShowProjectReports(true)}
+                className="flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs font-bold text-amber-800 dark:text-amber-300 hover:bg-amber-500/20">
+                <FileText className="h-4 w-4" /> Daily &amp; Monthly Reports
+              </button>
+            )}
 
             {!isShyamMurali && (
               <button
@@ -2860,6 +2869,10 @@ export default function ManagerDashboard({
       )}
 
       {/* Design Time Tracker Daily Report Modal */}
+      {showProjectReports && !isShyamMurali && (
+        <ProjectReports tasks={tasks} designers={designers} theme={theme} initialDate={selectedDate}
+          onClose={() => setShowProjectReports(false)} />
+      )}
       <DesignTimeTrackerDailyReportModal
         isOpen={isTimeTrackerModalOpen}
         onClose={() => setIsTimeTrackerModalOpen(false)}
