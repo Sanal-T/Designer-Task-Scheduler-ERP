@@ -119,7 +119,8 @@ async function sendAutomatedWhatsApp(cleanPhone, message, options = {}) {
   const localStatus = localWhatsAppService.getLocalWhatsAppStatus();
   if (localStatus.connected) {
     const localResult = await localWhatsAppService.sendLocalWhatsAppMessage(targetPhone, message);
-    if (localResult.automated) {
+    // An unconfirmed message may already have arrived. Avoid a duplicate via another provider.
+    if (localResult.automated || localResult.status === 'unconfirmed') {
       return localResult;
     }
     // If local send failed, fall through to other options

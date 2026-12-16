@@ -12,7 +12,8 @@ const pino = require('pino');
 const {
   default: makeWASocket,
   useMultiFileAuthState,
-  fetchLatestWaWebVersion,
+  jidNormalizedUser,
+  generateMessageIDV2,
   Browsers,
   DisconnectReason
 } = require('@whiskeysockets/baileys');
@@ -26,8 +27,6 @@ let isConnected = false;
 let connectedUser = null;
 let ioInstance = null;
 let isConnecting = false;
-let webVersion;
-let refreshVersionAt = 0;
 
 // Ensure auth directory exists
 if (!fs.existsSync(AUTH_DIR)) {
@@ -51,16 +50,11 @@ async function startLocalWhatsApp(io = null) {
 
     const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
 
-    // The bundled Web revision can expire and cause a 405 before QR pairing.
-    if (Date.now() >= refreshVersionAt) {
-      const latest = await fetchLatestWaWebVersion({ timeout: 6000 });
-      if (latest.isLatest || !webVersion) webVersion = latest.version;
-      refreshVersionAt = Date.now() + (latest.isLatest ? 3600000 : 60000);
-    }
+    // Keep the Web protocol version paired with the installed connector.
     sock = makeWASocket({
-      version: webVersion,
       auth: state,
-      printQRInTerminal: false,
+      syncFullHistory: false,
+      markOnlineOnConnect: false,
       logger: pino({ level: 'silent' }),
       browser: Browsers.ubuntu('Chrome')
     });
@@ -89,7 +83,7 @@ async function startLocalWhatsApp(io = null) {
         currentQRDataUrl = null;
         isConnecting = false;
         const userJid = sock?.user?.id || '';
-        const phone = userJid.split(':')[0] || userJid.split('@')[0];
+        const phone = jidNormalizedUser(userJid).split('@')[0];
         connectedUser = {
           jid: userJid,
           phone,
@@ -177,18 +171,38 @@ async function sendLocalWhatsAppMessage(rawPhone, message) {
 
     const jid = `${formattedPhone}@s.whatsapp.net`;
 
-    const result = await sock.sendMessage(jid, { text: message });
-    if (!result?.key?.id) return { automated: false, reason: 'Missing WhatsApp message ID' };
+    // A locally generated message ID alone does not confirm server acceptance.
+    const connection = sock;
+    const messageId = generateMessageIDV2(connection.user.id);
+    let onAck;
+    let timeout;
+    const acknowledged = new Promise(resolve => {
+      onAck = ({ attrs }) => {
+        if (attrs.id === messageId) resolve(attrs.error ? 'rejected' : 'accepted');
+      };
+      connection.ws.on('CB:ack,class:message', onAck);
+    });
+    try {
+      const result = await connection.sendMessage(jid, { text: message }, { messageId });
+      if (result?.key?.id !== messageId) return { automated: false, reason: 'Missing WhatsApp message ID' };
+      const status = await Promise.race([acknowledged, new Promise(resolve => {
+        timeout = setTimeout(() => resolve('unconfirmed'), 15000);
+      })]);
+      if (status !== 'accepted') return { automated: false, reason: status, status };
+    } finally {
+      clearTimeout(timeout);
+      connection.ws.off('CB:ack,class:message', onAck);
+    }
 
     return {
       automated: true,
       provider: 'local_gateway',
-      status: 'delivered',
+      status: 'sent',
       phone: formattedPhone,
-      messageId: result.key.id
+      messageId
     };
   } catch (err) {
-    console.error('[LocalWhatsApp] Send error:', err.message);
+    console.error('[LocalWhatsApp] Send error:', err.message, err.output?.statusCode, err.stack?.split('\n').slice(1, 6).join('\n'));
     return {
       automated: false,
       provider: 'local_gateway',

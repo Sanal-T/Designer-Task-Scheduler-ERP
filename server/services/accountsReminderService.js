@@ -6,6 +6,7 @@
 
 const db = require('../database');
 const whatsappService = require('./whatsappService');
+const remindersPaused = process.env.WHATSAPP_REMINDERS_PAUSED === '1';
 
 function getISTDateString(d = new Date()) {
   try {
@@ -24,6 +25,7 @@ function getISTDateString(d = new Date()) {
  * Checks all pending accounts calendar events and sends automated WhatsApp reminders
  */
 async function runAutomatedAccountsReminders(io = null) {
+  if (remindersPaused) return { success: false, reason: 'WhatsApp reminders paused' };
   try {
     // 1. Fetch current settings
     const settings = await new Promise((resolve) => {
@@ -33,7 +35,7 @@ async function runAutomatedAccountsReminders(io = null) {
     if (!settings) return { success: false, reason: 'No settings found' };
 
     // If automated reminders disabled or no phone provided, skip
-    if (!settings.auto_remind_whatsapp || !settings.developer_whatsapp) {
+    if (Number(settings.auto_remind_whatsapp) !== 1 || !settings.developer_whatsapp) {
       return { success: false, reason: 'Automated WhatsApp reminders disabled or phone missing' };
     }
 
@@ -86,12 +88,15 @@ async function runAutomatedAccountsReminders(io = null) {
       // 5. Deliver automated message to all configured phone numbers
       for (const phone of cleanPhones) {
         // Check if already dispatched today to this phone for this event and milestone
-        const alreadySent = await new Promise((resolve) => {
+        const dateCheck = db.pool
+          ? "(sent_at::timestamptz AT TIME ZONE 'Asia/Kolkata')::date = ?::date"
+          : "DATE(sent_at, '+5 hours', '+30 minutes') = ?";
+        const alreadySent = await new Promise((resolve, reject) => {
           db.get(
             `SELECT id FROM accounts_calendar_reminders_log 
-             WHERE event_id = ? AND reminder_type = ? AND phone = ? AND DATE(sent_at, 'localtime') = DATE('now', 'localtime')`,
-            [ev.id, milestone.type, phone],
-            (err, row) => resolve(Boolean(row))
+             WHERE event_id = ? AND reminder_type = ? AND phone = ? AND ${dateCheck} LIMIT 1`,
+            [ev.id, milestone.type, phone, todayStr],
+            (err, row) => err ? reject(err) : resolve(Boolean(row))
           );
         });
 
@@ -103,13 +108,13 @@ async function runAutomatedAccountsReminders(io = null) {
         const responseText = deliveryResult.response || deliveryResult.error || deliveryResult.reason || '';
 
         // 6. Record audit log for this recipient
-        await new Promise((resolve) => {
+        await new Promise((resolve, reject) => {
           db.run(
             `INSERT INTO accounts_calendar_reminders_log (
-              event_id, phone, recipient_name, reminder_type, message, status, gateway_response
-            ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+              event_id, phone, recipient_name, reminder_type, message, status, gateway_response, sent_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`,
             [ev.id, phone, 'Accounts Manager', milestone.type, message, status, responseText],
-            () => resolve()
+            err => err ? reject(err) : resolve()
           );
         });
 
@@ -193,6 +198,7 @@ function initAccountsReminderScheduler(io = null) {
 }
 
 module.exports = {
+  remindersPaused,
   getISTDateString,
   runAutomatedAccountsReminders,
   initAccountsReminderScheduler

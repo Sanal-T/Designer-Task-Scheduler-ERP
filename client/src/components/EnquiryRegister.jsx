@@ -2334,6 +2334,7 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
         <WhatsAppQuickModal
           enquiry={whatsAppDraft.enquiry}
           feedback={whatsAppDraft.feedback}
+          onSavePhone={phone => handleCellUpdate(whatsAppDraft.enquiry.id, 'client_phone', phone)}
           userId={userId}
           onClose={() => setWhatsAppDraft(null)}
           showToast={showToast}
@@ -3757,7 +3758,13 @@ async function sendEnquiryWhatsApp(enquiry, userId, gateway, message, feedback =
   }
 }
 
-function WhatsAppQuickModal({ enquiry, feedback = false, userId, onClose, showToast, isLight }) {
+function whatsappNumber(value) {
+  const digits = String(value || '').replace(/\D/g, '');
+  const phone = /^0?\d{10}$/.test(digits) ? '91' + digits.slice(-10) : digits;
+  return /^[+\d ()-]+$/.test(value || '') && /^[1-9]\d{9,14}$/.test(phone) ? phone : '';
+}
+
+function WhatsAppQuickModal({ enquiry, feedback = false, userId, onClose, onSavePhone, showToast, isLight }) {
   const [gateway, setGateway] = useState(null);
   const [pairing, setPairing] = useState(false);
   const [sending, setSending] = useState(false);
@@ -3787,20 +3794,33 @@ function WhatsAppQuickModal({ enquiry, feedback = false, userId, onClose, showTo
     return () => { controller.abort(); clearTimeout(timer); };
   }, [pairing]);
   const { handleBackdropMouseDown, handleBackdropMouseUp, stopCardPropagation } = useModalDismiss(onClose);
-  const [template, setTemplate] = useState('welcome');
-  const digits = String(enquiry.client_phone || '').replace(/\D/g, '');
-  const phone = /^0?\d{10}$/.test(digits) ? '91' + digits.slice(-10) : digits;
-  const validPhone = /^[+\d ()-]+$/.test(enquiry.client_phone || '') && /^[1-9]\d{9,14}$/.test(phone);
+  const [template, setTemplate] = useState(feedback ? 'feedback' : 'welcome');
+  const isFeedback = template === 'feedback';
+  const [savedPhone, setSavedPhone] = useState(enquiry.client_phone || '');
+  const [draftPhone, setDraftPhone] = useState(savedPhone);
+  const [savingPhone, setSavingPhone] = useState(false);
+  const phone = whatsappNumber(savedPhone);
+
+  async function savePhone() {
+    const value = draftPhone.trim();
+    if (savingPhone || !whatsappNumber(value)) return;
+    setSavingPhone(true);
+    setError('');
+    if (await onSavePhone(value)) setSavedPhone(value);
+    else setError('Could not save the phone number. Please try again.');
+    setSavingPhone(false);
+  }
 
   const messages = {
+    feedback: 'https://avora-feedback.interext-avora.workers.dev/',
     welcome: `Hello ${enquiry.client_name}, thank you for contacting Inter Ext Pvt. Ltd. We have registered your enquiry for "${enquiry.project_name}" (#${enquiry.sl_no}). Our technical team is reviewing your requirements.`,
     quote: `Dear ${enquiry.client_name}, your quotation for "${enquiry.project_name}" (${enquiry.quotation_number || 'Quotation'}) has been prepared by our estimation team. Please review the details at your convenience.`,
     site_visit: `Hello ${enquiry.client_name}, our site engineer is scheduled to conduct the on-site inspection and measurement for "${enquiry.project_name}". Please let us know if the site is accessible.`,
     job_card: `Dear ${enquiry.client_name}, thank you for confirming the project. Job Card ${enquiry.job_card_no || ''} has been issued and fabrication is initiated under Inter Ext Quality Assurance.`
   };
 
-  const [message, setMessage] = useState(feedback ? 'https://avora-feedback.interext-avora.workers.dev/' : messages[template]);
-  const canSend = gateway?.connected && !offline && validPhone && message.trim() && !sending;
+  const [message, setMessage] = useState(messages[template]);
+  const canSend = gateway?.connected && !offline && phone && message.trim() && !sending;
 
   async function connect() {
     setError('');
@@ -3820,7 +3840,7 @@ function WhatsAppQuickModal({ enquiry, feedback = false, userId, onClose, showTo
     setSending(true);
     setError('');
     try {
-      const error = await sendEnquiryWhatsApp(enquiry, userId, gateway, message, feedback);
+      const error = await sendEnquiryWhatsApp({ ...enquiry, client_phone: savedPhone }, userId, gateway, message, isFeedback);
       if (error) return setError(error);
       showToast('WhatsApp message sent to +' + phone, 'success');
       onClose();
@@ -3844,14 +3864,30 @@ function WhatsAppQuickModal({ enquiry, feedback = false, userId, onClose, showTo
           <div className="flex items-center space-x-2">
             <MessageCircle className="w-5 h-5 text-emerald-400" />
             <div>
-              <h3 className="font-extrabold text-sm text-slate-900 dark:text-white">{feedback ? 'Send feedback link via WhatsApp?' : 'Quick WhatsApp Message'}</h3>
-              <p className="text-[11px] text-slate-400">{enquiry.client_name} • {validPhone ? '+' + phone : 'Save one valid phone number'}</p>
+              <h3 className="font-extrabold text-sm text-slate-900 dark:text-white">{isFeedback ? 'Send feedback link via WhatsApp?' : 'Quick WhatsApp Message'}</h3>
+              <p className="mt-1 break-words text-xs">#{enquiry.sl_no || enquiry.id} · {enquiry.project_name}</p>
+              <p className="mt-1 text-xs font-semibold">{enquiry.client_name}{phone && ' · +' + phone}</p>
             </div>
           </div>
           <button onClick={onClose} className="p-1 text-slate-400 hover:text-white"><X className="w-4 h-4" /></button>
         </div>
 
         <div className="py-4 space-y-3.5">
+          {!phone && (
+            <div className="space-y-2 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-xs">
+              <label htmlFor="whatsapp-recipient" className="font-bold">Client WhatsApp number</label>
+              <p>Save one valid number for this enquiry. Saving won’t send a message.</p>
+              <div className="flex gap-2">
+                <input id="whatsapp-recipient" type="tel" value={draftPhone} disabled={savingPhone}
+                  onChange={e => setDraftPhone(e.target.value)} placeholder="10 digits or +country code"
+                  className="min-w-0 flex-1 rounded-lg border border-slate-500/40 bg-transparent p-2 text-sm" />
+                <button type="button" disabled={savingPhone || !whatsappNumber(draftPhone.trim())} onClick={savePhone}
+                  className="rounded-lg bg-amber-400 px-3 font-bold text-slate-950 disabled:opacity-50">
+                  {savingPhone ? 'Saving…' : 'Save number'}
+                </button>
+              </div>
+            </div>
+          )}
           <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3 text-xs">
             {offline ? <p role="alert">Gateway unavailable. Reconnecting…</p>
               : !gateway ? <p>Checking WhatsApp…</p>
@@ -3867,10 +3903,7 @@ function WhatsAppQuickModal({ enquiry, feedback = false, userId, onClose, showTo
                 <button onClick={connect} className="w-full rounded-lg bg-emerald-600 p-2 font-bold text-white">Connect WhatsApp via QR</button>
               )}
           </div>
-          {feedback ? (
-            <p className="rounded-xl border border-slate-500/30 p-3 text-sm break-all">{message}</p>
-          ) : (
-            <>
+          {!feedback && (
               <div>
                 <label className="block text-[11px] font-black uppercase text-slate-400 mb-1">Message Template</label>
                 <select
@@ -3883,16 +3916,19 @@ function WhatsAppQuickModal({ enquiry, feedback = false, userId, onClose, showTo
                   <option value="site_visit">2. Site Visit &amp; Measurement Notice</option>
                   <option value="quote">3. Commercial Quotation Submission</option>
                   <option value="job_card">4. Work Confirmed &amp; Job Card Initiated</option>
+                  {enquiry.status?.trim().toLowerCase() === 'completed' && <option value="feedback">5. Send Feedback Link</option>}
                 </select>
               </div>
-
+          )}
+          {isFeedback ? (
+            <p className="rounded-xl border border-slate-500/30 p-3 text-sm break-all">{message}</p>
+          ) : (
               <div>
                 <label className="block text-[11px] font-black uppercase text-slate-400 mb-1">Message</label>
                 <textarea aria-label="WhatsApp message" rows={5} maxLength={4096} disabled={sending}
                   value={message} onChange={e => setMessage(e.target.value)}
                   className={`w-full rounded-xl border p-3 text-sm ${isLight ? 'bg-slate-50 border-slate-300 text-slate-900' : 'bg-[#0d1117] border-white/10 text-white'}`} />
               </div>
-            </>
           )}
           {error && <p role="alert" className="text-xs text-red-500">{error}</p>}
 
@@ -3904,7 +3940,7 @@ function WhatsAppQuickModal({ enquiry, feedback = false, userId, onClose, showTo
               className="disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-black text-xs shadow-md active:scale-95 cursor-pointer flex items-center space-x-1.5"
             >
               <Send className="w-3.5 h-3.5" />
-              <span>{sending ? 'Sending…' : feedback ? 'Send Link' : 'Send WhatsApp'}</span>
+              <span>{sending ? 'Sending…' : isFeedback ? 'Send Link' : 'Send WhatsApp'}</span>
             </button>
           </div>
         </div>

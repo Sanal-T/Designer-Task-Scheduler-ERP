@@ -323,7 +323,8 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
           const loaded = {
             google_calendar_url: sData.settings.google_calendar_url || '',
             developer_whatsapp: sData.settings.developer_whatsapp || '917510893422',
-            auto_remind_whatsapp: sData.settings.auto_remind_whatsapp ?? 1,
+            remindersPaused: sData.remindersPaused,
+            auto_remind_whatsapp: Number(sData.settings.auto_remind_whatsapp) === 1 ? 1 : 0,
             last_synced_at: sData.settings.last_synced_at,
             whatsapp_api_key: sData.settings.whatsapp_api_key || '',
             whatsapp_gateway_url: sData.settings.whatsapp_gateway_url || '',
@@ -1593,12 +1594,12 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
             <button
               type="button"
               onClick={handleTriggerAutoReminders}
-              disabled={syncing}
+              disabled={syncing || settings.remindersPaused}
               className="px-2.5 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white shadow-xs transition-all flex items-center gap-1 cursor-pointer shrink-0"
               title="Scan pending compliance events now and trigger automatic WhatsApp delivery"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
-              <span>Run Auto-Remind</span>
+              <span>{settings.remindersPaused ? 'Reminders paused' : 'Run Auto-Remind'}</span>
             </button>
 
             {/* View Reminder Logs */}
@@ -2360,7 +2361,7 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
                   <Phone className="w-4 h-4 text-emerald-500" />
                   <div>
                     <span className="font-bold text-slate-900 dark:text-white block">
-                      Send WhatsApp Notification to Configured Recipients
+                      {settings.remindersPaused ? 'WhatsApp notifications paused' : 'Send WhatsApp Notification to Configured Recipients'}
                     </span>
                     <span className="text-[10px] text-slate-500 dark:text-slate-400">
                       Alert to: {parsePhoneNumbersList(settings.developer_whatsapp).join(', ') || 'No numbers configured'}
@@ -2369,7 +2370,8 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
                 </div>
                 <input
                   type="checkbox"
-                  checked={formData.notify_whatsapp}
+                  disabled={settings.remindersPaused}
+                  checked={!settings.remindersPaused && formData.notify_whatsapp}
                   onChange={(e) => setFormData({ ...formData, notify_whatsapp: e.target.checked })}
                   className="w-4 h-4 accent-amber-500 rounded cursor-pointer"
                 />
@@ -2612,12 +2614,13 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
                   <label className="flex items-center gap-2 cursor-pointer text-xs">
                     <input
                       type="checkbox"
-                      checked={Boolean(settings.auto_remind_whatsapp)}
+                      disabled={settings.remindersPaused}
+                      checked={!settings.remindersPaused && Boolean(settings.auto_remind_whatsapp)}
                       onChange={(e) => setSettings({ ...settings, auto_remind_whatsapp: e.target.checked ? 1 : 0 })}
                       className="rounded accent-emerald-500"
                     />
                     <span className="font-semibold text-slate-700 dark:text-slate-300">
-                      Enable automated daily background reminders
+                      {settings.remindersPaused ? 'Automatic WhatsApp reminders paused on server' : 'Enable automated daily background reminders'}
                     </span>
                   </label>
                 </div>

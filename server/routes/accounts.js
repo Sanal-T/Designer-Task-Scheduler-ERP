@@ -2575,7 +2575,7 @@ router.post('/calendar-events', async (req, res) => {
       }
 
       let whatsappInfo = null;
-      if (notify_whatsapp) {
+      if (notify_whatsapp && !accountsReminderService.remindersPaused) {
         try {
           const settings = await new Promise(r => db.get('SELECT * FROM accounts_calendar_settings WHERE id = 1', (e, row) => r(row)));
           const rawPhones = settings?.developer_whatsapp || process.env.DEVELOPER_PHONE || '';
@@ -2698,12 +2698,15 @@ router.delete('/calendar-events/:id', (req, res) => {
 router.get('/calendar-settings', (req, res) => {
   db.get('SELECT * FROM accounts_calendar_settings WHERE id = 1', [], (err, row) => {
     if (err) return res.status(500).json({ error: err.message });
+    const { remindersPaused } = accountsReminderService;
+    if (row) row.auto_remind_whatsapp = remindersPaused ? 0 : Number(row.auto_remind_whatsapp);
     res.json({
+      remindersPaused,
       settings: row || {
         id: 1,
         google_calendar_url: '',
         developer_whatsapp: '',
-        auto_remind_whatsapp: 1,
+        auto_remind_whatsapp: remindersPaused ? 0 : 1,
         last_synced_at: null
       }
     });
@@ -2746,7 +2749,7 @@ router.post('/calendar-settings', (req, res) => {
   db.run(query, [
     google_calendar_url,
     developer_whatsapp,
-    auto_remind_whatsapp !== undefined ? (auto_remind_whatsapp ? 1 : 0) : null,
+    accountsReminderService.remindersPaused ? 0 : (auto_remind_whatsapp === undefined ? null : Number(Number(auto_remind_whatsapp) === 1)),
     whatsapp_api_key !== undefined ? whatsapp_api_key : null,
     whatsapp_gateway_url !== undefined ? whatsapp_gateway_url : null,
     whatsapp_provider !== undefined ? whatsapp_provider : null,
@@ -2759,7 +2762,7 @@ router.post('/calendar-settings', (req, res) => {
       if (gErr) return res.status(500).json({ error: gErr.message });
       res.json({
         message: 'Calendar settings updated successfully',
-        settings: row
+        settings: { ...row, auto_remind_whatsapp: Number(row.auto_remind_whatsapp) }
       });
     });
   });
@@ -2842,6 +2845,9 @@ router.post('/calendar-events/:id/send-whatsapp', (req, res) => {
     const rawPhones = phones || phone || settings?.developer_whatsapp || process.env.DEVELOPER_PHONE || '919876543210';
     const targetPhones = whatsappService.cleanPhoneNumbers(rawPhones);
 
+    if (accountsReminderService.remindersPaused && targetPhones.length > 1) {
+      return res.status(409).json({ error: 'Bulk WhatsApp reminders are paused. Select one recipient.' });
+    }
     if (!targetPhones.length) {
       return res.status(400).json({ error: 'No valid phone numbers found for reminder' });
     }
@@ -2900,6 +2906,9 @@ router.post('/calendar/test-whatsapp', async (req, res) => {
   const rawPhones = phones || phone || settings?.developer_whatsapp || process.env.DEVELOPER_PHONE || '919876543210';
   const targetPhones = whatsappService.cleanPhoneNumbers(rawPhones);
 
+  if (accountsReminderService.remindersPaused && targetPhones.length > 1) {
+    return res.status(409).json({ error: 'Bulk WhatsApp reminders are paused. Select one recipient.' });
+  }
   if (!targetPhones.length) {
     return res.status(400).json({ error: 'No valid phone numbers found for test alert' });
   }
@@ -2962,6 +2971,7 @@ router.post('/calendar/test-whatsapp', async (req, res) => {
 
 // 10. MANUAL BATCH TRIGGER FOR AUTOMATED REMINDERS
 router.post('/calendar/trigger-auto-reminders', async (req, res) => {
+  if (accountsReminderService.remindersPaused) return res.status(409).json({ error: 'Automatic WhatsApp reminders are paused.' });
   try {
     const io = req.app.get('io');
     const result = await accountsReminderService.runAutomatedAccountsReminders(io);
