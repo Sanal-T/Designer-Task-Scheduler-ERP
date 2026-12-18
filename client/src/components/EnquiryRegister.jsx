@@ -3744,12 +3744,12 @@ function ScheduleSiteVisitModal({ enquiry, availableSupervisors, onClose, onSucc
   );
 }
 
-async function sendEnquiryWhatsApp(enquiry, userId, gateway, message, feedback = false) {
+async function sendEnquiryWhatsApp(enquiry, userId, gateway, message, feedback = false, photo) {
   try {
     const response = await fetch(`/api/enquiries/${enquiry.id}/send-whatsapp`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-user-id': String(userId) },
-      body: JSON.stringify({ message: message.trim(), phone: enquiry.client_phone, sender: gateway.user?.jid, feedback })
+      body: JSON.stringify({ message: message.trim(), phone: enquiry.client_phone, sender: gateway.user?.jid, feedback, photo })
     });
     const result = await response.json();
     if (!response.ok || !result.success) return result.error || 'WhatsApp could not confirm sending.';
@@ -3770,6 +3770,9 @@ function WhatsAppQuickModal({ enquiry, feedback = false, userId, onClose, onSave
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const [offline, setOffline] = useState(false);
+  const [workPhoto, setWorkPhoto] = useState('');
+  const [preparingPhoto, setPreparingPhoto] = useState(false);
+  const [photoSharingAvailable, setPhotoSharingAvailable] = useState(false);
   const gatewayPath = '/api/accounts/calendar/whatsapp/gateway-';
 
   useEffect(() => {
@@ -3796,6 +3799,15 @@ function WhatsAppQuickModal({ enquiry, feedback = false, userId, onClose, onSave
   const { handleBackdropMouseDown, handleBackdropMouseUp, stopCardPropagation } = useModalDismiss(onClose);
   const [template, setTemplate] = useState(feedback ? 'feedback' : 'welcome');
   const isFeedback = template === 'feedback';
+  useEffect(() => {
+    if (!isFeedback) return;
+    const controller = new AbortController();
+    fetch('/api/enquiries/feedback-photo-status', { signal: controller.signal, cache: 'no-store' })
+      .then(response => response.ok ? response.json() : null)
+      .then(status => { if (!controller.signal.aborted) setPhotoSharingAvailable(status?.available === true); })
+      .catch(() => { if (!controller.signal.aborted) setPhotoSharingAvailable(false); });
+    return () => controller.abort();
+  }, [isFeedback]);
   const [savedPhone, setSavedPhone] = useState(enquiry.client_phone || '');
   const [draftPhone, setDraftPhone] = useState(savedPhone);
   const [savingPhone, setSavingPhone] = useState(false);
@@ -3811,8 +3823,16 @@ function WhatsAppQuickModal({ enquiry, feedback = false, userId, onClose, onSave
     setSavingPhone(false);
   }
 
+  const feedbackUrl = new URL('https://avora-feedback.interext-avora.workers.dev/');
+  const feedbackFields = new URLSearchParams();
+  const clientName = enquiry.client_name?.trim();
+  if (clientName) feedbackFields.set('name', clientName.slice(0, 150));
+  const division = enquiry.department?.trim();
+  if (division) feedbackFields.set('division', division);
+  feedbackUrl.hash = feedbackFields.toString();
+
   const messages = {
-    feedback: 'https://avora-feedback.interext-avora.workers.dev/',
+    feedback: feedbackUrl.href,
     welcome: `Hello ${enquiry.client_name}, thank you for contacting Inter Ext Pvt. Ltd. We have registered your enquiry for "${enquiry.project_name}" (#${enquiry.sl_no}). Our technical team is reviewing your requirements.`,
     quote: `Dear ${enquiry.client_name}, your quotation for "${enquiry.project_name}" (${enquiry.quotation_number || 'Quotation'}) has been prepared by our estimation team. Please review the details at your convenience.`,
     site_visit: `Hello ${enquiry.client_name}, our site engineer is scheduled to conduct the on-site inspection and measurement for "${enquiry.project_name}". Please let us know if the site is accessible.`,
@@ -3820,7 +3840,42 @@ function WhatsAppQuickModal({ enquiry, feedback = false, userId, onClose, onSave
   };
 
   const [message, setMessage] = useState(messages[template]);
-  const canSend = gateway?.connected && !offline && phone && message.trim() && !sending;
+  const canSend = gateway?.connected && !offline && phone && message.trim() && !sending && !preparingPhoto;
+
+  async function selectWorkPhoto(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setError('');
+    setPreparingPhoto(true);
+    let bitmap;
+    try {
+      if (file.size > 20 * 1024 * 1024 || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+        throw new Error('Choose a JPG, PNG or WebP image up to 20 MB.');
+      }
+      bitmap = await createImageBitmap(file);
+      const scale = Math.min(1, 1200 / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const context = canvas.getContext('2d', { alpha: false });
+      context.fillStyle = '#fff';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      let preview = canvas.toDataURL('image/jpeg', 0.8);
+      if (preview.length > 860000) preview = canvas.toDataURL('image/jpeg', 0.6);
+      if (preview.length > 860000 || !preview.startsWith('data:image/jpeg;base64,')) {
+        throw new Error('This photo is too large to share. Choose a smaller image.');
+      }
+      setWorkPhoto(preview);
+    } catch (error) {
+      setWorkPhoto('');
+      setError(error.message || 'Could not open this photo.');
+    } finally {
+      bitmap?.close();
+      setPreparingPhoto(false);
+    }
+  }
 
   async function connect() {
     setError('');
@@ -3840,7 +3895,8 @@ function WhatsAppQuickModal({ enquiry, feedback = false, userId, onClose, onSave
     setSending(true);
     setError('');
     try {
-      const error = await sendEnquiryWhatsApp({ ...enquiry, client_phone: savedPhone }, userId, gateway, message, isFeedback);
+      const photo = isFeedback && workPhoto ? workPhoto.split(',')[1] : undefined;
+      const error = await sendEnquiryWhatsApp({ ...enquiry, client_phone: savedPhone }, userId, gateway, message, isFeedback, photo);
       if (error) return setError(error);
       showToast('WhatsApp message sent to +' + phone, 'success');
       onClose();
@@ -3921,7 +3977,25 @@ function WhatsAppQuickModal({ enquiry, feedback = false, userId, onClose, onSave
               </div>
           )}
           {isFeedback ? (
-            <p className="rounded-xl border border-slate-500/30 p-3 text-sm break-all">{message}</p>
+            <>
+              <p className="rounded-xl border border-slate-500/30 p-3 text-sm break-all">{message}</p>
+              <div className="space-y-2 rounded-xl border border-slate-500/30 p-3 text-sm">
+                <label htmlFor="feedback-work-photo" className="block font-semibold">Work photo (optional)</label>
+                <input id="feedback-work-photo" type="file" accept="image/jpeg,image/png,image/webp"
+                  disabled={!photoSharingAvailable || sending || preparingPhoto} onChange={selectWorkPhoto} className="block w-full text-xs" />
+                {!photoSharingAvailable && <p className="text-xs text-slate-500">Photo sharing is currently unavailable.</p>}
+                {preparingPhoto && <p role="status">Preparing preview…</p>}
+                {workPhoto && (
+                  <>
+                    <img src={workPhoto} alt="Work photo preview" className="max-h-48 rounded-lg object-contain" />
+                    <button type="button" disabled={sending || preparingPhoto} onClick={() => setWorkPhoto('')} className="text-xs underline">
+                      Remove photo
+                    </button>
+                    <p className="text-xs text-slate-500">Anyone with the link can see the photo for 90 days.</p>
+                  </>
+                )}
+              </div>
+            </>
           ) : (
               <div>
                 <label className="block text-[11px] font-black uppercase text-slate-400 mb-1">Message</label>

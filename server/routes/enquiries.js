@@ -1255,11 +1255,44 @@ const { requireDispatchSession } = require('./auth');
 const gateway = require('../services/localWhatsAppService');
 const { cleanPhoneNumber } = require('../services/whatsappService');
 const pendingMessages = new Set();
+const feedbackOrigin = 'https://avora-feedback.interext-avora.workers.dev';
+
+router.get('/feedback-photo-status', (_req, res) => {
+  res.set('Cache-Control', 'no-store').json({ available: Boolean(process.env.FEEDBACK_PHOTO_TOKEN) });
+});
+
+async function addFeedbackPhoto(message, photo) {
+  const url = new URL(message);
+  if (url.origin !== feedbackOrigin || url.pathname !== '/' || url.search || url.username || url.password) {
+    throw new Error('Invalid feedback link.');
+  }
+  const token = process.env.FEEDBACK_PHOTO_TOKEN;
+  if (!token) throw new Error('Work photo sharing is unavailable.');
+  const response = await fetch(feedbackOrigin + '/api/feedback-photos', {
+    method: 'POST',
+    redirect: 'error',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'text/plain' },
+    body: photo,
+    signal: AbortSignal.timeout(15000)
+  });
+  if (!response.ok) throw new Error('Could not upload the work photo.');
+  const { id } = await response.json();
+  if (!/^[a-f0-9-]{36}$/.test(id || '')) throw new Error('Invalid work photo reference.');
+  const fields = new URLSearchParams(url.hash.slice(1));
+  fields.set('photo', id);
+  url.hash = fields.toString();
+  return url.href;
+}
 
 router.post('/:id/send-whatsapp', requireDispatchSession, (req, res) => {
   const message = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
   if (!message || message.length > 4096 || !/^\d+$/.test(req.params.id)) {
     return res.status(400).json({ error: 'Choose an enquiry and enter a message of up to 4096 characters.' });
+  }
+  const photo = req.body.photo;
+  if (photo !== undefined && (req.body.feedback !== true || typeof photo !== 'string' ||
+      photo.length > 860000 || !/^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(photo))) {
+    return res.status(400).json({ error: 'Choose a valid work photo for the feedback link.' });
   }
   const sql = `SELECT e.department, e.client_phone, e.status AS enquiry_status, u.id, u.name, u.role, u.status
                FROM enquiries_register e JOIN users u ON u.id = ? WHERE e.id = ?`;
@@ -1289,8 +1322,17 @@ router.post('/:id/send-whatsapp', requireDispatchSession, (req, res) => {
     const key = phone + ':' + message;
     if (pendingMessages.has(key)) return res.status(409).json({ error: 'This message is already sending or was just sent.' });
     pendingMessages.add(key);
+    let outgoing = message;
+    if (photo) {
+      try {
+        outgoing = await addFeedbackPhoto(message, photo);
+      } catch {
+        pendingMessages.delete(key);
+        return res.status(502).json({ error: 'The work photo could not be uploaded. Retry or remove it to send the link.' });
+      }
+    }
     try {
-      const result = await gateway.sendLocalWhatsAppMessage(phone, message);
+      const result = await gateway.sendLocalWhatsAppMessage(phone, outgoing);
       if (!result.automated) {
         pendingMessages.delete(key);
         return res.status(502).json({ error: 'WhatsApp could not confirm sending. Check the chat before retrying.' });
