@@ -366,6 +366,8 @@ export default function AccountsDashboard({
     vendor_phone: '',
     vendor_gst: '',
     category: 'Raw Materials',
+    purchase_destination: '',
+    site_name: '',
     description: '',
     amount: '',
     paid_amount: '',
@@ -1802,6 +1804,7 @@ export default function AccountsDashboard({
   // Handle Create Purchase
   const handleCreatePurchase = async (e) => {
     e.preventDefault();
+    if (!purchaseForm.purchase_destination || (purchaseForm.purchase_destination === 'Site' && !purchaseForm.site_name.trim())) return;
     const finalCategory = (isPurchaseCustomCat && customPurchaseCatInput.trim())
       ? customPurchaseCatInput.trim()
       : purchaseForm.category;
@@ -1815,6 +1818,7 @@ export default function AccountsDashboard({
     try {
       const payload = {
         ...purchaseForm,
+        site_name: purchaseForm.purchase_destination === 'Site' ? purchaseForm.site_name.trim() : '',
         category: finalCategory,
         created_by_id: currentUser?.id,
         created_by_name: currentUser?.name
@@ -1846,6 +1850,8 @@ export default function AccountsDashboard({
           vendor_phone: '',
           vendor_gst: '',
           category: 'Raw Materials',
+          purchase_destination: '',
+          site_name: '',
           description: '',
           amount: '',
           paid_amount: '',
@@ -3061,12 +3067,14 @@ export default function AccountsDashboard({
 
   // Excel Export for Purchases
   const exportPurchasesExcel = () => {
-    const headers = ['# ID', 'PO Number', 'Vendor Name', 'Category', 'Description', 'Bill Date', 'Invoice No', 'Amount (₹)', 'Paid (₹)', 'Balance (₹)', 'Payment Status', 'Payment Mode'];
+    const headers = ['# ID', 'PO Number', 'Vendor Name', 'Category', 'Site / Store', 'Site Name', 'Description', 'Bill Date', 'Invoice No', 'Amount (₹)', 'Paid (₹)', 'Balance (₹)', 'Payment Status', 'Payment Mode'];
     const rows = purchases.map((p, idx) => [
       idx + 1,
       p.purchase_no,
       p.vendor_name,
       p.category,
+      p.purchase_destination || '',
+      p.site_name || '',
       p.description || '',
       p.bill_date || '',
       p.invoice_no || '',
@@ -3124,7 +3132,9 @@ export default function AccountsDashboard({
     const matchSearch = !purchaseSearch.trim() || 
       p.vendor_name.toLowerCase().includes(purchaseSearch.toLowerCase()) ||
       p.purchase_no.toLowerCase().includes(purchaseSearch.toLowerCase()) ||
-      (p.description && p.description.toLowerCase().includes(purchaseSearch.toLowerCase()));
+      (p.description && p.description.toLowerCase().includes(purchaseSearch.toLowerCase())) ||
+      (p.purchase_destination || '').toLowerCase().includes(purchaseSearch.toLowerCase()) ||
+      (p.site_name || '').toLowerCase().includes(purchaseSearch.toLowerCase());
     return matchStatus && matchSearch;
   });
 
@@ -4593,6 +4603,11 @@ export default function AccountsDashboard({
                                 <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-500/10 text-slate-600 dark:text-slate-300 border border-slate-500/20">
                                   {p.category}
                                 </span>
+                                {p.purchase_destination && (
+                                  <div className="mt-1 text-[11px] text-slate-600 dark:text-slate-300 break-words">
+                                    {p.purchase_destination}{p.purchase_destination === 'Site' && p.site_name ? ' · ' + p.site_name : ''}
+                                  </div>
+                                )}
                               </td>
                               <td className="py-3 px-4 font-mono font-extrabold text-sm">₹{Number(p.amount).toLocaleString()}</td>
                               <td className="py-3 px-4 font-mono text-orange-500 dark:text-orange-400 font-bold">
@@ -6591,6 +6606,27 @@ export default function AccountsDashboard({
               </div>
 
               <div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3.5">
+                  <div>
+                    <label htmlFor="purchase-destination" className="block mb-1 text-slate-400 uppercase">Site / Store *</label>
+                    <select id="purchase-destination" required value={purchaseForm.purchase_destination}
+                      onChange={e => setPurchaseForm({ ...purchaseForm, purchase_destination: e.target.value, site_name: '' })}
+                      className={`w-full p-2.5 rounded-xl border focus:outline-none ${isLight ? 'bg-slate-50 border-slate-300' : 'bg-[#21262d] border-[#30363d]'}`}>
+                      <option value="">Select Site or Store</option>
+                      <option value="Site">Site</option>
+                      <option value="Store">Store</option>
+                    </select>
+                  </div>
+                  {purchaseForm.purchase_destination === 'Site' && (
+                    <div>
+                      <label htmlFor="purchase-site-name" className="block mb-1 text-slate-400 uppercase">Site Name *</label>
+                      <input id="purchase-site-name" required pattern={'.*\\S.*'} maxLength={200} value={purchaseForm.site_name}
+                        onChange={e => setPurchaseForm({ ...purchaseForm, site_name: e.target.value })}
+                        placeholder="Enter site name"
+                        className={`w-full p-2.5 rounded-xl border focus:outline-none ${isLight ? 'bg-slate-50 border-slate-300' : 'bg-[#21262d] border-[#30363d]'}`} />
+                    </div>
+                  )}
+                </div>
                 <label className="block mb-1 text-slate-400 uppercase">Item Description</label>
                 <input
                   type="text"

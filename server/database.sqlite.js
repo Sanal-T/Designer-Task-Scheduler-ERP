@@ -269,6 +269,8 @@ db.serialize(() => {
       vendor_gst TEXT,
       category TEXT DEFAULT 'Raw Materials',
       description TEXT,
+      purchase_destination TEXT,
+      site_name TEXT,
       amount REAL NOT NULL DEFAULT 0,
       paid_amount REAL DEFAULT 0,
       payment_status TEXT CHECK(payment_status IN ('paid', 'pending', 'partial')) DEFAULT 'pending',
@@ -315,6 +317,8 @@ db.serialize(() => {
   db.run("ALTER TABLE accounts_work_confirmed ADD COLUMN job_card_date TEXT", () => {});
   db.run("ALTER TABLE accounts_work_confirmed ADD COLUMN job_card_notes TEXT", () => {});
   db.run("ALTER TABLE accounts_purchases ADD COLUMN payment_history TEXT DEFAULT '[]'", () => {});
+  db.run("ALTER TABLE accounts_purchases ADD COLUMN purchase_destination TEXT", () => {});
+  db.run("ALTER TABLE accounts_purchases ADD COLUMN site_name TEXT", () => {});
 
   // 2b. Accounts Work Confirmed Files / Attachments Table (Supports ANY format)
   db.run(`

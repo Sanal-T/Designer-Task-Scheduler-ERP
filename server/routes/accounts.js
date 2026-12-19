@@ -63,9 +63,9 @@ router.get('/purchases', (req, res) => {
     params.push(category);
   }
   if (search && search.trim()) {
-    query += ' AND (vendor_name LIKE ? OR purchase_no LIKE ? OR invoice_no LIKE ? OR description LIKE ?)';
+    query += ' AND (vendor_name LIKE ? OR purchase_no LIKE ? OR invoice_no LIKE ? OR description LIKE ? OR purchase_destination LIKE ? OR site_name LIKE ?)';
     const term = `%${search.trim()}%`;
-    params.push(term, term, term, term);
+    params.push(term, term, term, term, term, term);
   }
 
   query += ' ORDER BY bill_date DESC, id DESC';
@@ -92,6 +92,8 @@ router.post('/purchases', (req, res) => {
     vendor_phone = '',
     vendor_gst = '',
     category = 'Raw Materials',
+    purchase_destination,
+    site_name,
     description = '',
     amount = 0,
     paid_amount = 0,
@@ -109,6 +111,13 @@ router.post('/purchases', (req, res) => {
 
   if (!vendor_name || !vendor_name.trim()) {
     return res.status(400).json({ error: 'Vendor name is required' });
+  }
+  if (purchase_destination != null && !['Site', 'Store'].includes(purchase_destination)) {
+    return res.status(400).json({ error: 'Choose Site or Store.' });
+  }
+  const siteName = typeof site_name === 'string' ? site_name.trim() : '';
+  if (purchase_destination === 'Site' && (!siteName || siteName.length > 200)) {
+    return res.status(400).json({ error: 'Enter a site name (up to 200 characters).' });
   }
 
   const generatedNo = purchase_no || `PO-${new Date().getFullYear()}-${String(Date.now()).slice(-4)}`;
@@ -133,14 +142,15 @@ router.post('/purchases', (req, res) => {
 
   const sql = `
     INSERT INTO accounts_purchases (
-      purchase_no, vendor_name, vendor_phone, vendor_gst, category, description,
+      purchase_no, vendor_name, vendor_phone, vendor_gst, category, description, purchase_destination, site_name,
       amount, paid_amount, payment_status, payment_mode, bill_date, due_date,
       invoice_no, bill_file_url, notes, payment_history, created_by_id, created_by_name
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `;
 
   const params = [
     generatedNo, vendor_name.trim(), vendor_phone, vendor_gst, category, description,
+    purchase_destination ?? null, purchase_destination === 'Site' ? siteName : null,
     Number(amount) || 0, Number(paid_amount) || 0, finalStatus, payment_mode,
     bill_date || new Date().toISOString().split('T')[0], due_date,
     invoice_no, bill_file_url, notes, historyJson, created_by_id, created_by_name
