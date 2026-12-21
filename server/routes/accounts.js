@@ -248,11 +248,51 @@ router.put('/purchases/:id', (req, res) => {
   });
 });
 
+// Edit bill details without replacing the payment ledger.
+router.put('/purchases/:id/details', (req, res) => {
+  const { vendor_name, vendor_phone = '', category, description = '', invoice_no = '', bill_date,
+    purchase_destination, site_name, amount } = req.body;
+  const total = Number(amount);
+  const siteName = typeof site_name === 'string' ? site_name.trim() : '';
+  const destination = purchase_destination || null;
+  if (typeof vendor_name !== 'string' || !vendor_name.trim() ||
+      typeof category !== 'string' || !category.trim() ||
+      (bill_date != null && !/^\d{4}-\d{2}-\d{2}$/.test(bill_date)) ||
+      amount == null || amount === '' || !Number.isFinite(total) || total < 0 ||
+      (destination !== null && !['Site', 'Store'].includes(destination)) ||
+      (destination === 'Site' && (!siteName || siteName.length > 200))) {
+    return res.status(400).json({ error: 'Enter valid purchase details and a site name when Site is selected.' });
+  }
+  db.run(`UPDATE accounts_purchases SET
+    vendor_name = ?, vendor_phone = ?, category = ?, description = ?, invoice_no = ?, bill_date = COALESCE(?, bill_date),
+    purchase_destination = ?, site_name = ?, amount = ?,
+    payment_status = CASE WHEN COALESCE(paid_amount, 0) >= ? THEN 'paid'
+      WHEN COALESCE(paid_amount, 0) > 0 THEN 'partial' ELSE 'pending' END,
+    updated_at = CURRENT_TIMESTAMP
+    WHERE id = ? AND COALESCE(paid_amount, 0) <= ?`,
+    [vendor_name.trim(), vendor_phone, category.trim(), description, invoice_no, bill_date ?? null,
+      destination, destination === 'Site' ? siteName : null, total, total, req.params.id, total],
+    function (err) {
+      if (err) return res.status(500).json({ error: err.message });
+      if (!this.changes) return res.status(409).json({ error: 'Purchase unavailable or total is below the recorded payments.' });
+      db.get('SELECT * FROM accounts_purchases WHERE id = ?', [req.params.id], (getErr, row) => {
+        if (getErr) return res.status(500).json({ error: getErr.message });
+        if (!row) return res.status(404).json({ error: 'Purchase not found.' });
+        try {
+          row.payment_history = typeof row.payment_history === 'string' ? JSON.parse(row.payment_history || '[]') : (row.payment_history || []);
+        } catch { row.payment_history = []; }
+        req.app.get('io')?.emit('accounts_purchase_updated', row);
+        res.json(row);
+      });
+    });
+});
+
 // DELETE purchase
 router.delete('/purchases/:id', (req, res) => {
   const { id } = req.params;
   db.run('DELETE FROM accounts_purchases WHERE id = ?', [id], function (err) {
     if (err) return res.status(500).json({ error: err.message });
+    if (!this.changes) return res.status(404).json({ error: 'Purchase not found.' });
 
     const io = req.app.get('io');
     if (io) io.emit('accounts_purchase_deleted', { id: Number(id) });
@@ -2843,6 +2883,68 @@ router.post('/calendar-upload-ics', async (req, res) => {
 });
 
 // 8. SEND WHATSAPP REMINDER FOR SPECIFIC EVENT
+function validCalendarShare(ids, period) {
+  return Array.isArray(ids) && ids.length > 0 && ids.length <= 1000 &&
+    ids.every(id => Number.isSafeInteger(id) && id > 0) &&
+    new Set(ids).size === ids.length &&
+    typeof period === 'string' && /^\d{4}-\d{2}(-\d{2})?$/.test(period);
+}
+
+async function loadCalendarShare(ids, period) {
+  const rows = await new Promise((resolve, reject) => {
+    db.all(`SELECT * FROM accounts_calendar_events WHERE id IN (${ids.map(() => '?').join(',')})
+      ORDER BY event_date, due_time, id`, ids, (err, events) => err ? reject(err) : resolve(events || []));
+  });
+  if (rows.length !== ids.length || rows.some(event => !String(event.event_date).startsWith(period))) return null;
+  return whatsappService.formatAccountsEventsSummary(rows, period);
+}
+
+router.post('/calendar-events/share-preview', async (req, res) => {
+  const { ids, period } = req.body;
+  if (!validCalendarShare(ids, period)) return res.status(400).json({ error: 'Choose events from one day or month.' });
+  try {
+    const message = await loadCalendarShare(ids, period);
+    if (!message) return res.status(409).json({ error: 'Calendar events changed. Select them again.' });
+    res.set('Cache-Control', 'no-store').json({ whatsapp_message: message });
+  } catch {
+    res.status(500).json({ error: 'Could not load calendar events.' });
+  }
+});
+
+router.post('/calendar-events/share-whatsapp', async (req, res) => {
+  const { ids, period, phone, preview_message } = req.body;
+  const recipient = typeof phone === 'string' && /^[+\d ()-]+$/.test(phone) ? whatsappService.cleanPhoneNumber(phone) : '';
+  if (!validCalendarShare(ids, period) || !/^[1-9]\d{9,14}$/.test(recipient) || typeof preview_message !== 'string') {
+    return res.status(400).json({ error: 'Choose calendar events, review the preview and enter one valid WhatsApp number.' });
+  }
+  try {
+    const message = await loadCalendarShare(ids, period);
+    if (!message || message !== preview_message) return res.status(409).json({ error: 'Calendar events changed. Reopen the preview.' });
+    const settings = await new Promise((resolve, reject) => {
+      db.get('SELECT * FROM accounts_calendar_settings WHERE id = 1', (err, row) => err ? reject(err) : resolve(row));
+    });
+    const result = await whatsappService.sendAutomatedWhatsApp(recipient, message, settings || {});
+    const deliveryStatus = result.automated ? 'delivered' : 'logged';
+    db.run(`INSERT INTO accounts_calendar_reminders_log
+      (event_id, phone, recipient_name, reminder_type, message, status, gateway_response, sent_at)
+      VALUES (NULL, ?, ?, 'manual_summary', ?, ?, ?, CURRENT_TIMESTAMP)`,
+    [recipient, 'Accounts Team', message, deliveryStatus, result.error || result.reason || result.response || '']);
+    res.json({ results: [{ phone: recipient, status: deliveryStatus, automated: result }] });
+  } catch {
+    res.status(502).json({ error: 'Could not confirm sending. Check the recipient chat before retrying.' });
+  }
+});
+
+router.get('/calendar-events/:id/whatsapp-preview', (req, res) => {
+  db.get('SELECT * FROM accounts_calendar_events WHERE id = ?', [req.params.id], (err, event) => {
+    if (err) return res.status(500).json({ error: 'Could not load payment details.' });
+    if (!event) return res.status(404).json({ error: 'Event not found' });
+    res.set('Cache-Control', 'no-store').json({
+      whatsapp_message: whatsappService.formatAccountsEventWhatsAppMessage(event, 'Accounts Team')
+    });
+  });
+});
+
 router.post('/calendar-events/:id/send-whatsapp', (req, res) => {
   const { id } = req.params;
   const { phone, phones, recipient_name } = req.body;
@@ -2864,6 +2966,9 @@ router.post('/calendar-events/:id/send-whatsapp', (req, res) => {
 
     const recName = recipient_name || 'Accounts Team';
     const message = whatsappService.formatAccountsEventWhatsAppMessage(event, recName);
+    if (typeof req.body.preview_message === 'string' && req.body.preview_message !== message) {
+      return res.status(409).json({ error: 'Event details changed. Reopen the share window and review them.' });
+    }
     
     const results = [];
     for (const p of targetPhones) {
@@ -2923,22 +3028,7 @@ router.post('/calendar/test-whatsapp', async (req, res) => {
     return res.status(400).json({ error: 'No valid phone numbers found for test alert' });
   }
 
-  const dummyEvent = {
-    title: 'Accounts Statutory Compliance Alert',
-    event_category: 'statutory_tax',
-    event_date: new Date().toISOString().split('T')[0],
-    due_time: '18:00',
-    amount: 36000,
-    fine_risk: 'Penal interest @ 1.5% per month under Section 201(1A) applicable if delayed.',
-    is_critical: 1,
-    status: 'pending'
-  };
-
-  const message = whatsappService.formatAccountsEventWhatsAppMessage(
-    dummyEvent,
-    req.body.recipient_name || 'Accounts Team',
-    { type: 'due_today', dateStr: dummyEvent.event_date }
-  );
+  const message = '✅ *INTER EXT ERP — WhatsApp test*\n\nThis is a connection test from the Accounts Calendar. No payment or action is required.';
 
   const results = [];
   for (const p of targetPhones) {

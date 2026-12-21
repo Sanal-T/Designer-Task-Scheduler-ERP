@@ -354,19 +354,39 @@ async function dispatchTripNotification({ trip, db, io, req }) {
 /**
  * Formats a high-priority WhatsApp notification for Accounts & Compliance events
  */
-function formatAccountsEventWhatsAppMessage(event, recipientName = 'Developer', milestone = null) {
+function formatAccountsEventDetails(event) {
   const title = event.title || 'Accounts Deadline / Event';
-  const category = (event.event_category || 'Statutory / Bill').toUpperCase().replace('_', ' ');
+  const category = (event.event_category || 'General').toUpperCase().replace(/_/g, ' ');
   const date = event.event_date || 'Upcoming';
-  const time = event.due_time || '17:00';
-  const amount = event.amount ? `₹ ${Number(event.amount).toLocaleString('en-IN')}` : null;
-  const fineRisk = event.fine_risk || (event.is_critical ? 'Late filing fees & compliance penalties applicable' : null);
+  const time = event.due_time;
+  const amount = Number(event.amount) > 0 ? `₹ ${Number(event.amount).toLocaleString('en-IN', { maximumFractionDigits: 2 })}` : null;
+  const fineRisk = event.fine_risk;
   const status = (event.status || 'pending').toUpperCase();
+  const settled = ['PAID', 'COMPLETED'].includes(status);
+  const active = status === 'PENDING';
 
+  let msg = `📌 *Event / Task:* ${title}\n`;
+  if (event.description?.trim()) msg += `📝 *Details:*\n${event.description.trim()}\n\n`;
+  msg += `🏷️ *Category:* ${category}\n`;
+  msg += `📅 *Due Date:* ${date}\n`;
+  if (time) msg += `⏰ *Cutoff Time:* ${time}\n`;
+  msg += `💰 *${settled ? 'Recorded Amount' : 'Amount Due'}:* ${amount || 'Not recorded'}\n`;
+  if (event.recurrence && event.recurrence !== 'none') msg += `🔁 *Recurrence:* ${event.recurrence}\n`;
+  if (fineRisk && active) msg += `🚨 *Fines / Penalty Risk:* ${fineRisk}\n`;
+  msg += `📊 *Status:* ${status}\n`;
+  if (settled) {
+    if (event.paid_at) msg += `✅ *Settled At:* ${event.paid_at}\n`;
+    if (event.paid_ref) msg += `🧾 *Payment Reference:* ${event.paid_ref}\n`;
+  }
+  return msg.trimEnd();
+}
+
+function formatAccountsEventWhatsAppMessage(event, recipientName = 'Developer', milestone = null) {
+  const active = (event.status || 'pending').toUpperCase() === 'PENDING';
   let headerIcon = '📅';
   let headerTitle = 'ACCOUNTS & COMPLIANCE REMINDER';
 
-  if (milestone) {
+  if (milestone && active) {
     if (milestone.type === 'overdue') {
       headerIcon = '🚨';
       headerTitle = `OVERDUE COMPLIANCE ALERT (${milestone.daysOverdue} DAY${milestone.daysOverdue > 1 ? 'S' : ''} OVERDUE)`;
@@ -384,26 +404,35 @@ function formatAccountsEventWhatsAppMessage(event, recipientName = 'Developer', 
 
   let msg = `${headerIcon} *${headerTitle}*\n\n`;
   msg += `Hello *${recipientName}*,\n`;
-  msg += `This is an automated reminder from the Accounts Department:\n\n`;
-  msg += `📌 *Event / Task:* ${title}\n`;
-  msg += `🏷️ *Category:* ${category}\n`;
-  msg += `📅 *Due Date:* ${date}\n`;
-  msg += `⏰ *Cutoff Time:* ${time}\n`;
-  if (amount) {
-    msg += `💰 *Amount Due:* ${amount}\n`;
+  msg += `Please review the following Accounts Calendar details.\n\n`;
+  msg += formatAccountsEventDetails(event) + '\n\n';
+  if (active) {
+    msg += 'Please review and arrange the required payment or action.\n\n';
   }
-  if (fineRisk) {
-    msg += `🚨 *Fines / Penalty Risk:* ${fineRisk}\n`;
-  }
-  msg += `📊 *Status:* ${status}\n\n`;
-  msg += `_Action Required: Please complete filing/payment in Accounts Calendar to avoid statutory fines & interest._\n\n`;
   msg += `🏢 *INTER EXT WORKFLOW ERP • Accounts Department*`;
 
   return msg;
 }
 
+function formatAccountsEventsSummary(events, period) {
+  const pending = events.filter(event => (event.status || 'pending').toLowerCase() === 'pending');
+  const knownTotal = pending.reduce((total, event) => total + (Number(event.amount) > 0 ? Number(event.amount) : 0), 0);
+  const missing = pending.filter(event => !(Number(event.amount) > 0)).length;
+  const summary = [
+    '📅 *ACCOUNTS CALENDAR — EVENT SUMMARY*',
+    `*Period:* ${period}`,
+    `*Events:* ${events.length} · *Pending:* ${pending.length}`,
+    `*Known pending total:* ₹ ${knownTotal.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
+  ];
+  if (missing) summary.push(`*Pending amounts not recorded:* ${missing}`);
+  return summary.join('\n') + '\n\n' +
+    events.map((event, index) => `*${index + 1}.* ${formatAccountsEventDetails(event)}`).join('\n\n──────────\n\n') +
+    '\n\n🏢 *INTER EXT WORKFLOW ERP • Accounts Department*';
+}
+
 module.exports = {
   formatAccountsEventWhatsAppMessage,
+  formatAccountsEventsSummary,
   cleanPhoneNumber,
   cleanPhoneNumbers,
   formatTripWhatsAppMessage,

@@ -226,6 +226,9 @@ export default function AccountsDashboard({
 
   // Modal States
   const [isPurchaseModalOpen, setIsPurchaseModalOpen] = useState(false);
+  const [editingPurchase, setEditingPurchase] = useState(null);
+  const [savingPurchase, setSavingPurchase] = useState(false);
+  const [purchaseFormError, setPurchaseFormError] = useState('');
   const [poModal, setPoModal] = useState({ isOpen: false, po: null });
   const [poConvertModal, setPoConvertModal] = useState({
     isOpen: false,
@@ -1120,6 +1123,15 @@ export default function AccountsDashboard({
         });
       });
 
+      socket.on('accounts_purchase_created', (purchase) => {
+        setPurchases(prev => [purchase, ...prev.filter(p => Number(p.id) !== Number(purchase.id))]);
+      });
+      socket.on('accounts_purchase_updated', (purchase) => {
+        setPurchases(prev => prev.map(p => Number(p.id) === Number(purchase.id) ? purchase : p));
+      });
+      socket.on('accounts_purchase_deleted', ({ id }) => {
+        setPurchases(prev => prev.filter(p => Number(p.id) !== Number(id)));
+      });
       socket.on('accounts_work_confirmed_created', (newWork) => {
         if (!newWork || !newWork.id) return;
         setWorkConfirmed((prev) => {
@@ -1802,9 +1814,35 @@ export default function AccountsDashboard({
   };
 
   // Handle Create Purchase
+  const openPurchaseForm = (purchase = null) => {
+    setEditingPurchase(purchase);
+    setPurchaseFormError('');
+    setIsPurchaseCustomCat(false);
+    setCustomPurchaseCatInput('');
+    setPurchaseForm({
+      purchase_no: purchase?.purchase_no || '',
+      vendor_name: purchase?.vendor_name || '',
+      vendor_phone: purchase?.vendor_phone || '',
+      vendor_gst: purchase?.vendor_gst || '',
+      category: purchase?.category || 'Raw Materials',
+      purchase_destination: purchase?.purchase_destination || '',
+      site_name: purchase?.site_name || '',
+      description: purchase?.description || '',
+      amount: purchase?.amount ?? '',
+      paid_amount: purchase?.paid_amount ?? '',
+      payment_mode: purchase?.payment_mode || 'Bank Transfer',
+      bill_date: purchase?.bill_date?.slice(0, 10) || new Date().toISOString().split('T')[0],
+      due_date: purchase?.due_date || '',
+      invoice_no: purchase?.invoice_no || '',
+      notes: purchase?.notes || ''
+    });
+    setIsPurchaseModalOpen(true);
+  };
+
   const handleCreatePurchase = async (e) => {
     e.preventDefault();
-    if (!purchaseForm.purchase_destination || (purchaseForm.purchase_destination === 'Site' && !purchaseForm.site_name.trim())) return;
+    if (savingPurchase) return;
+    if ((!editingPurchase && !purchaseForm.purchase_destination) || (purchaseForm.purchase_destination === 'Site' && !purchaseForm.site_name.trim())) return;
     const finalCategory = (isPurchaseCustomCat && customPurchaseCatInput.trim())
       ? customPurchaseCatInput.trim()
       : purchaseForm.category;
@@ -1815,6 +1853,8 @@ export default function AccountsDashboard({
       try { localStorage.setItem('accounts_custom_purchase_cats', JSON.stringify(updated)); } catch {}
     }
 
+    setPurchaseFormError('');
+    setSavingPurchase(true);
     try {
       const payload = {
         ...purchaseForm,
@@ -1823,15 +1863,15 @@ export default function AccountsDashboard({
         created_by_id: currentUser?.id,
         created_by_name: currentUser?.name
       };
-      const res = await fetch('/api/accounts/purchases', {
-        method: 'POST',
+      const res = await fetch(editingPurchase ? `/api/accounts/purchases/${editingPurchase.id}/details` : '/api/accounts/purchases', {
+        method: editingPurchase ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
       const data = await res.json();
       if (res.ok) {
-        setPurchases(prev => [data, ...prev]);
-        if (pushUndoAction) {
+        setPurchases(prev => editingPurchase ? prev.map(p => Number(p.id) === Number(data.id) ? data : p) : [data, ...prev.filter(p => Number(p.id) !== Number(data.id))]);
+        if (pushUndoAction && !editingPurchase) {
           pushUndoAction({
             type: 'ACCOUNTS_CREATE_PURCHASE',
             purchaseId: data.id,
@@ -1842,6 +1882,7 @@ export default function AccountsDashboard({
           });
         }
         setIsPurchaseModalOpen(false);
+        setEditingPurchase(null);
         setIsPurchaseCustomCat(false);
         setCustomPurchaseCatInput('');
         setPurchaseForm({
@@ -1861,10 +1902,37 @@ export default function AccountsDashboard({
           invoice_no: '',
           notes: ''
         });
-      }
+      } else setPurchaseFormError(data.error || 'Unable to save purchase. Please try again.');
     } catch (err) {
       console.error('Error creating purchase:', err);
+      setPurchaseFormError('Unable to save purchase. Please try again.');
+    } finally {
+      setSavingPurchase(false);
     }
+  };
+
+  const handleDeletePurchase = (purchase) => {
+    setConfirmDialog({
+      isOpen: true,
+      title: 'Delete Purchase',
+      message: `Delete ${purchase.purchase_no} — ${purchase.vendor_name}?`,
+      subMessage: 'This permanently removes the purchase and its recorded payment history.',
+      confirmText: 'Delete Purchase',
+      cancelText: 'Cancel',
+      isDanger: true,
+      icon: Trash2,
+      onConfirm: async () => {
+        try {
+          const res = await fetch(`/api/accounts/purchases/${purchase.id}`, { method: 'DELETE' });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Unable to delete purchase.');
+          setPurchases(prev => prev.filter(p => Number(p.id) !== Number(purchase.id)));
+          showSystemAlert('Purchase deleted.', 'Purchase Deleted', 'success');
+        } catch (error) {
+          showSystemAlert(error.message || 'Unable to delete purchase.', 'Error', 'error');
+        }
+      }
+    });
   };
 
   // Handle Record Purchase Payment with Installments Ledger
@@ -4554,7 +4622,7 @@ export default function AccountsDashboard({
 
                   <button
                     type="button"
-                    onClick={() => setIsPurchaseModalOpen(true)}
+                    onClick={() => openPurchaseForm()}
                     className="px-4 py-2 rounded-xl text-xs font-extrabold btn-premium-primary text-white shadow-md flex items-center space-x-1.5 transition-all ios-btn-spring cursor-pointer select-none"
                   >
                     <Plus className="w-4 h-4 stroke-[2.5]" />
@@ -4646,6 +4714,16 @@ export default function AccountsDashboard({
                               </td>
                               <td className="py-3 px-4 text-right">
                                 <div className="inline-flex items-center justify-end space-x-1.5">
+                                  <button type="button" onClick={() => openPurchaseForm(p)}
+                                    title="Edit purchase" aria-label={`Edit purchase ${p.purchase_no}`}
+                                    className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-amber-500/10 hover:text-amber-500">
+                                    <Edit3 className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button type="button" onClick={() => handleDeletePurchase(p)}
+                                    title="Delete purchase" aria-label={`Delete purchase ${p.purchase_no}`}
+                                    className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-rose-500/10 hover:text-rose-500">
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
                                   {Number(p.paid_amount) > 0 && (
                                     <button
                                       type="button"
@@ -6481,7 +6559,7 @@ export default function AccountsDashboard({
             <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-[#30363d]">
               <h3 className="font-heading font-black text-base flex items-center gap-2">
                 <ShoppingBag className="w-5 h-5 text-amber-500" />
-                <span>New Purchase Order & Vendor Bill</span>
+                <span>{editingPurchase ? `Edit Purchase • ${editingPurchase.purchase_no}` : 'New Purchase Order & Vendor Bill'}</span>
               </h3>
               <button type="button" onClick={() => setIsPurchaseModalOpen(false)} className="text-slate-400 hover:text-slate-600 dark:hover:text-white p-1">
                 <X className="w-5 h-5" />
@@ -6565,6 +6643,9 @@ export default function AccountsDashboard({
                       {customPurchaseCategories.map((cat, idx) => (
                         <option key={idx} value={cat}>{cat} (Custom)</option>
                       ))}
+                      {purchaseForm.category && !['Raw Materials', 'Acrylic & Sheets', 'Electrical & LED', 'Hardware & Fasteners', 'Print Media & Vinyl', 'Machinery & Tools', 'Office Supplies', ...customPurchaseCategories].includes(purchaseForm.category) && (
+                        <option value={purchaseForm.category}>{purchaseForm.category}</option>
+                      )}
                       <option value="__custom__" className="text-amber-600 dark:text-amber-400 font-extrabold">+ Add Custom Category...</option>
                     </select>
                   )}
@@ -6587,6 +6668,8 @@ export default function AccountsDashboard({
                   <input
                     type="number"
                     required
+                    step="0.01"
+                    min={editingPurchase ? Number(editingPurchase.paid_amount) || 0 : 0}
                     placeholder="0.00"
                     value={purchaseForm.amount}
                     onChange={(e) => setPurchaseForm({ ...purchaseForm, amount: e.target.value })}
@@ -6597,6 +6680,9 @@ export default function AccountsDashboard({
                   <label className="block mb-1 text-slate-400 uppercase">Paid Amount (₹)</label>
                   <input
                     type="number"
+                    step="0.01"
+                    min="0"
+                    readOnly={Boolean(editingPurchase)}
                     placeholder="0.00"
                     value={purchaseForm.paid_amount}
                     onChange={(e) => setPurchaseForm({ ...purchaseForm, paid_amount: e.target.value })}
@@ -6606,13 +6692,21 @@ export default function AccountsDashboard({
               </div>
 
               <div>
+                {editingPurchase && (
+                  <div className="mb-3.5">
+                    <label htmlFor="purchase-bill-date" className="block mb-1 text-slate-400 uppercase">Bill Date *</label>
+                    <input id="purchase-bill-date" type="date" required value={purchaseForm.bill_date}
+                      onChange={e => setPurchaseForm({ ...purchaseForm, bill_date: e.target.value })}
+                      className={`w-full p-2.5 rounded-xl border focus:outline-none ${isLight ? 'bg-slate-50 border-slate-300' : 'bg-[#21262d] border-[#30363d]'}`} />
+                  </div>
+                )}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3.5">
                   <div>
                     <label htmlFor="purchase-destination" className="block mb-1 text-slate-400 uppercase">Site / Store *</label>
-                    <select id="purchase-destination" required value={purchaseForm.purchase_destination}
+                    <select id="purchase-destination" required={!editingPurchase} value={purchaseForm.purchase_destination}
                       onChange={e => setPurchaseForm({ ...purchaseForm, purchase_destination: e.target.value, site_name: '' })}
                       className={`w-full p-2.5 rounded-xl border focus:outline-none ${isLight ? 'bg-slate-50 border-slate-300' : 'bg-[#21262d] border-[#30363d]'}`}>
-                      <option value="">Select Site or Store</option>
+                      <option value="">{editingPurchase ? 'Not specified' : 'Select Site or Store'}</option>
                       <option value="Site">Site</option>
                       <option value="Store">Store</option>
                     </select>
@@ -6637,6 +6731,7 @@ export default function AccountsDashboard({
                 />
               </div>
 
+              {purchaseFormError && <p role="alert" className="text-rose-500 text-xs">{purchaseFormError}</p>}
               <div className="flex items-center justify-end space-x-2 pt-3 border-t border-slate-200 dark:border-[#30363d]">
                 <button
                   type="button"
@@ -6647,9 +6742,10 @@ export default function AccountsDashboard({
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl font-extrabold bg-gradient-to-r from-amber-500 to-orange-600 text-white shadow-md shadow-amber-500/25"
+                  disabled={savingPurchase}
+                  className="px-5 py-2 rounded-xl font-extrabold bg-gradient-to-r from-amber-500 to-orange-600 text-white shadow-md shadow-amber-500/25 disabled:opacity-50"
                 >
-                  Save Purchase Order
+                  {savingPurchase ? 'Saving…' : editingPurchase ? 'Save Changes' : 'Save Purchase Order'}
                 </button>
               </div>
             </form>

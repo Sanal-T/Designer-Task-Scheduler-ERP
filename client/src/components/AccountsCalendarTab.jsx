@@ -169,6 +169,11 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
   const [reminderLogs, setReminderLogs] = useState([]);
   const [showWhatsAppModal, setShowWhatsAppModal] = useState(false);
   const [activeWhatsAppData, setActiveWhatsAppData] = useState(null);
+  const [shareEvent, setShareEvent] = useState(null);
+  const [shareRecipient, setShareRecipient] = useState('');
+  const [sharePreview, setSharePreview] = useState('');
+  const [shareError, setShareError] = useState('');
+  const [shareBusy, setShareBusy] = useState(false);
   const [settlingEvent, setSettlingEvent] = useState(null);
   const [settleForm, setSettleForm] = useState(() => ({
     paid_ref: 'ONLINE-TRANSFER',
@@ -621,44 +626,70 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
     }
   };
 
-  // Dispatch WhatsApp Reminder for specific event
-  const handleSendEventWhatsApp = async (event, overridePhone = null) => {
-    try {
-      const targetPhonesList = overridePhone 
-        ? [overridePhone] 
-        : parsePhoneNumbersList(settings.developer_whatsapp);
+  // Preview actual event details before sharing to a single recipient.
+  const handleSendEventWhatsApp = (event) => {
+    setShareRecipient('');
+    setSharePreview('');
+    setShareError('');
+    setShareEvent(event);
+  };
+  useEffect(() => {
+    if (!shareEvent) return;
+    const controller = new AbortController();
+    const summary = Boolean(shareEvent.ids);
+    const url = summary ? '/api/accounts/calendar-events/share-preview' : `/api/accounts/calendar-events/${shareEvent.id}/whatsapp-preview`;
+    const options = { signal: controller.signal, cache: 'no-store' };
+    if (summary) {
+      options.method = 'POST';
+      options.headers = { 'Content-Type': 'application/json' };
+      options.body = JSON.stringify({ ids: shareEvent.ids, period: shareEvent.period });
+    }
+    fetch(url, options).then(async response => {
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Could not load payment details.');
+      if (!controller.signal.aborted) setSharePreview(data.whatsapp_message);
+    }).catch(error => {
+      if (!controller.signal.aborted) setShareError('Could not load payment details: ' + error.message);
+    });
+    return () => controller.abort();
+  }, [shareEvent]);
 
-      const res = await fetch(`/api/accounts/calendar-events/${event.id}/send-whatsapp`, {
+  const recipientInput = shareRecipient.trim();
+  const recipientDigits = recipientInput.replace(/\D/g, '');
+  const sharePhone = /^0?\d{10}$/.test(recipientDigits) ? '91' + recipientDigits.slice(-10) : recipientDigits;
+  const validSharePhone = /^[+\d ()-]+$/.test(recipientInput) && /^[1-9]\d{9,14}$/.test(sharePhone);
+
+  const confirmShareEvent = async () => {
+    if (!shareEvent || !sharePreview || !validSharePhone || shareBusy) return;
+    setShareBusy(true);
+    setShareError('');
+    try {
+      const summary = Boolean(shareEvent.ids);
+      const url = summary ? '/api/accounts/calendar-events/share-whatsapp' : `/api/accounts/calendar-events/${shareEvent.id}/send-whatsapp`;
+      const body = summary
+        ? { ids: shareEvent.ids, period: shareEvent.period, phone: sharePhone, preview_message: sharePreview }
+        : { phones: [sharePhone], recipient_name: 'Accounts Team', preview_message: sharePreview };
+      const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          phones: targetPhonesList,
-          phone: overridePhone || settings.developer_whatsapp,
-          recipient_name: 'Accounts Manager'
-        })
+        body: JSON.stringify(body)
       });
       const data = await res.json();
       if (res.ok) {
-        setActiveWhatsAppData({
-          ...data,
-          eventTitle: event.title
-        });
-        const phonesCount = data.targetPhones?.length || targetPhonesList.length || 1;
-        const deliveredCount = data.results?.filter(r => r.automated?.automated)?.length 
-          || (data.automated?.automated ? 1 : 0);
-
-        if (deliveredCount > 0) {
-          const successMsg = `✅ Automated WhatsApp reminder for "${event.title}" sent to ${deliveredCount} of ${phonesCount} number(s)!`;
-          if (window.showGlobalToast) window.showGlobalToast(successMsg);
+        if (data.results?.some(r => r.automated?.automated)) {
+          if (window.showGlobalToast) window.showGlobalToast('Payment details sent via WhatsApp.');
+          setShareEvent(null);
           fetchData();
         } else {
-          setShowWhatsAppModal(true);
+          setShareError('WhatsApp could not confirm delivery. Check the recipient chat before retrying.');
         }
       } else {
-        if (window.showGlobalToast) window.showGlobalToast(data.error || 'Could not send WhatsApp reminder');
+        setShareError(data.error || 'Could not send payment details.');
       }
     } catch (err) {
-      if (window.showGlobalToast) window.showGlobalToast('WhatsApp dispatch error: ' + err.message);
+      setShareError('Send status unknown. Check the chat before retrying.');
+    } finally {
+      setShareBusy(false);
     }
   };
 
@@ -931,6 +962,17 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
   const selectedDayEvents = useMemo(() => {
     return filteredEvents.filter(ev => ev.event_date === selectedDateStr);
   }, [filteredEvents, selectedDateStr]);
+  const monthPeriod = `${year}-${String(month + 1).padStart(2, '0')}`;
+  const monthShareEvents = filteredEvents.filter(event => event.event_date?.startsWith(monthPeriod));
+
+  const openEventSummary = (period, items) => {
+    if (!items.length) return;
+    handleSendEventWhatsApp({
+      ids: items.map(item => Number(item.id)),
+      period,
+      title: `${period} · ${items.length} calendar events`
+    });
+  };
 
   // Events matching the active Top Radar Card filter
   const radarEvents = useMemo(() => {
@@ -1311,7 +1353,7 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
                             type="button"
                             onClick={() => handleSendEventWhatsApp(ev)}
                             className="p-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 transition cursor-pointer"
-                            title="Send WhatsApp Reminder to Developer"
+                            title="Share payment details via WhatsApp"
                           >
                             <Share2 className="w-3 h-3" />
                           </button>
@@ -1761,7 +1803,13 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
         </div>
 
         {/* Right: Actions */}
-        <div className="flex items-center gap-2 w-full md:w-auto shrink-0 justify-end">
+        <div className="flex flex-wrap items-center gap-2 w-full md:w-auto shrink-0 justify-end">
+          <button type="button" disabled={!monthShareEvents.length}
+            onClick={() => openEventSummary(monthPeriod, monthShareEvents)}
+            title="Share all matching events in the displayed month"
+            className="px-2.5 py-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-bold flex items-center gap-1.5 disabled:opacity-40">
+            <Share2 className="w-3.5 h-3.5" /> Share Month
+          </button>
           <div className="flex items-center rounded-xl border border-slate-200 dark:border-white/10 p-0.5 bg-slate-50 dark:bg-black/20">
             <button
               type="button"
@@ -1989,9 +2037,16 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
                   {selectedDateStr}
                 </h4>
               </div>
-              <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-amber-500/20 text-amber-600 dark:text-amber-300 border border-amber-500/30 font-mono">
-                {selectedDayEvents.length} Events
-              </span>
+              <div className="flex items-center gap-2">
+                <button type="button" disabled={!selectedDayEvents.length}
+                  onClick={() => openEventSummary(selectedDateStr, selectedDayEvents)}
+                  className="rounded-lg border border-emerald-500/30 px-2 py-1 text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1 disabled:opacity-40">
+                  <Share2 className="w-3 h-3" /> Share Day
+                </button>
+                <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-amber-500/20 text-amber-600 dark:text-amber-300 border border-amber-500/30 font-mono">
+                  {selectedDayEvents.length} Events
+                </span>
+              </div>
             </div>
 
             {selectedDayEvents.length === 0 ? (
@@ -2115,7 +2170,7 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
                             type="button"
                             onClick={() => handleSendEventWhatsApp(ev)}
                             className="p-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 transition cursor-pointer"
-                            title="Dispatch WhatsApp Alert to Developer"
+                            title="Share payment details via WhatsApp"
                           >
                             <Share2 className="w-3.5 h-3.5" />
                           </button>
@@ -3290,6 +3345,59 @@ export default function AccountsCalendarTab({ currentUser, theme, isLight, setCo
       {/* ========================================================================= */}
       {/* 7. WHATSAPP DISPATCH READY MODAL                                          */}
       {/* ========================================================================= */}
+      {shareEvent && createPortal(
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
+          <div role="dialog" aria-modal="true" aria-labelledby="share-payment-title"
+            className={`w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-2xl border p-5 shadow-2xl ${isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#161b22] border-white/15 text-white'}`}>
+            <div className="flex justify-between items-start border-b border-slate-500/20 pb-3">
+              <div>
+                <h3 id="share-payment-title" className="font-bold">{shareEvent.ids ? 'Share calendar events' : 'Share payment details'}</h3>
+                <p className="text-xs text-slate-400 mt-1">{shareEvent.title}</p>
+              </div>
+              <button type="button" aria-label="Close" disabled={shareBusy} onClick={() => setShareEvent(null)} className="p-1 text-slate-400">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="space-y-3 py-4 text-sm">
+              <label htmlFor="payment-share-recipient" className="block font-semibold">Recipient WhatsApp number</label>
+              <input id="payment-share-recipient" type="tel" list="payment-share-contacts" value={shareRecipient}
+                onChange={e => setShareRecipient(e.target.value)} disabled={shareBusy} placeholder="Select or enter a phone number"
+                className="w-full rounded-lg border border-slate-500/30 bg-transparent p-2" />
+              <datalist id="payment-share-contacts">
+                {parsePhoneNumbersList(settings.developer_whatsapp).map(phone => <option key={phone} value={'+' + phone} />)}
+              </datalist>
+              {parsePhoneNumbersList(settings.developer_whatsapp).length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {parsePhoneNumbersList(settings.developer_whatsapp).map(phone => (
+                    <button key={phone} type="button" disabled={shareBusy} onClick={() => setShareRecipient('+' + phone)}
+                      className={`rounded-lg border px-2 py-1 text-xs ${validSharePhone && sharePhone === phone ? 'border-emerald-500 text-emerald-500' : 'border-slate-500/30'}`}>
+                      +{phone}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="max-h-64 overflow-y-auto whitespace-pre-wrap break-words rounded-lg border border-slate-500/25 p-3 text-xs leading-relaxed">
+                {sharePreview || (shareError ? 'Preview unavailable' : 'Loading payment details…')}
+              </div>
+              {shareError && <p role="alert" className="text-xs text-rose-500">{shareError}</p>}
+              <div className="text-xs text-slate-400">Sending from the configured company WhatsApp gateway.</div>
+            </div>
+            <div className="flex flex-wrap justify-end gap-2 border-t border-slate-500/20 pt-3">
+              <button type="button" disabled={!sharePreview || shareBusy} onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(sharePreview);
+                  window.showGlobalToast?.('Payment details copied.');
+                } catch { setShareError('Could not copy the message. Select the preview text to copy it manually.'); }
+              }} className="mr-auto rounded-lg border border-slate-500/30 px-3 py-2 text-xs font-bold disabled:opacity-40">Copy message</button>
+              <button type="button" disabled={shareBusy} onClick={() => setShareEvent(null)} className="px-3 py-2 text-xs font-bold">Cancel</button>
+              <button type="button" disabled={!sharePreview || !validSharePhone || shareBusy} onClick={confirmShareEvent}
+                className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-40">
+                {shareBusy ? 'Sending…' : 'Confirm & Send'}
+              </button>
+            </div>
+          </div>
+        </div>, document.body
+      )}
       {showWhatsAppModal && activeWhatsAppData && typeof document !== 'undefined' && createPortal(
         <div 
           className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-fadeIn"
