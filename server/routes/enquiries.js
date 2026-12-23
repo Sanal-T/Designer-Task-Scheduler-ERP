@@ -1,6 +1,9 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../database');
+const workflowOptions = require('../../client/src/workflowStatuses.json');
+const workflowValues = new Set(workflowOptions.map(option => option.value));
+const feedbackEligible = status => ['completed', 'feedback - pending', 'feedback - completed'].includes(String(status || '').trim().toLowerCase());
 
 // Ensure enquiries_register table exists
 db.serialize(() => {
@@ -80,7 +83,7 @@ db.serialize(() => {
           project_name: 'Vivekanand Central School',
           reference: 'Manoj PM',
           start_date: '2025-05-14',
-          status: 'Details Pending',
+          status: 'Enquiry',
           site_location: 'Karunagappally',
           client_name: 'Shobakumar',
           client_phone: '+91 9847154639',
@@ -158,7 +161,7 @@ db.serialize(() => {
           project_name: 'Al Amana Hypermarket',
           reference: 'Manoj PM',
           start_date: '2025-06-28',
-          status: 'Work Confirmed',
+          status: 'Quote - Confirmed',
           site_location: 'Calicut',
           client_name: 'Sanje',
           client_phone: '+91 9448831638',
@@ -173,7 +176,7 @@ db.serialize(() => {
           project_name: 'Neshi Urban Apparels',
           reference: 'Manoj PM',
           start_date: '2025-06-30',
-          status: 'Quote Approval Pending',
+          status: 'Quote - Approval Pending',
           site_location: 'Calicut',
           client_name: 'Babik',
           client_phone: '+91 9946808621',
@@ -199,7 +202,7 @@ db.serialize(() => {
           project_name: 'Ocean Bank Regional Branch',
           reference: 'Manoj PM',
           start_date: '2025-07-15',
-          status: 'Quote Approval Pending',
+          status: 'Quote - Approval Pending',
           site_location: 'Kottayam',
           client_name: 'O.M Biju',
           client_phone: '+91 9745265431',
@@ -227,7 +230,7 @@ db.serialize(() => {
           reference: 'Manoj PM',
           start_date: '2025-08-19',
           design_approved_date: '2025-09-10',
-          status: 'Quote Approval Pending',
+          status: 'Quote - Approval Pending',
           site_location: 'Calicut',
           client_name: 'Jaleel',
           client_phone: '+91 9847127287',
@@ -254,7 +257,7 @@ db.serialize(() => {
           project_name: 'Accolades Integrated Solutions',
           reference: 'Direct Enquiry',
           start_date: '2025-09-20',
-          status: 'Quote Approval Pending',
+          status: 'Quote - Approval Pending',
           site_location: 'Vennala, Ernakulam',
           client_name: 'Nibil',
           client_phone: '+91 9446419709',
@@ -268,7 +271,7 @@ db.serialize(() => {
           reference: 'Sibi',
           start_date: '2025-09-30',
           design_approved_date: '2025-09-30',
-          status: 'Quote Approval Pending',
+          status: 'Quote - Approval Pending',
           site_location: 'Kottayam',
           client_name: 'Michael',
           client_phone: '+91 7736547030',
@@ -282,7 +285,7 @@ db.serialize(() => {
           reference: 'Manoj PM',
           start_date: '2025-10-07',
           design_approved_date: '2025-10-07',
-          status: 'Quote Approval Pending',
+          status: 'Quote - Approval Pending',
           site_location: 'Muvattupuzha',
           client_name: 'Paulson',
           client_phone: '+91 7949646060',
@@ -297,7 +300,7 @@ db.serialize(() => {
           reference: 'James (Jimmy)',
           start_date: '2025-10-11',
           design_approved_date: '2025-10-14',
-          status: 'Quote Approval Pending',
+          status: 'Quote - Approval Pending',
           site_location: 'Choondakuzhy',
           client_name: 'Muthadutty',
           client_phone: '+91 9207449553',
@@ -312,7 +315,7 @@ db.serialize(() => {
           reference: 'James (Jimmy)',
           start_date: '2025-10-15',
           design_approved_date: '2025-10-15',
-          status: 'Quote Approval Pending',
+          status: 'Quote - Approval Pending',
           site_location: 'Thodupuzha',
           client_name: 'Denyson',
           client_phone: '+91 9446571924',
@@ -327,7 +330,7 @@ db.serialize(() => {
           reference: 'Manoj PM',
           start_date: '2025-10-15',
           design_approved_date: '2025-10-16',
-          status: 'Quote Approval Pending',
+          status: 'Quote - Approval Pending',
           site_location: 'Kakkanad, Ernakulam',
           client_name: 'Sarath',
           client_phone: '+91 7510181107',
@@ -341,7 +344,7 @@ db.serialize(() => {
           project_name: 'Al Azhar Medical College Main Pylon Board',
           reference: 'Interext - Existing Client',
           start_date: '2026-10-27',
-          status: 'Details Pending',
+          status: 'Enquiry',
           site_location: 'Valakkuzhi, Thodupuzha',
           client_name: 'Sudheesh (Admin Head)',
           client_phone: '+91 8087720144',
@@ -354,7 +357,7 @@ db.serialize(() => {
           project_name: 'Malabar Village Restaurant (Rear Wing) LED Board',
           reference: 'Interext - Existing Client',
           start_date: '2026-10-28',
-          status: 'Designing',
+          status: 'Design - In Progress',
           site_location: 'Kolancheri',
           client_name: 'Sudheesh',
           client_phone: '+91 9497746146',
@@ -368,7 +371,7 @@ db.serialize(() => {
           reference: 'Direct Enquiry',
           start_date: '2026-11-03',
           design_approved_date: '2026-11-03',
-          status: 'Quote Approval Pending',
+          status: 'Quote - Approval Pending',
           site_location: 'Thodupuzha',
           client_name: 'Prince (Store Manager)',
           client_phone: '+91 7034789500',
@@ -382,7 +385,7 @@ db.serialize(() => {
           reference: 'Manoj PM',
           start_date: '2026-11-02',
           design_approved_date: '2026-11-08',
-          status: 'Work Confirmed',
+          status: 'Quote - Confirmed',
           site_location: 'Thrissur',
           client_name: 'Somanathan Nair',
           client_phone: '+91 9847113344',
@@ -397,7 +400,7 @@ db.serialize(() => {
           project_name: 'Falcon Corporate Headquarters Interior Fit-out',
           reference: 'James (Jimmy)',
           start_date: '2026-11-05',
-          status: 'Designing',
+          status: 'Design - In Progress',
           site_location: 'Kakkanad Infopark, Kochi',
           client_name: 'Rejith Kumar (Director)',
           client_phone: '+91 9745881122',
@@ -410,7 +413,7 @@ db.serialize(() => {
           project_name: 'Skyline Heights Architectural Canopy & Roofing',
           reference: 'Direct Enquiry',
           start_date: '2026-11-08',
-          status: 'Site Visit Scheduled',
+          status: 'Reccee',
           site_location: 'Calicut',
           client_name: 'Haris Mohammed',
           client_phone: '+91 9447226688',
@@ -454,8 +457,10 @@ db.serialize(() => {
   });
 });
 
+if (!process.env.DATABASE_URL) require('../migrations/sqliteWorkflow')(db);
+
 function isDroppedStatus(status) {
-  return String(status || '').trim().toLowerCase() === 'dropped';
+  return ['dropped', 'drop works', 'quote - dropped'].includes(String(status || '').trim().toLowerCase());
 }
 
 /**
@@ -578,6 +583,7 @@ router.get('/dropdown-options', (req, res) => {
       if (!grouped[r.category]) grouped[r.category] = [];
       grouped[r.category].push(r);
     });
+    grouped.status = workflowOptions.map(option => ({ ...option, category: 'status' }));
     res.json({ success: true, options: grouped });
   });
 });
@@ -593,6 +599,7 @@ router.post('/dropdown-options', (req, res) => {
 
   const cleanVal = value.trim();
   const cleanCat = category.toLowerCase().trim();
+  if (cleanCat === 'status') return res.status(400).json({ error: 'Workflow statuses are fixed.' });
 
   db.get('SELECT MAX(sort_order) as max_sort FROM enquiry_dropdown_configs WHERE category = ?', [cleanCat], (err, row) => {
     const nextSort = (row && row.max_sort ? row.max_sort : 0) + 1;
@@ -640,6 +647,7 @@ router.put('/dropdown-options/:id', (req, res) => {
       return res.status(404).json({ error: 'Dropdown option not found' });
     }
 
+    if (oldRow.category === 'status') return res.status(400).json({ error: 'Workflow statuses are fixed.' });
     const finalBg = bg_color || oldRow.bg_color;
     const finalColor = color || oldRow.color;
     const updateSql = `
@@ -689,6 +697,7 @@ router.delete('/dropdown-options/:id', (req, res) => {
       return res.status(404).json({ error: 'Dropdown option not found' });
     }
 
+    if (oldRow.category === 'status') return res.status(400).json({ error: 'Workflow statuses are fixed.' });
     db.run('DELETE FROM enquiry_dropdown_configs WHERE id = ?', [id], function(dErr) {
       if (dErr) {
         console.error('Error deleting dropdown option:', dErr.message);
@@ -725,12 +734,12 @@ router.get('/stats', (req, res) => {
   const query = `
     SELECT 
       COUNT(*) as total,
-      SUM(CASE WHEN status IN ('Enquiry', 'Details Pending') THEN 1 ELSE 0 END) as pending_details,
-      SUM(CASE WHEN status IN ('Design Pending', 'Designing') THEN 1 ELSE 0 END) as in_design,
-      SUM(CASE WHEN status IN ('Quote Pending', 'Quote Approval Pending') THEN 1 ELSE 0 END) as pending_quote,
-      SUM(CASE WHEN status = 'Hold' THEN 1 ELSE 0 END) as on_hold,
-      SUM(CASE WHEN status IN ('Work Confirmed', 'Under Production', 'Under Installation') THEN 1 ELSE 0 END) as work_confirmed,
-      SUM(CASE WHEN status = 'Completed' THEN 1 ELSE 0 END) as completed,
+      SUM(CASE WHEN status IN ('Enquiry', 'Proposal', 'Reccee', 'Details Pending') THEN 1 ELSE 0 END) as pending_details,
+      SUM(CASE WHEN status IN ('Design - In Progress', 'Design - Approval Pending', 'Design Pending', 'Designing') THEN 1 ELSE 0 END) as in_design,
+      SUM(CASE WHEN status IN ('Estimation - Pending', 'Estimation - Completed', 'Quotation - Pending', 'Quotation - Completed', 'Quotation - Send', 'Quote - Approval Pending', 'Quote Pending', 'Quote Approval Pending') THEN 1 ELSE 0 END) as pending_quote,
+      SUM(CASE WHEN status IN ('Quote - Hold', 'Production - Hold', 'Billing - Hold', 'Hold') THEN 1 ELSE 0 END) as on_hold,
+      SUM(CASE WHEN status IN ('Quote - Confirmed', 'Work Confirmed', 'Under Production', 'Under Installation', 'Completed', 'Production - Details Sent to Production', 'Production - Work in Progress', 'Production - Hold', 'Production - Completed', 'Installation - Pending', 'Installation - Progress', 'Installation - Completed', 'Billing - Completed', 'Billing - Send to Client', 'Billing - Hold', 'Payment - Advance Received', 'Payment - Full Amount Received', 'Payment - Closed', 'Feedback - Pending', 'Feedback - Completed') THEN 1 ELSE 0 END) as work_confirmed,
+      SUM(CASE WHEN status IN ('Feedback - Completed', 'Completed') THEN 1 ELSE 0 END) as completed,
       SUM(CASE WHEN department = 'Signage' THEN 1 ELSE 0 END) as signage_count,
       SUM(CASE WHEN department = 'Interior' THEN 1 ELSE 0 END) as interior_count,
       SUM(CASE WHEN department = 'Exterior' THEN 1 ELSE 0 END) as exterior_count
@@ -782,6 +791,7 @@ router.post('/', (req, res) => {
   const finalProjectName = (project_name && project_name.trim()) ? project_name.trim() : 'New Project';
   const finalClientName = (client_name && client_name.trim()) ? client_name.trim() : 'New Client';
   const finalStatus = status || 'Enquiry';
+  if (!workflowValues.has(finalStatus)) return res.status(400).json({ error: 'Select a valid workflow status.' });
   const finalDropReason = (isDroppedStatus(finalStatus) && drop_reason && String(drop_reason).trim())
     ? String(drop_reason).trim()
     : null;
@@ -910,6 +920,16 @@ router.put('/:id', (req, res) => {
     });
   };
 
+  if (updates.status !== undefined && !workflowValues.has(updates.status)) {
+    db.get('SELECT status FROM enquiries_register WHERE id = ?', [id], (err, row) => {
+      if (err) return res.status(500).json({ error: 'Failed to update enquiry' });
+      if (!row) return res.status(404).json({ error: 'Enquiry not found' });
+      if (row.status !== updates.status) return res.status(400).json({ error: 'Select a valid workflow status.' });
+      applyUpdate();
+    });
+    return;
+  }
+
   if (updates.status === undefined && updates.drop_reason !== undefined) {
     db.get('SELECT status FROM enquiries_register WHERE id = ?', [id], (err, row) => {
       if (err) {
@@ -993,7 +1013,7 @@ router.post('/:id/assign-design-task', (req, res) => {
           designer_id = ?,
           designer_name = ?,
           design_assigned_date = ?,
-          status = 'Designing',
+          status = 'Design - In Progress',
           drop_reason = NULL,
           linked_task_id = ?,
           linked_task_title = ?,
@@ -1067,7 +1087,7 @@ router.post('/:id/create-quotation', (req, res) => {
           quote_done_date = ?,
           quotation_number = ?,
           quotation_amount = ?,
-          status = 'Quote Approval Pending',
+          status = 'Quotation - Pending',
           drop_reason = NULL,
           linked_quotation_id = ?,
           updated_at = CURRENT_TIMESTAMP
@@ -1099,7 +1119,7 @@ router.post('/:id/confirm-job-card', (req, res) => {
     job_card_no,
     advance_received = 0,
     quotation_amount,
-    production_status = 'Confirmed / Under Production',
+    production_status = 'Confirmed',
     created_by_name = 'Management'
   } = req.body;
 
@@ -1156,7 +1176,7 @@ router.post('/:id/confirm-job-card', (req, res) => {
         UPDATE enquiries_register SET
           job_card_no = ?,
           job_card_date = ?,
-          status = 'Work Confirmed',
+          status = 'Quote - Confirmed',
           drop_reason = NULL,
           execution_advance_status = ?,
           execution_advance_amount = ?,
@@ -1229,7 +1249,7 @@ router.post('/:id/schedule-site-visit', (req, res) => {
           site_visit_date = ?,
           site_supervisor_id = ?,
           site_supervisor_name = ?,
-          status = 'Site Visit Scheduled',
+          status = 'Reccee',
           drop_reason = NULL,
           updated_at = CURRENT_TIMESTAMP
         WHERE id = ?
@@ -1305,7 +1325,7 @@ router.post('/:id/send-whatsapp', requireDispatchSession, (req, res) => {
         (access.isRestricted && !access.allowedDepartments.includes(row.department))) {
       return res.status(403).json({ error: 'You do not have access to this enquiry.' });
     }
-    if (req.body.feedback === true && row.enquiry_status?.trim().toLowerCase() !== 'completed') {
+    if (req.body.feedback === true && !feedbackEligible(row.enquiry_status)) {
       return res.status(409).json({ error: 'Feedback requests are only available for completed enquiries.' });
     }
     const phone = cleanPhoneNumber(row.client_phone);

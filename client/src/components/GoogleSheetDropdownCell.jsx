@@ -272,13 +272,16 @@ export default function GoogleSheetDropdownCell({
                 No matching options
               </div>
             ) : (
-              filteredOptions.map((opt) => {
+              filteredOptions.map((opt, index) => {
                 const isSelected = value && String(value).toLowerCase().trim() === opt.value.toLowerCase().trim();
                 const optStyle = getAdaptivePillStyle(opt.bg_color, opt.color, isCurrentlyLight);
 
                 return (
+                  <React.Fragment key={opt.id || opt.value}>
+                  {category === 'status' && opt.stage && (index === 0 || filteredOptions[index - 1].stage !== opt.stage) && (
+                    <p className="px-2 pt-2 text-[10px] font-bold uppercase text-slate-400">{opt.stage}</p>
+                  )}
                   <button
-                    key={opt.id || opt.value}
                     type="button"
                     onClick={() => {
                       onChange(opt.value);
@@ -302,6 +305,7 @@ export default function GoogleSheetDropdownCell({
                       <Check className="w-3.5 h-3.5 text-amber-500 shrink-0 ml-1.5" />
                     )}
                   </button>
+                  </React.Fragment>
                 );
               })
             )}
@@ -314,7 +318,7 @@ export default function GoogleSheetDropdownCell({
             <span className="text-[10px] text-slate-400 font-medium select-none">
               {filteredOptions.length} choices
             </span>
-            <button
+            {category !== 'status' && <button
               type="button"
               onClick={() => {
                 setIsOpen(false);
@@ -328,7 +332,7 @@ export default function GoogleSheetDropdownCell({
               title="Add, remove, or edit dropdown options"
             >
               <Edit3 className="w-3.5 h-3.5" />
-            </button>
+            </button>}
           </div>
         </div>,
         document.body

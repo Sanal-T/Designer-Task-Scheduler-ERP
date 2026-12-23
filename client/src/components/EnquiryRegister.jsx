@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import { io } from 'socket.io-client';
 import ConfirmModal from './ConfirmModal';
+import workflowOptions from '../workflowStatuses.json';
 import DropdownListEditorModal from './DropdownListEditorModal';
 import GoogleSheetDropdownCell from './GoogleSheetDropdownCell';
 import ColumnFilterPopover from './ColumnFilterPopover';
@@ -45,29 +46,77 @@ import {
   AlertCircle,
   Truck,
   RotateCcw,
-  SlidersHorizontal
+  SlidersHorizontal,
+  Printer,
+  FileText,
+  ArrowUp,
+  ArrowDown
 } from 'lucide-react';
 
-const STATUS_CONFIG = {
-  'Enquiry': { label: 'Enquiry', bg: 'bg-blue-500/15', text: 'text-blue-400', border: 'border-blue-500/30' },
-  'Details Pending': { label: 'Details Pending', bg: 'bg-rose-500/15', text: 'text-rose-400', border: 'border-rose-500/30' },
-  'Site Visit Scheduled': { label: 'Site Visit Scheduled', bg: 'bg-amber-500/15', text: 'text-amber-400', border: 'border-amber-500/30' },
-  'Design Pending': { label: 'Design Pending', bg: 'bg-orange-500/15', text: 'text-orange-400', border: 'border-orange-500/30' },
-  'Designing': { label: 'Designing', bg: 'bg-purple-500/15', text: 'text-purple-400', border: 'border-purple-500/30' },
-  'Design Approved': { label: 'Design Approved', bg: 'bg-indigo-500/15', text: 'text-indigo-400', border: 'border-indigo-500/30' },
-  'Quote Pending': { label: 'Quote Pending', bg: 'bg-amber-500/15', text: 'text-amber-400', border: 'border-amber-500/30' },
-  'Quote Sent': { label: 'Quote Sent', bg: 'bg-cyan-500/15', text: 'text-cyan-400', border: 'border-cyan-500/30' },
-  'Quote Approval Pending': { label: 'Quote Approval Pending', bg: 'bg-amber-600/15', text: 'text-amber-400', border: 'border-amber-600/30' },
-  'Hold': { label: 'Hold', bg: 'bg-slate-700/40', text: 'text-slate-300', border: 'border-slate-600/40' },
-  'Work Confirmed': { label: 'Work Confirmed', bg: 'bg-emerald-500/15', text: 'text-emerald-400', border: 'border-emerald-500/30' },
-  'Under Production': { label: 'Under Production', bg: 'bg-teal-500/15', text: 'text-teal-400', border: 'border-teal-500/30' },
-  'Under Installation': { label: 'Under Installation', bg: 'bg-sky-500/15', text: 'text-sky-400', border: 'border-sky-500/30' },
-  'Completed': { label: 'Completed', bg: 'bg-emerald-600/20', text: 'text-emerald-300', border: 'border-emerald-500/40' },
-  'Drop Works': { label: 'Drop Works', bg: 'bg-red-950/40', text: 'text-red-400', border: 'border-red-800/40' },
-  'Dropped': { label: 'Dropped', bg: 'bg-purple-500/15', text: 'text-purple-400', border: 'border-purple-500/30' }
+const STATUS_CONFIG = Object.fromEntries(workflowOptions.map(option => [option.value, option]));
+const workflowHistory = value => {
+  if (Array.isArray(value)) return value;
+  try { return JSON.parse(value || '[]'); } catch { return []; }
 };
-
-const isDroppedStatus = (status) => String(status || '').trim().toLowerCase() === 'dropped';
+const isDroppedStatus = status => ['dropped', 'drop works', 'quote - dropped'].includes(String(status || '').trim().toLowerCase());
+const feedbackEligible = status => ['completed', 'feedback - pending', 'feedback - completed'].includes(String(status || '').trim().toLowerCase());
+const workflowGroups = {
+  "pending_details": [
+    "Enquiry",
+    "Proposal",
+    "Reccee",
+    "Details Pending"
+  ],
+  "in_design": [
+    "Design - In Progress",
+    "Design - Approval Pending",
+    "Design Pending",
+    "Designing"
+  ],
+  "pending_quote": [
+    "Estimation - Pending",
+    "Estimation - Completed",
+    "Quotation - Pending",
+    "Quotation - Completed",
+    "Quotation - Send",
+    "Quote - Approval Pending",
+    "Quote Pending",
+    "Quote Approval Pending"
+  ],
+  "on_hold": [
+    "Quote - Hold",
+    "Production - Hold",
+    "Billing - Hold",
+    "Hold"
+  ],
+  "work_confirmed": [
+    "Quote - Confirmed",
+    "Work Confirmed",
+    "Under Production",
+    "Under Installation",
+    "Completed",
+    "Production - Details Sent to Production",
+    "Production - Work in Progress",
+    "Production - Hold",
+    "Production - Completed",
+    "Installation - Pending",
+    "Installation - Progress",
+    "Installation - Completed",
+    "Billing - Completed",
+    "Billing - Send to Client",
+    "Billing - Hold",
+    "Payment - Advance Received",
+    "Payment - Full Amount Received",
+    "Payment - Closed",
+    "Feedback - Pending",
+    "Feedback - Completed"
+  ],
+  "completed": [
+    "Feedback - Completed",
+    "Completed"
+  ]
+};
+const matchesWorkflowGroup = (status, group) => workflowGroups[group]?.includes(String(status || '').trim());
 
 const STANDARD_REFERENCES = [
   'Manoj PM',
@@ -79,6 +128,22 @@ const STANDARD_REFERENCES = [
   'Walk-in Client',
   'Sibi',
   'Leads'
+];
+
+const SORTABLE_FIELDS = [
+  { key: 'sl_no', label: 'SL #' },
+  { key: 'start_date', label: 'Start Date' },
+  { key: 'department', label: 'Division' },
+  { key: 'project_name', label: 'Project Name' },
+  { key: 'client_name', label: 'Client Name' },
+  { key: 'priority', label: 'Priority' },
+  { key: 'reference', label: 'Lead Reference' },
+  { key: 'designer_name', label: 'Assigned Designer' },
+  { key: 'design_approval', label: 'Design Approval' },
+  { key: 'quotation', label: 'Quotation' },
+  { key: 'status', label: 'Workflow Status' },
+  { key: 'job_card_no', label: 'Job Card (JC)' },
+  { key: 'remarks', label: 'Remarks' }
 ];
 
 export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
@@ -127,6 +192,7 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
+  const [exportingPdf, setExportingPdf] = useState(false);
 
   // Customizable Dropdown Lists State (Seed-backed with live sync)
   const [dropdownOptions, setDropdownOptions] = useState({
@@ -480,7 +546,7 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
       case 'reference': return String(item.reference || '(Blank)');
       case 'designer_name': return item.designer_name || (item.designer_id ? `Designer #${item.designer_id}` : '(Unassigned)');
       case 'design_approval': return item.design_approved_date ? String(item.design_approved_date) : 'Pending';
-      case 'quotation': return item.quotation_no ? String(item.quotation_no) : (item.quotation_amount ? `₹${item.quotation_amount}` : 'Quote Pending');
+      case 'quotation': return item.quotation_number ? String(item.quotation_number) : (item.quotation_amount ? `₹${item.quotation_amount}` : 'Quote Pending');
       case 'status': return String(item.status || '(Blank)');
       case 'job_card_no': return String(item.job_card_no || 'JC Pending');
       case 'remarks': return String(item.remarks || '(No Remarks)');
@@ -545,11 +611,11 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
     // 1. KPI Card filter
     if (activeKpiFilter && activeKpiFilter !== 'all') {
       const stMap = {
-        pending_details: (st) => st === 'Enquiry' || st === 'Details Pending',
-        in_design: (st) => st === 'Design Pending' || st === 'Designing',
-        pending_quote: (st) => st === 'Quote Pending' || st === 'Quote Approval Pending',
-        on_hold: (st) => st === 'Hold',
-        work_confirmed: (st) => ['Work Confirmed', 'Under Production', 'Under Installation', 'Completed'].includes(st)
+        pending_details: (st) => matchesWorkflowGroup(st, 'pending_details'),
+        in_design: (st) => matchesWorkflowGroup(st, 'in_design'),
+        pending_quote: (st) => matchesWorkflowGroup(st, 'pending_quote'),
+        on_hold: (st) => matchesWorkflowGroup(st, 'on_hold'),
+        work_confirmed: (st) => matchesWorkflowGroup(st, 'work_confirmed')
       };
       const fn = stMap[activeKpiFilter];
       if (fn) {
@@ -577,9 +643,14 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
         if (column === 'sl_no') {
           return (Number(a.sl_no || 0) - Number(b.sl_no || 0)) * factor;
         }
-        if (column === 'start_date' || column === 'design_approval') {
-          const dateA = a.start_date || a.design_approved_date || '';
-          const dateB = b.start_date || b.design_approved_date || '';
+        if (column === 'start_date') {
+          const dateA = a.start_date || '';
+          const dateB = b.start_date || '';
+          return dateA.localeCompare(dateB) * factor;
+        }
+        if (column === 'design_approval') {
+          const dateA = a.design_approved_date || '';
+          const dateB = b.design_approved_date || '';
           return dateA.localeCompare(dateB) * factor;
         }
         if (column === 'quotation') {
@@ -626,7 +697,7 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
         numberColor: isLight ? 'text-slate-900' : 'text-white'
       },
       exportFilename: 'Details_Pending_Report',
-      filterFn: (e) => (e.status || '').trim() === 'Enquiry' || (e.status || '').trim() === 'Details Pending'
+      filterFn: (e) => matchesWorkflowGroup(e.status, 'pending_details')
     },
     {
       key: 'in_design',
@@ -641,7 +712,7 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
         numberColor: isLight ? 'text-slate-900' : 'text-white'
       },
       exportFilename: 'In_Design_Detailing_Report',
-      filterFn: (e) => (e.status || '').trim() === 'Design Pending' || (e.status || '').trim() === 'Designing'
+      filterFn: (e) => matchesWorkflowGroup(e.status, 'in_design')
     },
     {
       key: 'pending_quote',
@@ -656,7 +727,7 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
         numberColor: isLight ? 'text-slate-900' : 'text-white'
       },
       exportFilename: 'Pending_Quotations_Report',
-      filterFn: (e) => (e.status || '').trim() === 'Quote Pending' || (e.status || '').trim() === 'Quote Approval Pending'
+      filterFn: (e) => matchesWorkflowGroup(e.status, 'pending_quote')
     },
     {
       key: 'on_hold',
@@ -671,7 +742,7 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
         numberColor: isLight ? 'text-slate-900' : 'text-white'
       },
       exportFilename: 'On_Hold_Report',
-      filterFn: (e) => (e.status || '').trim() === 'Hold'
+      filterFn: (e) => matchesWorkflowGroup(e.status, 'on_hold')
     },
     {
       key: 'work_confirmed',
@@ -686,7 +757,7 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
         numberColor: isLight ? 'text-slate-900' : 'text-white'
       },
       exportFilename: 'Work_Confirmed_Production_Report',
-      filterFn: (e) => ['Work Confirmed', 'Under Production', 'Under Installation', 'Completed'].includes((e.status || '').trim())
+      filterFn: (e) => matchesWorkflowGroup(e.status, 'work_confirmed')
     }
   ], [stats, enquiries.length, isLight]);
 
@@ -770,9 +841,67 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
     const sheetName = activeKpiFilter !== 'all' ? (activeCard?.title || 'Filtered').substring(0, 31) : 'Enquiries';
     XLSX.utils.book_append_sheet(wb, ws, sheetName);
     const today = new Date().toISOString().split('T')[0];
-    const prefix = activeKpiFilter !== 'all' ? `InterExt_${activeCard?.exportFilename || 'Filtered'}` : 'InterExt_Enquiries_Register';
+    const statusSlug = selectedStatus !== 'All'
+      ? `_${selectedStatus.replace(/[^a-zA-Z0-9_-]+/g, '-')}`
+      : '';
+    const prefix = activeKpiFilter !== 'all'
+      ? `InterExt_${activeCard?.exportFilename || 'Filtered'}`
+      : `InterExt_Enquiries_Register${statusSlug}`;
     XLSX.writeFile(wb, `${prefix}_${today}.xlsx`);
     showToast(`Exported ${exportData.length} enquiries to Excel (.xlsx)`, 'success');
+  };
+
+  const getReportFilterMetadata = () => {
+    const activeTab = divisionTabs.find(t => t.id === selectedDivision);
+    const activeCard = kpiCards.find(c => c.key === activeKpiFilter);
+    const statusLabel = selectedStatus !== 'All'
+      ? selectedStatus
+      : (activeKpiFilter !== 'all' ? (activeCard?.title || 'Filtered') : 'All Statuses');
+    const sortFieldLabel = columnSort?.column
+      ? (SORTABLE_FIELDS.find(f => f.key === columnSort.column)?.label || columnSort.column)
+      : '';
+
+    return {
+      divisionLabel: activeTab?.label || (selectedDivision === 'all' ? 'All Divisions' : selectedDivision),
+      statusLabel,
+      fromDate,
+      toDate,
+      searchQuery,
+      columnFilterCount: activeColumnFilterCount,
+      sortLabel: sortFieldLabel ? `${sortFieldLabel} (${columnSort.direction === 'asc' ? 'Asc' : 'Desc'})` : ''
+    };
+  };
+
+  const handleExportPdf = async () => {
+    if (!displayedEnquiries || displayedEnquiries.length === 0) {
+      showToast('No filtered enquiries to export as PDF', 'info');
+      return;
+    }
+    setExportingPdf(true);
+    try {
+      const { exportEnquiriesPdf } = await import('../utils/enquiryReportPdf');
+      exportEnquiriesPdf(displayedEnquiries, getReportFilterMetadata());
+      showToast(`Exported ${displayedEnquiries.length} filtered enquiries to PDF`, 'success');
+    } catch (e) {
+      console.error('PDF export error:', e);
+      showToast('Failed to generate PDF report', 'error');
+    } finally {
+      setExportingPdf(false);
+    }
+  };
+
+  const handlePrintReport = async () => {
+    if (!displayedEnquiries || displayedEnquiries.length === 0) {
+      showToast('No filtered enquiries to print', 'info');
+      return;
+    }
+    try {
+      const { printEnquiriesReport } = await import('../utils/enquiryReportPdf');
+      printEnquiriesReport(displayedEnquiries, getReportFilterMetadata());
+    } catch (e) {
+      console.error('Print error:', e);
+      showToast('Failed to prepare print preview', 'error');
+    }
   };
 
   return (
@@ -860,7 +989,7 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
 
           {/* Right: Master Executive Actions */}
           <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 shrink-0 self-start md:self-auto">
-            {/* Export Button */}
+            {/* Export Excel Button */}
             <button
               onClick={handleExportExcel}
               className={`px-3 sm:px-3.5 py-2 rounded-xl border text-xs font-bold transition flex items-center justify-center space-x-1.5 shadow-2xs cursor-pointer active:scale-95 ${
@@ -868,10 +997,41 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
                   ? 'border-slate-300 bg-white hover:bg-slate-50 text-slate-700 shadow-2xs' 
                   : 'border-white/20 bg-white/10 hover:bg-white/20 text-white'
               }`}
-              title="Export currently displayed enquiries to Excel"
+              title="Export currently filtered enquiries to Excel"
             >
               <Download className="w-4 h-4 text-emerald-500" />
               <span>Export (.xlsx)</span>
+            </button>
+
+            {/* Export PDF Button */}
+            <button
+              type="button"
+              onClick={handleExportPdf}
+              disabled={exportingPdf}
+              className={`px-3 sm:px-3.5 py-2 rounded-xl border text-xs font-bold transition flex items-center justify-center space-x-1.5 shadow-2xs cursor-pointer active:scale-95 disabled:opacity-50 ${
+                isLight 
+                  ? 'border-slate-300 bg-white hover:bg-slate-50 text-slate-700 shadow-2xs' 
+                  : 'border-white/20 bg-white/10 hover:bg-white/20 text-white'
+              }`}
+              title="Export currently filtered & sorted detailed list to PDF"
+            >
+              <FileText className="w-4 h-4 text-rose-500" />
+              <span>{exportingPdf ? 'Exporting...' : 'Export PDF'}</span>
+            </button>
+
+            {/* Print Button */}
+            <button
+              type="button"
+              onClick={handlePrintReport}
+              className={`px-3 sm:px-3.5 py-2 rounded-xl border text-xs font-bold transition flex items-center justify-center space-x-1.5 shadow-2xs cursor-pointer active:scale-95 ${
+                isLight 
+                  ? 'border-slate-300 bg-white hover:bg-slate-50 text-slate-700 shadow-2xs' 
+                  : 'border-white/20 bg-white/10 hover:bg-white/20 text-white'
+              }`}
+              title="Print currently filtered & sorted detailed list"
+            >
+              <Printer className="w-4 h-4 text-amber-500" />
+              <span>Print</span>
             </button>
 
             {/* Insert Row Button */}
@@ -1025,10 +1185,87 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
               }`}
             >
               <option value="All">All Statuses</option>
-              {(dropdownOptions.status?.length > 0 ? dropdownOptions.status.map(s => s.value) : Object.keys(STATUS_CONFIG)).map(st => (
+              {[...new Set([...Object.keys(STATUS_CONFIG), ...enquiries.map(e => e.status).filter(Boolean)])].map(st => (
                 <option key={st} value={st}>{st}</option>
               ))}
             </select>
+          </div>
+
+          {/* Date Range Filter (right beside Status) */}
+          <div className={`flex items-center space-x-1.5 text-xs px-2.5 py-1 rounded-xl border ${
+            isLight ? 'bg-white border-slate-300 text-slate-800 shadow-2xs' : 'bg-[#0d1117] border-white/10 text-white'
+          }`}>
+            <Calendar className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+            <span className="text-slate-400 font-medium hidden xl:inline">Date:</span>
+            <input
+              type="date"
+              value={fromDate}
+              onChange={(e) => setFromDate(e.target.value)}
+              title="From Start Date"
+              aria-label="From Date"
+              className={`bg-transparent text-xs font-bold focus:outline-hidden w-[114px] cursor-pointer ${
+                isLight ? 'text-slate-800' : 'text-white [color-scheme:dark]'
+              }`}
+            />
+            <span className="text-slate-400 font-bold">–</span>
+            <input
+              type="date"
+              value={toDate}
+              onChange={(e) => setToDate(e.target.value)}
+              min={fromDate || undefined}
+              title="To Start Date"
+              aria-label="To Date"
+              className={`bg-transparent text-xs font-bold focus:outline-hidden w-[114px] cursor-pointer ${
+                isLight ? 'text-slate-800' : 'text-white [color-scheme:dark]'
+              }`}
+            />
+            {(fromDate || toDate) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFromDate('');
+                  setToDate('');
+                }}
+                title="Clear date filter"
+                className="p-0.5 rounded hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 transition cursor-pointer"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            )}
+          </div>
+
+          {/* Sort By Any Field Selector */}
+          <div className="flex items-center space-x-1 text-xs">
+            <select
+              value={columnSort?.column || ''}
+              onChange={(e) => {
+                const col = e.target.value;
+                if (!col) setColumnSort(null);
+                else setColumnSort({ column: col, direction: columnSort?.direction || 'asc' });
+              }}
+              title="Sort filtered list by any field"
+              aria-label="Sort by"
+              className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold transition focus:outline-hidden ${
+                isLight ? 'bg-white border-slate-300 text-slate-800 shadow-2xs' : 'bg-[#0d1117] border-white/10 text-white'
+              }`}
+            >
+              <option value="">Sort: Default</option>
+              {SORTABLE_FIELDS.map(f => (
+                <option key={f.key} value={f.key}>Sort: {f.label}</option>
+              ))}
+            </select>
+            {columnSort?.column && (
+              <button
+                type="button"
+                onClick={() => setColumnSort(prev => prev ? { ...prev, direction: prev.direction === 'asc' ? 'desc' : 'asc' } : null)}
+                title={`Toggle sort direction (${columnSort.direction === 'asc' ? 'Ascending' : 'Descending'})`}
+                className={`p-1.5 rounded-xl border transition cursor-pointer ${
+                  isLight ? 'bg-white border-slate-300 text-amber-600 hover:bg-slate-50' : 'bg-[#0d1117] border-white/10 text-amber-400 hover:bg-white/10'
+                }`}
+              >
+                {columnSort.direction === 'asc' ? <ArrowUp className="w-3.5 h-3.5" /> : <ArrowDown className="w-3.5 h-3.5" />}
+              </button>
+            )}
           </div>
 
           {/* Search input */}
@@ -1677,11 +1914,12 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
                               <GoogleSheetDropdownCell
                                 category="status"
                                 value={item.status}
-                                options={dropdownOptions.status}
+                                options={workflowOptions}
                                 onChange={(val) => changeStatus(item, val)}
                                 onOpenEditor={(cat) => setEditorCategory(cat)}
                                 isLight={isLight}
                               />
+                              {!STATUS_CONFIG[item.status] && <span className="text-xs text-amber-600">Migration review required</span>}
                               <FeedbackButton item={item} onOpen={openFeedback} isLight={isLight} />
                               {isDroppedStatus(item.status) && (
                                 <DropReasonField
@@ -1699,7 +1937,7 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
                               <span 
                                 onMouseEnter={(e) => handleShowTooltip(e, {
                                   title: `Job Card #${item.job_card_no}`,
-                                  desc: `Work confirmed! Job Card pushed to Production & Site Execution`,
+                                  desc: `Work confirmed! Job Card issued; production starts after details are sent.`,
                                   icon: CheckCircle2,
                                   iconColor: 'text-emerald-400'
                                 })}
@@ -1916,14 +2154,15 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
                       <GoogleSheetDropdownCell
                         category="status"
                         value={item.status}
-                        options={dropdownOptions.status}
+                        options={workflowOptions}
                         onChange={(val) => changeStatus(item, val)}
                         onOpenEditor={(cat) => setEditorCategory(cat)}
                         isLight={isLight}
                       />
                     </div>
 
-                    <FeedbackButton item={item} onOpen={openFeedback} isLight={isLight} />
+                    {!STATUS_CONFIG[item.status] && <span className="text-xs text-amber-600">Migration review required</span>}
+                              <FeedbackButton item={item} onOpen={openFeedback} isLight={isLight} />
                     {isDroppedStatus(item.status) && (
                       <DropReasonField
                         value={item.drop_reason}
@@ -2434,7 +2673,7 @@ function RemarksField({ item, isLight, onUpdate, onOpen }) {
 }
 
 function FeedbackButton({ item, onOpen, isLight }) {
-  if (item.status?.trim().toLowerCase() !== 'completed') return null;
+  if (!feedbackEligible(item.status)) return null;
   return (
     <button
       type="button"
@@ -2921,6 +3160,7 @@ function CreateEnquiryModal({ onClose, onSuccess, availableDesigners, currentUse
                   isLight ? 'bg-slate-50 border-slate-300' : 'bg-[#0d1117] border-white/10 text-white'
                 }`}
               >
+                {formData.status && !STATUS_CONFIG[formData.status] && <option value={formData.status} disabled>{formData.status} (review required)</option>}
                 {Object.keys(STATUS_CONFIG).map(s => (
                   <option key={s} value={s}>{s}</option>
                 ))}
@@ -3045,6 +3285,14 @@ function EnquiryDetailModal({ enquiry, onClose, onSave, dropdownOptions = {}, av
         <div className="p-5 space-y-4 overflow-y-auto flex-1">
           {dropDialog}
           {/* Workflow Milestones Status Bar */}
+          {workflowHistory(enquiry.workflow_history).length > 0 && <details className="p-3 rounded-xl border border-slate-500/20 text-xs">
+            <summary className="font-bold cursor-pointer">Workflow history</summary>
+            <ul className="mt-2 space-y-2">{workflowHistory(enquiry.workflow_history).map((event, index) => (
+              <li key={index}>{event.from_status ? event.from_status + ' → ' : ''}{event.to_status}
+                <span className="ml-2 text-slate-400">{event.created_at ? new Date(event.created_at).toLocaleString() : 'Date unavailable'}</span>
+              </li>
+            ))}</ul>
+          </details>}
           <div className="p-3 rounded-xl bg-slate-500/10 border border-slate-500/20 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex items-center space-x-1.5">
               <span className="text-slate-400">Status:</span>
@@ -3053,7 +3301,8 @@ function EnquiryDetailModal({ enquiry, onClose, onSave, dropdownOptions = {}, av
                 onChange={(e) => changeStatus(formData, e.target.value)}
                 className="px-2.5 py-1 rounded-lg bg-slate-900 text-amber-400 font-black border border-amber-500/30"
               >
-                {(dropdownOptions.status?.length > 0 ? dropdownOptions.status.map(s => s.value) : Object.keys(STATUS_CONFIG)).map(s => (
+                {formData.status && !STATUS_CONFIG[formData.status] && <option value={formData.status} disabled>{formData.status} (review required)</option>}
+                {Object.keys(STATUS_CONFIG).map(s => (
                   <option key={s} value={s}>{s}</option>
                 ))}
               </select>
@@ -3516,7 +3765,7 @@ function ConfirmJobCardModal({ enquiry, onClose, onSuccess, showToast, isLight }
         })
       });
       if (res.ok) {
-        showToast(`Work confirmed! Job Card ${jobCardNo} issued and pushed to Production & Accounts.`, 'success');
+        showToast(`Work confirmed! Job Card ${jobCardNo} issued and linked to Accounts.`, 'success');
         onSuccess();
       } else {
         const err = await res.json();
@@ -3972,7 +4221,7 @@ function WhatsAppQuickModal({ enquiry, feedback = false, userId, onClose, onSave
                   <option value="site_visit">2. Site Visit &amp; Measurement Notice</option>
                   <option value="quote">3. Commercial Quotation Submission</option>
                   <option value="job_card">4. Work Confirmed &amp; Job Card Initiated</option>
-                  {enquiry.status?.trim().toLowerCase() === 'completed' && <option value="feedback">5. Send Feedback Link</option>}
+                  {feedbackEligible(enquiry.status) && <option value="feedback">5. Send Feedback Link</option>}
                 </select>
               </div>
           )}
