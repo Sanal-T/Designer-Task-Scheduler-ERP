@@ -943,7 +943,7 @@ router.delete('/work-confirmed/:id/files/:fileId', (req, res) => {
     }
 
     const filePath = path.join(workUploadsDir, file.stored_filename);
-    if (fs.existsSync(filePath)) {
+    if (path.dirname(filePath) === workUploadsDir && fs.existsSync(filePath)) {
       try { fs.unlinkSync(filePath); } catch (e) { console.error('Error removing file:', e); }
     }
 

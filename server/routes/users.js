@@ -153,7 +153,7 @@ router.put('/:id', (req, res) => {
         io.emit('user_updated', publicUser(user));
       }
 
-      if (password?.trim() || user.status === 'inactive') access.revoke(userId);
+      if (password?.trim() || ['inactive', 'disabled', 'suspended'].includes(user.status?.toLowerCase())) access.revoke(userId);
       for (const session of access.sessions.values()) {
         if (session.id !== Number(userId)) continue;
         if (session.role !== user.role || session.specialization !== user.specialization) {

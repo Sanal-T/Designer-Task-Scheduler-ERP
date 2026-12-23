@@ -5,6 +5,19 @@ const path = require('path');
 const fs = require('fs');
 const db = require('../database');
 const publicUser = require('../services/publicUser');
+const access = require('../services/access');
+
+router.param('userId', (req, res, next, id) => {
+  if (req.method === 'GET' || req.method === 'HEAD') return next();
+  if (!/^[1-9][0-9]*$/.test(id)) return res.status(400).json({ error: 'Invalid employee ID.' });
+  if (!access.enabled || req.staff?.role === 'developer') return next();
+  db.get('SELECT role FROM users WHERE id = ?', [id], (err, row) => {
+    if (err) return res.sendStatus(500);
+    if (!row) return res.sendStatus(404);
+    if (row.role === 'developer') return res.sendStatus(403);
+    next();
+  });
+});
 
 // Ensure upload directory exists for employee documents & CVs
 const employeeUploadsDir = path.join(__dirname, '../uploads/employees');
@@ -19,7 +32,7 @@ const storage = multer.diskStorage({
   },
   filename: (req, file, cb) => {
     const userId = req.params.userId || 'general';
-    const docType = req.body.doc_type || 'doc';
+    const docType = String(req.body.doc_type || 'doc').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48);
     const timestamp = Date.now();
     const cleanOrig = file.originalname.replace(/[^a-zA-Z0-9.-]/g, '_');
     cb(null, `emp_${userId}_${docType}_${timestamp}_${cleanOrig}`);
@@ -197,8 +210,8 @@ router.get('/:userId', (req, res) => {
   const isNum = !isNaN(userId) && String(userId).trim() !== '';
   const query = isNum 
     ? 'SELECT * FROM users WHERE id = ?' 
-    : 'SELECT * FROM users WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) OR id = ?';
-  const params = isNum ? [userId] : [userId, userId];
+    : 'SELECT * FROM users WHERE LOWER(TRIM(name)) = LOWER(TRIM(?))';
+  const params = [userId];
 
   db.get(query, params, (userErr, user) => {
     if (userErr) return res.status(500).json({ error: userErr.message });
@@ -350,11 +363,17 @@ router.get('/:userId', (req, res) => {
 // ---------------------------------------------------------------------------
 router.put('/:userId', (req, res) => {
   const { userId } = req.params;
-  const p = req.body;
+  const p = req.body || {};
 
   db.get('SELECT * FROM users WHERE id = ?', [userId], (userErr, user) => {
     if (userErr) return res.status(500).json({ error: userErr.message });
     if (!user) return res.status(404).json({ error: 'Employee user not found' });
+
+    // Sourcing access depends on the specialization stored in users.
+    if (access.enabled && !access.permissions(req.staff).management) {
+      p.designation = user.specialization;
+      p.department = user.department;
+    }
 
     // Check if profile exists
     db.get('SELECT id FROM employee_profiles WHERE user_id = ?', [userId], (checkErr, existing) => {
@@ -557,7 +576,7 @@ router.delete('/:userId/documents/:docId', (req, res) => {
 
     // Remove file from disk if present
     const diskPath = path.join(employeeUploadsDir, doc.file_name);
-    if (fs.existsSync(diskPath)) {
+    if (path.dirname(diskPath) === employeeUploadsDir && fs.existsSync(diskPath)) {
       try {
         fs.unlinkSync(diskPath);
       } catch (unlinkErr) {

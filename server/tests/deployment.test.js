@@ -47,3 +47,30 @@ test('missing SMTP cannot produce a successful reset delivery', async () => {
   });
   assert.equal(status, 503);
 });
+
+test('readiness checks the users table without exposing database errors', () => {
+  const ready = require('../services/readiness');
+  for (const error of [null, new Error('private database details')]) {
+    let status = 200;
+    db.get = (sql, params, done) => {
+      assert.match(sql, /FROM users/);
+      done(error);
+    };
+    ready({}, {
+      status(value) { status = value; return this; },
+      json(body) { assert.deepEqual(body, { status: error ? 'unavailable' : 'ready' }); }
+    });
+    assert.equal(status, error ? 503 : 200);
+  }
+});
+
+test('PostgreSQL deployment imports registers without creating or seeding tables', t => {
+  const previous = process.env.REQUIRE_POSTGRES;
+  t.after(() => {
+    if (previous === undefined) delete process.env.REQUIRE_POSTGRES;
+    else process.env.REQUIRE_POSTGRES = previous;
+  });
+  process.env.REQUIRE_POSTGRES = 'true';
+  require('../routes/enquiries');
+  require('../routes/complaints');
+});

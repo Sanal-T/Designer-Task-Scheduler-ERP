@@ -20,7 +20,7 @@ pool.on('error', (err) => {
   console.error('[PostgreSQL Pool Error]:', err.message);
 });
 
-console.log('[PostgreSQL] Connected to database:', connectionString.replace(/:[^:@]+@/, ':****@'));
+console.log('[PostgreSQL] Connection pool configured.');
 
 function transformSql(rawSql) {
   let sql = rawSql.trim();

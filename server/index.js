@@ -74,6 +74,8 @@ app.get('/api/health', (req, res) => {
   });
 });
 
+app.get('/api/ready', require('./services/readiness'));
+
 // Socket.io connection logging
 io.on('connection', (socket) => {
   console.log(`Client connected: ${socket.id}`);
@@ -95,7 +97,13 @@ const uploadsPath = path.join(__dirname, 'uploads');
 if (!fs.existsSync(uploadsPath)) {
   fs.mkdirSync(uploadsPath, { recursive: true });
 }
-app.use('/uploads', access.requireStaff, access.files, express.static(uploadsPath));
+app.use('/uploads', access.requireStaff, access.files, express.static(uploadsPath, {
+  setHeaders(res) {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Content-Security-Policy', "script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'");
+  }
+}));
 
 // Serve frontend static assets if built
 const clientBuildPath = path.join(__dirname, '../client/dist');

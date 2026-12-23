@@ -75,7 +75,7 @@ function authorize(req, res, next) {
   if (!enabled) return next();
   const path = req.path.toLowerCase().replace(/\/+$/, '');
   const get = req.method === 'GET' || req.method === 'HEAD';
-  if (get && ['/health', '/auth/client-ip'].includes(path)) return next();
+  if (get && ['/health', '/ready', '/auth/client-ip'].includes(path)) return next();
   if (req.method === 'POST' && ['/auth/login', '/auth/send-otp', '/auth/reset-password', '/auth/dispatch-logout'].includes(path)) return next();
   if (get && path === '/users' && !read(req)) return next();
   return requireStaff(req, res, () => {
@@ -127,4 +127,4 @@ function socketAuth(socket, next) {
   next();
 }
 
-module.exports = { events, files, enabled, sessions, token, remove, revoke, read, requireStaff, authorize, socketAuth };
+module.exports = { permissions, events, files, enabled, sessions, token, remove, revoke, read, requireStaff, authorize, socketAuth };

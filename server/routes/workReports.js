@@ -854,7 +854,7 @@ router.get('/executive-leadership', async (req, res) => {
     }
 
     // Auto-seed baseline operational reports if none exist
-    if (reports.length === 0) {
+    if (process.env.REQUIRE_POSTGRES !== 'true' && reports.length === 0) {
       const todayIST = new Date().toISOString().split('T')[0];
       const seedData = [
         {
