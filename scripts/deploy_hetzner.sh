@@ -38,15 +38,11 @@ echo "Installing Node dependencies..."
 npm install
 npm run build --prefix client
 
-# Configure .env file
-echo "Configuring server/.env environment file..."
-cat <<EOT > server/.env
-PORT=5050
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-SMTP_USER=interext.tech@gmail.com
-SMTP_PASS=jiiozgwaesrvmkrv
-EOT
+# Configure .env file separately. Never overwrite server credentials.
+if [ ! -s server/.env ]; then
+    echo "Provision server/.env before starting the scheduler." >&2
+    exit 1
+fi
 
 # Start or restart application using PM2
 echo "Starting DesignerTaskHub 24/7 PM2 background process..."

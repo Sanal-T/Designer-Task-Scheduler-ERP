@@ -63,6 +63,7 @@ export default function AddDesignerModal({ onClose, onMinimize, onSubmit, theme,
     return 'Signage Designer';
   });
   const [customRole, setCustomRole] = useState('');
+  const [initialPassword, setInitialPassword] = useState('');
   const [email, setEmail] = useState('');
   const [status, setStatus] = useState('active');
   const [reportsToId, setReportsToId] = useState('');
@@ -134,6 +135,7 @@ export default function AddDesignerModal({ onClose, onMinimize, onSubmit, theme,
       department: accountRole === 'designer' ? (isInterior ? 'Interior & Exterior' : 'Signage') : accountRole === 'accounts' ? 'Accounts & Finance' : null,
       specialization: finalSpecialization,
       email: email.trim(),
+      ...(initialPassword ? { password: initialPassword } : {}),
       status,
       reports_to_id: reportsToId ? Number(reportsToId) : null
     });
@@ -385,6 +387,14 @@ export default function AddDesignerModal({ onClose, onMinimize, onSubmit, theme,
                 }`}
               />
             </div>
+
+            <label class="block text-xs font-bold">
+              Initial password (optional)
+              <input type="password" autoComplete="new-password" minLength={8}
+                value={initialPassword} onChange={(e) => setInitialPassword(e.target.value)}
+                class="mt-1 w-full border rounded-xl px-4 py-3 text-sm bg-transparent" />
+              <span class="block mt-1 font-normal">If blank, use email reset or ask the developer to set a password.</span>
+            </label>
 
             {/* Reporting Supervisor / Reports To */}
             <div>

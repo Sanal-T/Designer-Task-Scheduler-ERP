@@ -4,7 +4,7 @@ const db = require('../database');
 
 // Helper to fetch all work types in alphabetical order
 const getAllWorkTypes = (callback) => {
-  db.all("SELECT name FROM work_types ORDER BY name COLLATE NOCASE ASC", [], (err, rows) => {
+  db.all("SELECT name FROM work_types ORDER BY LOWER(name) ASC", [], (err, rows) => {
     if (err) return callback(err);
     const types = (rows || []).map(r => r.name);
     callback(null, types);
@@ -62,7 +62,7 @@ router.put('/', (req, res) => {
   }
 
   // Update in work_types table
-  db.run("UPDATE work_types SET name = ? WHERE name = ? COLLATE NOCASE", [newName, oldName], function(err) {
+  db.run("UPDATE work_types SET name = ? WHERE LOWER(name) = LOWER(?)", [newName, oldName], function(err) {
     if (err) return res.status(500).json({ error: err.message });
 
     // Also update existing task time logs so historical intervals stay synced
@@ -91,7 +91,7 @@ router.delete('/:name', (req, res) => {
     return res.status(400).json({ error: 'Work type name is required.' });
   }
 
-  db.run("DELETE FROM work_types WHERE name = ? COLLATE NOCASE", [name], function(err) {
+  db.run("DELETE FROM work_types WHERE LOWER(name) = LOWER(?)", [name], function(err) {
     if (err) return res.status(500).json({ error: err.message });
 
     getAllWorkTypes((fetchErr, allTypes) => {

@@ -4,6 +4,7 @@ const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
 const db = require('../database');
+const publicUser = require('../services/publicUser');
 
 // Ensure upload directory exists for employee documents & CVs
 const employeeUploadsDir = path.join(__dirname, '../uploads/employees');
@@ -35,7 +36,7 @@ const broadcastUserUpdate = (req, user) => {
   try {
     const io = req.app.get('io');
     if (io) {
-      io.emit('user_updated', user);
+      io.emit('user_updated', publicUser(user));
     }
   } catch (err) {
     console.error('Socket broadcast error (employee profile):', err.message);
@@ -228,7 +229,7 @@ router.get('/:userId', (req, res) => {
       }
 
       // Determine official alphabetical sequence index (1 to 76)
-      db.all('SELECT id FROM users ORDER BY name COLLATE NOCASE ASC', [], (allErr, allUsers) => {
+      db.all('SELECT id FROM users ORDER BY LOWER(name) ASC', [], (allErr, allUsers) => {
         const alphaIndex = (allUsers || []).findIndex(u => Number(u.id) === Number(userId));
         const alphaId = alphaIndex !== -1 ? alphaIndex + 1 : user.id;
         const defaultEmpCode = `EMP-${String(alphaId).padStart(3, '0')}`;
@@ -324,7 +325,7 @@ router.get('/:userId', (req, res) => {
               const hoursSpent = repList.reduce((sum, r) => sum + (Number(r.hours_spent) || 0), 0);
 
               res.json({
-                user,
+                user: publicUser(user),
                 profile: defaultProfile,
                 promotions: promotions || [],
                 documents: docList,

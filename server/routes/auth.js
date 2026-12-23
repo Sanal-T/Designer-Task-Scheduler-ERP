@@ -7,6 +7,7 @@ const fs = require('fs');
 const os = require('os');
 const dns = require('dns');
 const db = require('../database');
+const passwords = require('../services/passwords');
 
 // In-memory store for 6-digit Security OTPs
 const otpStore = new Map();
@@ -15,7 +16,8 @@ const otpStore = new Map();
 const revokedSessions = new Map();
 
 // Bind enquiry dispatch to a verified sign-in, independent of editable user headers.
-const dispatchSessions = new Map();
+const access = require('../services/access');
+const dispatchSessions = access.sessions;
 router.requireDispatchSession = (req, res, next) => {
   const token = req.headers.cookie?.match(/(?:^|;\s*)erp_dispatch=([a-f0-9]{64})(?:;|$)/)?.[1];
   const session = dispatchSessions.get(token);
@@ -28,16 +30,18 @@ router.requireDispatchSession = (req, res, next) => {
 
 router.post('/dispatch-logout', (req, res) => {
   const token = req.headers.cookie?.match(/(?:^|;\s*)erp_dispatch=([a-f0-9]{64})(?:;|$)/)?.[1];
-  dispatchSessions.delete(token);
-  res.clearCookie('erp_dispatch', { path: '/api' });
+  access.remove(token);
+  const cookieOpts = {
+    httpOnly: true,
+    sameSite: 'strict',
+    secure: process.env.SECURE_COOKIES === 'true' || req.secure
+  };
+  res.clearCookie('erp_dispatch', { ...cookieOpts, path: '/api' });
+  res.clearCookie('erp_dispatch', { ...cookieOpts, path: '/' });
   res.sendStatus(204);
 });
 
-function revokeDispatchSessions(userId) {
-  for (const [token, session] of dispatchSessions) {
-    if (session.id === Number(userId) || session.expires <= Date.now()) dispatchSessions.delete(token);
-  }
-}
+const revokeDispatchSessions = access.revoke;
 
 // Helper to get active Nodemailer Transporter
 function getTransporter() {
@@ -52,8 +56,19 @@ function getTransporter() {
   });
 }
 
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 // Helper to send real OTP Email
 async function sendOtpEmail(targetEmail, employeeName, otpCode) {
+  const safeName = escapeHtml(employeeName);
+  const safeOtp = escapeHtml(otpCode);
   const htmlContent = `
     <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 540px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 16px; background-color: #ffffff;">
       <div style="text-align: center; padding-bottom: 16px; border-bottom: 1px solid #f1f5f9;">
@@ -63,12 +78,12 @@ async function sendOtpEmail(targetEmail, employeeName, otpCode) {
 
       <div style="padding: 24px 0;">
         <h3 style="color: #0f172a; margin-top: 0; font-size: 16px;">Security Verification Code (OTP)</h3>
-        <p style="color: #334155; font-size: 14px; line-height: 1.5;">Hello <strong>${employeeName}</strong>,</p>
+        <p style="color: #334155; font-size: 14px; line-height: 1.5;">Hello <strong>${safeName}</strong>,</p>
         <p style="color: #334155; font-size: 14px; line-height: 1.5;">You requested a password change/reset for your station account. Your 6-digit Security OTP code is:</p>
         
         <div style="text-align: center; margin: 28px 0;">
           <span style="font-family: Consolas, monospace; font-size: 34px; font-weight: 800; letter-spacing: 10px; color: #2563eb; background-color: #eff6ff; padding: 12px 28px; border-radius: 12px; border: 1px solid #dbeafe; display: inline-block;">
-            ${otpCode}
+            ${safeOtp}
           </span>
         </div>
 
@@ -87,13 +102,6 @@ async function sendOtpEmail(targetEmail, employeeName, otpCode) {
     process.env.SMTP_PASS
   );
 
-  console.log(`=================================================`);
-  console.log(` OUTBOUND EMAIL OTP DISPATCH LOG`);
-  console.log(` Target Account: ${employeeName}`);
-  console.log(` Recipient Email: ${targetEmail}`);
-  console.log(` Generated Security OTP: ${otpCode}`);
-  console.log(`=================================================`);
-
   if (isConfigured) {
     try {
       await getTransporter().sendMail({
@@ -102,17 +110,13 @@ async function sendOtpEmail(targetEmail, employeeName, otpCode) {
         subject: `🔒 ${otpCode} is your Security OTP Code`,
         html: htmlContent
       });
-      console.log(`[SMTP SUCCESS] Sent Security OTP ${otpCode} to ${targetEmail}`);
       return { success: true };
     } catch (err) {
       console.error('[SMTP ERROR]', err.message);
       return { success: false, error: err.message };
     }
   } else {
-    return {
-      success: true,
-      notice: `SMTP not configured in server/.env. Generated OTP: ${otpCode}`
-    };
+    return { success: false, error: 'SMTP is not configured.' };
   }
 }
 
@@ -133,6 +137,7 @@ function getSystemLanIp() {
 
 // Helper to extract authoritative full client IP address (e.g. 192.168.1.88)
 function getClientIp(req) {
+  if (process.env.STAFF_ORIGINS) return req.ip;
   // 1. Probed client LAN IP from request body or header
   const clientCandidate = req.body?.clientIp || req.headers['x-client-ip'] || req.headers['x-client-lan-ip'];
   if (clientCandidate && typeof clientCandidate === 'string' && clientCandidate.includes('.')) {
@@ -224,7 +229,7 @@ function logLoginAttempt({ userId = null, userName, role = null, ipAddress, user
     console.log(`[SECURITY AUDIT] ${status === 'success' ? '✅ SUCCESS' : '🚨 INTRUSION ALERT'}: Account "${userName}" (${role || 'unverified'}) from IP ${ipAddress} [${deviceInfo}]${failureReason ? ` -> Reason: ${failureReason}` : ''}`);
 
     if (io) {
-      io.emit('security_login_event', logEntry);
+      (access.enabled ? io.to('security-admins') : io).emit('security_login_event', logEntry);
     }
   });
   stmt.finalize();
@@ -232,16 +237,16 @@ function logLoginAttempt({ userId = null, userName, role = null, ipAddress, user
 
 // Login Endpoint (Password Protected with Full IP & Intrusion Auditing)
 router.post('/login', (req, res) => {
-  const { name, password } = req.body;
+  const { name, password } = req.body || {};
   const ipAddress = getClientIp(req);
   const userAgent = req.headers['user-agent'] || '';
   const deviceInfo = parseDeviceInfo(userAgent);
   const io = req.app.get('io');
 
-  if (!name || !password) {
+  if (typeof name !== 'string' || typeof password !== 'string' || !name || !password) {
     logLoginAttempt({
       userId: null,
-      userName: name || 'Unknown Attempt',
+      userName: typeof name === 'string' && name ? name : 'Unknown Attempt',
       role: 'unspecified',
       ipAddress,
       userAgent,
@@ -272,7 +277,22 @@ router.post('/login', (req, res) => {
       return res.status(404).json({ error: 'Employee account profile not found.' });
     }
 
-    if (row.password !== password) {
+    if (['inactive', 'disabled', 'suspended'].includes(row.status?.toLowerCase())) {
+      logLoginAttempt({
+        userId: row.id,
+        userName: row.name,
+        role: row.role,
+        ipAddress,
+        userAgent,
+        deviceInfo,
+        status: 'failed',
+        failureReason: `Account is ${row.status}`
+      }, io);
+
+      return res.status(401).json({ error: 'This employee account is currently inactive. Contact your administrator.' });
+    }
+
+    if (!passwords.verify(password, row.password)) {
       logLoginAttempt({
         userId: row.id,
         userName: row.name,
@@ -303,10 +323,11 @@ router.post('/login', (req, res) => {
     revokedSessions.delete(row.id);
     revokedSessions.delete(row.name);
 
+    const nowIso = new Date().toISOString();
     // Update user record with last login IP and active time
     db.run(
-      "UPDATE users SET last_login_ip = ?, last_login_at = CURRENT_TIMESTAMP, last_active_at = CURRENT_TIMESTAMP, last_device = ? WHERE id = ?",
-      [ipAddress, deviceInfo, row.id],
+      "UPDATE users SET last_login_ip = ?, last_login_at = ?, last_active_at = ?, last_device = ? WHERE id = ?",
+      [ipAddress, nowIso, nowIso, deviceInfo, row.id],
       () => {}
     );
 
@@ -326,29 +347,40 @@ router.post('/login', (req, res) => {
     revokeDispatchSessions(null);
     const token = require('node:crypto').randomBytes(32).toString('hex');
     const maxAge = 24 * 60 * 60 * 1000;
-    dispatchSessions.set(token, { id: Number(row.id), expires: Date.now() + maxAge });
-    res.cookie('erp_dispatch', token, { httpOnly: true, sameSite: 'strict', path: '/api', maxAge });
+    if (access.enabled) {
+      access.remove(access.token(req));
+      res.clearCookie('erp_dispatch', { path: '/api' });
+    }
+    dispatchSessions.set(token, { ...userObj, id: Number(row.id), expires: Date.now() + maxAge, sockets: new Set() });
+    res.cookie('erp_dispatch', token, { httpOnly: true, sameSite: 'strict', path: access.enabled ? '/' : '/api', secure: process.env.SECURE_COOKIES === 'true' || req.secure, maxAge });
     res.json({ message: 'Authentication successful.', user: userObj });
   });
 });
 
 // Request 6-Digit Security OTP Endpoint
 router.post('/send-otp', async (req, res) => {
-  const { name } = req.body;
+  const { name } = req.body || {};
 
-  if (!name) {
+  if (typeof name !== 'string' || !name.trim()) {
     return res.status(400).json({ error: 'Please select account name.' });
+  }
+
+  // Prune expired OTP entries
+  const now = Date.now();
+  for (const [key, entry] of otpStore) {
+    if (now > entry.expiresAt) otpStore.delete(key);
   }
 
   db.get("SELECT id, name, email FROM users WHERE name = ?", [name], async (err, row) => {
     if (err) return res.status(500).json({ error: err.message });
     if (!row) return res.status(404).json({ error: 'Account profile not found.' });
 
-    const targetEmail = (row.email || `${row.name.toLowerCase().replace(/\s+/g, '')}@company.com`).trim();
-    const generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
+    const targetEmail = row.email?.trim();
+    if (!targetEmail) return res.status(400).json({ error: 'No registered email for this account.' });
+    const generatedOtp = require('node:crypto').randomInt(100000, 1000000).toString();
 
     otpStore.set(row.name, {
-      otp: generatedOtp,
+      otp: generatedOtp, attempts: 0,
       expiresAt: Date.now() + 10 * 60 * 1000 // 10 min
     });
 
@@ -362,6 +394,10 @@ router.post('/send-otp', async (req, res) => {
     const maskedEmail = maskEmail(targetEmail);
     const mailResult = await sendOtpEmail(targetEmail, row.name, generatedOtp);
 
+    if (!mailResult.success) {
+      if (otpStore.get(row.name)?.otp === generatedOtp) otpStore.delete(row.name);
+      return res.status(503).json({ error: 'OTP delivery failed. Contact your administrator.' });
+    }
     res.json({
       message: `Security OTP code sent to registered email (${maskedEmail}).`,
       sentEmail: mailResult.success,
@@ -372,9 +408,9 @@ router.post('/send-otp', async (req, res) => {
 
 // Verify Security OTP & Reset Password Endpoint
 router.post('/reset-password', (req, res) => {
-  const { name, otp, newPassword } = req.body;
+  const { name, otp, newPassword } = req.body || {};
 
-  if (!name || !otp || !newPassword) {
+  if (typeof name !== 'string' || typeof otp !== 'string' || typeof newPassword !== 'string' || !name || !otp || !newPassword) {
     return res.status(400).json({ error: 'Account Name, Security OTP, and New Password are required.' });
   }
 
@@ -393,17 +429,19 @@ router.post('/reset-password', (req, res) => {
   }
 
   if (record.otp !== otp.trim()) {
+    if (++record.attempts >= 5) otpStore.delete(name);
     return res.status(400).json({ error: 'Invalid 6-digit Security OTP code.' });
   }
 
+  otpStore.delete(name);
   db.get("SELECT id, name, role FROM users WHERE name = ?", [name], (err, row) => {
     if (err) return res.status(500).json({ error: err.message });
     if (!row) return res.status(404).json({ error: 'Account not found.' });
 
-    db.run("UPDATE users SET password = ? WHERE id = ?", [newPassword, row.id], function(uErr) {
+    db.run("UPDATE users SET password = ? WHERE id = ?", [passwords.hash(newPassword), row.id], function(uErr) {
       if (uErr) return res.status(500).json({ error: uErr.message });
 
-      otpStore.delete(name);
+      access.revoke(row.id);
 
       res.json({
         message: `Password reset successfully verified for ${row.name}. You can now log in.`,
@@ -426,24 +464,26 @@ router.get('/smtp-config', (req, res) => {
     smtpHost: process.env.SMTP_HOST || 'smtp.gmail.com',
     smtpPort: process.env.SMTP_PORT || '587',
     smtpUser: process.env.SMTP_USER || '',
-    smtpPass: process.env.SMTP_PASS || '',
-    smtpPassMasked: process.env.SMTP_PASS ? `${process.env.SMTP_PASS.slice(0, 3)}••••••••` : ''
+    smtpPassMasked: process.env.SMTP_PASS ? '••••••••' : ''
   });
 });
 
 // Save SMTP Credentials to server/.env with Automatic Test Dispatch
 router.post('/smtp-config', async (req, res) => {
-  const { smtpHost, smtpPort, smtpUser, smtpPass } = req.body;
+  const { smtpHost, smtpPort, smtpUser, smtpPass } = req.body || {};
 
-  if (!smtpUser || !smtpPass) {
+  if (typeof smtpUser !== 'string' || typeof smtpPass !== 'string' || !smtpUser.trim() || !smtpPass.trim()) {
     return res.status(400).json({ error: 'Gmail Address (SMTP_USER) and App Password (SMTP_PASS) are required.' });
   }
 
-  const cleanUser = smtpUser.trim();
-  const cleanPass = smtpPass.trim().replace(/\s+/g, '');
+  const cleanHost = (typeof smtpHost === 'string' ? smtpHost : 'smtp.gmail.com').replace(/[\r\n]/g, '').trim() || 'smtp.gmail.com';
+  const parsedPort = parseInt(String(smtpPort || '587').replace(/[\r\n]/g, ''), 10);
+  const cleanPort = Number.isInteger(parsedPort) && parsedPort > 0 && parsedPort <= 65535 ? String(parsedPort) : '587';
+  const cleanUser = smtpUser.replace(/[\r\n]/g, '').trim();
+  const cleanPass = smtpPass.replace(/[\r\n\s]+/g, '');
 
-  process.env.SMTP_HOST = smtpHost || 'smtp.gmail.com';
-  process.env.SMTP_PORT = smtpPort || '587';
+  process.env.SMTP_HOST = cleanHost;
+  process.env.SMTP_PORT = cleanPort;
   process.env.SMTP_USER = cleanUser;
   process.env.SMTP_PASS = cleanPass;
 
@@ -460,19 +500,19 @@ router.post('/smtp-config', async (req, res) => {
       }
     };
 
-    updateEnvVar('SMTP_HOST', process.env.SMTP_HOST);
-    updateEnvVar('SMTP_PORT', process.env.SMTP_PORT);
+    updateEnvVar('SMTP_HOST', cleanHost);
+    updateEnvVar('SMTP_PORT', cleanPort);
     updateEnvVar('SMTP_USER', cleanUser);
     updateEnvVar('SMTP_PASS', cleanPass);
 
     fs.writeFileSync(envPath, envContent.trim() + '\n', 'utf8');
 
-    const testOtp = Math.floor(100000 + Math.random() * 900000).toString();
+    const testOtp = require('node:crypto').randomInt(100000, 1000000).toString();
     const testResult = await sendOtpEmail(cleanUser, 'System Administrator', testOtp);
 
     if (testResult.success) {
       res.json({
-        message: `Gmail SMTP configured successfully! Sent test OTP email (${testOtp}) to ${cleanUser}.`,
+        message: `Gmail SMTP configured successfully! Sent test OTP email to ${cleanUser}.`,
         configured: true
       });
     } else {
@@ -502,6 +542,7 @@ router.get('/pc-network-settings', (req, res) => {
     let primaryMac = '30-56-0F-1E-1A-F7';
     let adapterName = 'Ethernet';
 
+    let found = false;
     for (const name of Object.keys(ifaces)) {
       for (const iface of ifaces[name]) {
         if (iface.family === 'IPv4' && !iface.internal && !iface.address.startsWith('127.')) {
@@ -511,10 +552,11 @@ router.get('/pc-network-settings', (req, res) => {
             primaryMac = iface.mac.replace(/:/g, '-').toUpperCase();
           }
           adapterName = name;
+          found = true;
           break;
         }
       }
-      if (primaryMac && adapterName !== 'Ethernet') break;
+      if (found) break;
     }
 
     const hostname = os.hostname() || 'DESKTOP-PTT96OO';
@@ -551,11 +593,14 @@ router.get('/pc-network-settings', (req, res) => {
 
 // POST Active Session Ping / Heartbeat (Tracks online workstations in real-time)
 router.post('/session-ping', (req, res) => {
-  const { userId, name } = req.body;
-  if (!userId) return res.status(400).json({ error: 'Missing userId' });
+  const { userId, name } = req.body || {};
+  const numericUserId = Number(userId);
+  if (!Number.isInteger(numericUserId) || numericUserId <= 0) {
+    return res.status(400).json({ error: 'Missing or invalid userId' });
+  }
 
   // If this user's session was remotely terminated
-  if (revokedSessions.has(Number(userId)) || (name && revokedSessions.has(name))) {
+  if (revokedSessions.has(numericUserId) || (name && revokedSessions.has(name))) {
     return res.status(401).json({
       forceLogout: true,
       error: 'Your session has been terminated by Developer M S Arjun.'
@@ -564,27 +609,40 @@ router.post('/session-ping', (req, res) => {
 
   const ip = getClientIp(req);
   const device = parseDeviceInfo(req.headers['user-agent']);
+  const nowIso = new Date().toISOString();
 
   db.run(
-    "UPDATE users SET last_active_at = CURRENT_TIMESTAMP, last_login_ip = ?, last_device = ? WHERE id = ?",
-    [ip, device, userId],
+    "UPDATE users SET last_active_at = ?, last_login_ip = ?, last_device = ? WHERE id = ?",
+    [nowIso, ip, device, numericUserId],
     (err) => {
       if (err) return res.status(500).json({ error: err.message });
-      res.json({ success: true, ip, device, timestamp: new Date().toISOString() });
+      res.json({ success: true, ip, device, timestamp: nowIso });
     }
   );
 });
 
 // POST Remotely Terminate / Force Logout a Specific Workstation Session
 router.post('/force-logout', (req, res) => {
-  const { userId, targetName, ipAddress } = req.body;
-  if (!userId && !targetName) {
+  const { userId, targetName, ipAddress } = req.body || {};
+  const numericUserId = Number(userId);
+  const hasValidId = userId !== undefined && userId !== null && userId !== '' && Number.isInteger(numericUserId) && numericUserId > 0;
+  const cleanTargetName = typeof targetName === 'string' && targetName.trim() ? targetName.trim() : null;
+
+  if (!hasValidId && !cleanTargetName) {
     return res.status(400).json({ error: 'Missing userId or targetName' });
   }
 
   const io = req.app.get('io');
+  const lookupSql = hasValidId && cleanTargetName
+    ? "SELECT id, name, role, last_login_ip, last_device FROM users WHERE id = ? OR name = ?"
+    : (hasValidId
+      ? "SELECT id, name, role, last_login_ip, last_device FROM users WHERE id = ?"
+      : "SELECT id, name, role, last_login_ip, last_device FROM users WHERE name = ?");
+  const lookupParams = hasValidId && cleanTargetName
+    ? [numericUserId, cleanTargetName]
+    : (hasValidId ? [numericUserId] : [cleanTargetName]);
 
-  db.get("SELECT id, name, role, last_login_ip, last_device FROM users WHERE id = ? OR name = ?", [userId, targetName], (err, userRow) => {
+  db.get(lookupSql, lookupParams, (err, userRow) => {
     if (err) return res.status(500).json({ error: err.message });
     if (!userRow) return res.status(404).json({ error: 'Workstation user profile not found.' });
 
@@ -634,8 +692,8 @@ router.post('/force-logout', (req, res) => {
 
 // POST Terminate All Other Workstations Except Current Developer
 router.post('/force-logout-all', (req, res) => {
-  const { currentUserId, excludeUserId, excludeUserName } = req.body;
-  const skipId = Number(excludeUserId || currentUserId || 0);
+  const { currentUserId, excludeUserId, excludeUserName } = req.body || {};
+  const skipId = Number(excludeUserId || currentUserId || 0) || 0;
   const skipName = excludeUserName || 'M S Arjun';
   const io = req.app.get('io');
 
@@ -690,7 +748,8 @@ router.post('/force-logout-all', (req, res) => {
 
 // GET System Login & IP Security Audit Logs (Date-wise & Filterable)
 router.get('/login-logs', (req, res) => {
-  const limit = Math.min(parseInt(req.query.limit || '500'), 2000);
+  const parsedLimit = parseInt(req.query.limit || '500', 10);
+  const limit = Math.min(Math.max(Number.isFinite(parsedLimit) ? parsedLimit : 500, 1), 2000);
   const statusFilter = req.query.status || 'all';
   const search = (req.query.search || '').trim();
   const dateFilter = (req.query.date || '').trim();
@@ -705,8 +764,9 @@ router.get('/login-logs', (req, res) => {
   }
 
   if (search) {
-    whereClauses.push("(user_name LIKE ? OR ip_address LIKE ? OR device_info LIKE ? OR role LIKE ?)");
-    params.push(`%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`);
+    const term = `%${search.toLowerCase()}%`;
+    whereClauses.push("(LOWER(COALESCE(user_name, '')) LIKE ? OR LOWER(COALESCE(ip_address, '')) LIKE ? OR LOWER(COALESCE(device_info, '')) LIKE ? OR LOWER(COALESCE(role, '')) LIKE ?)");
+    params.push(term, term, term, term);
   }
 
   if (dateFilter && dateFilter !== 'all') {

@@ -292,7 +292,7 @@ export default function DeveloperPortal({
       .then(data => {
         setSmtpConfigured(data.configured);
         if (data.smtpUser) setSmtpUser(data.smtpUser);
-        if (data.smtpPass) setSmtpPass(data.smtpPass);
+        setSmtpPass('');
       })
       .catch(err => console.error('Error fetching SMTP config:', err));
   }, []);
@@ -827,7 +827,7 @@ export default function DeveloperPortal({
                 </div>
 
                 <div class="mt-4 pt-3 border-t border-slate-200 dark:border-[#30363d] flex items-center justify-between text-xs">
-                  <span class="font-mono text-slate-400 text-[11px]">Pass: {u.password || '••••••••'}</span>
+                  <span class="font-mono text-slate-400 text-[11px]">Password hidden</span>
                   <button
                     onClick={() => {
                       if (u.role === 'manager' || u.role === 'management' || u.role === 'director') {

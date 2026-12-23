@@ -1125,7 +1125,7 @@ export default function App() {
     try {
       const res = await fetch('/api/tasks');
       const data = await res.json();
-      setTasks(data);
+      if (Array.isArray(data)) setTasks(data);
     } catch (err) {
       console.error('Failed to fetch tasks:', err);
     }
@@ -1136,7 +1136,7 @@ export default function App() {
     try {
       const res = await fetch('/api/tasks/transfers/all');
       const data = await res.json();
-      setTaskTransfers(data);
+      if (Array.isArray(data)) setTaskTransfers(data);
     } catch (err) {
       console.error('Failed to fetch transfers:', err);
     }
@@ -1156,6 +1156,7 @@ export default function App() {
 
   // Socket.io Real-Time Synchronization
   useEffect(() => {
+    if (!currentUser?.id) return;
     const socket = io(SOCKET_URL);
 
     socket.on('connect', () => setIsLiveSyncConnected(true));
@@ -1601,6 +1602,9 @@ export default function App() {
   const handleLogin = (user) => {
     setCurrentUser(user);
     persistUserSession(user);
+    fetchUsers();
+    fetchTasks();
+    fetchTransfers();
     navigate(returnToEnquiry || returnToAccounts || getDashboardPathForUser(user), { replace: true });
   };
 
@@ -1944,6 +1948,9 @@ export default function App() {
           label: `Added designer "${newUser.name}"`,
         });
         fetchUsers();
+      } else {
+        const result = await res.json();
+        showToast(result.error || 'Unable to add employee.');
       }
     } catch (err) {
       console.error('Failed to add employee profile:', err);
@@ -1976,9 +1983,8 @@ export default function App() {
               email: prevUser.email || '',
               status: prevUser.status || 'active',
               role: prevUser.role,
-              ...(prevUser.password ? { password: prevUser.password } : {}),
             },
-            newData: userData,
+            newData: { ...userData, password: undefined },
             userName: userData.name || prevUser.name,
             label: `Updated profile for "${userData.name || prevUser.name}"`,
           });

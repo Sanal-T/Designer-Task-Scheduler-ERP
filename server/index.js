@@ -5,6 +5,7 @@ const http = require('http');
 const { Server } = require('socket.io');
 const cors = require('cors');
 
+const access = require('./services/access');
 const usersRouter = require('./routes/users');
 const tasksRouter = require('./routes/tasks');
 const authRouter = require('./routes/auth');
@@ -25,29 +26,30 @@ const app = express();
 const server = http.createServer(app);
 
 // Trust proxy headers for accurate client IP detection (X-Forwarded-For)
-app.set('trust proxy', true);
+app.set('trust proxy', process.env.TRUSTED_PROXY === '1' ? 1 : process.env.TRUSTED_PROXY || false);
 
 // Enable CORS & Body Parser
-app.use(cors());
+const allowedOrigins = process.env.STAFF_ORIGINS?.split(',').map(value => value.trim()).filter(Boolean);
+app.use(cors({ origin: allowedOrigins || '*' }));
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
 // Socket.io initialization
 const io = new Server(server, {
   cors: {
-    origin: '*',
+    origin: allowedOrigins || '*',
     methods: ['GET', 'POST', 'PUT', 'DELETE']
   }
 });
 
 // Store io instance in app context so routes can access it
-app.set('io', io);
+const notifications = access.events(io);
+app.set('io', notifications);
 
 // API Routes
-app.post('/api/test-materials', (req, res) => {
-  console.log('RECEIVED MATERIALS:', JSON.stringify(req.body.materials?.map(m => ({ id: m.id, name: m.name }))));
-  res.json({ ok: true });
-});
+app.use('/api/auth', require('./services/authLimit'));
+app.use('/api', access.authorize);
+if (access.enabled) io.use(access.socketAuth);
 app.use('/api/users', usersRouter);
 app.use('/api/tasks', tasksRouter);
 app.use('/api/auth', authRouter);
@@ -63,12 +65,6 @@ app.use('/api/enquiries', enquiriesRouter);
 
 // System Health Check Endpoint
 
-app.post('/api/test-bg-result', (req, res) => {
-  console.log('TEST BG RESULT:', req.body);
-  fs.writeFileSync('bg_result.json', JSON.stringify(req.body, null, 2));
-  res.json({ ok: true });
-});
-
 app.get('/api/health', (req, res) => {
   res.json({
     status: 'online',
@@ -83,6 +79,7 @@ io.on('connection', (socket) => {
   console.log(`Client connected: ${socket.id}`);
   
   socket.on('join_designer_room', (userId) => {
+    if (access.enabled && Number(userId) !== socket.data.staffId) return;
     socket.join(`designer_${userId}`);
     console.log(`Socket ${socket.id} joined room: designer_${userId}`);
   });
@@ -98,7 +95,7 @@ const uploadsPath = path.join(__dirname, 'uploads');
 if (!fs.existsSync(uploadsPath)) {
   fs.mkdirSync(uploadsPath, { recursive: true });
 }
-app.use('/uploads', express.static(uploadsPath));
+app.use('/uploads', access.requireStaff, access.files, express.static(uploadsPath));
 
 // Serve frontend static assets if built
 const clientBuildPath = path.join(__dirname, '../client/dist');
@@ -132,9 +129,9 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log(`🚀 Designer Task Scheduler Server running on http://localhost:${PORT}`);
   if (process.env.SCHEDULER_BACKGROUND_JOBS === 'false') return;
   // Start daily 8:00 PM IST auto-pause scheduler & startup catch-up checker
-  initAutoPauseScheduler(io);
+  initAutoPauseScheduler(notifications);
   // Start automated Accounts Calendar WhatsApp reminder background service
-  initAccountsReminderScheduler(io);
+  initAccountsReminderScheduler(notifications);
   // Start native local WhatsApp gateway (Baileys multi-device pairing)
-  localWhatsAppService.startLocalWhatsApp(io);
+  localWhatsAppService.startLocalWhatsApp(notifications);
 });

@@ -26,7 +26,7 @@ export default function EditDesignerModal({ designer, currentUser, onClose, onMi
   const [customRole, setCustomRole] = useState(isPreset ? '' : currentSpec);
   const [email, setEmail] = useState(designer?.email || '');
   const [phone, setPhone] = useState(designer?.phone || '');
-  const [password, setPassword] = useState(designer?.password || '1234');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [status, setStatus] = useState(designer?.status || 'active');
   const [error, setError] = useState('');
@@ -55,7 +55,7 @@ export default function EditDesignerModal({ designer, currentUser, onClose, onMi
       specialization: finalSpecialization,
       email: email.trim(),
       phone: phone.trim(),
-      ...(isDeveloper ? { password: password.trim() } : {}),
+      ...(isDeveloper && password.trim() ? { password: password.trim() } : {}),
       status
     });
   };
@@ -227,7 +227,8 @@ export default function EditDesignerModal({ designer, currentUser, onClose, onMi
                     type={showPassword ? 'text' : 'password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Set employee password"
+                    autoComplete="new-password"
+                    placeholder="Leave blank to keep current password"
                     class={`w-full border rounded-xl pl-10 pr-10 py-2.5 text-xs font-mono font-bold focus:outline-none transition ${
                       isLight
                         ? 'bg-white border-amber-300 text-slate-900 focus:border-amber-600'

@@ -1,17 +1,30 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../database');
+const { hash } = require('../services/passwords');
+const access = require('../services/access');
+const publicUser = require('../services/publicUser');
+
+// Prevent a manager from editing, deleting or resetting a developer account.
+router.param('id', (req, res, next, id) => {
+  if (!access.enabled || req.staff?.role === 'developer') return next();
+  db.get('SELECT role FROM users WHERE id = ?', [id], (err, row) => {
+    if (err) return res.sendStatus(500);
+    if (row?.role === 'developer') return res.sendStatus(403);
+    next();
+  });
+});
 
 // GET all users
 router.get('/', (req, res) => {
   const query = `
     SELECT 
       u.id, u.name, u.role, u.specialization, u.department, u.email, u.phone, 
-      u.password, u.status, u.reports_to_id, mgr.name as reports_to_name,
+      u.status, u.reports_to_id, mgr.name as reports_to_name,
       u.last_login_ip, u.last_login_at, u.last_active_at, u.last_device, u.created_at 
     FROM users u
     LEFT JOIN users mgr ON u.reports_to_id = mgr.id
-    ORDER BY u.name COLLATE NOCASE ASC
+    ORDER BY LOWER(u.name) ASC
   `;
   db.all(query, [], (err, rows) => {
     if (err) {
@@ -19,11 +32,14 @@ router.get('/', (req, res) => {
     }
     // Enrich with official alphabetical ID & employee code
     const enriched = (rows || []).map((u, idx) => ({
-      ...u,
+      ...publicUser(u),
       display_id: idx + 1,
       alphabetical_id: idx + 1,
       employee_code: `EMP-${String(idx + 1).padStart(3, '0')}`
     }));
+    if (access.enabled && !req.staff) {
+      return res.json(enriched.map(({ id, name, role, specialization, department }) => ({ id, name, role, specialization, department })));
+    }
     res.json(enriched);
   });
 });
@@ -35,7 +51,11 @@ router.post('/', (req, res) => {
     return res.status(400).json({ error: 'Name is required' });
   }
 
-  const initialPass = password || (role === 'designer' ? '1234' : 'admin123');
+  if (access.enabled && password && (typeof password !== 'string' || password.length < 8)) {
+    return res.status(400).json({ error: 'Initial password must be at least 8 characters.' });
+  }
+  const starter = access.enabled ? require('node:crypto').randomBytes(24).toString('hex') : (role === 'designer' ? '1234' : 'admin123');
+  const initialPass = hash(password || starter);
   const finalDept = department || (
     (specialization && (specialization.toLowerCase().includes('interior') || specialization.toLowerCase().includes('exterior')))
       ? 'Interior & Exterior'
@@ -59,13 +79,14 @@ router.post('/', (req, res) => {
     const insertedId = id || this.lastID;
     db.get("SELECT * FROM users WHERE id = ?", [insertedId], (err, user) => {
       if (err) return res.status(500).json({ error: err.message });
+      if (!user) return res.status(404).json({ error: 'User not found.' });
 
       const io = req.app.get('io');
       if (io) {
-        io.emit('user_updated', user);
+        io.emit('user_updated', publicUser(user));
       }
 
-      res.status(201).json(user);
+      res.status(201).json(publicUser(user));
     });
   });
 });
@@ -112,7 +133,7 @@ router.put('/:id', (req, res) => {
 
   if (password && password.trim()) {
     query += ", password = ?";
-    params.push(password.trim());
+    params.push(hash(password.trim()));
   }
 
   query += " WHERE id = ?";
@@ -125,13 +146,24 @@ router.put('/:id', (req, res) => {
 
     db.get("SELECT * FROM users WHERE id = ?", [userId], (err, user) => {
       if (err) return res.status(500).json({ error: err.message });
+      if (!user) return res.status(404).json({ error: 'User not found.' });
 
       const io = req.app.get('io');
       if (io) {
-        io.emit('user_updated', user);
+        io.emit('user_updated', publicUser(user));
       }
 
-      res.json(user);
+      if (password?.trim() || user.status === 'inactive') access.revoke(userId);
+      for (const session of access.sessions.values()) {
+        if (session.id !== Number(userId)) continue;
+        if (session.role !== user.role || session.specialization !== user.specialization) {
+          access.revoke(userId);
+          break;
+        }
+        session.name = user.name;
+        session.department = user.department;
+      }
+      res.json(publicUser(user));
     });
   });
 });
@@ -145,20 +177,22 @@ router.put('/:id/password', (req, res) => {
     return res.status(400).json({ error: 'Password must be at least 4 characters long.' });
   }
 
-  db.run("UPDATE users SET password = ? WHERE id = ?", [newPassword.trim(), userId], function (err) {
+  db.run("UPDATE users SET password = ? WHERE id = ?", [hash(newPassword.trim()), userId], function (err) {
     if (err) {
       return res.status(500).json({ error: err.message });
     }
 
     db.get("SELECT * FROM users WHERE id = ?", [userId], (err, user) => {
       if (err) return res.status(500).json({ error: err.message });
+      if (!user) return res.status(404).json({ error: 'User not found.' });
 
       const io = req.app.get('io');
       if (io) {
-        io.emit('user_updated', user);
+        io.emit('user_updated', publicUser(user));
       }
 
-      res.json({ message: `Password for ${user.name} updated successfully by Developer Admin.`, user });
+      access.revoke(userId);
+      res.json({ message: `Password for ${user.name} updated successfully by Developer Admin.`, user: publicUser(user) });
     });
   });
 });
@@ -180,6 +214,7 @@ router.delete('/:id', (req, res) => {
         io.emit('user_deleted', { id: Number(userId) });
       }
 
+      access.revoke(userId);
       res.json({ message: 'User profile deleted successfully', id: userId });
     });
   });
