@@ -3,6 +3,9 @@ require('dotenv').config({ path: path.join(__dirname, '../.env') });
 const express = require('express');
 const router = express.Router();
 const nodemailer = require('nodemailer');
+if (process.env.SMTP_CONFIG_FILE) {
+  require('dotenv').config({ path: process.env.SMTP_CONFIG_FILE, quiet: true });
+}
 const fs = require('fs');
 const os = require('os');
 const dns = require('dns');
@@ -487,7 +490,7 @@ router.post('/smtp-config', async (req, res) => {
   const result = await sendOtpEmail(user, 'System Administrator', testOtp, config);
   if (!result.success) return res.status(400).json({ error: 'SMTP test failed. Settings unchanged.' });
 
-  const envPath = path.join(__dirname, '../.env');
+  const envPath = process.env.SMTP_CONFIG_FILE || path.join(__dirname, '../.env');
   const temp = envPath + '.' + require('node:crypto').randomUUID();
   try {
     let content = fs.existsSync(envPath) ? fs.readFileSync(envPath, 'utf8') : '';

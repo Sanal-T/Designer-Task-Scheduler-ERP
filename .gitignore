@@ -24,3 +24,15 @@ server/whatsapp_auth/
 Thumbs.db
 .idea/
 .vscode/
+
+# Local databases, backup copies and private settings
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.db
+*.db-*
+*.db.*
+*.sqlite.*
+!*.sqlite.js
+.env.*
+!.env.example

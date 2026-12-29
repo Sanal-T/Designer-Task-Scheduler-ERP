@@ -3,6 +3,8 @@
 **/dist
 **/.env*
 **/uploads
+!client/public/uploads/*.glb
+!client/public/uploads/models/*.glb
 **/whatsapp_auth
 **/*.sqlite*
 **/*.db*
