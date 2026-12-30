@@ -1837,8 +1837,7 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
                               onChange={(e) => {
                                 const dId = e.target.value;
                                 const d = availableDesigners.find(x => String(x.id) === String(dId));
-                                handleCellUpdate(item.id, 'designer_id', dId || null);
-                                handleCellUpdate(item.id, 'designer_name', d ? d.name : null);
+                                saveUpdate(item.id, { designer_id: dId || null, designer_name: d?.name || null });
                               }}
                               className={`w-full px-2 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition outline-hidden border ${
                                 item.designer_id
@@ -1982,7 +1981,7 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
                                 onClick={() => setAssignTaskModalItem(item)}
                                 onMouseEnter={(e) => handleShowTooltip(e, {
                                   title: 'Assign Design Task',
-                                  desc: 'Assign task directly to designer workstation with live timer',
+                                  desc: 'Assign the task to the designer’s workstation',
                                   icon: Sparkles,
                                   iconColor: 'text-purple-400'
                                 })}
@@ -2257,8 +2256,7 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
                           onChange={(e) => {
                             const dId = e.target.value;
                             const d = availableDesigners.find(x => String(x.id) === String(dId));
-                            handleCellUpdate(item.id, 'designer_id', dId || null);
-                            handleCellUpdate(item.id, 'designer_name', d ? d.name : null);
+                            saveUpdate(item.id, { designer_id: dId || null, designer_name: d?.name || null });
                           }}
                           className={`w-full px-2 py-1 rounded-lg text-xs font-bold transition outline-hidden border ${
                             item.designer_id
@@ -3228,12 +3226,14 @@ function EnquiryDetailModal({ enquiry, onClose, onSave, dropdownOptions = {}, av
   );
 
   const handleSave = async () => {
+    const changes = Object.fromEntries(Object.entries(formData).filter(([key, value]) => value !== enquiry[key]));
+    if (!Object.keys(changes).length) return onClose();
     setSaving(true);
     try {
       const res = await fetch(`/api/enquiries/${enquiry.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData)
+        body: JSON.stringify(changes)
       });
       if (res.ok) {
         const updatedRow = await res.json();

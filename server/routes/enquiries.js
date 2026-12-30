@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../database');
+const assignEnquiry = require('../services/enquiryAssignment');
 const workflowOptions = require('../../client/src/workflowStatuses.json');
 const workflowValues = new Set(workflowOptions.map(option => option.value));
 const feedbackEligible = status => ['completed', 'feedback - pending', 'feedback - completed'].includes(String(status || '').trim().toLowerCase());
@@ -391,6 +392,7 @@ router.post('/', (req, res) => {
       created_by_name || null
     ];
 
+    if (designer_id) return assignEnquiry(req, res, { sql: insertSql, params, designerId: designer_id });
     db.run(insertSql, params, function(insertErr) {
       if (insertErr) {
         console.error('Error creating enquiry:', insertErr.message);
@@ -455,6 +457,9 @@ router.put('/:id', (req, res) => {
 
     const sql = `UPDATE enquiries_register SET ${setClauses.join(', ')} WHERE id = ?`;
 
+    if (updates.designer_id) {
+      return assignEnquiry(req, res, { id, sql, params: values, designerId: updates.designer_id });
+    }
     db.run(sql, values, function(err) {
       if (err) {
         console.error('Error updating enquiry:', err.message);
@@ -527,66 +532,10 @@ router.delete('/:id', (req, res) => {
 
 // 1. CONVERT / LINK TO DESIGN TASK (Assigns to Designer Workstation)
 router.post('/:id/assign-design-task', (req, res) => {
-  const { id } = req.params;
-  const { designer_id, designer_name, deadline_at, priority = 'medium', description } = req.body;
-
-  if (!designer_id) {
-    return res.status(400).json({ error: 'Designer is required to assign design task' });
-  }
-
-  db.get('SELECT * FROM enquiries_register WHERE id = ?', [id], (err, enquiry) => {
-    if (err || !enquiry) {
-      return res.status(404).json({ error: 'Enquiry not found' });
-    }
-
-    const todayStr = new Date().toISOString().split('T')[0];
-    const taskTitle = `[${enquiry.department}] ${enquiry.project_name} - Concept Design`;
-    const taskDesc = description || `Enquiry #${enquiry.sl_no} for client ${enquiry.client_name} (${enquiry.client_phone || 'No phone'}). Site: ${enquiry.site_location || 'N/A'}.\nRequirements: ${enquiry.remarks || 'Standard design and 2D/3D concept detailing'}`;
-
-    // Create task in tasks table
-    const insertTaskSql = `
-      INSERT INTO tasks (
-        user_id, title, description, priority, task_date, status, deadline_at
-      ) VALUES (?, ?, ?, ?, ?, 'pending', ?)
-    `;
-
-    db.run(insertTaskSql, [designer_id, taskTitle, taskDesc, priority.toLowerCase(), todayStr, deadline_at || null], function(taskErr) {
-      if (taskErr) {
-        console.error('Error creating design task from enquiry:', taskErr.message);
-        return res.status(500).json({ error: 'Failed to create design task in workstation' });
-      }
-
-      const createdTaskId = this.lastID;
-
-      // Update enquiry with designer, task link, and timestamp
-      const updateEnquirySql = `
-        UPDATE enquiries_register SET
-          designer_id = ?,
-          designer_name = ?,
-          design_assigned_date = ?,
-          status = 'Design - In Progress',
-          drop_reason = NULL,
-          linked_task_id = ?,
-          linked_task_title = ?,
-          updated_at = CURRENT_TIMESTAMP
-        WHERE id = ?
-      `;
-
-      db.run(updateEnquirySql, [designer_id, designer_name || 'Assigned Designer', todayStr, createdTaskId, taskTitle, id], (uErr) => {
-        db.get('SELECT * FROM enquiries_register WHERE id = ?', [id], (fErr, updatedEnquiry) => {
-          const io = req.app.get('io');
-          if (io) {
-            io.emit('enquiry_updated', updatedEnquiry);
-            io.emit('task_created', { taskId: createdTaskId, userId: designer_id });
-          }
-          res.json({
-            message: 'Design task assigned successfully to designer workstation',
-            taskId: createdTaskId,
-            enquiry: updatedEnquiry
-          });
-        });
-      });
-    });
+  const { designer_id, deadline_at, priority, description } = req.body;
+  if (!designer_id) return res.status(400).json({ error: 'Designer is required to assign design task' });
+  return assignEnquiry(req, res, {
+    id: req.params.id, designerId: designer_id, options: { deadline_at, priority, description }
   });
 });
 

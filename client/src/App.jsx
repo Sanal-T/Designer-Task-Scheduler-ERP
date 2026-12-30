@@ -1166,6 +1166,10 @@ export default function App() {
     socket.on('user_deleted', () => fetchUsers());
 
     socket.on('task_created', (newTask) => {
+      if (newTask?.id == null || newTask.user_id == null) {
+        fetchTasks();
+        return;
+      }
       setTasks((prev) => [newTask, ...prev.filter((t) => t.id !== newTask.id)]);
 
       const activeUser = getPersistedUserSession() || currentUser;
@@ -1236,7 +1240,10 @@ export default function App() {
           });
         }
 
-        return prev.map((t) => (t.id === updatedTask.id ? updatedTask : t));
+        if (!existing && updatedTask.title && updatedTask.task_date && updatedTask.user_id != null) {
+          return [updatedTask, ...prev];
+        }
+        return prev.map((t) => (t.id === updatedTask.id ? { ...t, ...updatedTask } : t));
       });
     });
 
