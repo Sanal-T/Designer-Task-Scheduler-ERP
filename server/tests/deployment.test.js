@@ -64,13 +64,89 @@ test('readiness checks the users table without exposing database errors', () => 
   }
 });
 
-test('PostgreSQL deployment imports registers without creating or seeding tables', t => {
+function usePostgresDeployment(t) {
   const previous = process.env.REQUIRE_POSTGRES;
   t.after(() => {
     if (previous === undefined) delete process.env.REQUIRE_POSTGRES;
     else process.env.REQUIRE_POSTGRES = previous;
   });
   process.env.REQUIRE_POSTGRES = 'true';
+}
+
+test('PostgreSQL deployment imports registers without creating or seeding tables', t => {
+  usePostgresDeployment(t);
   require('../routes/enquiries');
   require('../routes/complaints');
+});
+
+test('enquiry assignments reach the dashboard and reuse the task without changing its timer', async t => {
+  usePostgresDeployment(t);
+  const sqlite = require('sqlite3');
+  const { promisify } = require('node:util');
+  const filename = require('node:path').join(require('node:os').tmpdir(), require('node:crypto').randomUUID() + '.sqlite');
+  const storage = new sqlite.Database(filename);
+  const get = promisify(storage.get.bind(storage));
+  const exec = promisify(storage.exec.bind(storage));
+  db.pool = null;
+  db.filename = filename;
+  db.all = storage.all.bind(storage);
+  t.mock.method(db, 'get', storage.get.bind(storage));
+  t.after(async () => {
+    delete db.pool;
+    delete db.filename;
+    delete db.all;
+    await promisify(storage.close.bind(storage))();
+    require('node:fs').unlinkSync(filename);
+  });
+  await exec(`
+    CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, specialization TEXT, role TEXT);
+    INSERT INTO users VALUES (11, 'First', NULL, 'designer'), (12, 'Second', NULL, 'designer');
+    CREATE TABLE enquiries_register (id INTEGER PRIMARY KEY, sl_no INTEGER, project_name TEXT, department TEXT,
+      designer_id INTEGER, designer_name TEXT, linked_task_id INTEGER, linked_task_title TEXT, status TEXT,
+      design_assigned_date TEXT, drop_reason TEXT, updated_at TEXT, sub_category TEXT, client_name TEXT,
+      client_phone TEXT, client_email TEXT, site_location TEXT, reference TEXT, start_date TEXT, target_date TEXT,
+      design_advance_status TEXT, design_advance_amount REAL, site_visit_date TEXT, site_supervisor_id INTEGER,
+      site_supervisor_name TEXT, remarks TEXT, follow_up_date TEXT, follow_up_notes TEXT, priority TEXT,
+      created_by_id INTEGER, created_by_name TEXT);
+    INSERT INTO enquiries_register (id, sl_no, project_name, department, status) VALUES (42, 42, 'Lobby', 'Signage', 'Enquiry');
+    CREATE TABLE tasks (id INTEGER PRIMARY KEY, user_id INTEGER, title TEXT, description TEXT, task_date TEXT,
+      status TEXT, timer_status TEXT DEFAULT 'idle', deadline_at TEXT, priority TEXT, updated_at TEXT,
+      assigned_by_id INTEGER, delegated_by_id INTEGER);
+    CREATE TABLE task_time_logs (id INTEGER PRIMARY KEY, user_id INTEGER, task_id INTEGER);
+  `);
+  const events = new Map();
+  const io = { emit: (event, payload) => events.set(event, payload) };
+  const router = require('../routes/enquiries');
+  const assign = async (method, path, designer_id, id = '42') => {
+    const result = await new Promise(resolve => handler(router, method, path)({
+      params: { id }, body: { designer_id, ...(path === '/' && { project_name: 'Reception' }) }, app: { get: () => io }
+    }, { status() { return this; }, json: resolve }));
+    await new Promise(resolve => storage.wait(resolve));
+    return result;
+  };
+  const saved = await assign('put', '/:id', 11);
+  const task = events.get('task_created');
+  assert.equal(saved.linked_task_id, task.id);
+  assert.equal(task.title, '[Signage] Lobby - Concept Design');
+  assert.equal(task.user_id, 11);
+  assert.equal(task.timer_status, 'idle');
+  assert.deepEqual(task.time_logs, []);
+  await exec("UPDATE tasks SET timer_status = 'running'; INSERT INTO task_time_logs VALUES (1, 11, 1)");
+  const reassigned = await assign('post', '/:id/assign-design-task', 12);
+  assert.equal(reassigned.taskId, task.id);
+  await assign('put', '/:id', 12);
+  assert.equal((await get('SELECT COUNT(*) AS count FROM tasks')).count, 1);
+  const updated = events.get('task_updated');
+  assert.equal(updated.id, task.id);
+  assert.equal(updated.user_id, 12);
+  assert.equal(updated.timer_status, 'running');
+  assert.equal(updated.time_logs[0].user_id, 11);
+  assert.equal((await get('SELECT designer_id FROM enquiries_register')).designer_id, 12);
+  const rejected = await assign('put', '/:id', 99);
+  assert.equal(rejected.error, 'Designer not found');
+  assert.equal((await get('SELECT designer_id FROM enquiries_register')).designer_id, 12);
+  const created = await assign('post', '/', 11);
+  assert.equal(created.linked_task_id, events.get('task_created').id);
+  assert.equal(events.get('task_created').title, '[Signage] Reception - Concept Design');
+  assert.equal(events.get('task_created').timer_status, 'idle');
 });

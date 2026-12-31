@@ -986,8 +986,8 @@ html:not(.dark) #dth-initial-preloader {
 }
 
 .spreadsheet-scrollbar::-webkit-scrollbar {
-  height: 8px !important;
-  width: 8px !important;
+  height: 10px !important;
+  width: 10px !important;
 }
 
 .spreadsheet-scrollbar::-webkit-scrollbar-track {
@@ -1013,8 +1013,8 @@ html:not(.dark) #dth-initial-preloader {
 
 .dark .spreadsheet-scrollbar::-webkit-scrollbar,
 .theme-dark .spreadsheet-scrollbar::-webkit-scrollbar {
-  height: 8px !important;
-  width: 8px !important;
+  height: 10px !important;
+  width: 10px !important;
 }
 
 .dark .spreadsheet-scrollbar::-webkit-scrollbar-track,

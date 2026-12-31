@@ -1166,6 +1166,10 @@ export default function App() {
     socket.on('user_deleted', () => fetchUsers());
 
     socket.on('task_created', (newTask) => {
+      if (newTask?.id == null || newTask.user_id == null) {
+        fetchTasks();
+        return;
+      }
       setTasks((prev) => [newTask, ...prev.filter((t) => t.id !== newTask.id)]);
 
       const activeUser = getPersistedUserSession() || currentUser;
@@ -1236,7 +1240,10 @@ export default function App() {
           });
         }
 
-        return prev.map((t) => (t.id === updatedTask.id ? updatedTask : t));
+        if (!existing && updatedTask.title && updatedTask.task_date && updatedTask.user_id != null) {
+          return [updatedTask, ...prev];
+        }
+        return prev.map((t) => (t.id === updatedTask.id ? { ...t, ...updatedTask } : t));
       });
     });
 
@@ -2052,12 +2059,8 @@ export default function App() {
     });
   };
 
-  const isEnquiriesPage = location.pathname.startsWith('/enquiries');
-
   return (
-    <div className={`${
-      isEnquiriesPage ? 'h-screen max-h-screen overflow-hidden' : 'min-h-screen overflow-x-hidden'
-    } flex flex-col w-full max-w-full transition-colors duration-200 ${
+    <div className={`min-h-screen overflow-x-hidden flex flex-col w-full max-w-full transition-colors duration-200 ${
       theme === 'light' ? 'bg-transparent text-slate-900' : 'bg-transparent text-[#e6edf3]'
     }`}>
       {/* High-End Reload & Startup Splash Animation */}
@@ -2090,9 +2093,7 @@ export default function App() {
       )}
 
       {/* Main Multi-Page View Routing */}
-      <main className={`flex-1 w-full max-w-full flex flex-col min-h-0 ${
-        isEnquiriesPage ? 'overflow-hidden h-full' : 'overflow-x-hidden'
-      }`}>
+      <main className="flex-1 w-full max-w-full flex flex-col min-h-0 overflow-x-hidden">
         <Routes>
           {/* Login Route - If already authenticated, redirect immediately to their dashboard */}
           <Route

@@ -619,3 +619,21 @@ export const isBreakTask = (taskOrTitle) => {
   const act = taskOrTitle.activity_type || taskOrTitle.activityType || '';
   return isBreakActivity(act, title);
 };
+
+// Format calendar date strings (e.g. YYYY-MM-DD or ISO timestamps) to dd/mm/yyyy
+export const formatDateDDMMYYYY = (value) => {
+  if (!value) return '';
+  if (value instanceof Date) {
+    if (isNaN(value.getTime())) return '';
+    const d = String(value.getDate()).padStart(2, '0');
+    const m = String(value.getMonth() + 1).padStart(2, '0');
+    const y = value.getFullYear();
+    return `${d}/${m}/${y}`;
+  }
+  const s = String(value).trim();
+  const isoMatch = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoMatch) {
+    return `${isoMatch[3]}/${isoMatch[2]}/${isoMatch[1]}`;
+  }
+  return s;
+};
