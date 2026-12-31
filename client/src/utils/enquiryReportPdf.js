@@ -1,5 +1,6 @@
 import pdfMake from 'pdfmake/build/pdfmake.js';
 import fonts from 'pdfmake/build/vfs_fonts.js';
+import { formatDateDDMMYYYY } from './timeUtils.js';
 
 pdfMake.addVirtualFileSystem(fonts);
 
@@ -21,15 +22,17 @@ function escapeHtml(value) {
 }
 
 function formatDateRangeLabel(fromDate, toDate) {
-  if (fromDate && toDate) return fromDate === toDate ? fromDate : `${fromDate} to ${toDate}`;
-  if (fromDate) return `From ${fromDate}`;
-  if (toDate) return `Up to ${toDate}`;
+  const from = formatDateDDMMYYYY(fromDate);
+  const to = formatDateDDMMYYYY(toDate);
+  if (from && to) return from === to ? from : `${from} to ${to}`;
+  if (from) return `From ${from}`;
+  if (to) return `Up to ${to}`;
   return 'All Dates';
 }
 
 function formatDesignApproval(item) {
-  if (item.design_approved_date) return `Approved (${item.design_approved_date})`;
-  if (item.design_assigned_date) return `In Progress (${item.design_assigned_date})`;
+  if (item.design_approved_date) return `Approved (${formatDateDDMMYYYY(item.design_approved_date)})`;
+  if (item.design_assigned_date) return `In Progress (${formatDateDDMMYYYY(item.design_assigned_date)})`;
   return 'Pending';
 }
 
@@ -118,7 +121,7 @@ function buildEnquiryRows(enquiries) {
 
     return [
       String(item.sl_no ?? '-'),
-      item.start_date || '-',
+      formatDateDDMMYYYY(item.start_date) || '-',
       item.department || '-',
       projectLine,
       clientLine,
@@ -133,7 +136,7 @@ function buildEnquiryRows(enquiries) {
 
 export function createEnquiriesPdf(enquiries, filters = {}) {
   const summaryItems = buildFilterSummary({ ...filters, totalCount: enquiries.length });
-  const generatedAt = new Date().toLocaleString('en-IN');
+  const generatedAt = new Date().toLocaleString('en-GB');
   const headers = [
     'SL #',
     'Date',
@@ -254,7 +257,7 @@ export function exportEnquiriesPdf(enquiries, filters = {}) {
 
 export function printEnquiriesReport(enquiries, filters = {}) {
   const summaryItems = buildFilterSummary({ ...filters, totalCount: enquiries.length });
-  const generatedAt = new Date().toLocaleString('en-IN');
+  const generatedAt = new Date().toLocaleString('en-GB');
 
   const summaryHtml = summaryItems
     .map(
@@ -281,7 +284,7 @@ export function printEnquiriesReport(enquiries, filters = {}) {
       return `
         <tr>
           <td class="num">${escapeHtml(item.sl_no ?? '-')}</td>
-          <td class="nowrap">${escapeHtml(item.start_date || '-')}</td>
+          <td class="nowrap">${escapeHtml(formatDateDDMMYYYY(item.start_date) || '-')}</td>
           <td>${escapeHtml(item.department || '-')}</td>
           <td>
             <div class="strong">${escapeHtml(item.project_name || '-')}</div>

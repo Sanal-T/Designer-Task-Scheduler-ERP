@@ -9,6 +9,7 @@ import DropdownListEditorModal from './DropdownListEditorModal';
 import GoogleSheetDropdownCell from './GoogleSheetDropdownCell';
 import ColumnFilterPopover from './ColumnFilterPopover';
 import { useEscapeKey } from '../utils/escapeStack';
+import { formatDateDDMMYYYY } from '../utils/timeUtils';
 import {
   Inbox,
   Filter,
@@ -219,16 +220,6 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
     if (tableScrollRef.current) {
       tableScrollRef.current.scrollBy({ left: pixels, behavior: 'smooth' });
     }
-  }, []);
-
-  // Lock viewport while on Enquiry Register to guarantee 100% viewport fit and visible scrollbars
-  useEffect(() => {
-    document.documentElement.classList.add('lock-viewport');
-    document.body.classList.add('lock-viewport');
-    return () => {
-      document.documentElement.classList.remove('lock-viewport');
-      document.body.classList.remove('lock-viewport');
-    };
   }, []);
 
   useEffect(() => {
@@ -783,7 +774,7 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
     const exportData = targetItems.map(e => ({
       'SL #': e.sl_no,
       'Department / Division': e.department,
-      'Start Date': e.start_date,
+      'Start Date': formatDateDDMMYYYY(e.start_date) || '',
       'Project Name': e.project_name,
       'Client Name': e.client_name,
       'Client Contact': e.client_phone || 'N/A',
@@ -791,7 +782,7 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
       'Priority': e.priority || 'Normal',
       'Reference / Source': e.reference || 'Direct Enquiry',
       'Assigned Designer': e.designer_name || 'Unassigned',
-      'Design Approved Date': e.design_approved_date || 'Pending',
+      'Design Approved Date': formatDateDDMMYYYY(e.design_approved_date) || 'Pending',
       'Status': e.status,
       'Drop Reason': isDroppedStatus(e.status) ? (e.drop_reason || '') : '',
       'Quotation #': e.quotation_number || 'N/A',
@@ -818,7 +809,7 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
     const exportData = dataToExport.map(e => ({
       'SL #': e.sl_no,
       'Department / Division': e.department,
-      'Start Date': e.start_date,
+      'Start Date': formatDateDDMMYYYY(e.start_date) || '',
       'Project Name': e.project_name,
       'Client Name': e.client_name,
       'Client Contact': e.client_phone || 'N/A',
@@ -826,7 +817,7 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
       'Priority': e.priority || 'Normal',
       'Reference / Source': e.reference || 'Direct Enquiry',
       'Assigned Designer': e.designer_name || 'Unassigned',
-      'Design Approved Date': e.design_approved_date || 'Pending',
+      'Design Approved Date': formatDateDDMMYYYY(e.design_approved_date) || 'Pending',
       'Status': e.status,
       'Drop Reason': isDroppedStatus(e.status) ? (e.drop_reason || '') : '',
       'Quotation #': e.quotation_number || 'N/A',
@@ -905,7 +896,7 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
   };
 
   return (
-    <div className={`flex-1 h-full min-h-0 flex flex-col px-3 sm:px-6 py-3.5 space-y-3.5 transition-colors duration-200 relative w-full overflow-hidden ${
+    <div className={`flex-1 flex flex-col px-3 sm:px-6 pt-3.5 ${viewMode === 'table' ? 'pb-12' : 'pb-3.5'} space-y-3.5 transition-colors duration-200 relative w-full min-w-0 ${
       isLight ? 'bg-slate-50/70 text-slate-900' : 'bg-[#0d1117] text-[#e6edf3]'
     }`}>
 
@@ -1314,13 +1305,13 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
 
       {/* CONDITIONAL RENDER: SPREADSHEET TABLE VIEW vs MOBILE/TABLET CARD DOSSIER VIEW */}
       {viewMode === 'table' ? (
-        <div className={`flex-1 min-h-0 rounded-xl border overflow-hidden flex flex-col transition shadow-xs ${
+        <div className={`w-full rounded-xl border overflow-hidden flex flex-col transition shadow-xs ${
           isLight ? 'bg-white border-slate-300 shadow-slate-200/50' : 'bg-[#161b22]/90 border-white/[0.08] shadow-black/40'
         }`}>
-            {/* TABLE SCROLL CONTAINER (Locked strictly to fill 100% of remaining viewport) */}
+            {/* TABLE SCROLL CONTAINER (Horizontal scroll only; vertical scroll handled by full dashboard page) */}
             <div 
               ref={tableScrollRef}
-              className="flex-1 min-h-0 overflow-x-scroll overflow-y-auto spreadsheet-scrollbar"
+              className="w-full overflow-x-auto spreadsheet-scrollbar"
             >
               <table className="min-w-full text-left text-xs border-collapse" style={{ minWidth: '2650px' }}>
                 <thead className={`sticky top-0 z-20 text-[11px] font-black uppercase tracking-wider border-b select-none ${
@@ -1748,7 +1739,9 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
                                 onKeyDown={(e) => {
                                   if (e.key === 'Enter') e.target.blur();
                                 }}
-                                className="w-full text-[11px] text-slate-400 hover:text-slate-300 bg-transparent hover:bg-slate-100 dark:hover:bg-white/[0.04] focus:ring-1 focus:ring-amber-500 px-1 py-0.2 rounded transition outline-hidden placeholder-slate-600"
+                                className={`w-full text-[11px] bg-transparent hover:bg-slate-100 dark:hover:bg-white/[0.04] focus:ring-1 focus:ring-amber-500 px-1 py-0.2 rounded transition outline-hidden ${
+                                  isLight ? 'text-slate-900 placeholder-slate-400' : 'text-white placeholder-slate-400'
+                                }`}
                               />
                             </div>
                           </td>
@@ -1772,7 +1765,7 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
                               }`}
                             />
                             <div className="flex items-center space-x-1.5 mt-0.5 px-1">
-                              <Phone className="w-3 h-3 text-slate-400 shrink-0" />
+                              <Phone className={`w-3 h-3 shrink-0 ${isLight ? 'text-slate-700' : 'text-slate-200'}`} />
                               <input
                                 type="text"
                                 defaultValue={item.client_phone || ''}
@@ -1785,7 +1778,9 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
                                 onKeyDown={(e) => {
                                   if (e.key === 'Enter') e.target.blur();
                                 }}
-                                className="w-32 text-xs text-slate-400 font-mono hover:text-slate-300 bg-transparent hover:bg-slate-100 dark:hover:bg-white/[0.04] focus:ring-1 focus:ring-amber-500 px-1 py-0.2 rounded transition outline-hidden placeholder-slate-600"
+                                className={`w-32 text-xs font-mono bg-transparent hover:bg-slate-100 dark:hover:bg-white/[0.04] focus:ring-1 focus:ring-amber-500 px-1 py-0.2 rounded transition outline-hidden ${
+                                  isLight ? 'text-slate-900 placeholder-slate-400' : 'text-white placeholder-slate-400'
+                                }`}
                               />
                               {item.client_phone && (
                                 <button
@@ -2083,6 +2078,12 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
                 </tbody>
               </table>
             </div>
+            <FloatingTableScrollbar
+              tableRef={tableScrollRef}
+              onScrollBy={scrollTableBy}
+              isLight={isLight}
+              watchKey={displayedEnquiries.length}
+            />
           </div>
         ) : (
           /* ============================================================ */
@@ -2197,7 +2198,9 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
                               handleCellUpdate(item.id, 'site_location', e.target.value.trim());
                             }
                           }}
-                          className="w-full text-xs text-slate-400 bg-transparent hover:bg-slate-100 dark:hover:bg-white/[0.04] focus:ring-1 focus:ring-amber-500 rounded px-1 py-0.5 outline-hidden transition placeholder-slate-600"
+                          className={`w-full text-xs bg-transparent hover:bg-slate-100 dark:hover:bg-white/[0.04] focus:ring-1 focus:ring-amber-500 rounded px-1 py-0.5 outline-hidden transition ${
+                            isLight ? 'text-slate-900 placeholder-slate-400' : 'text-white placeholder-slate-400'
+                          }`}
                         />
                       </div>
                     </div>
@@ -2210,8 +2213,10 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
                         <div className="font-bold text-xs truncate text-slate-900 dark:text-slate-100">
                           {item.client_name}
                         </div>
-                        <div className="font-mono text-[11px] text-slate-400 flex items-center space-x-1 mt-0.5">
-                          <Phone className="w-2.5 h-2.5 text-slate-500" />
+                        <div className={`font-mono text-[11px] flex items-center space-x-1 mt-0.5 ${
+                          isLight ? 'text-slate-900' : 'text-white'
+                        }`}>
+                          <Phone className={`w-2.5 h-2.5 ${isLight ? 'text-slate-700' : 'text-slate-200'}`} />
                           <span>{item.client_phone || 'No phone'}</span>
                         </div>
                       </div>
@@ -2606,8 +2611,12 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
   );
 }
 
+
+
 // ==============================================================
 // SUB-MODAL COMPONENTS (Clean, well-spaced, keyboard & outside dismiss)
+
+
 // ==============================================================
 
 function useWorkflowStatus(isLight, onChange) {
@@ -3497,8 +3506,12 @@ function EnquiryDetailModal({ enquiry, onClose, onSave, dropdownOptions = {}, av
   );
 }
 
+
+
 // ==============================================================
 // ERP PIPELINE ACTION MODALS (Deep Interconnections)
+
+
 // ==============================================================
 
 function AssignDesignTaskModal({ enquiry, availableDesigners, onClose, onSuccess, showToast, isLight }) {
@@ -4268,6 +4281,191 @@ function WhatsAppQuickModal({ enquiry, feedback = false, userId, onClose, onSave
           </div>
         </div>
       </div>
+    </div>,
+    document.body
+  );
+}
+
+function FloatingTableScrollbar({ tableRef, onScrollBy, isLight, watchKey }) {
+  const barRef = useRef(null);
+  const syncSourceRef = useRef(null);
+  const syncTimerRef = useRef(null);
+  const [metrics, setMetrics] = useState({
+    visible: false,
+    left: 0,
+    width: 0,
+    maxScroll: 0,
+    barClientWidth: 0
+  });
+
+  const markSyncSource = useCallback((source) => {
+    syncSourceRef.current = source;
+    if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
+    syncTimerRef.current = setTimeout(() => {
+      syncSourceRef.current = null;
+    }, 180);
+  }, []);
+
+  const syncBarFromTable = useCallback(() => {
+    const tableEl = tableRef.current;
+    const barEl = barRef.current;
+    if (!tableEl || !barEl) return;
+    const tableMax = tableEl.scrollWidth - tableEl.clientWidth;
+    const barMax = barEl.scrollWidth - barEl.clientWidth;
+    if (tableMax <= 0 || barMax <= 0) {
+      barEl.scrollLeft = 0;
+      return;
+    }
+    const targetLeft = (tableEl.scrollLeft / tableMax) * barMax;
+    if (Math.abs(barEl.scrollLeft - targetLeft) > 0.5) {
+      barEl.scrollLeft = targetLeft;
+    }
+  }, [tableRef]);
+
+  const measure = useCallback(() => {
+    const tableEl = tableRef.current;
+    if (!tableEl) return;
+    const rect = tableEl.getBoundingClientRect();
+    const maxScroll = Math.max(0, tableEl.scrollWidth - tableEl.clientWidth);
+    const hasOverflow = maxScroll > 2;
+    const tableInView = rect.top < window.innerHeight - 24;
+    const nativeBarBelowFold = rect.bottom > window.innerHeight + 4;
+    const visible = hasOverflow && tableInView && nativeBarBelowFold;
+    const barClientWidth = barRef.current?.clientWidth || Math.max(120, rect.width - 84);
+
+    setMetrics((prev) => {
+      if (
+        prev.visible === visible &&
+        Math.abs(prev.left - rect.left) < 1 &&
+        Math.abs(prev.width - rect.width) < 1 &&
+        Math.abs(prev.maxScroll - maxScroll) < 1 &&
+        Math.abs(prev.barClientWidth - barClientWidth) < 1
+      ) {
+        return prev;
+      }
+      return { visible, left: rect.left, width: rect.width, maxScroll, barClientWidth };
+    });
+
+    if (syncSourceRef.current !== 'bar') {
+      syncBarFromTable();
+    }
+  }, [tableRef, syncBarFromTable]);
+
+  useEffect(() => {
+    measure();
+    const tableEl = tableRef.current;
+    if (!tableEl) return;
+
+    const handleTableScroll = () => {
+      if (syncSourceRef.current === 'bar') return;
+      markSyncSource('table');
+      syncBarFromTable();
+    };
+
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    if (ro) {
+      ro.observe(tableEl);
+      const innerTable = tableEl.querySelector('table');
+      if (innerTable) ro.observe(innerTable);
+    }
+
+    tableEl.addEventListener('scroll', handleTableScroll, { passive: true });
+    window.addEventListener('scroll', measure, { passive: true });
+    window.addEventListener('resize', measure, { passive: true });
+
+    return () => {
+      if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
+      if (ro) ro.disconnect();
+      tableEl.removeEventListener('scroll', handleTableScroll);
+      window.removeEventListener('scroll', measure);
+      window.removeEventListener('resize', measure);
+    };
+  }, [tableRef, measure, watchKey, markSyncSource, syncBarFromTable]);
+
+  // Sync position immediately when bar becomes visible
+  useEffect(() => {
+    if (metrics.visible) {
+      syncBarFromTable();
+    }
+  }, [metrics.visible, metrics.maxScroll, metrics.barClientWidth, syncBarFromTable]);
+
+  const handleBarScroll = () => {
+    const barEl = barRef.current;
+    const tableEl = tableRef.current;
+    if (!barEl || !tableEl || syncSourceRef.current === 'table') return;
+    const barMax = barEl.scrollWidth - barEl.clientWidth;
+    const tableMax = tableEl.scrollWidth - tableEl.clientWidth;
+    if (barMax <= 0 || tableMax <= 0) return;
+
+    markSyncSource('bar');
+    const targetLeft = (barEl.scrollLeft / barMax) * tableMax;
+    if (Math.abs(tableEl.scrollLeft - targetLeft) > 0.5) {
+      tableEl.scrollLeft = targetLeft;
+    }
+  };
+
+  const handleArrowClick = (delta) => {
+    const tableEl = tableRef.current;
+    if (!tableEl) return;
+    // Block bar->table echo while smooth scroll animation runs
+    markSyncSource('table');
+    if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
+    syncTimerRef.current = setTimeout(() => {
+      syncSourceRef.current = null;
+    }, 500);
+    if (typeof onScrollBy === 'function') {
+      onScrollBy(delta);
+    } else {
+      tableEl.scrollBy({ left: delta, behavior: 'smooth' });
+    }
+  };
+
+  if (!metrics.visible) return null;
+
+  const spacerWidth = Math.max(metrics.barClientWidth, metrics.barClientWidth + metrics.maxScroll);
+
+  return createPortal(
+    <div
+      style={{ left: `${metrics.left}px`, width: `${metrics.width}px` }}
+      className={`fixed bottom-0 z-40 px-2 py-1.5 border-t border-x rounded-t-xl shadow-[0_-4px_16px_rgba(0,0,0,0.28)] backdrop-blur-md flex items-center gap-2 ${
+        isLight
+          ? 'bg-white/95 border-slate-300 text-slate-700'
+          : 'bg-[#161b22]/95 border-white/15 text-slate-200'
+      }`}
+    >
+      <button
+        type="button"
+        onClick={() => handleArrowClick(-420)}
+        title="Scroll left"
+        aria-label="Scroll table left"
+        className={`p-1.5 rounded-lg border shrink-0 transition cursor-pointer active:scale-95 ${
+          isLight
+            ? 'border-slate-300 bg-slate-100 hover:bg-slate-200 text-slate-700'
+            : 'border-white/15 bg-white/5 hover:bg-white/15 text-slate-200'
+        }`}
+      >
+        <ChevronLeft className="w-3.5 h-3.5" />
+      </button>
+      <div
+        ref={barRef}
+        onScroll={handleBarScroll}
+        className="flex-1 min-w-0 overflow-x-auto overflow-y-hidden spreadsheet-scrollbar"
+      >
+        <div style={{ width: `${spacerWidth}px`, height: '1px' }} />
+      </div>
+      <button
+        type="button"
+        onClick={() => handleArrowClick(420)}
+        title="Scroll right"
+        aria-label="Scroll table right"
+        className={`p-1.5 rounded-lg border shrink-0 transition cursor-pointer active:scale-95 ${
+          isLight
+            ? 'border-slate-300 bg-slate-100 hover:bg-slate-200 text-slate-700'
+            : 'border-white/15 bg-white/5 hover:bg-white/15 text-slate-200'
+        }`}
+      >
+        <ChevronRight className="w-3.5 h-3.5" />
+      </button>
     </div>,
     document.body
   );

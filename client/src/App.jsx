@@ -2059,12 +2059,8 @@ export default function App() {
     });
   };
 
-  const isEnquiriesPage = location.pathname.startsWith('/enquiries');
-
   return (
-    <div className={`${
-      isEnquiriesPage ? 'h-screen max-h-screen overflow-hidden' : 'min-h-screen overflow-x-hidden'
-    } flex flex-col w-full max-w-full transition-colors duration-200 ${
+    <div className={`min-h-screen overflow-x-hidden flex flex-col w-full max-w-full transition-colors duration-200 ${
       theme === 'light' ? 'bg-transparent text-slate-900' : 'bg-transparent text-[#e6edf3]'
     }`}>
       {/* High-End Reload & Startup Splash Animation */}
@@ -2097,9 +2093,7 @@ export default function App() {
       )}
 
       {/* Main Multi-Page View Routing */}
-      <main className={`flex-1 w-full max-w-full flex flex-col min-h-0 ${
-        isEnquiriesPage ? 'overflow-hidden h-full' : 'overflow-x-hidden'
-      }`}>
+      <main className="flex-1 w-full max-w-full flex flex-col min-h-0 overflow-x-hidden">
         <Routes>
           {/* Login Route - If already authenticated, redirect immediately to their dashboard */}
           <Route

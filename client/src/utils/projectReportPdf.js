@@ -1,7 +1,7 @@
 import pdfMake from 'pdfmake/build/pdfmake.js';
 import fonts from 'pdfmake/build/vfs_fonts.js';
 import { groupReport } from './projectReport.js';
-import { formatDurationExact as duration } from './timeUtils.js';
+import { formatDurationExact as duration, formatDateDDMMYYYY } from './timeUtils.js';
 
 pdfMake.addVirtualFileSystem(fonts);
 
@@ -39,6 +39,7 @@ function reportTable(title, headings, widths, rows) {
 export function createProjectReportPdf({ period, monthly, project, designer, rows, totals, groups, by }) {
   const byDesigner = by === 'designer';
   const title = `${monthly ? 'Monthly' : 'Daily'} Design Work Report${byDesigner ? ' by Designer' : ''}`;
+  const displayPeriod = monthly ? period : (formatDateDDMMYYYY(period) || period);
   const counts = group => [group.tasks, group.completed, duration(group.seconds)];
   const summary = (title, label, summaryGroups, total) => reportTable(
     title, [label, 'Tasks', 'Completed in period', 'Work time'],
@@ -55,7 +56,7 @@ export function createProjectReportPdf({ period, monthly, project, designer, row
   ];
 
   return pdfMake.createPdf({
-    info: { title: `${title} - ${period}` },
+    info: { title: `${title} - ${displayPeriod}` },
     pageSize: 'A4',
     pageOrientation: 'portrait',
     pageMargins: [30, 30, 30, 36],
@@ -64,11 +65,11 @@ export function createProjectReportPdf({ period, monthly, project, designer, row
       margin: [30, 8, 30, 0],
       color: muted,
       fontSize: 8,
-      columns: [`${title}  /  ${period} (IST)`, { text: `Page ${page} of ${pages}`, alignment: 'right' }]
+      columns: [`${title}  /  ${displayPeriod} (IST)`, { text: `Page ${page} of ${pages}`, alignment: 'right' }]
     }),
     content: [
       { text: title, fontSize: 25, bold: true, margin: [0, 0, 0, 4] },
-      { text: `${period} (IST)`, fontSize: 12, bold: true, color: teal, margin: [0, 0, 0, 8] },
+      { text: `${displayPeriod} (IST)`, fontSize: 12, bold: true, color: teal, margin: [0, 0, 0, 8] },
       { columns: [`Project: ${project}`, `Designer: ${designer}`], columnGap: 16, color: muted, margin: [0, 0, 0, 14] },
       {
         margin: [0, 0, 0, 16],
@@ -98,8 +99,8 @@ export function createProjectReportPdf({ period, monthly, project, designer, row
           groups.flatMap(group => group.rows.map(row => [
             row.project, row.designer, {
               stack: [row.task.title || 'Untitled task', { text: `#${row.task.id}`, color: muted, fontSize: 8 }]
-            }, row.scheduled || '-',
-            row.task.status, row.completed || '-', row.finished ? 'Yes' : 'No', duration(row.seconds)
+            }, formatDateDDMMYYYY(row.scheduled) || '-',
+            row.task.status, formatDateDDMMYYYY(row.completed) || '-', row.finished ? 'Yes' : 'No', duration(row.seconds)
           ]))
         )
       ])
