@@ -38,7 +38,7 @@ async function saveAssignment({ id, sql, params, designerId, options }) {
     const changingDesigner = linked && Number(linked.user_id) !== Number(designer.id);
     const newTask = !linked || (linked.status === 'completed' && (options || changingDesigner));
     if (newTask) {
-      const title = `[${enquiry.department}] ${enquiry.project_name} - Concept Design`;
+      const title = `[${enquiry.department}] ${enquiry.project_name}`;
       const description = options?.description || `Enquiry #${enquiry.sl_no} for client ${enquiry.client_name} (${enquiry.client_phone || 'No phone'}). Site: ${enquiry.site_location || 'N/A'}.\nRequirements: ${enquiry.remarks || 'Standard design and 2D/3D concept detailing'}`;
       const priority = String(options?.priority || enquiry.priority || '').toLowerCase();
       task = await get(`INSERT INTO tasks (user_id, title, description, priority, task_date, status, deadline_at)

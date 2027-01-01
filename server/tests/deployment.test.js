@@ -127,7 +127,7 @@ test('enquiry assignments reach the dashboard and reuse the task without changin
   const saved = await assign('put', '/:id', 11);
   const task = events.get('task_created');
   assert.equal(saved.linked_task_id, task.id);
-  assert.equal(task.title, '[Signage] Lobby - Concept Design');
+  assert.equal(task.title, '[Signage] Lobby');
   assert.equal(task.user_id, 11);
   assert.equal(task.timer_status, 'idle');
   assert.deepEqual(task.time_logs, []);
@@ -147,6 +147,6 @@ test('enquiry assignments reach the dashboard and reuse the task without changin
   assert.equal((await get('SELECT designer_id FROM enquiries_register')).designer_id, 12);
   const created = await assign('post', '/', 11);
   assert.equal(created.linked_task_id, events.get('task_created').id);
-  assert.equal(events.get('task_created').title, '[Signage] Reception - Concept Design');
+  assert.equal(events.get('task_created').title, '[Signage] Reception');
   assert.equal(events.get('task_created').timer_status, 'idle');
 });
