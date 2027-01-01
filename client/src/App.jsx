@@ -8,6 +8,7 @@ import LoginScreen from './components/LoginScreen';
 import ManagerDashboard from './components/ManagerDashboard';
 import DirectorDashboard from './components/DirectorDashboard';
 import DesignerPopup, { isSeniorDesigner, canReopenCompletedTask, canDeleteTask } from './components/DesignerPopup';
+import ShahanaSignageHub from './components/ShahanaSignageHub';
 import DeveloperPortal from './components/DeveloperPortal';
 import AccountsDashboard from './components/AccountsDashboard';
 import ManagementDashboard from './components/ManagementDashboard';
@@ -2263,6 +2264,29 @@ export default function App() {
                   historyCount={undoStack.length + redoStack.length}
                   pushUndoAction={pushUndoAction}
                 />
+              )
+            }
+          />
+
+          {/* Shahana Jabbar Dedicated Signage Overview Route */}
+          <Route
+            path="/signage-overview"
+            element={
+              !currentUser ? (
+                <Navigate to="/login" replace />
+              ) : (Number(currentUser.id) === 10 || (currentUser.name || '').trim().toLowerCase().includes('shahana')) ? (
+                <ShahanaSignageHub
+                  standalonePage={true}
+                  designer={currentUser}
+                  designers={designers}
+                  tasks={tasks}
+                  theme={theme}
+                  onOpenTaskModal={handleOpenTaskModal}
+                  onViewTaskDetails={(t) => setSelectedGlobalTaskDetails(t)}
+                  onReopenTask={handleReopenTask}
+                />
+              ) : (
+                <Navigate to={getDashboardPathForUser(currentUser)} replace />
               )
             }
           />

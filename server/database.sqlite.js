@@ -135,6 +135,11 @@ db.serialize(() => {
   db.run(`ALTER TABLE tasks ADD COLUMN assigned_by_id INTEGER`, () => {});
   db.run(`ALTER TABLE tasks ADD COLUMN delegated_by_id INTEGER`, () => {});
   db.run(`ALTER TABLE tasks ADD COLUMN last_heartbeat_at DATETIME`, () => {});
+  db.run(`ALTER TABLE tasks ADD COLUMN rework_count INTEGER DEFAULT 0`, () => {});
+  db.run(`ALTER TABLE tasks ADD COLUMN material_estimation_status TEXT`, () => {});
+  db.run(`ALTER TABLE tasks ADD COLUMN production_details_status TEXT`, () => {});
+  db.run(`ALTER TABLE tasks ADD COLUMN print_outsourcing_status TEXT`, () => {});
+  db.run(`ALTER TABLE tasks ADD COLUMN print_collection_date TEXT`, () => {});
 
   // Task Work Session Time Logs Table
   db.run(`
