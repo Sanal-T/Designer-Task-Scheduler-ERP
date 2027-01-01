@@ -3438,9 +3438,9 @@ export default function DesignerPopup({
                           ? 'line-through text-slate-400' 
                           : (isLight ? 'text-slate-900' : 'text-slate-100')
                       }`}
-                      title={task.title}
+                      title={task.title?.replace(/^(\[[^\]]+\] .+) - Concept Design$/, '$1')}
                     >
-                      {task.title}
+                      {task.title?.replace(/^(\[[^\]]+\] .+) - Concept Design$/, '$1')}
                     </h3>
 
                     {task.description && (

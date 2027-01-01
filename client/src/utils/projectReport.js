@@ -2,8 +2,8 @@ import { getEffectiveRunningDelta, getIndianDateString, isBreakActivity, isBreak
 
 export function projectName(task) {
   const title = task.title?.trim() || '';
-  // Enquiry-generated tasks include the division and design stage in their title.
-  return task.project_name?.trim() || title.match(/^\[[^\]]+\] (.+) - Concept Design$/)?.[1] || title || 'Untitled task';
+  // Support both current and legacy enquiry task titles.
+  return task.project_name?.trim() || title.match(/^\[[^\]]+\] (.+?)(?: - Concept Design)?$/)?.[1] || title || 'Untitled task';
 }
 
 export function reportRows(tasks, designers, period, now = Date.now()) {
