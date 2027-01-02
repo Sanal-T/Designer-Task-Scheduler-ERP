@@ -4,10 +4,10 @@ import AnimatedModal from './AnimatedModal';
 import { formatDurationExact as duration, getIndianDateString } from '../utils/timeUtils';
 import { groupReport, reportRows, summarize } from '../utils/projectReport';
 
-export default function ProjectReports({ tasks, designers, initialDate, theme, onClose }) {
+export default function ProjectReports({ tasks, designers, initialDate, initialBy = 'project', theme, onClose }) {
   const [date, setDate] = useState(initialDate || getIndianDateString());
   const [monthly, setMonthly] = useState(false);
-  const [by, setBy] = useState('project');
+  const [by, setBy] = useState(initialBy);
   const [designer, setDesigner] = useState('');
   const [project, setProject] = useState('');
   const [exporting, setExporting] = useState(false);

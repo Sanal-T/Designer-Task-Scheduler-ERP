@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Sparkles, Power, Moon, Sun, LogOut, ShieldCheck, ShieldAlert, User, Users, Code, Settings, Edit3, KeyRound, RotateCcw, RotateCw, Building2, ChevronDown, Mail, UserCheck, History, Search, Keyboard, Briefcase, Receipt, Bell, BellOff, Truck, ShoppingBag, ClipboardList, CalendarDays, FileText, Wrench, Inbox } from 'lucide-react';
+import { Sparkles, Power, Moon, Sun, LogOut, ShieldCheck, ShieldAlert, User, Users, Code, Settings, Edit3, KeyRound, RotateCcw, RotateCw, Building2, ChevronDown, Mail, UserCheck, History, Search, Keyboard, Briefcase, Receipt, Bell, BellOff, Truck, ShoppingBag, ClipboardList, CalendarDays, FileText, Wrench, Inbox, Layers } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import Logo from './Logo';
 import { isAccountsUser, isSourcingUser, isAjeeshUser, isSreejaUser, isSajithaUser, isComplaintsAllowedUser } from '../App';
@@ -43,6 +43,7 @@ export default function Navbar({
   const isDeveloper = userRole === 'developer';
   const isManagementOrManager = ['manager', 'management', 'admin'].includes(userRole);
   const isPrivileged = isDirector || isDeveloper || isManagementOrManager;
+  const isShahanaUser = Boolean(currentUser && (Number(currentUser.id) === 10 || (currentUser.name || '').trim().toLowerCase().includes('shahana')));
 
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const profileMenuRef = useRef(null);
@@ -557,7 +558,8 @@ export default function Navbar({
                     !location.pathname.startsWith('/schedule') &&
                     !location.pathname.startsWith('/calendar') &&
                     !location.pathname.startsWith('/complaints') &&
-                    !location.pathname.startsWith('/enquiries')
+                    !location.pathname.startsWith('/enquiries') &&
+                    !location.pathname.startsWith('/signage-overview')
                   }
                   onClick={() => goToRouteOrRefresh(currentUser.role === 'designer' ? '/designer' : (currentUser.role === 'director' ? '/director' : '/dashboard'))}
                   className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-extrabold transition-all flex items-center space-x-1.5 ios-btn-spring cursor-pointer select-none whitespace-nowrap ${
@@ -568,7 +570,8 @@ export default function Navbar({
                     !location.pathname.startsWith('/schedule') &&
                     !location.pathname.startsWith('/calendar') &&
                     !location.pathname.startsWith('/complaints') &&
-                    !location.pathname.startsWith('/enquiries')
+                    !location.pathname.startsWith('/enquiries') &&
+                    !location.pathname.startsWith('/signage-overview')
                       ? isLight
                         ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-black/5 font-black'
                         : 'bg-white/[0.14] text-white shadow-[0_2px_12px_rgba(0,0,0,0.3)] ring-1 ring-white/15 font-black backdrop-blur-md'
@@ -581,6 +584,29 @@ export default function Navbar({
                   <Sparkles className="w-3.5 h-3.5 shrink-0 text-amber-500" />
                   <span className="hidden sm:inline">Designer Section</span>
                   <span className="inline sm:hidden">Designers</span>
+                </button>
+              )}
+
+              {/* Shahana Jabbar Dedicated Signage Overview Top Section */}
+              {isShahanaUser && (
+                <button
+                  type="button"
+                  data-active={location.pathname.startsWith('/signage-overview')}
+                  onClick={() => goToRouteOrRefresh('/signage-overview')}
+                  className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-extrabold transition-all flex items-center space-x-1.5 ios-btn-spring cursor-pointer select-none whitespace-nowrap ${
+                    location.pathname.startsWith('/signage-overview')
+                      ? isLight
+                        ? 'bg-white text-slate-900 shadow-[0_2px_8px_rgba(0,0,0,0.08)] ring-1 ring-black/5 font-black'
+                        : 'bg-white/[0.14] text-white shadow-[0_2px_12px_rgba(0,0,0,0.3)] ring-1 ring-white/15 font-black backdrop-blur-md'
+                      : isLight
+                        ? 'text-slate-600 hover:text-slate-950 hover:bg-white/60 font-medium'
+                        : 'text-slate-400 hover:text-white hover:bg-white/[0.06] font-medium'
+                  }`}
+                  title="Signage Overview: Designs, Material Estimation, Production, Print & Outsourcing"
+                >
+                  <Layers className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+                  <span className="hidden sm:inline">Signage Overview</span>
+                  <span className="inline sm:hidden">Signage</span>
                 </button>
               )}
 

@@ -932,6 +932,7 @@ router.put('/:id/reopen', (req, res) => {
              deadline_at = ?,
              is_midday = ?,
              reason = ?, 
+             rework_count = CASE WHEN COALESCE(rework_count, 0) > 0 THEN rework_count + 1 WHEN reason LIKE 'Reopened on%' THEN 2 ELSE 1 END,
              updated_at = ? 
          WHERE id = ?`,
         [finalUserId, finalTitle, finalDesc, finalPriority, newTaskDate, newDeadlineAt, finalIsMidday, reopenerNote, now, taskId],
@@ -975,6 +976,100 @@ router.put('/:id/reopen', (req, res) => {
   } else {
     executeReopen({ role: user_role || 'designer', name: user_name || 'Staff', specialization: user_spec || '' });
   }
+});
+
+// PUT /api/tasks/:id/workflow - Update Signage design/estimation/production/print workflow fields
+router.put('/:id/workflow', (req, res) => {
+  const taskId = Number(req.params.id) || parseInt(req.params.id, 10);
+  if (!taskId || isNaN(taskId)) {
+    return res.status(400).json({ error: 'Invalid task ID' });
+  }
+
+  const {
+    material_estimation_status,
+    production_details_status,
+    print_outsourcing_status,
+    print_collection_date,
+    rework_count,
+    rework_delta
+  } = req.body || {};
+
+  const allowedMaterial = new Set(['', 'ongoing', 'pending', 'completed']);
+  const allowedProduction = new Set(['', 'details_pending', 'details_ready']);
+  const allowedPrint = new Set(['', 'sent', 'received']);
+
+  if (material_estimation_status !== undefined && material_estimation_status !== null && !allowedMaterial.has(String(material_estimation_status))) {
+    return res.status(400).json({ error: 'Invalid material estimation status' });
+  }
+  if (production_details_status !== undefined && production_details_status !== null && !allowedProduction.has(String(production_details_status))) {
+    return res.status(400).json({ error: 'Invalid production details status' });
+  }
+  if (print_outsourcing_status !== undefined && print_outsourcing_status !== null && !allowedPrint.has(String(print_outsourcing_status))) {
+    return res.status(400).json({ error: 'Invalid print & outsourcing status' });
+  }
+  if (print_collection_date !== undefined && print_collection_date !== null && print_collection_date !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(String(print_collection_date))) {
+    return res.status(400).json({ error: 'Invalid print collection date format (expected YYYY-MM-DD)' });
+  }
+
+  getTaskWithUser(taskId, (err, existingTask) => {
+    if (err || !existingTask) {
+      return res.status(404).json({ error: `Task #${taskId} not found` });
+    }
+
+    const updates = [];
+    const params = [];
+
+    if (material_estimation_status !== undefined) {
+      updates.push('material_estimation_status = ?');
+      params.push(material_estimation_status ? String(material_estimation_status) : null);
+    }
+    if (production_details_status !== undefined) {
+      updates.push('production_details_status = ?');
+      params.push(production_details_status ? String(production_details_status) : null);
+    }
+    if (print_outsourcing_status !== undefined) {
+      updates.push('print_outsourcing_status = ?');
+      params.push(print_outsourcing_status ? String(print_outsourcing_status) : null);
+    }
+    if (print_collection_date !== undefined) {
+      updates.push('print_collection_date = ?');
+      params.push(print_collection_date ? String(print_collection_date) : null);
+    }
+
+    const currentRework = Math.max(
+      Number(existingTask.rework_count) || 0,
+      existingTask.reason && String(existingTask.reason).startsWith('Reopened on') ? 1 : 0
+    );
+
+    if (rework_count !== undefined && rework_count !== null) {
+      const parsed = Math.max(0, parseInt(rework_count, 10) || 0);
+      updates.push('rework_count = ?');
+      params.push(parsed);
+    } else if (rework_delta !== undefined && rework_delta !== null) {
+      const delta = parseInt(rework_delta, 10) || 0;
+      updates.push('rework_count = ?');
+      params.push(Math.max(0, currentRework + delta));
+    }
+
+    if (updates.length === 0) {
+      return res.status(400).json({ error: 'No workflow fields provided to update' });
+    }
+
+    const now = new Date().toISOString();
+    updates.push('updated_at = ?');
+    params.push(now, taskId);
+
+    db.run(`UPDATE tasks SET ${updates.join(', ')} WHERE id = ?`, params, (uErr) => {
+      if (uErr) return res.status(500).json({ error: uErr.message });
+
+      getTaskWithUser(taskId, (tErr, updatedTask) => {
+        if (tErr) return res.status(500).json({ error: tErr.message });
+        const io = req.app.get('io');
+        if (io && updatedTask) io.emit('task_updated', updatedTask);
+        res.json(updatedTask);
+      });
+    });
+  });
 });
 
 // DELETE task
