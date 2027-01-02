@@ -110,7 +110,7 @@ test('enquiry assignments reach the dashboard and reuse the task without changin
       created_by_id INTEGER, created_by_name TEXT);
     INSERT INTO enquiries_register (id, sl_no, project_name, department, status) VALUES (42, 42, 'Lobby', 'Signage', 'Enquiry');
     CREATE TABLE tasks (id INTEGER PRIMARY KEY, user_id INTEGER, title TEXT, description TEXT, task_date TEXT,
-      status TEXT, timer_status TEXT DEFAULT 'idle', deadline_at TEXT, priority TEXT, updated_at TEXT,
+      status TEXT, timer_status TEXT DEFAULT 'idle', total_active_seconds INTEGER DEFAULT 0, deadline_at TEXT, priority TEXT, updated_at TEXT,
       assigned_by_id INTEGER, delegated_by_id INTEGER);
     CREATE TABLE task_time_logs (id INTEGER PRIMARY KEY, user_id INTEGER, task_id INTEGER);
   `);

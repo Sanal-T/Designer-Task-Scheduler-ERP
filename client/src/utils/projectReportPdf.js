@@ -36,6 +36,35 @@ function reportTable(title, headings, widths, rows) {
   };
 }
 
+export function createDailyReportPdf({ period, sections, seconds, search }) {
+  const title = 'Design Time Tracker Daily Report';
+  return pdfMake.createPdf({
+    info: { title: title + ' - ' + period },
+    pageSize: 'A4', pageOrientation: 'landscape', pageMargins: [30, 30, 30, 36],
+    defaultStyle: { fontSize: 9, color: ink },
+    footer: (page, pages) => ({
+      columns: [period + ' (IST)', { text: `Page ${page} of ${pages}`, alignment: 'right' }],
+      margin: [30, 8, 30, 0], fontSize: 8, color: muted
+    }),
+    content: [
+      { text: title, fontSize: 21, bold: true },
+      { columns: [period + ' (IST)', { text: 'Total logged   ' + duration(seconds), alignment: 'right' }],
+        margin: [0, 5, 0, 14], color: teal, fontSize: 12, bold: true },
+      ...(search?.trim() ? [{ text: 'Search filter: ' + search.trim(), margin: [0, 0, 0, 10] }] : []),
+      ...sections.map(group => reportTable(
+        `${formatDateDDMMYYYY(group.date)}   /   ${group.designer}   /   ${duration(group.seconds)}`,
+        ['Task / Client', 'Activity', 'Start', 'End', 'Duration', 'Status'],
+        ['*', 145, 75, 75, 75, 75],
+        group.entries.map(entry => [
+          [entry.taskTitle, entry.clientName].filter(Boolean).join(' · '),
+          entry.activityType || 'General work', entry.startTime, entry.endTime, entry.durationStr,
+          entry.isLive ? 'Working' : entry.status === 'completed' ? 'Delivered' : 'Paused'
+        ])
+      ))
+    ]
+  });
+}
+
 export function createProjectReportPdf({ period, monthly, project, designer, rows, totals, groups, by }) {
   const byDesigner = by === 'designer';
   const title = `${monthly ? 'Monthly' : 'Daily'} Design Work Report${byDesigner ? ' by Designer' : ''}`;
@@ -111,4 +140,15 @@ export function createProjectReportPdf({ period, monthly, project, designer, row
 export function downloadProjectReport(report) {
   const prefix = report.by === 'designer' ? 'Design_Report_By_Designer' : 'Design_Report';
   return createProjectReportPdf(report).download(`${prefix}_${report.period}.pdf`);
+}
+
+export function createWorkPdf(title, stamp, heading, rows) {
+  return pdfMake.createPdf({
+    defaultStyle: { fontSize: 10, color: ink },
+    content: [
+      { text: title, bold: true, fontSize: 18 },
+      { text: 'All dates · ' + stamp, color: muted, margin: [0, 5, 0, 16] },
+      reportTable('Project hours', heading, ['*', '*', 72, 88], rows)
+    ]
+  });
 }

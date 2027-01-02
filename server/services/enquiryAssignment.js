@@ -41,8 +41,8 @@ async function saveAssignment({ id, sql, params, designerId, options }) {
       const title = `[${enquiry.department}] ${enquiry.project_name}`;
       const description = options?.description || `Enquiry #${enquiry.sl_no} for client ${enquiry.client_name} (${enquiry.client_phone || 'No phone'}). Site: ${enquiry.site_location || 'N/A'}.\nRequirements: ${enquiry.remarks || 'Standard design and 2D/3D concept detailing'}`;
       const priority = String(options?.priority || enquiry.priority || '').toLowerCase();
-      task = await get(`INSERT INTO tasks (user_id, title, description, priority, task_date, status, deadline_at)
-        VALUES (?, ?, ?, ?, ?, 'pending', ?) RETURNING id, title`, [
+      task = await get(`INSERT INTO tasks (user_id, title, description, priority, task_date, status, timer_status, total_active_seconds, deadline_at)
+        VALUES (?, ?, ?, ?, ?, 'pending', 'idle', 0, ?) RETURNING id, title`, [
         designer.id, title, description, ['low', 'medium', 'high'].includes(priority) ? priority : 'medium',
         today, options?.deadline_at || null
       ]);

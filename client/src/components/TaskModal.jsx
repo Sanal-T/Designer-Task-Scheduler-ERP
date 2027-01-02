@@ -1,3 +1,4 @@
+import { projectAdmin, projectChoices } from '../utils/projectWork';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Plus, AlertCircle, Edit3, Clock, Calendar, Zap, Sparkles, ChevronDown, RotateCcw, User, Users, Search, X } from 'lucide-react';
 import AnimatedModal from './AnimatedModal';
@@ -47,6 +48,7 @@ function getDesignerDepartment(user) {
 }
 
 export default function TaskModal({ 
+  tasks = [],
   designers = [], 
   managers = [], 
   accountsStaff = [], 
@@ -278,6 +280,11 @@ export default function TaskModal({
     if (initialDesignerId) return String(initialDesignerId);
     return '';
   });
+  const [projectCard, setProjectCard] = useState('');
+  const [extraDesigners, setExtraDesigners] = useState([]);
+  const assigningProject = !isEditing && !isManagementOnly && taskMode === 'assign' && projectAdmin(currentUser)
+    && designers.some(d => Number(d.id) === Number(userId));
+  const projects = useMemo(() => projectChoices(tasks.filter(t => designers.some(d => d.id === t.user_id))), [tasks, designers]);
   const [title, setTitle] = useState(editingTask?.title || '');
   const [description, setDescription] = useState(editingTask?.description || '');
   const [priority, setPriority] = useState(editingTask?.priority || 'medium');
@@ -673,6 +680,8 @@ export default function TaskModal({
     onSubmit({
       ...(editingTask ? { id: editingTask.id } : {}),
       user_id: Number(targetUserId),
+      ...(assigningProject ? { project_card: Number(projectCard) || null,
+        additional_designers: extraDesigners.filter(id => id !== Number(targetUserId)) } : {}),
       assigned_by_id: assignedById,
       delegated_by_id: delegatedById,
       title: title.trim(),
@@ -970,6 +979,27 @@ export default function TaskModal({
             </div>
             )}
 
+            {assigningProject && <fieldset className="rounded-xl border border-amber-500/30 p-3 space-y-3">
+              <legend className="px-1 text-xs font-bold">Design project</legend>
+              <select aria-label="Choose project" value={projectCard} onChange={e => {
+                setProjectCard(e.target.value);
+                setTitle(projects.find(t => String(t.id) === e.target.value)?.title || '');
+              }} className="w-full rounded-lg border border-slate-500/40 bg-white dark:bg-slate-900 p-2 text-sm">
+                <option value="">New project</option>
+                {projects.filter(t => !t.closed).map(t => <option key={t.id} value={t.id}>{t.title} · #{t.id}</option>)}
+              </select>
+              <details>
+                <summary className="text-xs font-bold cursor-pointer">Additional designers ({extraDesigners.length})</summary>
+                <div className="mt-2 grid grid-cols-2 gap-2 max-h-40 overflow-auto">
+                  {designers.filter(d => Number(d.id) !== Number(userId)).map(d =>
+                    <label key={d.id} className="flex items-center gap-2 text-xs">
+                      <input type="checkbox" checked={extraDesigners.includes(d.id)} onChange={e =>
+                        setExtraDesigners(e.target.checked ? [...extraDesigners,d.id] : extraDesigners.filter(id => id !== d.id))} />
+                      {d.name}
+                    </label>)}
+                </div>
+              </details>
+            </fieldset>}
             {/* Task Title */}
             <div>
               <label class={`block text-xs font-bold mb-1.5 uppercase tracking-wider ${isLight ? 'text-slate-700' : 'text-[#c9d1d9]'}`}>
@@ -977,6 +1007,7 @@ export default function TaskModal({
               </label>
               <input
                 type="text"
+                readOnly={Boolean(assigningProject && projectCard)}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder={isManagementOnly ? "e.g. Q4 Budget Review & Strategic Vendor Audit" : "e.g. Design 3 Banner Ads for Summer Campaign"}

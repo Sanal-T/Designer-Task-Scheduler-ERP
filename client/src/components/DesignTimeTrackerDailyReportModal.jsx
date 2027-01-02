@@ -1,3 +1,5 @@
+import DailyReportPdfButton from './DailyReportPdfButton';
+import { dailyWork, personalBreak } from '../utils/dailyWork';
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { 
@@ -273,7 +275,8 @@ export default function DesignTimeTrackerDailyReportModal({
   }, [isOpen]);
 
   const effectiveTasks = useMemo(() => {
-    return reportBreakTasks.length > 0 ? reportBreakTasks : tasks;
+    const existing = new Set(tasks.map(t => t.id));
+    return [...tasks, ...reportBreakTasks.filter(t => t.is_break && !existing.has(t.id))];
   }, [reportBreakTasks, tasks]);
 
   // Sync initial state when modal opens
@@ -312,7 +315,10 @@ export default function DesignTimeTrackerDailyReportModal({
   // Scan all tasks to get all distinct dates that have recorded stopwatch work
   const availableDatesWithWork = useMemo(() => {
     const dateMap = new Map();
-    effectiveTasks.forEach((t) => {
+    if (!isOpen || modalReportMode !== 'daily-report') return [];
+    const datedTasks = dailyWork(effectiveTasks, designers, null);
+    datedTasks.forEach((t) => {
+      if (modalDesignerId !== 'all' && String(t.user_id) !== String(modalDesignerId)) return;
       const logs = t.time_logs || [];
       if (logs.length > 0) {
         logs.forEach((log) => {
@@ -351,7 +357,7 @@ export default function DesignTimeTrackerDailyReportModal({
       }
     });
     return Array.from(dateMap.values()).sort((a, b) => b.date.localeCompare(a.date));
-  }, [effectiveTasks, tick]);
+  }, [effectiveTasks, modalReportMode, isOpen, designers, modalDesignerId]);
 
   const activeDateScopeLabel = useMemo(() => {
     const todayStr = getLocalDateString();
@@ -379,7 +385,11 @@ export default function DesignTimeTrackerDailyReportModal({
 
   // Filter tasks matching modal filters
   const modalTasks = useMemo(() => {
-    const list = effectiveTasks.filter((t) => {
+    if (!isOpen) return [];
+    const reportTasks = modalReportMode === 'daily-report'
+      ? dailyWork(effectiveTasks, designers, targetDateForModal)
+      : effectiveTasks;
+    const list = reportTasks.filter((t) => {
       // Exclude breaks and non-task activities only when in standard task matrix table mode
       if (modalReportMode === 'table' && isBreakTask(t)) return false;
       if (targetDateForModal) {
@@ -424,7 +434,7 @@ export default function DesignTimeTrackerDailyReportModal({
       const secB = targetDateForModal ? getTaskActiveSecondsForDate(b, targetDateForModal) : getTaskActiveSeconds(b);
       return secB - secA;
     });
-  }, [effectiveTasks, modalReportMode, modalSearchTerm, modalDesignerId, modalDateScope, modalSelectedDate, targetDateForModal, hasLoggedHoursOnly, tick]);
+  }, [isOpen, designers, effectiveTasks, modalReportMode, modalSearchTerm, modalDesignerId, modalDateScope, modalSelectedDate, targetDateForModal, hasLoggedHoursOnly, tick]);
 
   // Timesheet Ledger flat rows
   const timesheetLedgerRows = useMemo(() => {
@@ -558,7 +568,7 @@ export default function DesignTimeTrackerDailyReportModal({
     };
 
     // Preload all registered designers when viewing entire team
-    if (modalDesignerId === 'all') {
+    if (modalReportMode !== 'daily-report' && modalDesignerId === 'all') {
       (designers || []).filter(d => !d.role || d.role.toLowerCase() === 'designer').forEach(d => {
         ensureDesignerEntry(String(d.id), d.name, d.specialization || d.department);
       });
@@ -635,12 +645,6 @@ export default function DesignTimeTrackerDailyReportModal({
           }
         });
       }
-      if (task.task_date) {
-        datesForTask.add(task.task_date);
-      } else if (task.created_at) {
-        datesForTask.add(task.created_at.split(' ')[0].split('T')[0]);
-      }
-
       datesForTask.forEach(dStr => {
         if (!dateMap.has(dStr)) {
           dateMap.set(dStr, {
@@ -936,7 +940,7 @@ export default function DesignTimeTrackerDailyReportModal({
     const processGroupForExport = (group, dateScope) => {
       const entries = getDesignerChronologicalEntries(group, dateScope);
       entries.forEach(entry => {
-        const isBreak = isBreakActivity(entry.activityType, entry.taskTitle);
+        const isBreak = personalBreak(entry.activityType, entry.taskTitle);
         rows.push([
           rowNum++,
           dateScope || entry.task.task_date || 'N/A',
@@ -1080,7 +1084,7 @@ export default function DesignTimeTrackerDailyReportModal({
               </td>
             ` : '';
 
-            const isBreak = isBreakActivity(entry.activityType, entry.taskTitle);
+            const isBreak = personalBreak(entry.activityType, entry.taskTitle);
             const liveStr = isBreak
               ? (entry.isLive ? '<span style="color: #d97706; font-weight: bold;">On Lunch Break</span>' : entry.endTime)
               : (entry.isLive ? '<span style="color: #16a34a; font-weight: bold;">Live Working</span>' : entry.endTime);
@@ -1326,7 +1330,7 @@ export default function DesignTimeTrackerDailyReportModal({
         <React.Fragment key={group.designerId || gIdx}>
           {entries.map((entry, eIdx) => {
             const isFirst = eIdx === 0;
-            const isBreak = isBreakActivity(entry.activityType, entry.taskTitle);
+            const isBreak = personalBreak(entry.activityType, entry.taskTitle);
             return (
               <tr
                 key={entry.id || `${group.designerId}-${eIdx}`}
@@ -1566,7 +1570,7 @@ export default function DesignTimeTrackerDailyReportModal({
                   {onSelectTask && entry.task && (
                     <button
                       type="button"
-                      onClick={() => onSelectTask(entry.task)}
+                      onClick={() => onSelectTask(tasks.find(t => t.id === entry.task.id) || entry.task)}
                       className="px-2.5 py-1 rounded-lg btn-premium-primary text-white text-xs font-bold shadow-xs transition active:scale-95 cursor-pointer inline-flex items-center space-x-1"
                       title="View Task Details"
                     >
@@ -1674,7 +1678,7 @@ export default function DesignTimeTrackerDailyReportModal({
           </div>
 
           {/* Action Tabs & Controls */}
-          <div className="flex items-center space-x-2 shrink-0 self-end md:self-auto flex-wrap gap-y-2">
+          <div className="flex items-center gap-2 self-end md:self-auto flex-wrap justify-end">
             {/* View Mode Switcher Pill */}
             <div className={`flex items-center p-1 rounded-xl border ${
               isLight ? 'bg-white border-slate-300' : 'bg-[#161b22] border-[#30363d]'
@@ -1729,6 +1733,11 @@ export default function DesignTimeTrackerDailyReportModal({
               </button>
             </div>
 
+            {modalReportMode === 'daily-report' && (
+              <DailyReportPdfButton date={targetDateForModal} period={activeDateScopeLabel}
+                groups={groupedDesigners} days={dateWiseGroups} entriesFor={getDesignerChronologicalEntries}
+                seconds={reportTotalSeconds} search={modalSearchTerm} />
+            )}
             {/* Export Excel Button */}
             <button
               type="button"
@@ -1893,8 +1902,7 @@ export default function DesignTimeTrackerDailyReportModal({
               title={modalDateScope === 'custom' ? `Filtering by custom date: ${modalSelectedDate}` : "Pick custom date"}
             />
 
-            {/* Segmented Amber Filter */}
-            <div className={`inline-flex items-center p-0.5 rounded-xl border ${
+            {modalReportMode !== 'daily-report' && <div className={`inline-flex items-center p-0.5 rounded-xl border ${
               isLight ? 'bg-slate-100 border-slate-200' : 'bg-[#0d1117] border-[#30363d]'
             }`}>
               <button
@@ -1921,7 +1929,7 @@ export default function DesignTimeTrackerDailyReportModal({
               >
                 With Logged Time ({tasks.filter(t => !isBreakTask(t) && isTaskForDate(t, targetDateForModal) && (targetDateForModal ? getTaskActiveSecondsForDate(t, targetDateForModal) : getTaskActiveSeconds(t)) > 0).length})
               </button>
-            </div>
+            </div>}
           </div>
         </div>
 

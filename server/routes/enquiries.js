@@ -45,41 +45,63 @@ router.get('/', (req, res) => {
 
   const perm = resolveDivisionPermissions(userId, userRole, userName);
 
-  let query = `SELECT * FROM enquiries_register WHERE 1=1`;
+  let query = `
+    SELECT e.*,
+           t.status AS task_status,
+           t.timer_status AS task_timer_status,
+           CASE
+             WHEN COALESCE(tl.logged_seconds, 0) > COALESCE(t.total_active_seconds, 0)
+               THEN COALESCE(tl.logged_seconds, 0)
+             ELSE COALESCE(t.total_active_seconds, 0)
+           END AS task_total_active_seconds,
+           t.first_started_at AS task_first_started_at,
+           t.completed_at AS task_completed_at,
+           tl.active_started_at AS task_active_started_at
+    FROM enquiries_register e
+    LEFT JOIN tasks t ON t.id = e.linked_task_id
+    LEFT JOIN (
+      SELECT task_id,
+             COALESCE(SUM(duration_seconds), 0) AS logged_seconds,
+             MAX(CASE WHEN end_time IS NULL THEN start_time ELSE NULL END) AS active_started_at
+      FROM task_time_logs
+      GROUP BY task_id
+    ) tl ON tl.task_id = e.linked_task_id
+    WHERE 1=1
+  `;
   const params = [];
 
   // Division access control
   if (perm.isRestricted && perm.allowedDepartments && perm.allowedDepartments.length > 0) {
     const placeholders = perm.allowedDepartments.map(() => '?').join(', ');
-    query += ` AND department IN (${placeholders})`;
+    query += ` AND e.department IN (${placeholders})`;
     params.push(...perm.allowedDepartments);
   }
 
   // Explicit department filter
   if (department && department !== 'All' && department !== 'All Departments') {
-    query += ` AND department = ?`;
+    query += ` AND e.department = ?`;
     params.push(department);
   }
 
   // Status filter
   if (status && status !== 'All') {
-    query += ` AND status = ?`;
+    query += ` AND e.status = ?`;
     params.push(status);
   }
 
   // Designer filter
   if (designer_id) {
-    query += ` AND designer_id = ?`;
+    query += ` AND e.designer_id = ?`;
     params.push(designer_id);
   }
 
   // Date range filter
   if (from_date) {
-    query += ` AND start_date >= ?`;
+    query += ` AND e.start_date >= ?`;
     params.push(from_date);
   }
   if (to_date) {
-    query += ` AND start_date <= ?`;
+    query += ` AND e.start_date <= ?`;
     params.push(to_date);
   }
 
@@ -87,30 +109,34 @@ router.get('/', (req, res) => {
   if (search && search.trim()) {
     const term = `%${search.trim()}%`;
     query += ` AND (
-      client_name LIKE ? OR 
-      client_phone LIKE ? OR 
-      project_name LIKE ? OR 
-      site_location LIKE ? OR 
-      reference LIKE ? OR 
-      designer_name LIKE ? OR 
-      job_card_no LIKE ? OR 
-      quotation_number LIKE ? OR 
-      remarks LIKE ? OR
-      drop_reason LIKE ?
+      e.client_name LIKE ? OR 
+      e.client_phone LIKE ? OR 
+      e.project_name LIKE ? OR 
+      e.site_location LIKE ? OR 
+      e.reference LIKE ? OR 
+      e.designer_name LIKE ? OR 
+      e.job_card_no LIKE ? OR 
+      e.quotation_number LIKE ? OR 
+      e.remarks LIKE ? OR
+      e.drop_reason LIKE ?
     )`;
     params.push(term, term, term, term, term, term, term, term, term, term);
   }
 
-  query += ` ORDER BY sl_no DESC, id DESC`;
+  query += ` ORDER BY e.sl_no DESC, e.id DESC`;
 
   db.all(query, params, (err, rows) => {
     if (err) {
       console.error('Error fetching enquiries:', err.message);
       return res.status(500).json({ error: 'Failed to fetch enquiries' });
     }
+    const enquiries = (rows || []).map(row => ({
+      ...row,
+      task_total_active_seconds: Number(row.task_total_active_seconds || 0)
+    }));
     res.json({
-      enquiries: rows || [],
-      count: rows ? rows.length : 0,
+      enquiries,
+      count: enquiries.length,
       permissions: perm
     });
   });

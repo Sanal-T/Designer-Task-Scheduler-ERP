@@ -52,6 +52,7 @@ app.use('/api', access.authorize);
 if (access.enabled) io.use(access.socketAuth);
 app.use('/api/users', usersRouter);
 app.use('/api/tasks', tasksRouter);
+app.use('/api/projects', require('./routes/projects'));
 app.use('/api/auth', authRouter);
 app.use('/api/work-types', workTypesRouter);
 app.use('/api/accounts', accountsRouter);

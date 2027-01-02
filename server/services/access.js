@@ -57,10 +57,18 @@ function files(req, res, next) {
 }
 
 function events(io) {
-  if (!enabled) return io;
   return {
     to: room => io.to(room),
     emit(event, ...payload) {
+      // Work logs are private. Clients reload their own authorized card data.
+      if (event === 'task_updated' && (payload[0]?.project_key || payload[0]?.time_logs?.length)) {
+        return io.emit('projects_changed');
+      }
+      if (event.startsWith('task_transfer_') && payload[0]?.task) {
+        const { task, ...notice } = payload[0];
+        payload[0] = notice;
+      }
+      if (!enabled) return io.emit(event, ...payload);
       const room = event.startsWith('accounts_') ? 'accounts'
         : event.startsWith('whatsapp_gateway_') ? 'gateway'
         : event.startsWith('enquiry_') ? 'enquiries'

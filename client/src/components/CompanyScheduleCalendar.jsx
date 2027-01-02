@@ -304,6 +304,7 @@ export default function CompanyScheduleCalendar({
     };
     socket.on('task_created', handleRefresh);
     socket.on('task_updated', handleRefresh);
+    socket.on('projects_changed', handleRefresh);
     socket.on('task_deleted', handleRefresh);
     socket.on('schedule_created', handleRefresh);
     socket.on('schedule_updated', handleRefresh);

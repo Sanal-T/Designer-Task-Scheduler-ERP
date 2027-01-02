@@ -1,3 +1,4 @@
+import { workRows, projectRequest, completeProject } from '../utils/projectWork';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { 
@@ -253,7 +254,6 @@ export default function DesignerPopup({
   const activeTab = searchParams.get('tab') || 'today'; // 'today', 'upcoming', 'completed', 'leaderboard', 'transfers'
 
   const activeUser = currentUser || designer;
-  const canReportForAllDesigners = activeUser?.name?.trim().toLowerCase() === 'shahana jabbar';
   const canReopen = useMemo(() => canReopenCompletedTask(activeUser), [activeUser]);
   const canDelete = useMemo(() => canDeleteTask(activeUser), [activeUser]);
 
@@ -388,8 +388,10 @@ export default function DesignerPopup({
   const [isSubmittingTransfer, setIsSubmittingTransfer] = useState(false);
   const [expandedTaskSessions, setExpandedTaskSessions] = useState({});
   const [editingLogId, setEditingLogId] = useState(null);
-  const [selectedWorkTypes, setSelectedWorkTypes] = useState({});
+
   const [workTypes, setWorkTypes] = useState(WORK_TYPES);
+  const [taskChoices, setTaskChoices] = useState({});
+  const chooseTask = (id, name) => setTaskChoices(prev => ({ ...prev, [id]: name }));
   const [isAddTypeModalOpen, setIsAddTypeModalOpen] = useState(false);
   const [newTypeName, setNewTypeName] = useState('');
   const [newTypeTargetTaskId, setNewTypeTargetTaskId] = useState(null);
@@ -548,12 +550,7 @@ export default function DesignerPopup({
       if (res.ok && data.work_types) {
         setWorkTypes(data.work_types);
         if (newTypeTargetTaskId) {
-          setSelectedWorkTypes(prev => ({ ...prev, [newTypeTargetTaskId]: trimmed }));
-          const targetTask = safeTasks.find(t => t.id === newTypeTargetTaskId);
-          if (targetTask?.timer_status === 'running') {
-            const openLog = (targetTask.time_logs || []).find(l => !l.end_time);
-            if (openLog?.id) handleUpdateLogActivity(openLog.id, trimmed);
-          }
+          chooseTask(newTypeTargetTaskId, trimmed);
         }
         setNewTypeName('');
         setIsAddTypeModalOpen(false);
@@ -1210,13 +1207,25 @@ export default function DesignerPopup({
   // Handle Timer Actions (Start, Pause, Stop)
   const handleTimerAction = async (taskId, action, extraPayload = {}) => {
     try {
-      await fetch(`/api/tasks/${taskId}/timer`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action, user_id: designer?.id, ...extraPayload })
-      });
+      const card = safeTasks.find(t => t.id === taskId);
+      if (card && !card.is_break && !extraPayload.breakSession) {
+        await projectRequest('/' + taskId + '/timer', {
+          action, activity_type: workRows(card).filter(r => r.status === 'Working' || r.status === 'Paused').at(-1)?.name,
+          ...extraPayload, timer_status: card.timer_status, last_log_id: card.time_logs?.at(-1)?.id
+        });
+        if (action === 'start') chooseTask(taskId, '');
+      } else {
+        const response = await fetch(`/api/tasks/${taskId}/timer`, {
+          method: 'PUT', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action, user_id: designer?.id, ...extraPayload })
+        });
+        if (!response.ok) throw new Error((await response.json()).error);
+      }
+      return true;
     } catch (err) {
-      console.error(`Error updating task timer action [${action}]:`, err);
+      window.dispatchEvent(new Event('projects-changed'));
+      window.alert(err.message);
+      return false;
     }
   };
 
@@ -1225,7 +1234,7 @@ export default function DesignerPopup({
     // 1. If any task is currently running, safely pause it first
     const runningTask = designerTasks.find(t => t.timer_status === 'running');
     if (runningTask) {
-      await handleTimerAction(runningTask.id, 'pause');
+      if (!await handleTimerAction(runningTask.id, 'pause')) return;
     }
 
     // 2. Find or create task for this shift activity in the database for today
@@ -1262,7 +1271,7 @@ export default function DesignerPopup({
 
     // 3. Start timer on activityTask so a session log is created with start_time & activity_type
     if (activityTask?.id) {
-      await handleTimerAction(activityTask.id, 'start', { activity_type: breakType });
+      await handleTimerAction(activityTask.id, 'start', { activity_type: breakType, breakSession: true });
     }
 
     const newBreak = {
@@ -1289,7 +1298,7 @@ export default function DesignerPopup({
     )?.id;
 
     if (targetTaskId) {
-      await handleTimerAction(targetTaskId, 'complete', { activity_type: currentBreak?.type || 'Shift Activity' });
+      await handleTimerAction(targetTaskId, 'complete', { breakSession: true, activity_type: currentBreak?.type || 'Shift Activity' });
     }
   };
 
@@ -1357,14 +1366,7 @@ export default function DesignerPopup({
       if (res.ok && data.work_types) {
         setWorkTypes(data.work_types);
         setEditingTypeItem(null);
-        // Automatically sync any local selection using the old name
-        setSelectedWorkTypes(prev => {
-          const updated = { ...prev };
-          Object.keys(updated).forEach(k => {
-            if (updated[k] === originalName) updated[k] = trimmed;
-          });
-          return updated;
-        });
+
       } else {
         setEditingTypeError(data.error || 'Failed to rename work type');
       }
@@ -1865,9 +1867,7 @@ export default function DesignerPopup({
             </div>
           );
         }
-        const runningSec = getTaskActiveSecondsForUser(runningTask, designer?.id);
-        const overallRunningSec = getTaskActiveSeconds(runningTask);
-        const hasTransferredWork = overallRunningSec > runningSec;
+        const runningSec = workRows(runningTask).find(row => row.status === 'Working')?.seconds || 0;
         return (
           <div class={`p-6 rounded-[28px] ios-glass border transition-all flex flex-col md:flex-row items-center justify-between gap-6 shadow-xl ${
             isLight
@@ -1923,18 +1923,14 @@ export default function DesignerPopup({
                 <div class={`text-[10px] uppercase font-bold tracking-wider ${
                   isLight ? 'text-slate-500' : 'text-slate-400'
                 }`}>
-                  {hasTransferredWork ? 'My Active Work' : 'Active Work Duration'}
+                  Current task
                 </div>
                 <div class={`text-3xl font-extrabold font-mono tracking-wider ${
                   isLight ? 'text-emerald-700' : 'text-emerald-400'
                 }`}>
                   {formatSeconds(runningSec)}
                 </div>
-                {hasTransferredWork && (
-                  <div class="text-[10px] font-bold text-slate-400 dark:text-slate-500 mt-0.5">
-                    Project Total: <span class="font-mono font-extrabold text-slate-600 dark:text-slate-300">{formatSeconds(overallRunningSec)}</span>
-                  </div>
-                )}
+
               </div>
               <div class="flex flex-col space-y-2">
                 <div class="flex items-center space-x-2">
@@ -1952,7 +1948,7 @@ export default function DesignerPopup({
                     title="Mark task completed"
                   >
                     <CheckCircle2 class="w-4 h-4" />
-                    <span>Complete Work</span>
+                    <span>Complete Task</span>
                   </button>
                 </div>
                 <div class="flex items-center space-x-1.5 flex-wrap gap-y-1">
@@ -3232,11 +3228,13 @@ export default function DesignerPopup({
             const isRunning = task.timer_status === 'running';
             const isPaused = task.timer_status === 'paused';
 
-            const activeSec = getTaskActiveSeconds(task);
-            const myActiveSec = getTaskActiveSecondsForUser(task, designer?.id);
-            const hasOtherContributors = task.delegated_by_id || (Array.isArray(task.time_logs) && task.time_logs.some(l => l && Number(l.user_id) !== Number(designer?.id)));
-            const isTransferredToMe = hasOtherContributors && Number(task.user_id) === Number(designer?.id);
-            const displaySec = isTransferredToMe ? myActiveSec : activeSec;
+            const history = workRows(task).filter(row => Number(row.userId) === Number(designer?.id));
+            const current = history.filter(row => ['Working', 'Paused'].includes(row.status)).at(-1);
+            const selected = taskChoices[task.id] || current?.name || '';
+            const selectedCurrent = current && selected === current.name;
+            const canResume = history.some(row => row.status === 'Paused' && row.name === selected);
+            const displaySec = current?.seconds || 0;
+            const ownTotal = history.reduce((sum, row) => sum + row.seconds, 0);
 
             return (
               <div
@@ -3467,6 +3465,8 @@ export default function DesignerPopup({
                     const lastSession = logs[logs.length - 1];
                     if (!lastSession.end_time && isRunning) {
                       endDisplay = 'Live Working';
+                    } else if (lastSession.work_completed_at) {
+                      endDisplay = 'Finished at ' + formatClockTime(lastSession.work_completed_at);
                     } else if (lastSession.end_time) {
                       endDisplay = `Paused at ${formatClockTime(lastSession.end_time)}`;
                     } else {
@@ -3504,17 +3504,13 @@ export default function DesignerPopup({
 
                       <div class="flex items-center justify-between pt-0.5">
                         <span class="text-[10px] font-sans uppercase font-bold text-slate-400">
-                          {isTransferredToMe ? 'My Work Duration:' : 'Total Work Duration:'}
+                          {isCompleted ? 'My project hours' : current ? current.name + ' · ' + current.status : 'No active task'}
                         </span>
                         <div class="text-right">
                           <span class="text-xs font-mono font-extrabold text-amber-600 dark:text-amber-400">
-                            {formatSeconds(displaySec)}
+                             {formatSeconds(isCompleted ? ownTotal : displaySec)}
                           </span>
-                          {isTransferredToMe && (
-                            <div class="text-[9px] font-bold text-slate-400 dark:text-slate-500">
-                              Project Total: <span class="font-mono text-slate-600 dark:text-slate-300">{formatSeconds(activeSec)}</span>
-                            </div>
-                          )}
+                          {!isCompleted && <div className="text-[10px] text-slate-400">My project hours · {formatSeconds(ownTotal)}</div>}
                         </div>
                       </div>
 
@@ -3571,7 +3567,7 @@ export default function DesignerPopup({
                                             </span>
                                           </td>
                                           <td class="py-1 px-2 font-semibold">
-                                            {editingLogId === s.id ? (
+                                            {s.work_key || activeUser.role === 'designer' ? <span>{s.activity_type}</span> : editingLogId === s.id ? (
                                               <select
                                                 value={s.activity_type || '3D Design'}
                                                 onChange={(e) => {
@@ -3707,7 +3703,7 @@ export default function DesignerPopup({
                             {isRunning ? 'Colleague Live on Clock' : isPaused ? 'Colleague Paused Work' : isCompleted ? 'Task Delivered' : 'Pending Start'}
                           </span>
                         </div>
-                        <span class="font-mono font-bold text-[10px]">{formatSeconds(activeSec)}</span>
+                        <span class="font-mono font-bold text-[10px]">{formatSeconds(ownTotal)}</span>
                       </div>
 
                       <div class="flex items-center gap-1.5">
@@ -3741,6 +3737,14 @@ export default function DesignerPopup({
                     </div>
                   ) : !isCompleted ? (
                     <div className="space-y-2">
+                      {history.length > 0 && <details className="text-xs p-2 rounded-xl border border-slate-500/25">
+                        <summary className="cursor-pointer font-bold">My task history ({history.length})</summary>
+                        {history.map(row => <div key={row.id} className="flex items-center justify-between gap-2 pt-2">
+                          <span>{row.name} · {row.status}</span>
+                          <span className="font-mono">{formatSeconds(row.seconds)}</span>
+                          {row.status === 'Paused' && <button className="text-emerald-500 font-bold" onClick={() => handleTimerAction(task.id, 'start', { activity_type: row.name })}>Resume</button>}
+                        </div>)}
+                      </details>}
                       {/* Type of Work Selector Dropdown */}
                       <div className={`py-1.5 px-2.5 rounded-xl border flex items-center justify-between gap-1.5 shadow-2xs ${
                         isLight ? 'bg-slate-50 border-slate-200' : 'bg-slate-900/90 border-slate-800'
@@ -3751,33 +3755,20 @@ export default function DesignerPopup({
                         </label>
                         <div className="flex items-center gap-1 flex-1 min-w-0">
                           <select
-                            value={
-                              selectedWorkTypes[task.id] ||
-                              (task.time_logs && task.time_logs.length > 0
-                                ? task.time_logs[task.time_logs.length - 1]?.activity_type
-                                : null) ||
-                              '3D Design'
-                            }
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setSelectedWorkTypes((prev) => ({ ...prev, [task.id]: val }));
-                              if (isRunning) {
-                                const openLog = (task.time_logs || []).find((l) => !l.end_time);
-                                if (openLog?.id) {
-                                  handleUpdateLogActivity(openLog.id, val);
-                                }
-                              }
-                            }}
+                            aria-label="Select task to start or resume"
+                            value={selected}
+                            onChange={e => chooseTask(task.id, e.target.value === current?.name ? '' : e.target.value)}
                             className={`flex-1 min-w-0 py-1 px-2 rounded-lg text-[11px] font-bold border focus:outline-none focus:ring-1 focus:ring-amber-500 cursor-pointer transition ${
                               isLight
                                 ? 'bg-white border-slate-300 text-slate-800 hover:border-amber-500'
                                 : 'bg-[#161b22] border-slate-700 text-white hover:border-amber-400'
                             }`}
-                            title="Select the Type of Work before starting or resuming work"
+                            title="Choose a task, then click Start Task or Resume Task"
                           >
-                            {workTypes.map((wt) => (
+                            <option value="" disabled>Select task to start</option>
+                            {[...new Set([...history.filter(r => r.status === 'Paused' || r.status === 'Working').map(r => r.name), ...workTypes])].map((wt) => (
                               <option key={wt} value={wt}>
-                                {wt}
+                                {wt}{history.some(r => r.name === wt && r.status === 'Paused') ? ' (paused)' : ''}
                               </option>
                             ))}
                           </select>
@@ -3821,8 +3812,8 @@ export default function DesignerPopup({
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-1.5">
-                        {isRunning ? (
+                      {selected && <div className="flex items-center gap-1.5">
+                        {selectedCurrent && isRunning ? (
                           <button
                             onClick={() => handleTimerAction(task.id, 'pause')}
                             className="flex-1 py-2 px-2.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1 shadow-xs ios-btn-spring cursor-pointer"
@@ -3833,33 +3824,26 @@ export default function DesignerPopup({
                           </button>
                         ) : (
                           <button
-                            onClick={() => {
-                              const chosen =
-                                selectedWorkTypes[task.id] ||
-                                (task.time_logs && task.time_logs.length > 0
-                                  ? task.time_logs[task.time_logs.length - 1]?.activity_type
-                                  : null) ||
-                                '3D Design';
-                              handleTimerAction(task.id, 'start', { activity_type: chosen });
-                            }}
+                            onClick={() => handleTimerAction(task.id, 'start', { activity_type: selected })}
                             className="flex-1 py-2 px-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1 shadow-xs ios-btn-spring cursor-pointer"
                             title="Start or resume working on this task"
                           >
                             <Play className="w-3.5 h-3.5" />
-                            <span>{isPaused ? 'Resume Work' : 'Start Work'}</span>
+                            <span>{canResume ? 'Resume Task' : 'Start Task'}</span>
                           </button>
                         )}
 
-                        <button
+                        {selectedCurrent && <button
                           onClick={() => handleTimerAction(task.id, 'complete')}
                           className="flex-1 py-2 px-2.5 btn-premium-primary text-white rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1 shadow-xs ios-btn-spring cursor-pointer"
                           title="Finish work and mark task fully complete"
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>Complete</span>
-                        </button>
-                      </div>
+                          <span>Complete Task</span>
+                        </button>}
+                      </div>}
 
+                      <button onClick={() => completeProject(task.id)} className="w-full rounded-xl border border-emerald-500/50 py-2 text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10">Complete Project</button>
                       <div class="flex items-center gap-1.5">
                         {/* Report Issue Button */}
                         <button
@@ -4710,7 +4694,7 @@ export default function DesignerPopup({
       )}
 
       {showProjectReports && activeUser && (
-        <ProjectReports tasks={safeTasks} designers={canReportForAllDesigners ? safeDesigners : [activeUser]} theme={theme}
+        <ProjectReports tasks={safeTasks} designers={[activeUser]} theme={theme}
           onClose={() => setShowProjectReports(false)} />
       )}
 

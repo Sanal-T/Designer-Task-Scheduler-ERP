@@ -1,3 +1,4 @@
+import { projectRequest } from './utils/projectWork';
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
@@ -184,7 +185,7 @@ export const getDashboardPathForUser = (user) => {
   if (role === 'director') return '/director';
   if (role === 'developer') return '/developer';
   if (role === 'management') return '/management/executives';
-  if (role === 'manager') return '/dashboard';
+  if (role === 'manager' || role === 'admin') return '/dashboard';
   if (role === 'employee') return '/workstation';
   return '/designer';
 };
@@ -1125,6 +1126,15 @@ export default function App() {
     try {
       const res = await fetch('/api/tasks');
       const data = await res.json();
+      // A restored browser session can outlive the server's in-memory sign-in.
+      if (res.status === 401 && currentUser?.id && getPersistedUserSession()?.id === currentUser.id) {
+        clearUserSession();
+        setCurrentUser(null);
+        setTasks([]);
+        navigate('/login', { replace: true });
+        showToast('Sign in again to load your tasks. Running timers continue.');
+        return;
+      }
       if (Array.isArray(data)) setTasks(data);
     } catch (err) {
       console.error('Failed to fetch tasks:', err);
@@ -1157,6 +1167,8 @@ export default function App() {
   // Socket.io Real-Time Synchronization
   useEffect(() => {
     if (!currentUser?.id) return;
+    fetchTasks();
+    fetchTransfers();
     const socket = io(SOCKET_URL);
 
     socket.on('connect', () => setIsLiveSyncConnected(true));
@@ -1165,7 +1177,10 @@ export default function App() {
     socket.on('user_updated', () => fetchUsers());
     socket.on('user_deleted', () => fetchUsers());
 
+    socket.on('projects_changed', fetchTasks);
+    window.addEventListener('projects-changed', fetchTasks);
     socket.on('task_created', (newTask) => {
+      if (currentUser.role === 'designer' && Number(newTask?.user_id) !== Number(currentUser.id)) return;
       if (newTask?.id == null || newTask.user_id == null) {
         fetchTasks();
         return;
@@ -1212,6 +1227,7 @@ export default function App() {
     });
 
     socket.on('task_updated', (updatedTask) => {
+      if (currentUser.role === 'designer') return fetchTasks();
       const activeUser = getPersistedUserSession() || currentUser;
 
       setTasks((prev) => {
@@ -1440,6 +1456,7 @@ export default function App() {
     });
 
     return () => {
+      window.removeEventListener('projects-changed', fetchTasks);
       socket.disconnect();
     };
   }, [currentUser]);
@@ -1779,7 +1796,15 @@ export default function App() {
         console.error('Failed to update task:', err);
       }
     } else {
-      await handleCreateTask(taskData);
+      if (taskData.additional_designers) {
+        try {
+          await projectRequest('', taskData);
+          setIsTaskModalOpen(false);
+          setTaskModalDesignerId(null);
+          setTaskModalInitialDate(null);
+          showToast('Project assigned');
+        } catch (err) { showToast(err.message); }
+      } else await handleCreateTask(taskData);
     }
   };
 
@@ -1791,6 +1816,7 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status, reason }),
       });
+      if (!res.ok) return showToast((await res.json()).error);
       if (res.ok) {
         setReportTask(null);
         if (targetTask) {
@@ -2195,7 +2221,7 @@ export default function App() {
             element={
               !currentUser ? (
                 <Navigate to="/login" replace />
-              ) : (currentUser.role === 'manager' || currentUser.role === 'management' || currentUser.role === 'developer' || currentUser.role === 'director') && !isAccountsUser(currentUser) && !isSourcingUser(currentUser) ? (
+              ) : (currentUser.role === 'manager' || currentUser.role === 'management' || currentUser.role === 'developer' || currentUser.role === 'director' || currentUser.role === 'admin') && !isAccountsUser(currentUser) && !isSourcingUser(currentUser) ? (
                 <ManagerDashboard
                   currentUser={currentUser}
                   designers={designers}
@@ -2488,6 +2514,7 @@ export default function App() {
       {/* Modals */}
       {isTaskModalOpen && (
         <TaskModal
+          tasks={tasks}
           designers={designers}
           managers={managers}
           accountsStaff={accountsStaff}

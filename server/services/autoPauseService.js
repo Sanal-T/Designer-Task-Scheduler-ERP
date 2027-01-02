@@ -242,7 +242,7 @@ function autoPauseRunningTasks(io, callback) {
             db.run(
               `UPDATE tasks 
                SET timer_status = 'paused', 
-                   total_active_seconds = ?, 
+                   total_active_seconds = earlier_seconds + ?,
                    updated_at = ? 
                WHERE id = ?`,
               [calculatedTotal, item.endTime, item.taskId],

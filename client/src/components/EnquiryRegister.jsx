@@ -9,7 +9,7 @@ import DropdownListEditorModal from './DropdownListEditorModal';
 import GoogleSheetDropdownCell from './GoogleSheetDropdownCell';
 import ColumnFilterPopover from './ColumnFilterPopover';
 import { useEscapeKey } from '../utils/escapeStack';
-import { formatDateDDMMYYYY } from '../utils/timeUtils';
+import { formatDateDDMMYYYY, formatDurationExact, getEffectiveRunningDelta } from '../utils/timeUtils';
 import {
   Inbox,
   Filter,
@@ -60,6 +60,28 @@ const workflowHistory = value => {
   try { return JSON.parse(value || '[]'); } catch { return []; }
 };
 const isDroppedStatus = status => ['dropped', 'drop works', 'quote - dropped'].includes(String(status || '').trim().toLowerCase());
+const getEnquiryTaskSeconds = (item, nowMs = Date.now()) => {
+  if (!item?.linked_task_id) return 0;
+  const base = Number(item.task_total_active_seconds || 0);
+  if (item.task_timer_status === 'running' && item.task_active_started_at) {
+    return base + getEffectiveRunningDelta(item.task_active_started_at, nowMs);
+  }
+  return base;
+};
+const mergeEnquiryRow = (existing, incoming) => {
+  if (!existing || !incoming) return incoming;
+  if ('task_total_active_seconds' in incoming) return incoming;
+  if (Number(existing.linked_task_id || 0) !== Number(incoming.linked_task_id || 0)) return incoming;
+  return {
+    ...incoming,
+    task_status: existing.task_status,
+    task_timer_status: existing.task_timer_status,
+    task_total_active_seconds: existing.task_total_active_seconds,
+    task_first_started_at: existing.task_first_started_at,
+    task_completed_at: existing.task_completed_at,
+    task_active_started_at: existing.task_active_started_at
+  };
+};
 const feedbackEligible = status => ['completed', 'feedback - pending', 'feedback - completed'].includes(String(status || '').trim().toLowerCase());
 const workflowGroups = {
   "pending_details": [
@@ -140,6 +162,7 @@ const SORTABLE_FIELDS = [
   { key: 'priority', label: 'Priority' },
   { key: 'reference', label: 'Lead Reference' },
   { key: 'designer_name', label: 'Assigned Designer' },
+  { key: 'task_time', label: 'Task Time' },
   { key: 'design_approval', label: 'Design Approval' },
   { key: 'quotation', label: 'Quotation' },
   { key: 'status', label: 'Workflow Status' },
@@ -194,6 +217,7 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [exportingPdf, setExportingPdf] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   // Customizable Dropdown Lists State (Seed-backed with live sync)
   const [dropdownOptions, setDropdownOptions] = useState({
@@ -387,6 +411,17 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
     setSearchParams(remaining, { replace: true });
   }, [enquiries, linkedEnquiryId, loading, searchParams, setSearchParams, showToast]);
 
+  const hasRunningTask = useMemo(
+    () => enquiries.some(e => e.linked_task_id && e.task_timer_status === 'running' && e.task_active_started_at),
+    [enquiries]
+  );
+
+  useEffect(() => {
+    if (!hasRunningTask) return;
+    const id = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [hasRunningTask]);
+
   // Socket.io Real-Time Listeners
   useEffect(() => {
     const socket = io();
@@ -395,10 +430,34 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
       loadData();
     });
     socket.on('enquiry_updated', (updatedRow) => {
-      setEnquiries(prev => prev.map(item => item.id === updatedRow.id ? updatedRow : item));
+      setEnquiries(prev => prev.map(item => item.id === updatedRow.id ? mergeEnquiryRow(item, updatedRow) : item));
       if (activeEnquiry && activeEnquiry.id === updatedRow.id) {
-        setActiveEnquiry(updatedRow);
+        setActiveEnquiry(prev => mergeEnquiryRow(prev, updatedRow));
       }
+    });
+    socket.on('task_updated', (updatedTask) => {
+      if (!updatedTask || !updatedTask.id) return;
+      const openLog = Array.isArray(updatedTask.time_logs)
+        ? [...updatedTask.time_logs].reverse().find(l => l && !l.end_time)
+        : null;
+      const taskPatch = {
+        task_status: updatedTask.status,
+        task_timer_status: updatedTask.timer_status,
+        task_total_active_seconds: Number(updatedTask.total_active_seconds || 0),
+        task_first_started_at: updatedTask.first_started_at || null,
+        task_completed_at: updatedTask.completed_at || null,
+        task_active_started_at: updatedTask.timer_status === 'running' ? (openLog?.start_time || null) : null
+      };
+      setEnquiries(prev => prev.map(item =>
+        Number(item.linked_task_id) === Number(updatedTask.id)
+          ? { ...item, ...taskPatch }
+          : item
+      ));
+      setActiveEnquiry(prev =>
+        prev && Number(prev.linked_task_id) === Number(updatedTask.id)
+          ? { ...prev, ...taskPatch }
+          : prev
+      );
     });
     socket.on('enquiry_deleted', ({ id }) => {
       setEnquiries(prev => prev.filter(item => item.id !== id));
@@ -438,7 +497,7 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
           return false;
         }
         if (updatedRow && updatedRow.id) {
-          setEnquiries(prev => prev.map(item => item.id === id ? updatedRow : item));
+          setEnquiries(prev => prev.map(item => item.id === id ? mergeEnquiryRow(item, updatedRow) : item));
         }
         showToast('Enquiry updated successfully', 'success');
         return true;
@@ -536,6 +595,7 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
       case 'priority': return String(item.priority || 'Normal');
       case 'reference': return String(item.reference || '(Blank)');
       case 'designer_name': return item.designer_name || (item.designer_id ? `Designer #${item.designer_id}` : '(Unassigned)');
+      case 'task_time': return item.linked_task_id ? formatDurationExact(getEnquiryTaskSeconds(item)) : 'No Task';
       case 'design_approval': return item.design_approved_date ? String(item.design_approved_date) : 'Pending';
       case 'quotation': return item.quotation_number ? String(item.quotation_number) : (item.quotation_amount ? `₹${item.quotation_amount}` : 'Quote Pending');
       case 'status': return String(item.status || '(Blank)');
@@ -643,6 +703,9 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
           const dateA = a.design_approved_date || '';
           const dateB = b.design_approved_date || '';
           return dateA.localeCompare(dateB) * factor;
+        }
+        if (column === 'task_time') {
+          return (getEnquiryTaskSeconds(a) - getEnquiryTaskSeconds(b)) * factor;
         }
         if (column === 'quotation') {
           const amtA = Number(a.quotation_amount || 0);
@@ -782,6 +845,8 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
       'Priority': e.priority || 'Normal',
       'Reference / Source': e.reference || 'Direct Enquiry',
       'Assigned Designer': e.designer_name || 'Unassigned',
+      'Task Time': e.linked_task_id ? formatDurationExact(getEnquiryTaskSeconds(e)) : '-',
+      'Task Timer Status': e.linked_task_id ? (e.task_timer_status || 'idle') : '-',
       'Design Approved Date': formatDateDDMMYYYY(e.design_approved_date) || 'Pending',
       'Status': e.status,
       'Drop Reason': isDroppedStatus(e.status) ? (e.drop_reason || '') : '',
@@ -817,6 +882,8 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
       'Priority': e.priority || 'Normal',
       'Reference / Source': e.reference || 'Direct Enquiry',
       'Assigned Designer': e.designer_name || 'Unassigned',
+      'Task Time': e.linked_task_id ? formatDurationExact(getEnquiryTaskSeconds(e)) : '-',
+      'Task Timer Status': e.linked_task_id ? (e.task_timer_status || 'idle') : '-',
       'Design Approved Date': formatDateDDMMYYYY(e.design_approved_date) || 'Pending',
       'Status': e.status,
       'Drop Reason': isDroppedStatus(e.status) ? (e.drop_reason || '') : '',
@@ -1845,6 +1912,9 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
                                 <option key={d.id} value={d.id} className="bg-slate-900 text-white font-medium">{d.name}</option>
                               ))}
                             </select>
+                            {item.linked_task_id && (
+                              <TaskTimeBadge item={item} nowMs={nowMs} isLight={isLight} />
+                            )}
                           </td>
 
                           {/* 9. Design Approval */}
@@ -2274,6 +2344,9 @@ export default function EnquiryRegister({ currentUser, theme = 'dark' }) {
                             <option key={d.id} value={d.id} className="bg-slate-900 text-white">{d.name}</option>
                           ))}
                         </select>
+                        {item.linked_task_id && (
+                          <TaskTimeBadge item={item} nowMs={nowMs} isLight={isLight} />
+                        )}
                       </div>
 
                       <div>
@@ -3475,6 +3548,41 @@ function EnquiryDetailModal({ enquiry, onClose, onSave, dropdownOptions = {}, av
             </div>
           </div>
 
+          {formData.linked_task_id && (
+            <div className={`p-3 rounded-xl border flex flex-wrap items-center justify-between gap-2 text-xs ${
+              isLight ? 'bg-purple-50 border-purple-200 text-slate-800' : 'bg-purple-500/10 border-purple-500/25 text-slate-200'
+            }`}>
+              <div className="flex items-center space-x-2">
+                <Clock className="w-4 h-4 text-purple-400 shrink-0" />
+                <div>
+                  <span className="font-bold">Linked Design Task #{formData.linked_task_id}</span>
+                  <span className="ml-2 text-[11px] uppercase font-bold text-slate-400">
+                    {formData.task_status || 'pending'} • {formData.task_timer_status || 'idle'}
+                  </span>
+                </div>
+              </div>
+              <div className="flex items-center gap-3 font-mono text-xs">
+                {formData.task_first_started_at && (
+                  <span className="text-[11px] text-slate-400">
+                    Started: {formatDateDDMMYYYY(formData.task_first_started_at)}
+                  </span>
+                )}
+                {formData.task_completed_at && (
+                  <span className="text-[11px] text-emerald-400">
+                    Done: {formatDateDDMMYYYY(formData.task_completed_at)}
+                  </span>
+                )}
+                <span className={`px-2 py-0.5 rounded-lg font-black ${
+                  formData.task_timer_status === 'running'
+                    ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                    : isLight ? 'bg-white text-purple-700 border border-purple-200' : 'bg-black/30 text-purple-300 border border-purple-500/30'
+                }`}>
+                  {formatDurationExact(getEnquiryTaskSeconds(formData))}
+                </span>
+              </div>
+            </div>
+          )}
+
           <div>
             <label className="block text-[11px] font-black uppercase text-slate-400 mb-1">Remarks &amp; Detailed Interaction Notes</label>
             <textarea
@@ -4468,5 +4576,35 @@ function FloatingTableScrollbar({ tableRef, onScrollBy, isLight, watchKey }) {
       </button>
     </div>,
     document.body
+  );
+}
+
+function TaskTimeBadge({ item, nowMs, isLight }) {
+  const isRunning = item.task_timer_status === 'running' && Boolean(item.task_active_started_at);
+  const seconds = getEnquiryTaskSeconds(item, nowMs);
+  const label = isRunning || seconds > 0 ? formatDurationExact(seconds) : 'Not started';
+
+  return (
+    <div
+      className={`mt-1 inline-flex items-center space-x-1 px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold border w-full justify-center ${
+        isRunning
+          ? 'bg-emerald-500/15 text-emerald-500 border-emerald-500/30'
+          : seconds > 0
+          ? isLight
+            ? 'bg-purple-50 text-purple-700 border-purple-200'
+            : 'bg-purple-500/10 text-purple-300 border-purple-500/25'
+          : isLight
+          ? 'bg-slate-100 text-slate-500 border-slate-200'
+          : 'bg-white/[0.04] text-slate-400 border-white/10'
+      }`}
+      title={`Task #${item.linked_task_id} (${item.task_status || 'pending'} • ${item.task_timer_status || 'idle'})`}
+    >
+      {isRunning ? (
+        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+      ) : (
+        <Clock className="w-2.5 h-2.5 shrink-0" />
+      )}
+      <span className="truncate">{label}</span>
+    </div>
   );
 }

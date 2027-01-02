@@ -1416,4 +1416,5 @@ db.serialize(() => {
   `);
 });
 
+require('./migrations/sqliteProjects')(db);
 module.exports = db;

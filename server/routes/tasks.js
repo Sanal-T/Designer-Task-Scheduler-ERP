@@ -4,6 +4,18 @@ const db = require('../database');
 const { clampSessionTime } = require('../services/autoPauseService');
 const getTaskWithUser = require('../services/getTaskWithUser');
 
+const access = require('../services/access');
+router.use((req, res, next) => {
+  const staff = req.staff || access.read(req);
+  if (!staff) return res.status(401).json({ error: 'Sign in again to continue.' });
+  req.staff = staff;
+  if (staff.role === 'designer') req.designerId = staff.id;
+  if (/^\/(logs\/|[^/]+\/duration)/i.test(req.path) && staff.role !== 'developer') {
+    return res.status(403).json({error: 'Only the developer may edit time logs.'});
+  }
+  next();
+});
+
 // GET tasks with optional filters
 router.get('/', (req, res) => {
   const { user_id, assigned_by_id, date, status, include_breaks, breaks_only } = req.query;
@@ -20,7 +32,10 @@ router.get('/', (req, res) => {
   `;
   const params = [];
 
-  if (user_id) {
+  if (req.designerId) {
+    query += ' AND (t.user_id = ? OR EXISTS (SELECT 1 FROM task_time_logs own WHERE own.task_id = t.id AND own.user_id = ?))';
+    params.push(req.designerId, req.designerId);
+  } else if (user_id) {
     query += " AND t.user_id = ?";
     params.push(user_id);
   }
@@ -58,6 +73,7 @@ router.get('/', (req, res) => {
        ORDER BY l.id ASC`,
       [],
       (lErr, allLogs) => {
+        if (lErr) return res.status(500).json({ error: 'Could not load work sessions.' });
         const logMap = {};
         if (allLogs) {
           allLogs.forEach(log => {
@@ -67,6 +83,18 @@ router.get('/', (req, res) => {
         }
         rows.forEach(t => {
           t.time_logs = logMap[t.id] || [];
+          if (req.designerId) {
+            const unfinished = t.time_logs.filter(l => l.work_key && !l.work_completed_at);
+            const ownKeys = new Set(unfinished.filter(l => Number(l.user_id) === req.designerId).map(l => l.work_key));
+            if (Number(t.user_id) === req.designerId) {
+              t.handoff_tasks = [...new Set(unfinished.filter(l => !ownKeys.has(l.work_key)).map(l => l.activity_type))];
+            } else {
+              t.earlier_seconds = 0;
+              t.timer_status = 'idle';
+            }
+            t.time_logs = t.time_logs.filter(l => Number(l.user_id) === req.designerId);
+            t.total_active_seconds = Number(t.earlier_seconds || 0) + t.time_logs.reduce((sum, l) => sum + Number(l.duration_seconds), 0);
+          }
         });
         res.json(rows);
       }
@@ -106,9 +134,9 @@ router.get('/time-tracker', (req, res) => {
   `;
   const params = [];
 
-  if (user_id) {
+  if (req.designerId || user_id) {
     query += " AND l.user_id = ?";
-    params.push(user_id);
+    params.push(req.designerId || user_id);
   }
   if (date) {
     query += " AND (date(l.start_time) = date(?) OR t.task_date = ?)";
@@ -138,7 +166,7 @@ router.get('/:id/logs', (req, res) => {
   `;
   db.all(query, [taskId], (err, rows) => {
     if (err) return res.status(500).json({ error: err.message });
-    res.json(rows);
+    res.json(req.designerId ? rows.filter(l => Number(l.user_id) === req.designerId) : rows);
   });
 });
 
@@ -213,7 +241,7 @@ router.put('/logs/:logId', (req, res) => {
       db.get('SELECT SUM(duration_seconds) as total FROM task_time_logs WHERE task_id = ?', [existingLog.task_id], (sumErr, sumRow) => {
         const newTotal = (sumRow && sumRow.total) || 0;
         db.run(
-          'UPDATE tasks SET total_active_seconds = ?, updated_at = ? WHERE id = ?',
+          'UPDATE tasks SET total_active_seconds = earlier_seconds + ?, updated_at = ? WHERE id = ?',
           [newTotal, new Date().toISOString(), existingLog.task_id],
           () => {
             getTaskWithUser(existingLog.task_id, (tErr, updatedTask) => {
@@ -253,7 +281,7 @@ router.delete('/logs/:logId', (req, res) => {
       db.get('SELECT SUM(duration_seconds) as total FROM task_time_logs WHERE task_id = ?', [log.task_id], (sumErr, sumRow) => {
         const newTotal = (sumRow && sumRow.total) || 0;
         db.run(
-          'UPDATE tasks SET total_active_seconds = ?, updated_at = ? WHERE id = ?',
+          'UPDATE tasks SET total_active_seconds = earlier_seconds + ?, updated_at = ? WHERE id = ?',
           [newTotal, new Date().toISOString(), log.task_id],
           () => {
             getTaskWithUser(log.task_id, (tErr, updatedTask) => {
@@ -416,6 +444,10 @@ router.put('/:id/timer', (req, res) => {
       return res.status(404).json({ error: 'Task not found' });
     }
 
+    if (req.designerId && Number(task.user_id) !== req.designerId) return res.sendStatus(403);
+    if (!task.is_break && (task.project_key || task.time_logs.some(l => l.work_key) || req.designerId)) {
+      return res.status(409).json({ error: 'Use the project task timer.' });
+    }
     const now = new Date().toISOString();
 
     if (action === 'start') {
@@ -690,6 +722,13 @@ router.put('/:id', (req, res) => {
       return res.status(404).json({ error: `Task #${taskId} not found` });
     }
 
+    if (req.designerId && Number(existingTask.user_id) !== req.designerId) return res.sendStatus(403);
+    if (status && status !== existingTask.status && (req.designerId || existingTask.project_key || existingTask.time_logs.some(l => l.work_key))) {
+      return res.status(409).json({ error: 'Use Complete Project to change completion.' });
+    }
+    if (existingTask.timer_status === 'running' && user_id && Number(user_id) !== Number(existingTask.user_id)) {
+      return res.status(409).json({ error: 'Pause the timer before reassigning this card.' });
+    }
     const newUserId = user_id ? Number(user_id) : existingTask.user_id;
     const newAssignedById = assigned_by_id !== undefined ? (assigned_by_id ? Number(assigned_by_id) : null) : existingTask.assigned_by_id;
     const newDelegatedById = delegated_by_id !== undefined ? (delegated_by_id ? Number(delegated_by_id) : null) : existingTask.delegated_by_id;
@@ -741,61 +780,80 @@ router.put('/:id/status', (req, res) => {
     return res.status(400).json({ error: 'A reason must be provided when reporting an incomplete task' });
   }
 
-  const updatedReason = status === 'incomplete' ? reason.trim() : null;
-  const now = new Date().toISOString();
-  const completedAt = status === 'completed' ? now : null;
-  const timerStatus = status === 'completed' ? 'stopped' : 'idle';
-
-  // Check and close any open work session log
-  db.get(
-    "SELECT * FROM task_time_logs WHERE task_id = ? AND end_time IS NULL ORDER BY id DESC LIMIT 1",
-    [taskId],
-    (sErr, session) => {
-      let sessionDuration = 0;
-      if (session && session.start_time) {
-        const startMs = new Date(session.start_time).getTime();
-        sessionDuration = Math.max(0, Math.floor((new Date(now).getTime() - startMs) / 1000));
+  if (status === 'completed' || req.designerId) {
+    const projects = require('../services/projectWork');
+    const admin = projects.projectAdmin(req.staff);
+    return getTaskWithUser(taskId, (err, card) => {
+      if (err || !card) return res.status(404).json({ error: 'Card unavailable.' });
+      if (status !== 'completed' && req.designerId !== Number(card.user_id)) return res.sendStatus(403);
+      if (status !== 'completed' && card.status === 'completed') return res.status(409).json({error: 'Use Reopen for completed projects.'});
+      if (status === 'completed' && (card.project_key || card.time_logs.some(l => l.work_key) || req.designerId)) {
+        return projects.transaction(q => projects.closeProject(q, Number(taskId), req.staff, admin)).then(() => {
+          req.app.get('io')?.emit('projects_changed');
+          res.json({ ok: true });
+        }).catch(e => res.status(e.status || 500).json({ error: e.status ? e.message : 'Cannot close project.' }));
       }
+      updateStatus();
+    });
+  }
+  updateStatus();
+  function updateStatus() {
+    const updatedReason = status === 'incomplete' ? reason.trim() : null;
+    const now = new Date().toISOString();
+    const completedAt = status === 'completed' ? now : null;
+    const timerStatus = status === 'completed' ? 'stopped' : 'idle';
 
-      const updateTaskRecord = () => {
-        db.get("SELECT COALESCE(SUM(duration_seconds), 0) AS total FROM task_time_logs WHERE task_id = ?", [taskId], (tErr, row) => {
-          const newTotalSecs = row ? Number(row.total) : Number(sessionDuration || 0);
-          const query = `
-            UPDATE tasks 
-            SET status = ?, reason = ?, completed_at = ?, timer_status = ?, total_active_seconds = ?, updated_at = ? 
-            WHERE id = ?
-          `;
+    // Check and close any open work session log
+    db.get(
+      "SELECT * FROM task_time_logs WHERE task_id = ? AND end_time IS NULL ORDER BY id DESC LIMIT 1",
+      [taskId],
+      (sErr, session) => {
+        let sessionDuration = 0;
+        if (session && session.start_time) {
+          const startMs = new Date(session.start_time).getTime();
+          sessionDuration = Math.max(0, Math.floor((new Date(now).getTime() - startMs) / 1000));
+        }
 
-          db.run(query, [status, updatedReason, completedAt, timerStatus, newTotalSecs, now, taskId], function (err) {
-            if (err) {
-              return res.status(500).json({ error: err.message });
-            }
+        const updateTaskRecord = () => {
+          db.get("SELECT COALESCE(SUM(duration_seconds), 0) AS total FROM task_time_logs WHERE task_id = ?", [taskId], (tErr, row) => {
+            const newTotalSecs = row ? Number(row.total) : Number(sessionDuration || 0);
+            const query = `
+              UPDATE tasks
+              SET status = ?, reason = ?, completed_at = ?, timer_status = ?, total_active_seconds = earlier_seconds + ?, updated_at = ?
+              WHERE id = ?
+            `;
 
-            getTaskWithUser(taskId, (err, task) => {
-              if (err) return res.status(500).json({ error: err.message });
-
-              const io = req.app.get('io');
-              if (io) {
-                io.emit('task_updated', task);
+            db.run(query, [status, updatedReason, completedAt, timerStatus, newTotalSecs, now, taskId], function (err) {
+              if (err) {
+                return res.status(500).json({ error: err.message });
               }
 
-              res.json(task);
+              getTaskWithUser(taskId, (err, task) => {
+                if (err) return res.status(500).json({ error: err.message });
+
+                const io = req.app.get('io');
+                if (io) {
+                  io.emit('task_updated', task);
+                }
+
+                res.json(task);
+              });
             });
           });
-        });
-      };
+        };
 
-      if (session) {
-        db.run(
-          "UPDATE task_time_logs SET end_time = ?, duration_seconds = ? WHERE id = ?",
-          [now, sessionDuration, session.id],
-          updateTaskRecord
-        );
-      } else {
-        updateTaskRecord();
+        if (session) {
+          db.run(
+            "UPDATE task_time_logs SET end_time = ?, duration_seconds = ? WHERE id = ?",
+            [now, sessionDuration, session.id],
+            updateTaskRecord
+          );
+        } else {
+          updateTaskRecord();
+        }
       }
-    }
-  );
+    );
+  }
 });
 
 // Helper to verify if user has authority to reopen tasks for continuation
@@ -981,7 +1039,8 @@ router.get('/transfers/all', (req, res) => {
   `;
   db.all(query, [], (err, rows) => {
     if (err) return res.status(500).json({ error: err.message });
-    res.json(rows);
+    res.json(req.designerId ? rows.filter(r => [r.from_user_id,r.to_user_id].map(Number).includes(req.designerId))
+      .map(r => ({ ...r, task_total_active_seconds: undefined })) : rows);
   });
 });
 
@@ -997,12 +1056,11 @@ function closeRunningTimerBeforeTransfer(taskId, fromUserId, callback) {
         return callback(err);
       }
       if (openLog) {
-        const startMs = openLog.start_time ? new Date(openLog.start_time).getTime() : new Date(now).getTime();
-        const durationSec = Math.max(0, Math.floor((new Date(now).getTime() - startMs) / 1000));
+        const { endTimeIso, durationSeconds: durationSec } = clampSessionTime(openLog.start_time);
         const effectiveUserId = openLog.user_id || fromUserId;
         db.run(
           "UPDATE task_time_logs SET end_time = ?, duration_seconds = ?, user_id = ? WHERE id = ?",
-          [now, durationSec, effectiveUserId, openLog.id],
+          [endTimeIso, durationSec, effectiveUserId, openLog.id],
           (uErr) => {
             if (uErr) console.error('Error closing open log on transfer:', uErr);
             db.run(

@@ -1,4 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import ProjectDashboard from './ProjectDashboard';
+import { projectAdmin } from '../utils/projectWork';
 import { createPortal } from 'react-dom';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
@@ -96,6 +98,7 @@ export default function ManagementDashboard({
   pushUndoAction
 }) {
   const isLight = theme === 'light';
+  const [showProjects, setShowProjects] = useState(false);
   const todayStr = getLocalDateString();
   const yesterdayStr = getYesterdayDateString();
 
@@ -569,6 +572,12 @@ export default function ManagementDashboard({
 
               {/* Action Buttons: Add Profile, Assign Directive & Export */}
               <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 shrink-0 self-start md:self-auto">
+                {projectAdmin(currentUser) && <>
+                  <button type="button" onClick={() => setShowProjects(true)}
+                    className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-600">Project reports</button>
+                  {showProjects && <ProjectDashboard theme={theme} onClose={() => setShowProjects(false)}
+                    tasks={tasks.filter(t => designers.some(d => Number(d.id) === Number(t.user_id)))} />}
+                </>}
                 {onOpenAddDesignerModal && (isDirector || isDeveloper || currentUser?.role === 'manager' || currentUser?.role === 'management') && (
                   <button
                     type="button"

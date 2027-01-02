@@ -1,3 +1,5 @@
+import ProjectDashboard from './ProjectDashboard';
+import { projectAdmin } from '../utils/projectWork';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { 
@@ -80,6 +82,7 @@ export default function ManagerDashboard({
   const [searchQuery, setSearchQuery] = useState('');
   const [rosterSearch, setRosterSearch] = useState('');
   const [isTimeTrackerModalOpen, setIsTimeTrackerModalOpen] = useState(false);
+  const [showProjects, setShowProjects] = useState(false);
   const [showProjectReports, setShowProjectReports] = useState(false);
   const [timeTrackerInitialDesignerId, setTimeTrackerInitialDesignerId] = useState('all');
   const [timeTrackerInitialDateScope, setTimeTrackerInitialDateScope] = useState('today');
@@ -878,6 +881,8 @@ export default function ManagerDashboard({
 
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
 
+            {projectAdmin(currentUser) && <button type="button" onClick={() => setShowProjects(true)}
+              className="rounded-xl bg-emerald-700 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-600">Project reports</button>}
             {!isShyamMurali && (
               <button type="button" onClick={() => setShowProjectReports(true)}
                 className="flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs font-bold text-amber-800 dark:text-amber-300 hover:bg-amber-500/20">
@@ -2869,6 +2874,8 @@ export default function ManagerDashboard({
       )}
 
       {/* Design Time Tracker Daily Report Modal */}
+      {showProjects && projectAdmin(currentUser) && <ProjectDashboard theme={theme} onClose={() => setShowProjects(false)}
+        tasks={tasks.filter(t => designers.some(d => d.id === t.user_id))} />}
       {showProjectReports && !isShyamMurali && (
         <ProjectReports tasks={tasks} designers={designers} theme={theme} initialDate={selectedDate}
           onClose={() => setShowProjectReports(false)} />

@@ -1,3 +1,5 @@
+import DailyReportPdfButton from './DailyReportPdfButton';
+import { dailyWork, personalBreak } from '../utils/dailyWork';
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchParams, useNavigate } from 'react-router-dom';
@@ -1345,8 +1347,8 @@ export default function DirectorDashboard({
     if (!analyticsModalConfig || !analyticsModalConfig.filter) return [];
     const f = analyticsModalConfig.filter;
 
-    const effectiveTasks = (modalReportMode === 'daily-report' && reportBreakTasks.length > 0)
-      ? reportBreakTasks
+    const effectiveTasks = modalReportMode === 'daily-report'
+      ? dailyWork([...tasks, ...reportBreakTasks.filter(t => t.is_break && !tasks.some(a => a.id === t.id))], designers, targetDateForModal)
       : tasks;
 
     const list = effectiveTasks.filter((t) => {
@@ -1428,7 +1430,7 @@ export default function DirectorDashboard({
     }
 
     return list;
-  }, [analyticsModalConfig, tasks, modalSearchTerm, modalDesignerId, modalDateScope, modalSelectedDate, targetDateForModal, tick]);
+  }, [analyticsModalConfig, tasks, designers, reportBreakTasks, modalReportMode, modalSearchTerm, modalDesignerId, modalDateScope, modalSelectedDate, targetDateForModal, tick]);
 
   // Chronological Timesheet Ledger flat rows (matching Image 2 mockup)
   const timesheetLedgerRows = React.useMemo(() => {
@@ -1531,22 +1533,6 @@ export default function DirectorDashboard({
 
     const map = new Map();
 
-    // In Daily Report mode when viewing all designers, preload all active designers from roster
-    if (modalReportMode === 'daily-report' && modalDesignerId === 'all') {
-      (designers || []).filter(d => !d.role || d.role.toLowerCase() === 'designer').forEach(d => {
-        const dId = String(d.id);
-        map.set(dId, {
-          designerId: dId,
-          designerName: d.name,
-          specialization: d.specialization || d.department || 'Graphic Designer',
-          tasks: [],
-          totalActiveSeconds: 0,
-          completedCount: 0,
-          pendingCount: 0,
-        });
-      });
-    }
-
     taskList.forEach((task) => {
       const dId = task.user_id ? String(task.user_id) : 'unassigned';
       const dName = task.user_name || 'Unassigned Designer';
@@ -1620,12 +1606,6 @@ export default function DirectorDashboard({
           }
         });
       }
-      if (task.task_date) {
-        datesForTask.add(task.task_date);
-      } else if (task.created_at) {
-        datesForTask.add(task.created_at.split(' ')[0].split('T')[0]);
-      }
-
       datesForTask.forEach(dStr => {
         if (!dateMap.has(dStr)) {
           dateMap.set(dStr, {
@@ -1885,7 +1865,7 @@ export default function DirectorDashboard({
     const processGroupForExport = (group, dateScope) => {
       const entries = getDesignerChronologicalEntries(group, dateScope);
       entries.forEach(entry => {
-        const isBreak = isBreakActivity(entry.activityType, entry.taskTitle);
+        const isBreak = personalBreak(entry.activityType, entry.taskTitle);
         rows.push([
           rowNum++,
           dateScope || entry.task.task_date || 'N/A',
@@ -2028,7 +2008,7 @@ export default function DirectorDashboard({
               </td>
             ` : '';
 
-            const isBreak = isBreakActivity(entry.activityType, entry.taskTitle);
+            const isBreak = personalBreak(entry.activityType, entry.taskTitle);
             const liveStr = isBreak
               ? (entry.isLive ? '<span style="color: #d97706; font-weight: bold;">On Lunch Break</span>' : entry.endTime)
               : (entry.isLive ? '<span style="color: #16a34a; font-weight: bold;">Live Working</span>' : entry.endTime);
@@ -2841,7 +2821,7 @@ export default function DirectorDashboard({
         <React.Fragment key={group.designerId || gIdx}>
           {entries.map((entry, eIdx) => {
             const isFirst = eIdx === 0;
-            const isBreak = isBreakActivity(entry.activityType, entry.taskTitle);
+            const isBreak = personalBreak(entry.activityType, entry.taskTitle);
             return (
               <tr
                 key={entry.id || `${group.designerId}-${eIdx}`}
@@ -3081,7 +3061,7 @@ export default function DirectorDashboard({
                   {entry.task && (
                     <button
                       type="button"
-                      onClick={() => setSelectedDetailsTask(entry.task)}
+                      onClick={() => setSelectedDetailsTask(tasks.find(t => t.id === entry.task.id) || entry.task)}
                       className="px-2.5 py-1 rounded-lg btn-premium-primary text-white text-xs font-bold shadow-xs transition active:scale-95 cursor-pointer inline-flex items-center space-x-1"
                       title="View Task Details"
                     >
@@ -6105,7 +6085,7 @@ export default function DirectorDashboard({
               </div>
 
               {/* Header Right Actions */}
-              <div className="flex items-center space-x-2 shrink-0 justify-end no-print">
+              <div className="flex items-center flex-wrap gap-2 justify-end no-print">
                 {/* Mode Switcher */}
                 <div className={`flex items-center p-1 rounded-xl border shadow-inner ${
                   isLight ? 'bg-slate-200/90 border-slate-300' : 'bg-[#0d1117] border-[#30363d]'
@@ -6166,6 +6146,11 @@ export default function DirectorDashboard({
                   </button>
                 </div>
 
+                {modalReportMode === 'daily-report' && (
+                  <DailyReportPdfButton date={targetDateForModal} period={activeDateScopeLabel}
+                    groups={groupedDesigners} days={dateWiseGroups} entriesFor={getDesignerChronologicalEntries}
+                    seconds={reportTotalSeconds} search={modalSearchTerm} />
+                )}
                 {/* Export Excel Button */}
                 <button
                   type="button"
@@ -6334,8 +6319,7 @@ export default function DirectorDashboard({
                   </>
                 )}
 
-                {/* Queue / Logged Time Segmented Toggle */}
-                {analyticsModalConfig.badgeColor === 'amber' && (
+                {modalReportMode !== 'daily-report' && analyticsModalConfig.badgeColor === 'amber' && (
                   <div className={`inline-flex items-center p-0.5 rounded-xl border ${
                     isLight ? 'bg-slate-100 border-slate-200' : 'bg-[#0d1117] border-[#30363d]'
                   }`}>

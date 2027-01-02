@@ -1,6 +1,6 @@
 import pdfMake from 'pdfmake/build/pdfmake.js';
 import fonts from 'pdfmake/build/vfs_fonts.js';
-import { formatDateDDMMYYYY } from './timeUtils.js';
+import { formatDateDDMMYYYY, formatDurationExact, getEffectiveRunningDelta } from './timeUtils.js';
 
 pdfMake.addVirtualFileSystem(fonts);
 
@@ -34,6 +34,16 @@ function formatDesignApproval(item) {
   if (item.design_approved_date) return `Approved (${formatDateDDMMYYYY(item.design_approved_date)})`;
   if (item.design_assigned_date) return `In Progress (${formatDateDDMMYYYY(item.design_assigned_date)})`;
   return 'Pending';
+}
+
+function formatTaskTimeText(item) {
+  if (!item?.linked_task_id) return '';
+  const base = Number(item.task_total_active_seconds || 0);
+  const running = item.task_timer_status === 'running' && item.task_active_started_at;
+  const total = running ? base + getEffectiveRunningDelta(item.task_active_started_at) : base;
+  if (running) return `Time: ${formatDurationExact(total)} (Running)`;
+  if (total > 0) return `Time: ${formatDurationExact(total)}`;
+  return 'Time: Not started';
 }
 
 function formatQuoteAndJc(item) {
@@ -117,7 +127,8 @@ function buildEnquiryRows(enquiries) {
       .filter(Boolean)
       .join('\n');
     const refLine = [item.priority || 'Normal', item.reference || 'Direct Enquiry'].join('\n');
-    const designLine = [item.designer_name || 'Unassigned', formatDesignApproval(item)].join('\n');
+    const timeText = formatTaskTimeText(item);
+    const designLine = [item.designer_name || 'Unassigned', formatDesignApproval(item), timeText].filter(Boolean).join('\n');
 
     return [
       String(item.sl_no ?? '-'),
@@ -144,7 +155,7 @@ export function createEnquiriesPdf(enquiries, filters = {}) {
     'Project & Site',
     'Client & Contact',
     'Priority & Ref',
-    'Designer & Approval',
+    'Designer & Time',
     'Quote / JC',
     'Workflow Status',
     'Remarks'
@@ -301,6 +312,7 @@ export function printEnquiriesReport(enquiries, filters = {}) {
           <td>
             <div>${escapeHtml(item.designer_name || 'Unassigned')}</div>
             <div class="sub">${escapeHtml(formatDesignApproval(item))}</div>
+            ${formatTaskTimeText(item) ? `<div class="sub strong">${escapeHtml(formatTaskTimeText(item))}</div>` : ''}
           </td>
           <td>${quoteText}${jcText}</td>
           <td>
@@ -407,7 +419,7 @@ export function printEnquiriesReport(enquiries, filters = {}) {
         <th style="width: 15%;">Project &amp; Site</th>
         <th style="width: 12%;">Client &amp; Contact</th>
         <th style="width: 9%;">Priority &amp; Ref</th>
-        <th style="width: 11%;">Designer &amp; Approval</th>
+        <th style="width: 11%;">Designer &amp; Time</th>
         <th style="width: 10%;">Quote / JC</th>
         <th style="width: 11%;">Workflow Status</th>
         <th>Remarks</th>
